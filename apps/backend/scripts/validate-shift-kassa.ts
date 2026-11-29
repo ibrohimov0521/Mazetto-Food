@@ -49,7 +49,7 @@ function main(): void {
   assert.match(navigation, /href: "\/pos", label: "Kassa"/);
   assert.match(
     navigation,
-    /href:\s*"\/pos\/payment",\s*label:\s*"Kutilayotgan to'lovlar"/,
+    /href:\s*"\/pos\/payment",\s*label:\s*"To'lov navbati"/,
   );
   assert.match(navigation, /href: "\/pos\/history", label: "Tarix"/);
   assert.match(navigation, /href: "\/shift", label: "Smena"/);

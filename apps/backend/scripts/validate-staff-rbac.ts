@@ -118,7 +118,7 @@ assert.match(cashRegisterController, /PERMISSIONS\.SHIFT_VIEW_OWN/);
 
 assert.match(posAuth, /\| "ADMIN"/);
 assert.match(posAuth, /ADMIN: "\/admin\/dashboard"/);
-assert.match(loginPage, /Xavfsiz kirish/);
+assert.match(loginPage, /Xodim sifatida kirish/);
 assert.match(accessDeniedPage, /Kirish cheklangan/);
 // Guardlar 6-bosqich A2 da sahifalardan `app/(shell)/layout.tsx` ga
 // ko'chdi; qoidalar endi ruxsat matritsasida e'lon qilinadi.
