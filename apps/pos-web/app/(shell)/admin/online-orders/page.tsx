@@ -10,10 +10,10 @@ export default function OnlineOrdersPage() {
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
           { label: "Operatsiya" },
-          { label: "Online buyurtmalar" },
+          { label: "Sayt va bot buyurtmalari" },
         ]}
         description="Sayt va Telegram buyurtmalarini tasdiqlash, bekor qilish va kuryerga biriktirish"
-        title="Online buyurtmalar"
+        title="Sayt va bot buyurtmalari"
       />
       <AdminOnlineOrdersPage />
     </>

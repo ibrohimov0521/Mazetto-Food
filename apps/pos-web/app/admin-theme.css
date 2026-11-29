@@ -45,7 +45,7 @@
    * fonlarda turadi. ink-600 uchtasida ham >= 5:1.
    */
   --color-mz-ink-600: #4f6d70;
-  --color-mz-ink-500: #5c7b7e;
+  --color-mz-ink-500: #4e6a6d;
   --color-mz-ink-300: #9db0b2;
   /* Boshqaruv chegarasi — oq fonda 3.42:1, sunken'da 3.07:1 (WCAG 1.4.11) */
   --color-mz-ink-200: #71918d;
@@ -120,7 +120,7 @@
    * Status — matn uchun xavfsiz variantlar (oq fonda >= 4.5:1),
    * `-accent` esa nuqta/chiziq/ikonka uchun (kontrast talab qilinmaydi).
    */
-  --color-mz-success: #2f7d50;
+  --color-mz-success: #23653e;
   --color-mz-success-accent: #3f9f68;
   --color-mz-success-bg: #e8f5ee;
 
@@ -146,8 +146,7 @@
   --radius-mz-pill: 999px;
 
   /* Soya — AdminLTE (juda quruq) va Lezato (juda havodor) orasida */
-  --shadow-mz-card:
-    0 2px 3px rgba(0, 55, 60, 0.03), 0 8px 20px -10px rgba(0, 55, 60, 0.2);
+  --shadow-mz-card: 0 1px 2px rgb(0 55 60 / 8%);
   --shadow-mz-raised: 0 8px 24px rgba(0, 79, 85, 0.12);
   --shadow-mz-overlay: 0 12px 32px rgba(0, 79, 85, 0.16);
 }

@@ -228,7 +228,7 @@ export function CustomerMenuSections({
                 ref={(element) => setTabRef(category.id, element)}
                 type="button"
               >
-                {categoryLabel(category)}
+                {category.name}
               </button>
             ))}
           </div>
@@ -268,9 +268,9 @@ export function CustomerMenuSections({
                 <div className="mb-3 flex items-end justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{products.length} {t("ta_mahsulot_27250bf2")}</p>
-                    <h2 className="mf-menu-section-heading text-2xl font-black text-white">{categoryLabel(category)}</h2>
+                    <h2 className="mf-menu-section-heading text-2xl font-bold text-[color:var(--mf-text)]">{category.name}</h2>
                   </div>
-                  {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm font-semibold text-white/56 md:block">{category.description}</p> : null}
+                  {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}
                 </div>
                 <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
                   {products.map((product, index) => <ProductCard compact eager={intro && sectionIndex === 0 && index < 4} key={product.id} product={product} />)}
@@ -311,13 +311,13 @@ function SearchBox({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl leading-none text-[#0A7168]/72">
+      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl leading-none text-[color:var(--mf-ink-accent)]">
         ⌕
       </span>
       {query ? (
         <button
           aria-label={t("qidiruvni_tozalash_03215a8f")}
-          className="pressable absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-[#0A7168]/10 text-lg font-black text-[#0A7168]"
+          className="pressable absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-[#0A7168]/10 text-lg font-black text-[color:var(--mf-ink-accent)]"
           onClick={onClear}
           type="button"
         >
@@ -335,16 +335,8 @@ function getCategoryRank(category: Category): number {
   return category.code?.toUpperCase() === "SETS" ? -1 : 0;
 }
 
-function categoryLabel(category: Category): string {
-  if (category.code?.toUpperCase() === "SETS") {
-    return "Setlar";
-  }
-
-  return category.name;
-}
-
 function tabClass(active: boolean): string {
-  return `pressable ripple shrink-0 rounded-full px-4 py-2 text-sm font-black ${active ? "mf-button-primary" : "mf-category-tab text-white/82 hover:text-white"}`;
+  return `pressable ripple inline-flex min-h-10 shrink-0 items-center rounded-lg px-4 py-2 text-sm font-semibold ${active ? "mf-button-primary" : "mf-category-tab"}`;
 }
 
 function ProductSkeleton() {

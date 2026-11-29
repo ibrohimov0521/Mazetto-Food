@@ -56,7 +56,7 @@ type Dashboard = {
 export default function ProfilePage() {
   return (
     <SiteShell>
-      <div className="mx-auto max-w-6xl bg-[#f5f5ef]">
+      <div className="mx-auto max-w-6xl bg-[var(--mf-ivory)]">
         <Profile />
         <div className="px-4 pb-4">
           <ContactFooter />
@@ -181,10 +181,10 @@ function Profile() {
       ) : null}
       <div className="grid w-full gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,320px)]">
         <div className={`${styles.identity} min-w-0 p-4 sm:p-5`}>
-          <p className="text-xs font-black uppercase text-[#0A7168]">{t("telefon_orqali_profil_eadc1cfb")}</p>
-          <h1 className="mt-1 break-words text-2xl font-black text-[#17314A]">{dashboard?.name ?? customer.name}</h1>
-          <p className="mt-1 text-sm font-bold text-[#586B7D]">{dashboard?.phone ?? customer.phone}</p>
-          <div className="mt-3 inline-flex rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[#0A7168]">
+          <p className="text-xs font-black uppercase text-[color:var(--mf-ink-accent)]">{t("telefon_orqali_profil_eadc1cfb")}</p>
+          <h1 className="mt-1 break-words text-2xl font-black text-[color:var(--mf-text)]">{dashboard?.name ?? customer.name}</h1>
+          <p className="mt-1 text-sm font-bold text-[color:var(--mf-muted)]">{dashboard?.phone ?? customer.phone}</p>
+          <div className="mt-3 inline-flex rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[color:var(--mf-ink-accent)]">
             {t("profil_ulangan_817fff34")}</div>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
@@ -194,7 +194,7 @@ function Profile() {
           </div>
         </div>
 
-        <div className={`${styles.actions} h-fit p-4 text-[#07373A]`}>
+        <div className={`${styles.actions} h-fit p-4 text-[color:var(--mf-text)]`}>
           <div className="grid gap-2">
             <Link className="pressable mf-button-primary px-4 py-3 text-center text-sm font-bold" href="/orders">
               {t("buyurtmalarim_44dff903")}</Link>
@@ -211,6 +211,52 @@ function Profile() {
         </div>
       </div>
 
+      <Panel title={t("saqlangan_manzillar_68b720a3")}>
+        {addressError ? (
+          <p role="alert" className="mb-3 text-sm font-bold text-[color:var(--mf-danger)]">
+            {addressError}
+          </p>
+        ) : null}
+        <div className="grid gap-3">
+          {addresses.length ? (
+            addresses.map((address) => (
+              <div
+                className="mf-cart-row flex min-w-0 items-start justify-between gap-3 p-4"
+                key={address.id}
+              >
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-black text-[color:var(--mf-text)]">
+                    {address.label || address.location.address}
+                  </p>
+                  <p className="mt-1 break-words text-xs font-semibold text-[color:var(--mf-muted)]">
+                    {deliveryAddressText(address.location)}
+                  </p>
+                </div>
+                <button
+                  aria-label={localizeCustomerCopy((address.label || address.location.address) + " manzilini o'chirish", locale)}
+                  className="mf-icon-control shrink-0"
+                  disabled={removingAddressId === address.id}
+                  onClick={() => void removeAddress(address.id)}
+                  type="button"
+                >
+                  <Trash2 aria-hidden="true" size={17} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="text-sm font-semibold text-[color:var(--mf-muted)]">
+              {t("hali_saqlangan_manzil_yo_q_yetkazib_be_c1121169")}</p>
+          )}
+          <button
+            className="mf-button-secondary inline-flex min-h-11 items-center gap-2 px-3 justify-self-start"
+            onClick={openFulfillment}
+            type="button"
+          >
+            <MapPin aria-hidden="true" size={17} />
+            {t("manzil_qo_shish_yoki_o_zgartirish_beca1c6d")}</button>
+        </div>
+      </Panel>
+
       <MotionDiv {...sectionMotion} className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel title={t("so_nggi_buyurtmalar_d8239dae")}>
           <div className="grid gap-3">
@@ -219,15 +265,15 @@ function Profile() {
                 <Link className="pressable mf-cart-row block p-4 transition hover:border-[#22C55E]/36" href={`/orders/${order.id}`} key={order.id}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-black text-[#17314A]">{order.order.displayOrderNumber ?? order.order.orderNumber}</p>
-                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold leading-5 text-[#586B7D]"><span className="mf-status-chip" data-tone={trackingTone(trackingStatus(order))}>{trackingLabel(trackingStatus(order), order.type, locale)}</span><span>{orderTypeLabel(order.type, locale)}</span></p>
+                      <p className="font-black text-[color:var(--mf-text)]">{order.order.displayOrderNumber ?? order.order.orderNumber}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold leading-5 text-[color:var(--mf-muted)]"><span className="mf-status-chip" data-tone={trackingTone(trackingStatus(order))}>{trackingLabel(trackingStatus(order), order.type, locale)}</span><span>{orderTypeLabel(order.type, locale)}</span></p>
                     </div>
-                    <span className="shrink-0 font-black text-[#0A7168]">{formatMoney(order.order.total, locale)}</span>
+                    <span className="shrink-0 font-black text-[color:var(--mf-ink-accent)]">{formatMoney(order.order.total, locale)}</span>
                   </div>
                 </Link>
               ))
             ) : (
-              <p className="text-sm font-semibold text-[#586B7D]">{t("buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
+              <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
             )}
           </div>
         </Panel>
@@ -244,60 +290,15 @@ function Profile() {
                   src={product.imageUrl}
                 />
                 <div className="min-w-0">
-                  <p className="break-words font-bold text-[#17314A]">{localizeMenuName(product.name, locale)}</p>
-                  <p className="mt-1 text-sm font-bold text-[#0A7168]">{formatMoney(product.sellingPrice, locale)}</p>
+                  <p className="break-words font-bold text-[color:var(--mf-text)]">{localizeMenuName(product.name, locale)}</p>
+                  <p className="mt-1 text-sm font-bold text-[color:var(--mf-ink-accent)]">{formatMoney(product.sellingPrice, locale)}</p>
                 </div>
               </Link>
-            )) : <p className="text-sm font-semibold text-[#586B7D]">{t("mahsulot_kartasidagi_yurakchani_bosing_230fc4f3")}</p>}
+            )) : <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("mahsulot_kartasidagi_yurakchani_bosing_230fc4f3")}</p>}
           </div>
         </Panel>
       </MotionDiv>
 
-      <Panel title={t("saqlangan_manzillar_68b720a3")}>
-        {addressError ? (
-          <p role="alert" className="mb-3 text-sm font-bold text-[#A3231D]">
-            {addressError}
-          </p>
-        ) : null}
-        <div className="grid gap-3">
-          {addresses.length ? (
-            addresses.map((address) => (
-              <div
-                className="mf-cart-row flex min-w-0 items-start justify-between gap-3 p-4"
-                key={address.id}
-              >
-                <div className="min-w-0">
-                  <p className="break-words text-sm font-black text-[#17314A]">
-                    {address.label || address.location.address}
-                  </p>
-                  <p className="mt-1 break-words text-xs font-semibold text-[#586B7D]">
-                    {deliveryAddressText(address.location)}
-                  </p>
-                </div>
-                <button
-                  aria-label={localizeCustomerCopy((address.label || address.location.address) + " manzilini o'chirish", locale)}
-                  className="mf-icon-control shrink-0"
-                  disabled={removingAddressId === address.id}
-                  onClick={() => void removeAddress(address.id)}
-                  type="button"
-                >
-                  <Trash2 aria-hidden="true" size={17} />
-                </button>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm font-semibold text-[#586B7D]">
-              {t("hali_saqlangan_manzil_yo_q_yetkazib_be_c1121169")}</p>
-          )}
-          <button
-            className="mf-button-secondary justify-self-start"
-            onClick={openFulfillment}
-            type="button"
-          >
-            <MapPin aria-hidden="true" size={17} />
-            {t("manzil_qo_shish_yoki_o_zgartirish_beca1c6d")}</button>
-        </div>
-      </Panel>
     </MotionDiv>
   );
 }
@@ -307,7 +308,7 @@ function Profile() {
 function Panel({ children, title }: { children: React.ReactNode; title: string }) {
   return (
     <section className={`${styles.section} mt-4 py-4`}>
-      <h2 className="mb-3 text-xl font-black text-[#17314A]">{title}</h2>
+      <h2 className="mb-3 text-xl font-black text-[color:var(--mf-text)]">{title}</h2>
       {children}
     </section>
   );
@@ -316,8 +317,8 @@ function Panel({ children, title }: { children: React.ReactNode; title: string }
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className={`${styles.stat} min-w-0 p-2.5`}>
-      <p className="text-[11px] font-bold text-[#0A7168]">{label}</p>
-      <p className="mt-1 break-words text-sm font-black text-[#17314A] sm:text-base">{value}</p>
+      <p className="text-[11px] font-bold text-[color:var(--mf-ink-accent)]">{label}</p>
+      <p className="mt-1 break-words text-sm font-black text-[color:var(--mf-text)] sm:text-base">{value}</p>
     </div>
   );
 }

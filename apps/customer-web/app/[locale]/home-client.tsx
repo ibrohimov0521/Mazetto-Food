@@ -77,7 +77,8 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
   const featured = useMemo(() => products.filter((product) => product.isRecommended).slice(0, 4), [products]);
   const combos = useMemo(() => products.filter((product) => product.isCombo).slice(0, 4), [products]);
-  const popular = useMemo(() => products.filter((product) => !product.isCombo).slice(0, 6), [products]);
+  const recommended = featured.length ? featured : products.filter((product) => !product.isCombo).slice(0, 4);
+  const popular = products.filter((product) => !product.isCombo && !recommended.some(({ id }) => id === product.id)).slice(0, 6);
   const primaryHero = home.heroSlides[0];
   const heroProduct = products.find((product) => product.id === primaryHero?.product?.id) ?? featured[0] ?? popular[0] ?? products[0];
 
@@ -97,10 +98,6 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           </div>
         </section>
       ) : null}
-
-      <PromotionSlider promotions={home.promotions} />
-
-      {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={featured.length ? featured : popular.slice(0, 4)} title={t("tavsiya_qilamiz_d9d499c9")} />}
 
       <MotionDiv {...sectionMotion} className="mx-auto w-full max-w-6xl px-4 pb-8">
         <div className="mf-home-category-shell">
@@ -128,6 +125,9 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
         </div>
       </MotionDiv>
 
+      <PromotionSlider promotions={home.promotions} />
+      {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+
       {loading ? (
         <>
           <SkeletonProductSection title={t("ko_p_buyurtma_qilinadi_997b31e0")} />
@@ -148,7 +148,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
 function scrollCategories(element: HTMLDivElement | null, direction: -1 | 1) {
   if (!element) return;
-  element.scrollBy({ left: direction * Math.max(element.clientWidth * 0.72, 220), behavior: "smooth" });
+  element.scrollBy({ left: direction * Math.max(element.clientWidth * 0.72, 220), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
 function categoryImage(category: Category): string {
@@ -189,8 +189,8 @@ function ProductSection({ products, title, eager = false }: { products: Product[
   return (
     <MotionDiv {...sectionMotion} className="mf-home-products mx-auto max-w-6xl px-4 pb-7">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="mf-section-heading border-l-[3px] border-[#f5cf00] pl-3">{title}</h2>
-        <Link className="pressable mf-section-link text-sm font-black" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>
+        <h2 className="mf-section-heading">{title}</h2>
+        <Link className="pressable mf-section-link inline-flex min-h-10 items-center text-sm font-semibold" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>
       </div>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
         {products.map((product, index) => <ProductCard compact eager={eager && index < 4} key={product.id} product={product} />)}

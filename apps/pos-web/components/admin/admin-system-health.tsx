@@ -93,7 +93,7 @@ export function AdminSystemHealth() {
             tone={data.dependencies.media.status === "ready" ? "success" : "warning"}
           />
           <HealthItem
-            label="Chop etish dead-letter"
+            label="Chop etishda xato"
             status={`${data.operations.deadPrintJobs} ta`}
             tone={data.operations.deadPrintJobs === 0 ? "success" : "danger"}
           />
@@ -108,15 +108,15 @@ export function AdminSystemHealth() {
             tone={data.redis.status === "ready" ? "success" : "warning"}
           />
           <HealthItem
-            label="PostgreSQL backup"
+            label="Baza zaxira nusxasi"
             status={backupLabels[backup.status]}
             tone={backup.status === "verified" ? "success" : "warning"}
           />
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader title="Runtime konfiguratsiya" description="Maxfiy qiymatlarsiz drift nazorati" />
+      <details className="rounded-mz-card border border-mz-border bg-mz-surface">
+        <summary className="cursor-pointer px-4 py-3 font-semibold text-mz-text">Texnik tafsilotlar</summary>
         <CardBody>
           <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-3">
             <Detail label="CORS manbasi" value={data.cors.source === "environment" ? "Environment" : "Standart"} />
@@ -124,10 +124,10 @@ export function AdminSystemHealth() {
             <Detail label="CORS fingerprint" value={data.cors.fingerprint} />
           </dl>
         </CardBody>
-      </Card>
+      </details>
 
       <Card>
-        <CardHeader title="So'nggi backup dalili" />
+        <CardHeader title="So‘nggi zaxira nusxasi" />
         <CardBody>
           {backup.verifiedAt ? (
             <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">

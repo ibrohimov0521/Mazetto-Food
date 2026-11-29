@@ -213,21 +213,21 @@ function ProductDetails({
             />
             <div className="mf-product-summary min-w-0">
               {product.category?.name ? (
-                <p className="text-xs font-bold text-[#087d78]">
+                <p className="text-xs font-bold text-[color:var(--mf-ink-accent)]">
                   {product.category.name}
                 </p>
               ) : null}
-              <h1 className="mt-2 font-black text-[#07373a]">{product.name}</h1>
+              <h1 className="mt-2 font-black text-[color:var(--mf-text)]">{product.name}</h1>
               {product.description?.trim() ? (
-                <p className="mf-product-detail-description mt-3 text-sm leading-6 text-[#07373a]/75">
+                <p className="mf-product-detail-description mt-3 text-sm leading-6 text-[color:var(--mf-text)]">
                   {product.description}
                 </p>
               ) : null}
-              <p className="mf-product-detail-price mt-4 font-black text-[#087d78]">
+              <p className="mf-product-detail-price mt-4 font-black text-[color:var(--mf-ink-accent)]">
                 {formatMoney(unitTotal, locale)}
               </p>
               {product.preparationTime != null ? (
-                <p className="mt-2 text-xs font-semibold text-[#07373a]/70">
+                <p className="mt-2 text-xs font-semibold text-[color:var(--mf-text)]">
                   {product.preparationTime} {t("daq_0ff9d687")}
                 </p>
               ) : null}
@@ -254,7 +254,7 @@ function ProductDetails({
                       />
                       <span className="min-w-0">
                         <span className="block font-bold">{item.name}</span>
-                        <span className="mt-1 block text-xs text-[#087d78]">
+                        <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
                           {formatMoney(item.sellingPrice, locale)}
                         </span>
                       </span>
@@ -288,7 +288,7 @@ function ProductDetails({
                             {modifier.name}
                             {link.isRequired ? t("majburiy_bb39de69") : ""}
                           </span>
-                          <span className="mt-1 block text-xs text-[#087d78]">
+                          <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
                             +{formatMoney(modifier.price, locale)} / dona
                           </span>
                         </span>

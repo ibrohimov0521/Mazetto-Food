@@ -5,7 +5,7 @@
 .identity > h1 { max-width: calc(100% - 60px); }
 .actions { border-top: 1px solid var(--mf-divider); }
 .section { min-width: 0; border-top: 1px solid var(--mf-divider); }
-.section > h2 { border-left: 3px solid #f5cf00; padding-left: 12px; color: #004f55; font-size: 18px; line-height: 1.4; }
+.section > h2 { border-left: 3px solid #f5cf00; padding-left: 12px; color: var(--mf-ink-accent); font-size: 18px; line-height: 1.4; }
 .stat { border-top: 1px solid #cbded5; }
 @media (max-width: 639px) {
   .identity { background-size: 70px; }

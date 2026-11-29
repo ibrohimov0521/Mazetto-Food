@@ -812,6 +812,10 @@ function PaymentTerminal() {
                   ) : null}
 
                   <div className={styles.payActions}>
+                    <div className={styles.payActionSummary}>
+                      <span>Buyurtma #{orderLabel}</span>
+                      <strong>{outstandingLabel}</strong>
+                    </div>
                     <button
                       className={`${styles.primary} ${styles.full} ${styles.payPrimary}`}
                       disabled={!canSubmit}
@@ -821,7 +825,7 @@ function PaymentTerminal() {
                       <Banknote size={20} aria-hidden="true" />
                       {isSubmitting
                         ? "Qabul qilinmoqda..."
-                        : `Tasdiqlashga o'tish · ${outstandingLabel}`}
+                        : "Tasdiqlashga o‘tish"}
                     </button>
                   </div>
                 </div>

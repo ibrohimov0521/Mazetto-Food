@@ -77,12 +77,12 @@ export function AdminTelegramStatisticsPage() {
       <StatGrid>
         <StatBox
           icon="user"
-          label="Bloklamagani qayd qilingan bot foydalanuvchilari"
+          label="Botni bloklamaganlar"
           value={data.botUsers === null ? "—" : countLabel(data.botUsers)}
           hint={
             data.botUsers === null
               ? "Faqat umumiy admin doirasida ko'rinadi"
-              : "Telegram holati tasdiqlangan akkauntlar"
+              : "Telegram holati tasdiqlangan bot foydalanuvchilari"
           }
           tone="brand"
         />
@@ -123,7 +123,7 @@ export function AdminTelegramStatisticsPage() {
       <Card>
         <CardHeader
           description="Faqat Telegram orqali kelgan buyurtmalar; vaqt oralig'i so'nggi 30 kun"
-          title="Telegram buyurtmalari holati"
+          title="Buyurtmalar holati"
         />
         <CardBody>
           {totalStatusCount === 0 ? (

@@ -55,7 +55,7 @@
   min-width: 0;
   padding: 12px 16px;
   background: #ffdd29;
-  color: #07373a;
+  color: var(--mf-text);
   border: 1px solid #e1bb14;
   border-radius: 10px;
   box-shadow: 0 2px 0 #c7a314;

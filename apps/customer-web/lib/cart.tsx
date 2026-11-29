@@ -564,10 +564,14 @@ export function useCart() {
 }
 
 export function formatMoney(value: string | number, locale = "uz"): string {
-  const numberLocale = locale === "ru" ? "ru-RU" : "en-US";
-  const currency =
-    locale === "ru" ? "сум" : "so" + String.fromCharCode(39) + "m";
-  return Number(value || 0).toLocaleString(numberLocale) + " " + currency;
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount)) return "—";
+  const currency = locale === "ru" ? "сум" : "so'm";
+  const number = new Intl.NumberFormat("en-US")
+    .formatToParts(amount)
+    .map(({ type, value }) => type === "group" ? "\u00a0" : type === "decimal" ? "," : value)
+    .join("");
+  return number + " " + currency;
 }
 
 export function cartItemKey(item: {

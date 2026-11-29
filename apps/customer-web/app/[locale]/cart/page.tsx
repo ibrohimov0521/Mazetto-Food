@@ -123,11 +123,11 @@ function CartReview() {
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-black text-[#17314A]">
+            <h1 className="text-2xl font-black text-[color:var(--mf-text)]">
               {t("savatcha_7a2af186")}
             </h1>
           </div>
-          <span className="text-sm font-bold text-[#087d78]">
+          <span className="text-sm font-bold text-[color:var(--mf-ink-accent)]">
             {items.reduce((count, item) => count + item.quantity, 0)}{" "}
             {t("ta_mahsulot_27250bf2")}
           </span>
@@ -152,10 +152,10 @@ function CartReview() {
                 <div className="min-w-0">
                   <div className="flex min-w-0 justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="break-words font-bold leading-snug text-[#17314A]">
+                      <h2 className="break-words font-bold leading-snug text-[color:var(--mf-text)]">
                         {localizeMenuName(item.productName, locale)}
                       </h2>
-                      <p className="text-sm text-[#586B7D]">
+                      <p className="text-sm text-[color:var(--mf-muted)]">
                         {localizeMenuName(item.variantName, locale) ||
                           t("oddiy_fcb3a5e4")}
                       </p>
@@ -166,7 +166,7 @@ function CartReview() {
                         locale,
                       )}
                       title={t("savatdan_olib_tashlash_5e8a59da")}
-                      className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl text-[#087d78]"
+                      className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl text-[color:var(--mf-ink-accent)]"
                       onClick={() => removeItem(item.key)}
                       type="button"
                     >
@@ -174,7 +174,7 @@ function CartReview() {
                     </button>
                   </div>
                   {item.modifiers.length ? (
-                    <p className="mt-1 break-words text-sm font-semibold text-[#0A7168]">
+                    <p className="mt-1 break-words text-sm font-semibold text-[color:var(--mf-ink-accent)]">
                       {item.modifiers
                         .map(
                           (modifier) =>
@@ -184,7 +184,7 @@ function CartReview() {
                     </p>
                   ) : null}
                   {item.notes ? (
-                    <p className="mt-1 break-words text-xs font-semibold text-[#586B7D]">
+                    <p className="mt-1 break-words text-xs font-semibold text-[color:var(--mf-muted)]">
                       {t("izoh_70aacec3")} {item.notes}
                     </p>
                   ) : null}
@@ -202,7 +202,7 @@ function CartReview() {
                         -
                       </button>
                       <span
-                        className="mf-count-pop w-8 text-center font-bold text-[#17314A]"
+                        className="mf-count-pop w-8 text-center font-bold text-[color:var(--mf-text)]"
                         key={item.quantity}
                       >
                         {item.quantity}
@@ -219,7 +219,7 @@ function CartReview() {
                         +
                       </button>
                     </div>
-                    <span className="min-w-0 break-words text-right font-black text-[#0A7168]">
+                    <span className="min-w-0 break-words text-right font-black text-[color:var(--mf-ink-accent)]">
                       <AnimatedMoney value={cartItemTotal(item)} />
                     </span>
                   </div>
@@ -229,7 +229,7 @@ function CartReview() {
           </MotionDiv>
         ) : (
           <div className="mt-5 py-8 text-center">
-            <p className="font-bold text-[#17314A]">
+            <p className="font-bold text-[color:var(--mf-text)]">
               {t("savatchangiz_hozircha_bo_sh_44282cb8")}
             </p>
             <Link
@@ -246,7 +246,7 @@ function CartReview() {
             className="mf-cart-summary min-w-0 h-fit"
             aria-label={t("buyurtma_xulosasi_db1cafac")}
           >
-            <h2 className="text-2xl font-black text-[#17314A]">
+            <h2 className="text-2xl font-black text-[color:var(--mf-text)]">
               {t("xulosa_39195b11")}
             </h2>
             {customerReady && !customer?.accessToken ? (
@@ -255,20 +255,20 @@ function CartReview() {
               </div>
             ) : null}
             <div className="mt-5 grid gap-3 py-4">
-              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[#586B7D]">
+              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
                 <span>{t("mahsulotlar_66e73a67")}</span>
                 <span className="min-w-0 break-words text-right">
                   <AnimatedMoney value={subtotal} />
                 </span>
               </div>
-              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[#586B7D]">
+              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
                 <span>{t("yetkazib_berish_199c427a")}</span>
                 <span className="min-w-0 break-words text-right">
                   {t("rasmiylashtirishda_9ad46ffa")}
                 </span>
               </div>
               <div className="h-px bg-[#0A7168]/12" />
-              <div className="flex min-w-0 justify-between gap-3 text-lg font-black text-[#17314A]">
+              <div className="flex min-w-0 justify-between gap-3 text-lg font-black text-[color:var(--mf-text)]">
                 <span>{t("jami_52cea6a5")}</span>
                 <span className="min-w-0 break-words text-right">
                   <AnimatedMoney value={total} />

@@ -38,7 +38,7 @@
 
 .shell {
   --ink: #07373a;
-  --muted: #53706e;
+  --muted: #405f5d;
   --green: #004f55;
   --border: #d5e2dd;
   --gold: #ffd83d;
@@ -50,12 +50,6 @@
   font-size: 14px;
   line-height: 1.45;
   letter-spacing: 0;
-}
-@media (min-width: 768px) {
-  .shell {
-    --workspace-height: 125dvh;
-    zoom: 0.8;
-  }
 }
 .shell *,
 .dialog * {
@@ -180,9 +174,7 @@
 }
 .panelLink span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .panelLink:hover {
   background: #e3efea;
@@ -3428,7 +3420,7 @@
     margin-bottom: 10px;
   }
   .legendItem {
-    min-height: 24px;
+    min-height: 28px;
     padding: 2px 0;
     border: 0;
     background: transparent;
@@ -3627,5 +3619,29 @@
   }
   .tvMode .board {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .overview { flex-wrap: wrap; }
+  .receiptFooter button, .mobilePaybar button, .segments button { min-height: 44px; }
+}
+
+.payActionSummary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-block: 8px;
+  font-size: 14px;
+}
+.payActionSummary strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .payActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 4px 8px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: #fff;
   }
 }

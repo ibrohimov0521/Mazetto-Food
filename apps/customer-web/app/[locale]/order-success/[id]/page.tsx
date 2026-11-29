@@ -141,12 +141,12 @@ function OrderSuccess() {
             ya'ni muvaffaqiyat va bekor bir xil ko'rinardi. Endi rang
             holatdan keladi: yashil - qabul qilindi, qizil - bekor.
           */}
-          <div aria-hidden="true" className={`mx-auto grid h-16 w-16 place-items-center rounded-full text-3xl font-black ${order.status === "CANCELLED" ? "bg-[#FDEAE8] text-[#A3231D]" : "bg-[#E5F4EC] text-[#1F6640]"}`}>{order.status === "CANCELLED" ? <X size={34} strokeWidth={3} /> : <Check size={34} strokeWidth={3} />}</div>
+          <div aria-hidden="true" className={`mx-auto grid h-16 w-16 place-items-center rounded-full text-3xl font-black ${order.status === "CANCELLED" ? "bg-[#FDEAE8] text-[color:var(--mf-danger)]" : "bg-[#E5F4EC] text-[#1F6640]"}`}>{order.status === "CANCELLED" ? <X size={34} strokeWidth={3} /> : <Check size={34} strokeWidth={3} />}</div>
           <h1 className="mt-4 text-2xl font-black">{order.status === "CANCELLED" ? t("buyurtma_bekor_qilingan_763e8343") : t("buyurtmangiz_qabul_qilindi_47b251f9")}</h1>
           <p className="mt-2 text-sm font-bold text-white/70">{customerOrderNumber(order.order)}</p>
         </div>
 
-        <div className="mf-success-content grid gap-4 rounded-2xl bg-[#F5F5EF] p-4 sm:p-5">
+        <div className="mf-success-content grid gap-4 rounded-2xl bg-[var(--mf-ivory)] p-4 sm:p-5">
           <div className="mf-order-metrics grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Metric label={meta("status")} value={trackingLabel(trackingStatus(order), order.type, locale)} />
             <Metric label={meta("product")} value={`${itemCount} ${meta("itemUnit")}`} />
@@ -155,19 +155,19 @@ function OrderSuccess() {
 
           {order.branch ? (
             <div className="mf-cart-row p-4">
-              <p className="text-xs font-black uppercase text-[#0A7168]">{t("filial_71af259b")}</p>
-              <p className="mt-2 text-lg font-black text-[#17314A]">{order.branch.name}</p>
-              {order.branch.address ? <p className="mt-1 text-sm font-semibold text-[#586B7D]">{order.branch.address}</p> : null}
+              <p className="text-xs font-black uppercase text-[color:var(--mf-ink-accent)]">{t("filial_71af259b")}</p>
+              <p className="mt-2 text-lg font-black text-[color:var(--mf-text)]">{order.branch.name}</p>
+              {order.branch.address ? <p className="mt-1 text-sm font-semibold text-[color:var(--mf-muted)]">{order.branch.address}</p> : null}
             </div>
           ) : null}
 
           <div className="mf-cart-row p-4">
-            <h2 className="text-lg font-black text-[#17314A]">{t("mahsulotlar_66e73a67")}</h2>
+            <h2 className="text-lg font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
             <div className="mt-3 grid gap-2">
               {order.order.items.map((item) => (
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-[#0A7168]/12 py-3 text-sm font-bold text-[#17314A]" key={item.id}>
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-[#0A7168]/12 py-3 text-sm font-bold text-[color:var(--mf-text)]" key={item.id}>
                   <span className="break-words">{Number(item.quantity)}{t("x_11f6ad8e")}{" "}{item.productName}</span>
-                  <span className="whitespace-nowrap text-[#0A7168]">{formatMoney(item.totalPrice, locale)}</span>
+                  <span className="whitespace-nowrap text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
                 </div>
               ))}
             </div>
@@ -188,8 +188,8 @@ function OrderSuccess() {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 border-b border-[#0A7168]/12 py-3">
-      <p className="text-[10px] font-bold uppercase text-[#0A7168]">{label}</p>
-      <p className="mt-2 break-words text-sm font-bold text-[#17314A]">{value}</p>
+      <p className="text-[10px] font-bold uppercase text-[color:var(--mf-ink-accent)]">{label}</p>
+      <p className="mt-2 break-words text-sm font-bold text-[color:var(--mf-text)]">{value}</p>
     </div>
   );
 }

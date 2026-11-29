@@ -39,7 +39,7 @@
 }
 .favoriteButton[aria-pressed="true"] {
   background: #ffdf39;
-  color: #004f55;
+  color: var(--mf-ink-accent);
   border-color: #dfb708;
 }
 .backButton:hover,
@@ -47,13 +47,13 @@
 .backButton:focus-visible,
 .favoriteButton:focus-visible {
   background: #ffdf39;
-  color: #004f55;
+  color: var(--mf-ink-accent);
   border-color: #dfb708;
 }
 .backButton:active,
 .favoriteButton:active {
   background: #e4bd06;
-  color: #004f55;
+  color: var(--mf-ink-accent);
   transform: translateY(1px);
 }
 .backButton:focus-visible,

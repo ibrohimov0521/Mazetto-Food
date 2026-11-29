@@ -36,15 +36,16 @@ export function PhoneInput({
   describedBy?: string;
 }) {
   const t = useTranslations("Customer");
+  const nationalValue = nationalPhoneValue(value);
   return (
-    <label className="grid min-w-0 gap-2 text-sm font-semibold text-[#07373a]">
+    <label className="grid min-w-0 gap-2 text-sm font-semibold text-[color:var(--mf-text)]">
       {t("telefon_raqam_bf9c4c5d")}<span
-        className="flex min-w-0 items-center overflow-hidden rounded-lg border border-[#b8d3cb] bg-white shadow-sm transition focus-within:border-[#007a68] focus-within:ring-2 focus-within:ring-[#007a68]/20"
+        className="flex min-w-0 items-center overflow-hidden rounded-lg border border-[#b8d3cb] bg-[var(--mf-card)] shadow-sm transition focus-within:border-[#007a68] focus-within:ring-2 focus-within:ring-[#007a68]/20"
         style={{ minHeight: 52, opacity: disabled ? 0.65 : 1 }}
       >
         <span
           aria-hidden="true"
-          className="flex shrink-0 items-center gap-2 border-r border-[#d8e5df] bg-[#edf5f0] px-3 py-3 text-[#004f55]"
+          className="flex shrink-0 items-center gap-2 border-r border-[#d8e5df] bg-[var(--mf-raised)] px-3 py-3 text-[color:var(--mf-ink-accent)]"
         >
           <Phone size={16} />
           <span>+998</span>
@@ -59,17 +60,17 @@ export function PhoneInput({
           {...(describedBy ? { "aria-describedby": describedBy } : {})}
           maxLength={18}
           placeholder="90 123 45 67"
-          value={value}
+          value={nationalValue}
           disabled={disabled}
-          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-base font-medium text-[#07373a] outline-none"
+          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-base font-medium text-[color:var(--mf-text)] outline-none"
           style={{ border: 0, borderRadius: 0, boxShadow: "none" }}
           onChange={(event) =>
-            onChange(nationalPhoneValue(event.target.value, value))
+            onChange(nationalPhoneValue(event.target.value, nationalValue))
           }
           onPaste={(event) => {
             event.preventDefault();
             onChange(
-              nationalPhoneValue(event.clipboardData.getData("text"), value),
+              nationalPhoneValue(event.clipboardData.getData("text"), nationalValue),
             );
           }}
         />

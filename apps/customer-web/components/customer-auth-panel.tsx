@@ -173,8 +173,8 @@ export function CustomerAuthPanel({
   if (customer?.accessToken) {
     return (
       <div className="mf-card-soft p-4">
-        <p className="text-sm font-black text-[#17314A]">{t("profil_ulangan_817fff34")}</p>
-        <p className="mt-1 text-sm font-semibold text-[#586B7D]">
+        <p className="text-sm font-black text-[color:var(--mf-text)]">{t("profil_ulangan_817fff34")}</p>
+        <p className="mt-1 text-sm font-semibold text-[color:var(--mf-muted)]">
           {customer.name} · {customer.phone}
         </p>
         <Link
@@ -202,8 +202,8 @@ export function CustomerAuthPanel({
       }}
     >
       <div>
-        <h2 className="text-2xl font-black text-[#17314A]">{localizeCustomerCopy(title, locale)}</h2>
-        <p className="mt-2 text-sm font-semibold leading-6 text-[#586B7D]">
+        <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{localizeCustomerCopy(title, locale)}</h2>
+        <p className="mt-2 text-sm font-semibold leading-6 text-[color:var(--mf-muted)]">
           {localizeCustomerCopy(description, locale)}
         </p>
       </div>
@@ -245,7 +245,7 @@ export function CustomerAuthPanel({
           {expiresInSeconds !== null ? (
             <p
               role="status"
-              className="text-xs font-bold text-[#586B7D]"
+              className="text-xs font-bold text-[color:var(--mf-muted)]"
             >
               {expiresInSeconds > 0
                 ? `Kod ${expiresInSeconds} soniya amal qiladi`

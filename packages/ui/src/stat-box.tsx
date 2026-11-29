@@ -63,7 +63,7 @@ export function StatBox({
   const content = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-semibold uppercase tracking-wide opacity-80">
+        <p className="break-words text-[13px] font-semibold">
           {label}
         </p>
         {icon ? (
@@ -75,10 +75,10 @@ export function StatBox({
           </span>
         ) : null}
       </div>
-      <p className="mt-2 text-3xl font-bold leading-none lg:text-2xl xl:text-3xl">
+      <p className="mt-2 break-words text-3xl font-bold leading-none tabular-nums lg:text-2xl xl:text-3xl">
         {value}
       </p>
-      {hint ? <p className="mt-2 text-[13px] opacity-75">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-[13px]">{hint}</p> : null}
     </>
   );
 
@@ -125,14 +125,14 @@ export function InfoBox({
         <Icon className="h-6 w-6" name={icon} />
       </span>
       <div className="min-w-0 flex-1 px-1">
-        <p className="truncate text-[13px] font-semibold uppercase tracking-wide text-mz-text-muted">
+        <p className="break-words text-[13px] font-semibold text-mz-text-muted">
           {label}
         </p>
-        <p className="mt-0.5 truncate text-xl font-bold text-mz-text">
+        <p className="mt-0.5 break-words text-xl font-bold tabular-nums text-mz-text">
           {value}
         </p>
         {description ? (
-          <p className="truncate text-[13px] text-mz-text-muted">
+          <p className="break-words text-[13px] text-mz-text-muted">
             {description}
           </p>
         ) : null}

@@ -101,7 +101,7 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: "/admin/orders",
       },
       {
-        label: "Online buyurtmalar",
+        label: "Sayt va bot buyurtmalari",
         icon: "globe",
         href: "/admin/online-orders",
         permission: "ONLINE_ORDER_VIEW",
@@ -124,6 +124,12 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
         featureCode: "DELIVERY",
       },
+    ],
+  },
+  {
+    id: "customers-channels",
+    label: "Mijozlar va kanallar",
+    items: [
       {
         label: "Mijozlar",
         icon: "user",
@@ -144,7 +150,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "cash",
-    label: "Kassa va hisobot",
+    label: "Kassa va moliya",
     items: [
       {
         label: "Smenalar",
@@ -278,7 +284,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "equipment",
-    label: "Uskunalar",
+    label: "Qurilmalar va chop etish",
     items: [
       {
         label: "Desktop qurilmalar",
@@ -330,7 +336,7 @@ export const adminNavGroups: AdminNavGroup[] = [
       },
       {
         // Kill switch va cheklovlar — faqat SUPER_ADMIN.
-        label: "Biznes sozlamalari",
+        label: "Restoran sozlamalari",
         icon: "filter",
         href: "/admin/settings",
         permission: "SETTING_MANAGE",

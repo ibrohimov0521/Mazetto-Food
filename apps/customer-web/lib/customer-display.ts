@@ -112,6 +112,89 @@ const productLabelsRu: Record<string, string> = {
   KIDS_SET: "Детский набор",
 };
 
+// Catalog codes are stable across renames. Brands and custom catalog entries
+// without an approved translation continue to display the catalog's own text.
+const catalogueNamesRu: Record<string, string> = {
+  BIG_LAVASH_CHEESE: "Большой лаваш с сыром",
+  LAVASH_CHEESE: "Лаваш с сыром",
+  LAVASH_SPICY: "Острый лаваш",
+  BIG_LAVASH_SPICY: "Большой острый лаваш",
+  TANDIR_LAVASH: "Лаваш из тандыра",
+  TANDIR_LAVASH_CHEESE: "Лаваш из тандыра с сыром",
+  BIG_CHICKEN_LAVASH: "Большой лаваш с курицей",
+  BIG_CHICKEN_LAVASH_CHEESE: "Большой лаваш с курицей и сыром",
+  BIG_CHICKEN_SPICY_LAVASH: "Большой острый лаваш с курицей",
+  DOUBLE_CHEESEBURGER: "Двойной чизбургер",
+  DOUBLE_CHICKEN_BURGER: "Двойной бургер с курицей",
+  DOUBLE_CHICKEN_CHEESEBURGER: "Двойной чизбургер с курицей",
+  CHICKEN_HOT_DOG_MINI: "Мини-хот-дог с курицей",
+  CHICKEN_HOT_DOG_LARGE: "Большой хот-дог с курицей",
+  SALAD_HOT_DOG_SMALL: "Маленький хот-дог с салатом",
+  SALAD_HOT_DOG_LARGE: "Большой хот-дог с салатом",
+  SALAD_MEGA_HOT_DOG: "Мега хот-дог с салатом",
+  FRESH_HOT_DOG: "Хот-дог Fresh",
+  ROYAL_HOT_DOG: "Хот-дог Royal",
+  QAZILI_HOT_DOG_SMALL: "Маленький хот-дог с казы",
+  QAZILI_HOT_DOG_MEDIUM: "Средний хот-дог с казы",
+  QAZILI_HOT_DOG_LARGE: "Большой хот-дог с казы",
+  QAZILI_HOT_DOG_ULTRA: "Ультра хот-дог с казы",
+  SHASHLIK_HOT_DOG: "Хот-дог с шашлыком",
+  SHASHLIK_CUTLET_HOT_DOG: "Хот-дог с шашлыком и котлетой",
+  XAGGI: "Хагги",
+  CLUB_SANDWICH_NO_FRIES: "Клаб-сэндвич без фри",
+  CLUB_SANDWICH: "Клаб-сэндвич",
+  SAUSAGE_HOME_STYLE: "Сосиска по-домашнему",
+  CUTLET_HOME_STYLE: "Котлета по-домашнему",
+  CHICKEN_BALLS_3: "Куриные шарики, 3 шт.",
+  CHICKEN_BALLS_5: "Куриные шарики, 5 шт.",
+  ONION_RINGS_8: "Луковые кольца, 8 шт.",
+  FRIES_SMALL: "Картофель фри, 100 г",
+  COUNTRY_POTATO_120: "Картофель по-деревенски, 120 г",
+  COUNTRY_POTATO_150: "Картофель по-деревенски, 150 г",
+  KETCHUP: "Кетчуп",
+  GARLIC_SAUCE: "Чесночный соус",
+  KOMPOT: "Компот",
+  MOJITO: "Мохито",
+  SET_LAVASH_TRIO: "Три лаваша",
+  SET_TANDIR_LAVASH_PAIR: "Два лаваша из тандыра",
+  SET_DONER_BARAKA: "Набор из четырёх донеров",
+  SET_CUTLET_HOME_PAIR: "Две котлеты по-домашнему",
+  SET_CLUB_SANDWICH_PAIR: "Два клаб-сэндвича",
+  SET_XAGGI_TRIO: "Три хагги",
+  SET_CLUB_SANDWICH: "Набор с клаб-сэндвичем",
+  SET_LAVASH_PAIR: "Два лаваша",
+  SET_DOUBLE_CHEESEBURGER_PAIR: "Два двойных чизбургера",
+  SET_DONER_BLYUDA_PAIR: "Две порции донера на тарелке",
+  SET_SALAD_HOT_DOG: "Набор с хот-догом с салатом",
+  SET_XAGGI: "Набор с хагги",
+  SET_QAZILI_HOT_DOG: "Набор с хот-догом с казы",
+  SET_CHEESEBURGER: "Набор с чизбургером",
+  SET_DONER: "Набор с донером",
+  SET_DOUBLE_CHEESEBURGER: "Набор с двойным чизбургером",
+};
+
+const catalogueCopyRu: Record<string, string> = {
+  "Tavsiya": "Рекомендуем",
+  "Set": "Набор",
+  "Buyurtma berish": "Заказать",
+  "Big Lavash Pishloqli": "Большой лаваш с сыром",
+  "Lavashlar uchligi": "Три лаваша",
+  "Oilaviy set": "Семейный набор",
+  "Klassik lavashning kattaroq porsiyasi. To'yimliroq tanlov istaganlar uchun.": "Большая порция классического лаваша.",
+  "Klassik lavash ta'mi: issiq, qulay va to'yimli. Har kuni tanlashga arziydigan MAZETTO sevimlisi.": "Горячий классический лаваш MAZETTO.",
+  "Pishloqli lavashning katta porsiyasi. To'yimliroq va pishloqli ta'mni xush ko'rganlar uchun.": "Большая порция лаваша с сыром.",
+  "Tovuqli lavash - lavashning tovuqli, mazali talqini.": "Лаваш с курицей.",
+  "3 ta katta lavash, katta fri, 3 ta Pepsi 0.25 l va 3 ta naggets - davraga mo'l jamlanma.": "Три больших лаваша, большая порция фри, три Pepsi по 0,25 л и три наггетса.",
+  "Katta lavash, klab senvich, katta doner, 1 l sharbat, 3 ta naggets va 3 ta tovuqli sharik - oila davrasiga.": "Большой лаваш, клаб-сэндвич, большой донер, 1 л сока, три наггетса и три куриных шарика.",
+  "2 ta pishloqli tandir lavash, katta fri, 2 ta Pepsi 0.25 l va 2 ta naggets - ikki kishilik set.": "Два лаваша из тандыра с сыром, большая порция фри, две Pepsi по 0,25 л и два наггетса.",
+  "4 ta katta doner, 2 ta katta fri, 4 ta Pepsi 0.25 l va 4 ta naggets - katta davra uchun.": "Четыре больших донера, две большие порции фри, четыре Pepsi по 0,25 л и четыре наггетса.",
+  "2 ta uy uslubidagi kotlet, 2 ta tovuqli sharik, 2 ta naggets va 2 ta Pepsi 0.25 l - ikki kishilik set.": "Две домашние котлеты, два куриных шарика, два наггетса и две Pepsi по 0,25 л.",
+};
+
+function translatedCatalogCopy(value: string, locale: string): string {
+  return (locale === "ru" && catalogueCopyRu[value]) || value;
+}
+
 const productDescriptions: Record<string, string> = {
   BIG_LAVASH: "Katta lavash: go'sht, sabzavot, fri va MAZETTO maxsus sousi.",
   CLASSIC_LAVASH: "Klassik lavash: go'sht, yangi sabzavot va maxsus sous.",
@@ -216,7 +299,7 @@ export function displayProduct(product: Product, locale = "uz"): Product {
     modifiers: product.modifiers.map((link) =>
       displayModifierLink(link, locale),
     ),
-    name: displayKnownTitle(product.name, locale),
+    name: (locale === "ru" && product.code && (catalogueNamesRu[product.code] ?? productLabelsRu[product.code])) || displayKnownTitle(product.name, locale),
     variants: product.variants.map((variant) =>
       displayVariant(variant, locale),
     ),
@@ -231,7 +314,7 @@ export function displayProduct(product: Product, locale = "uz"): Product {
   if (product.description != null) {
     nextProduct.description =
       displayKnownDescription(product.description, locale) ??
-      product.description;
+      translatedCatalogCopy(product.description, locale);
   }
 
   return nextProduct;
@@ -311,7 +394,9 @@ function displayHeroSlide(
 
   const nextSlide: HomepageHeroSlide = {
     ...slide,
-    title: displayKnownTitle(slide.title, locale),
+    title: translatedCatalogCopy(displayKnownTitle(slide.title, locale), locale),
+    ...(slide.badge ? { badge: translatedCatalogCopy(slide.badge, locale) } : {}),
+    ...(slide.ctaLabel ? { ctaLabel: translatedCatalogCopy(slide.ctaLabel, locale) } : {}),
   };
 
   if (product !== undefined) {
@@ -319,7 +404,7 @@ function displayHeroSlide(
   }
 
   if (slide.subtitle != null || product?.name) {
-    nextSlide.subtitle = slide.subtitle ?? product?.name ?? null;
+    nextSlide.subtitle = slide.subtitle ? translatedCatalogCopy(slide.subtitle, locale) : null;
   }
 
   return nextSlide;
@@ -335,7 +420,8 @@ function displayPromotion(
 
   const nextPromotion: HomepagePromotion = {
     ...promotion,
-    title: displayKnownTitle(promotion.title, locale),
+    title: translatedCatalogCopy(displayKnownTitle(promotion.title, locale), locale),
+    ...(promotion.badge ? { badge: translatedCatalogCopy(promotion.badge, locale) } : {}),
   };
 
   if (promotion.category !== undefined) {
@@ -350,7 +436,7 @@ function displayPromotion(
   if (promotion.description != null) {
     nextPromotion.description =
       displayKnownDescription(promotion.description, locale) ??
-      promotion.description;
+      translatedCatalogCopy(promotion.description, locale);
   }
 
   if (product !== undefined) {
@@ -404,7 +490,7 @@ function displayKnownTitle(value: string, locale = "uz"): string {
       value
     );
 
-  return value;
+  return translatedCatalogCopy(value, locale);
 }
 
 const productDescriptionsRu: Record<string, string> = {

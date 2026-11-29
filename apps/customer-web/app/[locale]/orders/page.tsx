@@ -8,7 +8,6 @@ import {
   orderTypeLabel,
   trackingLabel,
   trackingStatus,
-  trackingTone,
 } from "@/lib/order-tracking";
 import { useOrderUpdates } from "@/lib/use-order-updates";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
@@ -189,17 +188,16 @@ function OrdersDashboard() {
     <MotionDiv {...pageMotion} className="mx-auto grid w-full max-w-6xl gap-5 px-3 py-5 sm:px-4 sm:py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid min-w-0 gap-5">
         <div className="mf-checkout-card min-w-0 p-4 sm:p-5">
-          <p className="text-sm font-black uppercase text-[#0A7168]">{t("buyurtmani_kuzatish_909196a4")}</p>
-          <h1 className="mt-1 text-[1.65rem] font-black leading-tight text-[#17314A] sm:text-3xl">{t("buyurtmalarim_44dff903")}</h1>
+          <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtmani_kuzatish_909196a4")}</p>
+          <h1 className="mt-1 text-[1.65rem] font-black leading-tight text-[color:var(--mf-text)] sm:text-3xl">{t("buyurtmalarim_44dff903")}</h1>
           {activeOrder ? (
             <div className="mf-active-order-card mt-4 min-w-0 pt-4">
               <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
                 <div className="min-w-0">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#0A7168]/10 px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-[#0A7168]">{t("faol_buyurtma_2f3192b0")}</span>
-                    <StatusChip status={trackingStatus(activeOrder)} type={activeOrder.type} />
+                    <span className="rounded-full bg-[#0A7168]/10 px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-[color:var(--mf-ink-accent)]">{t("faol_buyurtma_2f3192b0")}</span>
                   </div>
-                  <Link className="mt-3 block break-words text-2xl font-black leading-tight text-[#07373A] transition hover:text-[#0A7168] sm:text-3xl" href={`/orders/${activeOrder.id}`}>
+                  <Link className="mt-3 block break-words text-2xl font-black leading-tight text-[color:var(--mf-text)] transition hover:text-[color:var(--mf-ink-accent)] sm:text-3xl" href={`/orders/${activeOrder.id}`}>
                     {customerOrderNumber(activeOrder.order)}
                   </Link>
                   <div className="mt-3 flex min-w-0 flex-wrap gap-2">
@@ -208,41 +206,41 @@ function OrdersDashboard() {
                   </div>
                 </div>
                 <div className="mf-active-order-total flex min-w-0 items-center justify-between gap-3 py-2 lg:block lg:text-right">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[#07373A]/58">{t("jami_52cea6a5")}</p>
-                  <p className="whitespace-nowrap text-xl font-black text-[#07373A]">{formatMoney(activeOrder.order.total, locale)}</p>
+                  <p className="text-[10px] font-black uppercase tracking-wide text-[color:var(--mf-text)]">{t("jami_52cea6a5")}</p>
+                  <p className="whitespace-nowrap text-xl font-black text-[color:var(--mf-text)]">{formatMoney(activeOrder.order.total, locale)}</p>
                 </div>
               </div>
               <OrderProgress value={activeOrder} />
               <div className="mt-5 grid min-w-0 gap-2.5">
                 {activeOrder.order.items.map((item) => (
-                  <div className="mf-active-order-item grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-sm text-[#17314A]" key={item.id}>
+                  <div className="mf-active-order-item grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-sm text-[color:var(--mf-text)]" key={item.id}>
                     <div className="min-w-0">
                       <p className="break-words font-black leading-snug">
-                        <span className="text-[#0A7168]">{Number(item.quantity)}{t("x_11f6ad8e")}</span> {localizeMenuName(item.productName, locale)}
+                        <span className="text-[color:var(--mf-ink-accent)]">{Number(item.quantity)}{t("x_11f6ad8e")}</span> {localizeMenuName(item.productName, locale)}
                       </p>
                       {item.variantName || item.modifierSnapshot?.length ? (
-                        <p className="mt-1 break-words text-xs font-semibold leading-5 text-[#586B7D]">
+                        <p className="mt-1 break-words text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
                           {[item.variantName, ...(item.modifierSnapshot?.map((modifier) => modifier.name) ?? [])].filter(Boolean).join(" · ")}
                         </p>
                       ) : null}
                     </div>
-                    <span className="shrink-0 whitespace-nowrap text-right font-black text-[#0A7168]">{formatMoney(item.totalPrice, locale)}</span>
+                    <span className="shrink-0 whitespace-nowrap text-right font-black text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
                   </div>
                 ))}
               </div>
             </div>
           ) : loading ? <div className="skeleton mt-4 h-28 rounded-xl" /> : !error ? (
-            <div className="mf-cart-row mt-5 p-6 text-sm font-semibold text-[#586B7D]">{t("hozir_faol_buyurtma_yo_q_fc800e1f")}</div>
+            <div className="mf-cart-row mt-5 p-6 text-sm font-semibold text-[color:var(--mf-muted)]">{t("hozir_faol_buyurtma_yo_q_fc800e1f")}</div>
           ) : null}
         </div>
 
         <MotionDiv {...sectionMotion} className="mf-checkout-card min-w-0 p-4 sm:p-5">
-          <h2 className="text-[1.35rem] font-black leading-tight text-[#17314A] sm:text-2xl">{t("buyurtmalar_tarixi_a538931b")}</h2>
+          <h2 className="text-[1.35rem] font-black leading-tight text-[color:var(--mf-text)] sm:text-2xl">{t("buyurtmalar_tarixi_a538931b")}</h2>
           <div className="mt-4 grid gap-3">
             {error ? (
               <div className="mf-card-soft p-8 text-center">
-                <h3 className="text-2xl font-black text-[#17314A]">{t("buyurtmalar_yuklanmadi_5dac6964")}</h3>
-                <p className="mt-2 text-sm font-semibold text-[#586B7D]">{localizeCustomerCopy(error, locale)}</p>
+                <h3 className="text-2xl font-black text-[color:var(--mf-text)]">{t("buyurtmalar_yuklanmadi_5dac6964")}</h3>
+                <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">{localizeCustomerCopy(error, locale)}</p>
                 <button className="pressable ripple mf-button-primary mt-5 px-5 py-3 font-black" onClick={() => void load()} type="button">
                   {t("qayta_urinish_422d2790")}</button>
               </div>
@@ -252,20 +250,20 @@ function OrdersDashboard() {
               <Link className="pressable mf-cart-row block min-w-0 p-4 transition hover:border-[#0B8F83]/36" href={`/orders/${order.id}`} key={order.id}>
                 <div className="grid min-w-0 gap-2 sm:flex sm:justify-between sm:gap-3">
                   <div className="min-w-0">
-                    <p className="break-words font-black leading-tight text-[#17314A]">{customerOrderNumber(order.order)}</p>
-                    <p className="mt-1 text-sm leading-5 text-[#586B7D]">
+                    <p className="break-words font-black leading-tight text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</p>
+                    <p className="mt-1 text-sm leading-5 text-[color:var(--mf-muted)]">
                       {new Date(order.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")} · {trackingLabel(trackingStatus(order), order.type, locale)}
                       {order.branch ? ` · ${order.branch.name}` : ""}
                     </p>
-                    <p className="mt-2 break-words text-sm font-semibold leading-5 text-[#586B7D]">{orderSummary(order, locale)}</p>
+                    <p className="mt-2 break-words text-sm font-semibold leading-5 text-[color:var(--mf-muted)]">{orderSummary(order, locale)}</p>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap font-black text-[#0A7168] sm:text-right">{formatMoney(order.order.total, locale)}</span>
+                  <span className="shrink-0 whitespace-nowrap font-black text-[color:var(--mf-ink-accent)] sm:text-right">{formatMoney(order.order.total, locale)}</span>
                 </div>
               </Link>
             )) : (
               <div className="mf-card-soft p-8 text-center">
-                <h3 className="text-2xl font-black text-[#17314A]">{t("hali_buyurtmalaringiz_yo_q_6a76c94d")}</h3>
-                <p className="mt-2 text-sm font-semibold text-[#586B7D]">{t("birinchi_buyurtmangiz_shu_yerda_tarixi_cb2f456d")}</p>
+                <h3 className="text-2xl font-black text-[color:var(--mf-text)]">{t("hali_buyurtmalaringiz_yo_q_6a76c94d")}</h3>
+                <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">{t("birinchi_buyurtmangiz_shu_yerda_tarixi_cb2f456d")}</p>
                 <Link className="pressable ripple mf-button-primary mt-5 inline-flex px-5 py-3 font-black" href="/menu">
                   {t("menyuni_ko_rish_cdf1cbe5")}</Link>
               </div>
@@ -276,11 +274,11 @@ function OrdersDashboard() {
 
       <aside className="grid min-w-0 content-start gap-5">
         <div className="mf-checkout-card min-w-0 p-4 sm:p-5">
-          <p className="text-sm font-bold text-[#0A7168]">{t("bonuslar_27e9996e")}</p>
-          <p className="mt-2 break-words text-3xl font-black text-[#17314A] sm:text-4xl"><AnimatedNumber value={Number(dashboard?.bonusBalance ?? 0)} /> {t("so_m_ea86286f")}</p>
+          <p className="text-sm font-bold text-[color:var(--mf-ink-accent)]">{t("bonuslar_27e9996e")}</p>
+          <p className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)] sm:text-4xl"><AnimatedNumber value={Number(dashboard?.bonusBalance ?? 0)} /> {t("so_m_ea86286f")}</p>
         </div>
         <div className="mf-checkout-card min-w-0 p-4 sm:p-5">
-          <h2 className="text-xl font-black text-[#17314A]">{t("sevimlilar_23030420")}</h2>
+          <h2 className="text-xl font-black text-[color:var(--mf-text)]">{t("sevimlilar_23030420")}</h2>
           <div className="mt-4 grid gap-3">
             {dashboard?.favorites.length ? dashboard.favorites.map(({ product }) => (
               <Link className="pressable grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-2xl bg-[#0A7168]/7 p-2" href={`/product/${product.id}`} key={product.id}>
@@ -292,11 +290,11 @@ function OrdersDashboard() {
                   src={product.imageUrl}
                 />
                 <div className="min-w-0">
-                  <p className="break-words font-bold leading-tight text-[#17314A]">{localizeMenuName(product.name, locale)}</p>
-                  <p className="mt-1 whitespace-nowrap text-sm text-[#0A7168]">{formatMoney(product.sellingPrice, locale)}</p>
+                  <p className="break-words font-bold leading-tight text-[color:var(--mf-text)]">{localizeMenuName(product.name, locale)}</p>
+                  <p className="mt-1 whitespace-nowrap text-sm text-[color:var(--mf-ink-accent)]">{formatMoney(product.sellingPrice, locale)}</p>
                 </div>
               </Link>
-            )) : <p className="text-sm text-[#586B7D]">{t("saqlangan_mahsulotlar_shu_yerda_ko_rin_78242c01")}</p>}
+            )) : <p className="text-sm text-[color:var(--mf-muted)]">{t("saqlangan_mahsulotlar_shu_yerda_ko_rin_78242c01")}</p>}
           </div>
         </div>
       </aside>
@@ -309,15 +307,6 @@ function orderSummary(order: CustomerOrder, locale: string): string {
     .slice(0, 3)
     .map((item) => `${Number(item.quantity)}x ${localizeMenuName(item.productName, locale)}`)
     .join(", ");
-}
-
-function StatusChip({ status, type }: { status: string; type: string }) {
-  const locale = useLocale();
-  return (
-    <span className="mf-status-chip" data-tone={trackingTone(status)}>
-      {trackingLabel(status, type, locale)}
-    </span>
-  );
 }
 
 function InfoChip({ label }: { label: string }) {

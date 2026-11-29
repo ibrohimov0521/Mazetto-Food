@@ -90,8 +90,11 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{
+          __html: "try{var t=localStorage.getItem('mazetto.customer.theme');if(t==='light'||t==='dark')document.documentElement.dataset.mazeTheme=t}catch{}",
+        }} />
         <NextIntlClientProvider>
           <CartProvider>{children}</CartProvider>
         </NextIntlClientProvider>

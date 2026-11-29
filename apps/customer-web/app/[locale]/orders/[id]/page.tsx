@@ -256,13 +256,12 @@ function OrderDetail() {
     <MotionDiv {...pageMotion} className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid min-w-0 gap-5">
         <section className="mf-checkout-card p-5">
-          <p className="text-sm font-black uppercase text-[#0A7168]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
-          <h1 className="mt-2 break-words text-3xl font-black text-[#17314A]">{customerOrderNumber(order.order)}</h1>
-          <p className="mt-2 text-sm font-semibold text-[#586B7D]">
-            {new Date(order.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")} · {orderTypeLabel(order.type, locale)}
+          <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
+          <h1 className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1>
+          <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">
+            {new Intl.DateTimeFormat(locale === "ru" ? "ru-RU" : "uz-UZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tashkent" }).format(new Date(order.createdAt))} · {orderTypeLabel(order.type, locale)}
           </p>
           <div className="mf-order-metrics mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Metric label={meta("status")} value={trackingLabel(trackingStatus(order), order.type, locale)} />
             <Metric label={meta("product")} value={`${itemCount} ${meta("itemUnit")}`} />
             <Metric label={meta("total")} value={formatMoney(order.order.total, locale)} />
           </div>
@@ -331,10 +330,10 @@ function OrderDetail() {
             o'rniga mijozga NIMA QILISHI aytiladi.
           */}
           {showCallToCancel ? (
-            <p className="mt-3 text-xs font-semibold leading-5 text-[#586B7D]">
+            <p className="mt-3 text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
               {t("oshxona_tayyorlashni_boshladi_bekor_qi_44e7e094")}{" "}
               {isSupportPhoneValid ? (
-                <a className="font-black underline" href={`tel:${supportPhone.href}`}>
+                <a className="inline-flex min-h-8 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
                   {supportPhone.display}
                 </a>
               ) : (
@@ -343,7 +342,7 @@ function OrderDetail() {
               {t("raqamiga_qo_ng_iroq_qiling_d3ab2be2")}</p>
           ) : null}
           {cancelError ? (
-            <p role="alert" className="mt-3 text-sm font-bold text-[#A3231D]">
+            <p role="alert" className="mt-3 text-sm font-bold text-[color:var(--mf-danger)]">
               {cancelError}
             </p>
           ) : null}
@@ -352,27 +351,27 @@ function OrderDetail() {
         <StatusHistory entries={order.order.statusHistory ?? []} type={order.type} />
 
         <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">
-          <h2 className="text-2xl font-black text-[#17314A]">{t("mahsulotlar_66e73a67")}</h2>
+          <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
           <div className="mt-4 grid gap-3">
             {order.order.items.map((item) => (
               <article className="mf-cart-row min-w-0 p-4" key={item.id}>
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="break-words font-black text-[#17314A]">{Number(item.quantity)}{t("x_11f6ad8e")}{" "}{localizeMenuName(item.productName, locale)}</h3>
-                    {item.variantName ? <p className="mt-1 text-sm font-semibold text-[#586B7D]">{localizeMenuName(item.variantName, locale)}</p> : null}
+                    <h3 className="break-words font-black text-[color:var(--mf-text)]">{Number(item.quantity)}{t("x_11f6ad8e")}{" "}{localizeMenuName(item.productName, locale)}</h3>
+                    {item.variantName ? <p className="mt-1 text-sm font-semibold text-[color:var(--mf-muted)]">{localizeMenuName(item.variantName, locale)}</p> : null}
                   </div>
-                  <span className="shrink-0 font-black text-[#0A7168]">{formatMoney(item.totalPrice, locale)}</span>
+                  <span className="shrink-0 font-black text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
                 </div>
                 {modifiersFor(item.modifierSnapshot).length ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {modifiersFor(item.modifierSnapshot).map((modifier, index) => (
-                      <span className="rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[#0A7168]" key={`${modifier.name}-${index}`}>
+                      <span className="rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[color:var(--mf-ink-accent)]" key={`${modifier.name}-${index}`}>
                         {localizeMenuName(modifier.name, locale)}
                       </span>
                     ))}
                   </div>
                 ) : null}
-                {item.notes ? <p className="mt-3 text-sm font-semibold text-[#586B7D]">{t("izoh_70aacec3")}{" "}{item.notes}</p> : null}
+                {item.notes ? <p className="mt-3 text-sm font-semibold text-[color:var(--mf-muted)]">{t("izoh_70aacec3")}{" "}{item.notes}</p> : null}
               </article>
             ))}
           </div>
@@ -381,8 +380,8 @@ function OrderDetail() {
 
       <aside className="grid min-w-0 content-start gap-5">
         <section className="mf-checkout-card p-5">
-          <h2 className="text-2xl font-black text-[#17314A]">{t("xulosa_39195b11")}</h2>
-          <div className="mt-4 grid gap-3 text-sm font-bold text-[#586B7D]">
+          <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("xulosa_39195b11")}</h2>
+          <div className="mt-4 grid gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
             <SummaryRow label={meta("branch")} value={order.branch?.name ?? meta("notSpecified")} />
             {order.branch?.address ? <SummaryRow label={meta("address")} value={order.branch.address} /> : null}
             <SummaryRow label={meta("type")} value={orderTypeLabel(order.type, locale)} />
@@ -392,17 +391,17 @@ function OrderDetail() {
         </section>
 
         <section className="mf-checkout-card p-5">
-          <h2 className="text-xl font-black text-[#17314A]">{t("to_lov_holati_61d2857b")}</h2>
+          <h2 className="text-xl font-black text-[color:var(--mf-text)]">{t("to_lov_holati_61d2857b")}</h2>
           <div className="mt-4 grid gap-2">
             {order.order.payments?.length ? order.order.payments.map((payment) => (
-              <div className="mf-cart-row p-3 text-sm font-bold text-[#17314A]" key={payment.id}>
+              <div className="mf-cart-row p-3 text-sm font-bold text-[color:var(--mf-text)]" key={payment.id}>
                 <div className="flex justify-between gap-3">
                   <span>{payment.method?.name ?? payment.methodCode ?? t("to_lov_c9187857")}</span>
-                  <span className="text-[#0A7168]">{formatMoney(payment.amount, locale)}</span>
+                  <span className="text-[color:var(--mf-ink-accent)]">{formatMoney(payment.amount, locale)}</span>
                 </div>
-                <p className="mt-1 text-xs text-[#586B7D]">{paymentStatusLabel(payment.status, locale)}</p>
+                <p className="mt-1 text-xs text-[color:var(--mf-muted)]">{paymentStatusLabel(payment.status, locale)}</p>
               </div>
-            )) : <p className="text-sm font-semibold text-[#586B7D]">{t("buyurtmani_olganda_to_lanadi_bf9044c4")}</p>}
+            )) : <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmani_olganda_to_lanadi_bf9044c4")}</p>}
           </div>
         </section>
       </aside>
@@ -462,11 +461,11 @@ function CancelDialog({
       onClose={onClose}
       aria-labelledby="cancel-order-title"
     >
-      <h2 className="text-xl font-black text-[#17314A]" id="cancel-order-title">
+      <h2 className="text-xl font-black text-[color:var(--mf-text)]" id="cancel-order-title">
         {t("buyurtmani_bekor_qilasizmi_faaa646c")}</h2>
-      <p className="mt-2 text-sm font-semibold leading-6 text-[#586B7D]">
+      <p className="mt-2 text-sm font-semibold leading-6 text-[color:var(--mf-muted)]">
         {t("bekor_qilingandan_keyin_buyurtma_qayta_5b1dd0cd")}</p>
-      <label className="mt-4 grid gap-1.5 text-sm font-semibold text-[#17314A]">
+      <label className="mt-4 grid gap-1.5 text-sm font-semibold text-[color:var(--mf-text)]">
         {t("sabab_ixtiyoriy_b5f0b2bc")}<textarea
           className="mf-input px-4 py-3"
           maxLength={300}
@@ -511,12 +510,12 @@ function StatusHistory({
     <section className="mf-checkout-card p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-[#0A7168]">
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-[color:var(--mf-ink-accent)]">
             {t("buyurtma_jurnali_878230f7")}</p>
-          <h2 className="mt-1 text-2xl font-black text-[#17314A]">
+          <h2 className="mt-1 text-2xl font-black text-[color:var(--mf-text)]">
             {t("holatlar_tarixi_3ccda5b8")}</h2>
         </div>
-        <Clock3 className="mt-1 text-[#0A7168]" size={22} aria-hidden="true" />
+        <Clock3 className="mt-1 text-[color:var(--mf-ink-accent)]" size={22} aria-hidden="true" />
       </div>
       {entries.length ? (
         <ol className="mt-5 grid gap-0">
@@ -531,27 +530,27 @@ function StatusHistory({
                 {index < entries.length - 1 ? (
                   <span className="absolute left-[13px] top-7 h-[calc(100%-18px)] w-px bg-[#0A7168]/18" />
                 ) : null}
-                <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0A7168]/10 text-[#0A7168]">
+                <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0A7168]/10 text-[color:var(--mf-ink-accent)]">
                   <CheckCircle2 size={17} aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="font-black text-[#17314A]">
+                    <p className="font-black text-[color:var(--mf-text)]">
                       {trackingLabel(entry.toStatus, type, locale)}
                     </p>
                     <time
-                      className="text-xs font-semibold text-[#586B7D]"
+                      className="text-xs font-semibold text-[color:var(--mf-muted)]"
                       dateTime={entry.createdAt}
                     >
                       {new Date(entry.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")}
                     </time>
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#586B7D]">
+                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[color:var(--mf-muted)]">
                     <UserRound size={13} aria-hidden="true" />
                     {actor}
                   </p>
                   {entry.reason ? (
-                    <p className="mt-1 text-xs text-[#586B7D]">{entry.reason}</p>
+                    <p className="mt-1 text-xs text-[color:var(--mf-muted)]">{entry.reason}</p>
                   ) : null}
                 </div>
               </li>
@@ -559,7 +558,7 @@ function StatusHistory({
           })}
         </ol>
       ) : (
-        <p className="mt-4 text-sm font-semibold text-[#586B7D]">
+        <p className="mt-4 text-sm font-semibold text-[color:var(--mf-muted)]">
           {t("holatlar_tarixi_hali_shakllanmagan_c408df23")}</p>
       )}
     </section>
@@ -569,8 +568,8 @@ function StatusHistory({
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="mf-cart-row min-w-0 p-4">
-      <p className="text-xs font-black uppercase text-[#0A7168]">{label}</p>
-      <p className="mt-2 break-words text-lg font-black text-[#17314A]">{value}</p>
+      <p className="text-xs font-black uppercase text-[color:var(--mf-ink-accent)]">{label}</p>
+      <p className="mt-2 break-words text-lg font-black text-[color:var(--mf-text)]">{value}</p>
     </div>
   );
 }
@@ -578,8 +577,8 @@ function Metric({ label, value }: { label: string; value: string }) {
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 justify-between gap-3 border-b border-[#0A7168]/12 pb-3 last:border-b-0 last:pb-0">
-      <span className="shrink-0 text-[#586B7D]">{label}</span>
-      <span className="min-w-0 break-words text-right text-[#17314A]">{value}</span>
+      <span className="shrink-0 text-[color:var(--mf-muted)]">{label}</span>
+      <span className="min-w-0 break-words text-right text-[color:var(--mf-text)]">{value}</span>
     </div>
   );
 }
