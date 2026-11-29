@@ -249,14 +249,14 @@ export function AdminCustomersPage() {
       {stats ? (
         <StatGrid>
           <InfoBox
-            description="Ko‘rish doirangiz bo‘yicha"
+            description="Butun baza bo'yicha"
             icon="users"
             label="Jami mijoz"
             tone="brand"
             value={`${stats.customers} ta`}
           />
           <InfoBox
-            description="Ko‘rish doirangiz bo‘yicha"
+            description="Butun baza bo'yicha"
             icon="globe"
             label="Online buyurtmalar"
             value={`${stats.onlineOrders} ta`}
@@ -273,7 +273,7 @@ export function AdminCustomersPage() {
              * Bu son FAQAT joriy sahifadan hisoblanadi — serverda kanal
              * bo'yicha sanoq yo'q. Tavsif buni ochiq aytadi.
              */
-            description="Shu sahifadagi bog‘langan profillar"
+            description="Faqat shu sahifadagi yozuvlar"
             icon="send"
             label="Telegram orqali"
             value={`${customers.filter((customer) => customer.telegramUserId).length} ta`}
@@ -289,7 +289,7 @@ export function AdminCustomersPage() {
             </Button>
           ) : undefined}
           description="Mijoz yozuvlari tahrirlanmaydi. Buyurtma tarixi bor mijozlar faqat anonimlashtirish yoki biznes siyosati orqali boshqariladi."
-          title="Ro‘yxatdan o‘tgan mijozlar"
+          title="Mijozlar bazasi"
         />
 
         <FilterBar>
