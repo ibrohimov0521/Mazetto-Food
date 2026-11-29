@@ -39,7 +39,7 @@
 }
 .favoriteButton[aria-pressed="true"] {
   background: #ffdf39;
-  color: var(--mf-ink-accent);
+  color: #07373a;
   border-color: #dfb708;
 }
 .backButton:hover,
@@ -47,13 +47,13 @@
 .backButton:focus-visible,
 .favoriteButton:focus-visible {
   background: #ffdf39;
-  color: var(--mf-ink-accent);
+  color: #07373a;
   border-color: #dfb708;
 }
 .backButton:active,
 .favoriteButton:active {
   background: #e4bd06;
-  color: var(--mf-ink-accent);
+  color: #07373a;
   transform: translateY(1px);
 }
 .backButton:focus-visible,
@@ -94,6 +94,18 @@
 .options :global(.mf-variant-option) {
   padding: 9px 12px;
   min-height: 52px;
+}
+.options input[type="radio"] {
+  accent-color: var(--mf-ink-accent);
+}
+.options :global(.mf-quantity-button) {
+  min-width: 40px;
+  min-height: 44px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.options :global(.mf-quantity-button:disabled) {
+  color: var(--mf-muted);
 }
 .options textarea {
   min-height: 64px;

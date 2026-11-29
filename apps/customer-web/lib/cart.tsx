@@ -11,6 +11,7 @@ import {
 import { apiFetch, getApiBaseUrl } from "./api";
 import { customerProfileForStorage } from "./customer-session-storage.mjs";
 import { cartItemTotal } from "./cart-item-total.mjs";
+import { formatCustomerNumber } from "./customer-display";
 import { guestApiFetch } from "./guest-addresses";
 import {
   isDeliveryLocation,
@@ -567,11 +568,7 @@ export function formatMoney(value: string | number, locale = "uz"): string {
   const amount = Number(value || 0);
   if (!Number.isFinite(amount)) return "—";
   const currency = locale === "ru" ? "сум" : "so'm";
-  const number = new Intl.NumberFormat("en-US")
-    .formatToParts(amount)
-    .map(({ type, value }) => type === "group" ? "\u00a0" : type === "decimal" ? "," : value)
-    .join("");
-  return number + " " + currency;
+  return formatCustomerNumber(amount) + " " + currency;
 }
 
 export function cartItemKey(item: {

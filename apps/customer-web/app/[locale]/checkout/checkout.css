@@ -47,7 +47,7 @@
   color: var(--mf-gold);
 }
 .mf-checkout-heading .mf-progress-number {
-  color: var(--mf-ink-accent);
+  color: #07373a;
 }
 .mf-checkout-heading
   .mf-checkout-progress

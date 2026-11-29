@@ -8,6 +8,19 @@ import type {
   ProductVariant,
 } from "./types";
 
+const customerNumberFormat = new Intl.NumberFormat("en-US");
+
+export function formatCustomerNumber(amount: number): string {
+  return customerNumberFormat
+    .formatToParts(amount)
+    .map(({ type, value }) => {
+      if (type === "group") return "\u00a0";
+      if (type === "decimal") return ",";
+      return value;
+    })
+    .join("");
+}
+
 const categoryLabels: Record<string, string> = {
   LAVASH: "Lavashlar",
   CHICKEN_LAVASH: "Tovuqli lavash",

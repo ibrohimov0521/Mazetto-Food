@@ -855,10 +855,10 @@ img {
 }
 
 .mf-product-config {
-  border: 1px solid rgba(245, 245, 239, 0.72);
+  border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-surface);
-  background: var(--mf-ivory);
-  color: #17314a;
+  background: var(--mf-card);
+  color: var(--mf-text);
   box-shadow: var(--mf-shadow);
 }
 
@@ -949,9 +949,9 @@ img {
 }
 
 .mf-option-row {
-  border: 1px solid rgba(10, 79, 85, 0.12);
+  border: 1px solid var(--mf-border);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.76);
+  background: var(--mf-control-bg);
   box-shadow: none;
 }
 

@@ -862,6 +862,7 @@ function CheckoutFlow() {
         </aside>
       </div>
       <OrderActionBar
+        placement="checkout"
         total={total}
         totalLabel={
           loadingQuote ? "Hisoblanmoqda..." : quote ? "Jami" : "Mahsulotlar"
