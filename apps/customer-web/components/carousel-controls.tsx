@@ -122,7 +122,8 @@ export function ScrollCarousel({ label, itemCount, children, trackClassName, cla
     const maximum = track.scrollWidth - track.clientWidth;
     if (maximum < 2) return;
     const current = track.scrollLeft;
-    const origin = track.getBoundingClientRect().left;
+    const scrollPadding = Number.parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0;
+    const origin = track.getBoundingClientRect().left + track.clientLeft + scrollPadding;
     const stops = [...track.children].map((item) => item.getBoundingClientRect().left - origin + current);
     const next = direction === 1
       ? (current >= maximum - 2 ? 0 : stops.find((stop) => stop > current + 2) ?? maximum)
