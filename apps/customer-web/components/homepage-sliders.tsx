@@ -1,131 +1,158 @@
 "use client";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ScrollCarousel } from "./carousel-controls";
 import { MediaImage } from "./media-image";
-import { MotionDiv, sectionMotion } from "./motion-primitives";
-import { formatMoney } from "../lib/cart";
+import { formatCustomerNumber } from "../lib/customer-display";
+import "./homepage-sliders.css";
 import type { HomepageHeroSlide, HomepagePromotion, Product } from "../lib/types";
 
-export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading }: {
+export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
   slides: HomepageHeroSlide[];
   fallbackProduct: Product | undefined;
-  menuHref: string;
   loading: boolean;
 }) {
-  const locale = useLocale();
   const t = useTranslations("Customer");
-  const [activeIndex, setActiveIndex] = useState(0);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const safeSlides = useMemo(() => slides.filter((slide) => slide.title), [slides]);
-  const activeSlide = safeSlides[activeIndex] ?? safeSlides[0];
+  const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const photos = slides.filter((slide) => slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl);
 
-  function goTo(index: number) {
-    if (!safeSlides.length) return;
-    setActiveIndex((index + safeSlides.length) % safeSlides.length);
+  if (!photos.length && fallbackProduct?.imageUrl) {
+    photos.push({
+      id: fallbackProduct.id,
+      title: fallbackProduct.name,
+      imageUrl: fallbackProduct.imageUrl,
+      sortOrder: 0,
+    });
   }
 
-  const product = activeSlide?.product ?? fallbackProduct;
-  const title = activeSlide?.title ?? fallbackProduct?.name ?? "MAZETTO FOOD";
-  const imageUrl = activeSlide?.imageUrl ?? product?.imageUrl;
-  const subtitle = activeSlide?.subtitle?.trim() || "";
-  const href = activeSlide?.targetUrl ?? (activeSlide?.product ? `/product/${activeSlide.product.id}` : menuHref);
+  useEffect(() => {
+    if (opened && dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
+  }, [opened]);
 
   return (
-    <section aria-label={t("mazetto_taomlari_c11c4a49")} aria-roledescription={t("karusel_89b47e15")} className="mf-home-hero mf-hero-restored" data-home-slider>
-      <div className="mf-hero-copy">
-        <p className="mf-hero-eyebrow">{activeSlide?.badge || t("mazetto_food_2300a7ce")}</p>
-        <h1 aria-live="polite">{title}</h1>
-        {subtitle ? <p className="mf-hero-description">{subtitle}</p> : null}
-        <div className="mf-hero-actions">
-        <Link className="pressable mf-button-primary mf-home-order-cta" href={href}>
-          {activeSlide?.ctaLabel ?? t("buyurtma_berish_35f24ff1")}
-        </Link>
-        {product ? <p className="mf-hero-price">{formatMoney(product.sellingPrice, locale)}</p> : null}
-        </div>
-      </div>
-      <div className="mf-home-hero-media" onTouchStart={(event) => {
-        const touch = event.touches[0];
-        touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
-      }} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={(event) => {
-        const start = touchStart.current;
-        const end = event.changedTouches[0];
-        touchStart.current = null;
-        if (!start || !end) return;
-        const dx = end.clientX - start.x;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(end.clientY - start.y)) goTo(activeIndex + (dx < 0 ? 1 : -1));
-      }}>
-        {loading ? <div className="skeleton h-full" /> : <MediaImage
-          alt={product?.name ?? title}
-          aspectClassName="h-full"
-          fit="cover"
-          priority
-          sizes="(max-width: 767px) 55vw, (max-width: 1152px) 55vw, 616px"
-          src={imageUrl}
-        />}
-      </div>
-      {safeSlides.length > 1 ? (
-        <div className="mf-hero-navigation">
-          <button aria-label={t("oldingi_slayd_f6129426")} className="mf-slider-arrow" onClick={() => goTo(activeIndex - 1)} type="button">
-            <ChevronLeft aria-hidden="true" size={20} />
-          </button>
-          <span className="mf-hero-count" aria-hidden="true">{(activeIndex % safeSlides.length) + 1} / {safeSlides.length}</span>
-          <button aria-label={t("keyingi_slayd_98327368")} className="mf-slider-arrow" onClick={() => goTo(activeIndex + 1)} type="button">
-            <ChevronRight aria-hidden="true" size={20} />
-          </button>
-        </div>
+    <>
+      <h1 className="sr-only">Mazetto Food</h1>
+      {loading || photos.length ? (
+        <ScrollCarousel
+          controls={false}
+          itemCount={photos.length}
+          label={t("mazetto_taomlari_c11c4a49")}
+          trackClassName="mf-story-track no-scrollbar"
+        >
+          {loading && !photos.length ? (
+            <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
+          ) : photos.map((slide, index) => (
+            <button
+              aria-label={t("openPhoto", { title: slide.title })}
+              aria-haspopup="dialog"
+              className="mf-story-preview"
+              key={slide.id}
+              onClick={() => setOpened(slide)}
+              type="button"
+            >
+              <MediaImage
+                alt=""
+                aspectClassName="h-full"
+                fallbackLabel={slide.title}
+                priority={index === 0}
+                src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
+                mobileSrc={slide.mobileImageUrl}
+                mobileSizes="44vw"
+                sizes="(max-width: 639px) 44vw, (max-width: 1023px) 28vw, 212px"
+              />
+            </button>
+          ))}
+        </ScrollCarousel>
       ) : null}
-    </section>
+      {opened ? (
+        <dialog
+          aria-label={opened.title}
+          className="mf-story-dialog"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
+          onClose={() => setOpened(null)}
+          ref={dialogRef}
+        >
+          <div className="mf-story-viewer">
+            <button
+              aria-label={t("yopish_483046a0")}
+              className="mf-story-close"
+              onClick={() => dialogRef.current?.close()}
+              type="button"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            <MediaImage
+              alt={opened.title}
+              aspectClassName="mf-story-image"
+              eager
+              fit="contain"
+              fallbackLabel={opened.title}
+              mobileSrc={opened.mobileImageUrl}
+              sizes="(max-width: 767px) 92vw, 704px"
+              src={opened.imageUrl || opened.mobileImageUrl || opened.product?.imageUrl}
+            />
+          </div>
+        </dialog>
+      ) : null}
+    </>
   );
 }
 
 export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[] }) {
   const t = useTranslations("Customer");
-  if (!promotions.length) {
-    return null;
-  }
+  if (!promotions.length) return null;
 
   return (
-    <MotionDiv {...sectionMotion} className="mx-auto max-w-6xl px-4 pb-8">
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <p className="mf-section-link text-sm font-black uppercase">{t("aksiyalar_0f33a44b")}</p>
-          <h2 className="mf-section-heading">{t("bugungi_foydali_takliflar_af6908f4")}</h2>
-        </div>
-        <Link className="pressable mf-section-link text-sm font-black" href="/menu">{t("menyuga_o_tish_cd33f01c")}</Link>
-      </div>
-      <div className="no-scrollbar flex max-w-full snap-x gap-3 overflow-x-auto pb-2">
+    <div className="mf-offers mx-auto max-w-6xl px-4 pb-8">
+      <h2 className="mf-section-heading mb-3">{t("aksiyalar_0f33a44b")}</h2>
+      <ScrollCarousel
+        itemCount={promotions.length}
+        label={t("aksiyalar_0f33a44b")}
+        trackClassName="mf-offers-track no-scrollbar"
+      >
         {promotions.map((promotion) => {
-          const href = promotion.targetUrl ?? (promotion.product ? `/product/${promotion.product.id}` : promotion.category ? `/menu?category=${promotion.category.id}` : "/menu");
+          const href = promotion.targetUrl || (promotion.product
+            ? "/product/" + promotion.product.id
+            : promotion.category ? "/menu?category=" + encodeURIComponent(promotion.category.id) : "/menu");
+          const imageUrl = promotion.imageUrl || promotion.mobileImageUrl || promotion.product?.imageUrl || promotion.category?.imageUrl;
+          const percent = Number(promotion.discountPercent);
+          const badge = promotion.badge?.trim() || (percent > 0 && percent <= 100
+            ? t("promotionDiscount", { percent: formatCustomerNumber(percent) })
+            : null);
+          const description = promotion.description?.trim();
           return (
-            <Link className="mf-promotion grid w-[min(19rem,82vw)] shrink-0 snap-start overflow-hidden rounded-2xl border border-white/20 bg-[#08686a] sm:w-[24rem] sm:grid-cols-[minmax(0,1fr)_9rem]" href={href} key={promotion.id}>
-              <div className="min-w-0 p-4">
-                {promotion.badge ?? promotion.discountPercent ? (
-                  <span className="mazetto-glass-chip inline-flex rounded-full px-3 py-1.5 text-xs font-black text-[#67E8F9]">
-                    {promotion.badge ?? `${Number(promotion.discountPercent)}% chegirma`}
+            <div className="mf-offer-slide" key={promotion.id}>
+              <Link className="mf-offer" data-has-artwork={Boolean(imageUrl)} href={href}>
+                <div className="mf-offer-copy">
+                  {badge ? <span className="mf-offer-badge">{badge}</span> : null}
+                  <h3>{promotion.title}</h3>
+                  {description ? <p>{description}</p> : null}
+                  <span className="mf-offer-action">
+                    {promotion.ctaLabel || t("ko_rish_daae90c2")}
+                    <ArrowRight aria-hidden="true" size={16} />
                   </span>
+                </div>
+                {imageUrl ? (
+                  <MediaImage
+                    alt=""
+                    aspectClassName="mf-offer-art"
+                    mobileSizes="calc(100vw - 36px)"
+                    mobileSrc={promotion.mobileImageUrl}
+                    sizes="(max-width: 767px) calc(100vw - 36px), (max-width: 1152px) 23vw, 246px"
+                    src={imageUrl}
+                  />
                 ) : null}
-                <h3 className="mt-3 text-xl font-black text-white">{promotion.title}</h3>
-                <p className="mt-2 line-clamp-2 text-sm leading-6 text-white/60">
-                  {promotion.description ?? promotion.product?.name ?? t("cheklangan_muddatli_taklif_df44e842")}
-                </p>
-                <span className="mt-4 inline-flex text-sm font-black text-[#67E8F9]">
-                  {promotion.ctaLabel ?? t("ko_rish_daae90c2")}
-                </span>
-              </div>
-              <MediaImage
-                alt={promotion.title}
-                aspectClassName="h-40 sm:h-full"
-                className="h-full"
-                sizes="160px"
-                src={promotion.imageUrl ?? promotion.product?.imageUrl ?? promotion.category?.imageUrl}
-              />
-            </Link>
+              </Link>
+            </div>
           );
         })}
-      </div>
-    </MotionDiv>
+      </ScrollCarousel>
+    </div>
   );
 }

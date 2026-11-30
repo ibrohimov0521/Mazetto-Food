@@ -12,7 +12,7 @@ export default function HomepageContentPage() {
           { label: "Katalog" },
           { label: "Bosh sahifa" },
         ]}
-        description="Mijoz saytining hero slaydlari va aksiyalari — o'zgarishlar darhol ko'rinadi"
+        description="Mijoz saytining bosh sahifasidagi galereya rasmlari va aksiyalarini boshqaring."
         title="Bosh sahifa va aksiyalar"
       />
       <AdminHomepagePage />

@@ -68,6 +68,7 @@ export type HomepageHeroSlide = {
   title: string;
   subtitle?: string | null;
   imageUrl?: string | null;
+  mobileImageUrl?: string | null;
   ctaLabel?: string | null;
   targetUrl?: string | null;
   badge?: string | null;
@@ -80,6 +81,7 @@ export type HomepagePromotion = {
   title: string;
   description?: string | null;
   imageUrl?: string | null;
+  mobileImageUrl?: string | null;
   ctaLabel?: string | null;
   targetUrl?: string | null;
   badge?: string | null;

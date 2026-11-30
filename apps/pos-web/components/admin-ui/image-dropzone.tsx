@@ -16,7 +16,7 @@ const ACCEPTED_TYPES = new Set([
 const MAX_BYTES = 5 * 1024 * 1024;
 
 type UploadResponse = { url: string; objectName: string };
-type ImageProfile = "product" | "hero" | "promotion";
+type ImageProfile = "product" | "homepageDesktop" | "homepageMobile" | "homepagePhotoDesktop" | "homepagePhotoMobile";
 type ImageDimensions = { width: number; height: number };
 
 const PROFILE_COPY: Record<
@@ -34,19 +34,29 @@ const PROFILE_COPY: Record<
     minimum: { width: 600, height: 450 },
     ratio: "aspect-[4/3]",
   },
-  hero: {
-    label: "Hero slayd rasmi",
-    recommendation:
-      "Tavsiya: 1600 × 900 px (16:9). Muhim obyektni markazga qo'ying.",
-    minimum: { width: 1200, height: 675 },
-    ratio: "aspect-[16/9]",
+  homepageDesktop: {
+    label: "Kompyuter rasmi",
+    recommendation: "Tavsiya 1200 × 1200 px (1:1).",
+    minimum: { width: 800, height: 800 },
+    ratio: "aspect-square",
   },
-  promotion: {
-    label: "Aksiya rasmi",
-    recommendation:
-      "Tavsiya: 1200 × 900 px (4:3). Muhim matn va obyekt markazda bo'lsin.",
-    minimum: { width: 600, height: 450 },
-    ratio: "aspect-[4/3]",
+  homepageMobile: {
+    label: "Telefon rasmi",
+    recommendation: "Tavsiya 960 × 540 px (16:9).",
+    minimum: { width: 640, height: 360 },
+    ratio: "aspect-video",
+  },
+  homepagePhotoDesktop: {
+    label: "Kompyuter rasmi",
+    recommendation: "Tavsiya 1200 × 1500 px (4:5).",
+    minimum: { width: 800, height: 800 },
+    ratio: "aspect-[4/5]",
+  },
+  homepagePhotoMobile: {
+    label: "Telefon rasmi",
+    recommendation: "Tavsiya 720 × 900 px (4:5).",
+    minimum: { width: 640, height: 360 },
+    ratio: "aspect-[4/5]",
   },
 };
 
@@ -71,14 +81,21 @@ export function ImageDropzone({
   value,
   folder = "products",
   imageProfile = "product",
+  disabled = false,
+  showPreview = true,
+  onUploadStateChange,
   onUploaded,
 }: {
   value: string;
   folder?: "products" | "categories" | "homepage";
   imageProfile?: ImageProfile;
+  disabled?: boolean;
+  showPreview?: boolean;
+  onUploadStateChange?: (uploading: boolean) => void;
   onUploaded: (url: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const uploadInProgress = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +109,7 @@ export function ImageDropzone({
 
   const upload = useCallback(
     async (file: File) => {
+      if (disabled || uploadInProgress.current) return;
       setError(null);
 
       if (!ACCEPTED_TYPES.has(file.type)) {
@@ -106,30 +124,23 @@ export function ImageDropzone({
         return;
       }
 
-      let nextDimensions: ImageDimensions;
-      try {
-        nextDimensions = await readImageDimensions(file);
-      } catch (caught) {
-        setError(
-          caught instanceof Error ? caught.message : "Rasmni o'qib bo'lmadi",
-        );
-        return;
-      }
-
-      if (
-        nextDimensions.width < copy.minimum.width ||
-        nextDimensions.height < copy.minimum.height
-      ) {
-        setError(
-          `Rasm juda kichik. Kamida ${copy.minimum.width} × ${copy.minimum.height} px bo'lishi kerak.`,
-        );
-        return;
-      }
-
-      setDimensions(nextDimensions);
+      uploadInProgress.current = true;
       setUploading(true);
+      onUploadStateChange?.(true);
 
       try {
+        const nextDimensions = await readImageDimensions(file);
+        if (
+          nextDimensions.width < copy.minimum.width ||
+          nextDimensions.height < copy.minimum.height
+        ) {
+          setError(
+            `Rasm juda kichik. Kamida ${copy.minimum.width} × ${copy.minimum.height} px bo'lishi kerak.`,
+          );
+          return;
+        }
+        setDimensions(nextDimensions);
+
         const session = readSession();
         const response = await fetch(
           `${getApiBaseUrl()}/uploads/image?folder=${folder}`,
@@ -165,15 +176,17 @@ export function ImageDropzone({
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : "Yuklab bo'lmadi");
       } finally {
+        uploadInProgress.current = false;
         setUploading(false);
+        onUploadStateChange?.(false);
       }
     },
-    [copy.minimum.height, copy.minimum.width, folder, onUploaded],
+    [copy.minimum.height, copy.minimum.width, disabled, folder, onUploaded, onUploadStateChange],
   );
 
   return (
     <div className="flex flex-col gap-2">
-      {value ? (
+      {value && showPreview ? (
         <div
           className={`relative w-full overflow-hidden rounded-mz-card border border-mz-border bg-mz-surface-sunken ${copy.ratio}`}
         >
@@ -223,6 +236,12 @@ export function ImageDropzone({
           <img
             alt=""
             className="h-14 w-14 shrink-0 rounded-mz-control border border-mz-border object-cover"
+            onLoad={(event) =>
+              setDimensions({
+                width: event.currentTarget.naturalWidth,
+                height: event.currentTarget.naturalHeight,
+              })
+            }
             src={value}
           />
         ) : (
@@ -231,14 +250,14 @@ export function ImageDropzone({
           </span>
         )}
 
-        <div className="min-w-[12rem] flex-1">
+        <div className="min-w-0 flex-1 basis-36">
           <p className="text-[13px] text-mz-text-muted" id={describedBy}>
             {copy.recommendation} PNG, JPEG, WebP yoki GIF — 5 MB gacha.
           </p>
           <p className="mt-1 text-[12px] text-mz-text-faint">
             {dimensions
               ? `${dimensions.width} × ${dimensions.height} px · ${copy.label}`
-              : "Yuklashdan oldin piksel sifati tekshiriladi."}
+              : `Kamida ${copy.minimum.width} × ${copy.minimum.height} px.`}
           </p>
           {error ? (
             <p
@@ -251,6 +270,8 @@ export function ImageDropzone({
         </div>
 
         <Button
+          disabled={disabled}
+          aria-label={copy.label + " uchun fayl tanlash"}
           isLoading={uploading}
           onClick={() => inputRef.current?.click()}
           variant="ghost"
@@ -261,6 +282,8 @@ export function ImageDropzone({
         <input
           accept={ACCEPTED}
           className="hidden"
+          disabled={disabled || uploading}
+          tabIndex={-1}
           onChange={(event) => {
             const file = event.target.files?.[0];
 

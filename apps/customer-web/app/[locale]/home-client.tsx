@@ -1,11 +1,11 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Link, useRouter } from "@/i18n/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
-import { HomepageHeroSlider, PromotionSlider } from "@/components/homepage-sliders";
+import { HomepagePhotoRail, PromotionSlider } from "@/components/homepage-sliders";
 import { MediaImage } from "@/components/media-image";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { ProductCard } from "@/components/product-card";
@@ -23,7 +23,6 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadVersion = useRef(0);
-  const categoryScrollerRef = useRef<HTMLDivElement>(null);
   // Skips re-rendering every card when the background refresh matches what was
   // server-rendered, which is the common case behind the five-minute revalidate.
   const renderedRef = useRef(
@@ -85,7 +84,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   return (
     <SiteShell>
       <MotionDiv {...pageMotion} className="mx-auto w-full max-w-6xl px-3 pb-3 pt-4 sm:px-4 lg:pt-5">
-        <HomepageHeroSlider fallbackProduct={heroProduct} loading={loading} menuHref="/menu" slides={home.heroSlides} />
+        <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
       </MotionDiv>
 
       {loadError ? (
@@ -100,29 +99,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
       ) : null}
 
       <MotionDiv {...sectionMotion} className="mx-auto w-full max-w-6xl px-4 pb-8">
-        <div className="mf-home-category-shell">
-          <button aria-label={t("oldingi_kategoriyalar_8b994d94")} className="mf-home-category-arrow mf-home-category-arrow-prev" onClick={() => scrollCategories(categoryScrollerRef.current, -1)} type="button">
-            <ChevronLeft aria-hidden="true" size={20} />
-          </button>
-          <div className="no-scrollbar mf-home-category-row flex max-w-full gap-2.5 overflow-x-auto pb-2 sm:gap-3" ref={categoryScrollerRef}>
-            {loading ? Array.from({ length: 5 }, (_, index) => <div className="skeleton mf-home-category-card-skeleton shrink-0" key={index} />) : categories.map((category) => (
-              <Link className="pressable ripple mf-home-category-card shrink-0" href={`/menu?category=${category.id}`} key={category.id}>
-                <MediaImage
-                  alt={category.name}
-                  aspectClassName="h-20 w-20"
-                  className="rounded-md"
-                  fallbackLabel={category.name}
-                  sizes="80px"
-                  src={categoryImage(category)}
-                />
-                <span>{category.name}</span>
-              </Link>
-            ))}
-          </div>
-          <button aria-label={t("keyingi_kategoriyalar_0132aad5")} className="mf-home-category-arrow mf-home-category-arrow-next" onClick={() => scrollCategories(categoryScrollerRef.current, 1)} type="button">
-            <ChevronRight aria-hidden="true" size={20} />
-          </button>
-        </div>
+        <CategoryLoop categories={categories} loading={loading} />
       </MotionDiv>
 
       <PromotionSlider promotions={home.promotions} />
@@ -146,9 +123,97 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   );
 }
 
-function scrollCategories(element: HTMLDivElement | null, direction: -1 | 1) {
-  if (!element) return;
-  element.scrollBy({ left: direction * Math.max(element.clientWidth * 0.72, 220), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+function CategoryLoop({ categories, loading }: { categories: Category[]; loading: boolean }) {
+  const t = useTranslations("Customer");
+  const router = useRouter();
+  const track = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLDivElement>(null);
+  const repeat = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const rotation = useCarouselRotation(overflow, () => {}, null);
+
+  useEffect(() => {
+    const rail = track.current;
+    const group = first.current;
+    if (!rail || !group) return;
+    const observer = new ResizeObserver(() => {
+      setOverflow(!loading && group.offsetWidth > rail.clientWidth + 2);
+    });
+    observer.observe(rail);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [loading]);
+
+  useEffect(() => {
+    const rail = track.current;
+    const group = first.current;
+    const copy = repeat.current;
+    if (!rotation.rotating || !rail || !group || !copy) return;
+
+    let frame = 0;
+    let previousTime: number | undefined;
+    let position = rail.scrollLeft;
+
+    function advance(now: number) {
+      if (!rail || !group || !copy) return;
+      const period = copy.offsetLeft - group.offsetLeft;
+      if (previousTime !== undefined && period > 0) {
+        if (Math.abs(rail.scrollLeft - position) > 1.5) position = rail.scrollLeft;
+        position = (position + Math.min(50, now - previousTime) * 0.024) % period;
+        rail.scrollLeft = position;
+      }
+      previousTime = now;
+      frame = window.requestAnimationFrame(advance);
+    }
+
+    frame = window.requestAnimationFrame(advance);
+    return () => window.cancelAnimationFrame(frame);
+  }, [rotation.rotating]);
+
+  function tile(category: Category) {
+    return (
+      <>
+        <MediaImage
+          alt=""
+          aspectClassName="h-20 w-20"
+          className="rounded-md"
+          fallbackLabel={category.name}
+          sizes="80px"
+          src={categoryImage(category)}
+        />
+        <span>{category.name}</span>
+      </>
+    );
+  }
+
+  return (
+    <section aria-label={t("categoryCarousel")} ref={rotation.ref} {...rotation.events}>
+      {overflow ? (
+        <button className="sr-only focus:not-sr-only" onClick={rotation.toggle} type="button">
+          {t(rotation.playing ? "carouselPause" : "carouselPlay")}
+        </button>
+      ) : null}
+      <div className="mf-category-loop no-scrollbar" ref={track}>
+        <div className="mf-category-loop-group" ref={first}>
+          {loading ? Array.from({ length: 5 }, (_, index) => <div className="mf-home-category-card-skeleton skeleton" key={index} />) :
+            categories.map((category) => (
+              <Link className="mf-home-category-card" href={"/menu?category=" + encodeURIComponent(category.id)} key={category.id}>
+                {tile(category)}
+              </Link>
+            ))}
+        </div>
+        {overflow ? (
+          <div aria-hidden="true" className="mf-category-loop-group" ref={repeat}>
+            {categories.map((category) => (
+              <div className="mf-home-category-card" key={category.id} onClick={() => router.push("/menu?category=" + encodeURIComponent(category.id))}>
+                {tile(category)}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
 }
 
 function categoryImage(category: Category): string {

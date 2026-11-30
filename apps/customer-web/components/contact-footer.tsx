@@ -34,11 +34,11 @@ export function ContactFooter({ showProfile = false }: { showProfile?: boolean }
               matn sifatida ko'rsatish to'g'riroq.
             */}
             {isSupportPhoneValid ? (
-              <a className={styles.link} href={`tel:${supportPhone.href}`}>
+              <a className={styles.link} data-contact-phone href={`tel:${supportPhone.href}`}>
                 <Phone aria-hidden="true" size={17} /><span>{supportPhone.display}</span>
               </a>
             ) : (
-              <span className={styles.link}>
+              <span className={styles.link} data-contact-phone>
                 <Phone aria-hidden="true" size={17} /><span>{supportPhone.display}</span>
               </span>
             )}

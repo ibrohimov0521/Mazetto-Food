@@ -1,12 +1,14 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { forwardRef, useMemo, useState } from "react";
 import { productImage, sourceMenuImage } from "../lib/cart";
 
 type MediaImageProps = {
   alt: string;
   src?: string | null | undefined;
+  mobileSrc?: string | null | undefined;
+  mobileSizes?: string | undefined;
   aspectClassName?: string;
   className?: string;
   imageClassName?: string;
@@ -17,16 +19,19 @@ type MediaImageProps = {
   fallbackLabel?: string;
 };
 
+const mobileMedia = "(max-width: 767px)";
 const mediaOrigin = process.env.NEXT_PUBLIC_MEDIA_URL?.replace(/\/$/, "");
 
 export const MediaImage = forwardRef<HTMLDivElement, MediaImageProps>(function MediaImage(props, ref) {
   // A source change resets loading atomically, including when an image is already cached.
-  return <MediaImageContent {...props} key={props.src ?? "missing"} ref={ref} />;
+  return <MediaImageContent {...props} key={JSON.stringify([props.src, props.mobileSrc])} ref={ref} />;
 });
 
 const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function MediaImageContent({
   alt,
   src,
+  mobileSrc,
+  mobileSizes,
   aspectClassName = "aspect-[4/3]",
   className = "",
   imageClassName = "",
@@ -38,13 +43,24 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
 }: MediaImageProps, ref) {
   const [loaded, setLoaded] = useState(priority || eager);
   const [failed, setFailed] = useState(false);
+  const [mobileFailed, setMobileFailed] = useState(false);
   const [useSourceFallback, setUseSourceFallback] = useState(false);
   const resolvedSrc = useMemo(() => productImage(src), [src]);
   const sourceFallbackSrc = useMemo(() => sourceMenuImage(src), [src]);
   const activeSrc = useSourceFallback && sourceFallbackSrc ? sourceFallbackSrc : resolvedSrc;
   const canUseNextImage = isNextImageCompatible(activeSrc);
+  const resolvedMobile = productImage(mobileSrc);
+  const hasMobileSource = Boolean(resolvedMobile && resolvedMobile !== activeSrc && !mobileFailed);
+  const mobileSrcSet = hasMobileSource && isNextImageCompatible(resolvedMobile)
+    ? getImageProps({ alt, fill: true, sizes: mobileSizes ?? sizes, src: resolvedMobile }).props.srcSet ?? resolvedMobile
+    : resolvedMobile;
 
   function handleImageError() {
+    if (hasMobileSource && window.matchMedia(mobileMedia).matches) {
+      setMobileFailed(true);
+      return;
+    }
+
     if (!useSourceFallback && sourceFallbackSrc) {
       setLoaded(false);
       setUseSourceFallback(true);
@@ -54,6 +70,32 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
     setFailed(true);
   }
 
+  const image = canUseNextImage ? (
+    <Image
+      alt={alt}
+      className={`transition-opacity duration-300 ease-out ${fit === "cover" ? "object-cover" : "object-contain"} ${loaded ? "opacity-100" : "opacity-0"} ${imageClassName}`}
+      fetchPriority={priority ? "high" : "auto"}
+      fill
+      loading={priority || eager ? "eager" : "lazy"}
+      onError={handleImageError}
+      onLoad={() => setLoaded(true)}
+      priority={priority && !hasMobileSource}
+      sizes={sizes}
+      src={activeSrc}
+    />
+  ) : (
+    <img
+      alt={alt}
+      decoding="async"
+      fetchPriority={priority ? "high" : "auto"}
+      className={`h-full w-full transition-opacity duration-300 ease-out ${fit === "cover" ? "object-cover" : "object-contain"} ${loaded ? "opacity-100" : "opacity-0"} ${imageClassName}`}
+      loading={priority || eager ? "eager" : "lazy"}
+      onError={handleImageError}
+      onLoad={() => setLoaded(true)}
+      src={activeSrc}
+    />
+  );
+
   return (
     <div
       className={`relative overflow-hidden ${aspectClassName} ${className}`}
@@ -62,31 +104,12 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
       {!loaded && !failed ? <div className="skeleton absolute inset-0" /> : null}
       {failed || !activeSrc ? (
         <MediaFallback label={fallbackLabel} />
-      ) : canUseNextImage ? (
-        <Image
-          alt={alt}
-          className={`transition-opacity duration-300 ease-out ${fit === "cover" ? "object-cover" : "object-contain"} ${loaded ? "opacity-100" : "opacity-0"} ${imageClassName}`}
-          fetchPriority={priority ? "high" : "auto"}
-          fill
-          loading={priority || eager ? "eager" : "lazy"}
-          onError={handleImageError}
-          onLoad={() => setLoaded(true)}
-          priority={priority}
-          sizes={sizes}
-          src={activeSrc}
-        />
-      ) : (
-        <img
-          alt={alt}
-          decoding="async"
-          fetchPriority={priority ? "high" : "auto"}
-          className={`h-full w-full transition-opacity duration-300 ease-out ${fit === "cover" ? "object-cover" : "object-contain"} ${loaded ? "opacity-100" : "opacity-0"} ${imageClassName}`}
-          loading={priority || eager ? "eager" : "lazy"}
-          onError={handleImageError}
-          onLoad={() => setLoaded(true)}
-          src={activeSrc}
-        />
-      )}
+      ) : mobileSrc ? (
+        <picture>
+          {hasMobileSource ? <source media={mobileMedia} sizes={mobileSizes ?? sizes} srcSet={mobileSrcSet} /> : null}
+          {image}
+        </picture>
+      ) : image}
     </div>
   );
 });

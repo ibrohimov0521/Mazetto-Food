@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useHorizontalDrag } from "@/lib/use-horizontal-drag";
 import { ProductCard } from "./product-card";
 import { MotionDiv, pageMotion } from "./motion-primitives";
 import { apiFetch } from "../lib/api";
@@ -22,6 +23,7 @@ export function CustomerMenuSections({
 }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
+  const drag = useHorizontalDrag();
   const displayTitle =
     title === undefined ? t("menyu_e4bc6451") : localizeCustomerCopy(title, locale);
   const [categories, setCategories] = useState<Category[]>(() => sortSetsFirst((initial?.categories ?? []).map((category) => displayCategory(category, locale))));
@@ -218,11 +220,11 @@ export function CustomerMenuSections({
 
       {!loading && menuSections.length ? (
         <div className="mf-menu-sticky sticky z-10 -mx-4 mt-3 min-w-0 px-4 pb-2" data-menu-category-nav="true" ref={categoryNavRef}>
-          <div className="no-scrollbar mf-category-strip flex w-full min-w-0 max-w-full gap-2 overflow-x-auto rounded-[1.25rem] p-1.5" ref={tabScrollerRef}>
+          <div className="no-scrollbar mf-category-strip flex w-full min-w-0 max-w-full gap-2 overflow-x-auto py-1" ref={tabScrollerRef} {...drag}>
             {menuSections.map(({ category }) => (
               <button
                 aria-pressed={activeCategoryId === category.id}
-                className={tabClass(activeCategoryId === category.id)}
+                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold"
                 key={category.id}
                 onClick={() => scrollToCategory(category.id)}
                 ref={(element) => setTabRef(category.id, element)}
@@ -333,10 +335,6 @@ function sortSetsFirst(categories: Category[]): Category[] {
 
 function getCategoryRank(category: Category): number {
   return category.code?.toUpperCase() === "SETS" ? -1 : 0;
-}
-
-function tabClass(active: boolean): string {
-  return `pressable ripple inline-flex min-h-10 shrink-0 items-center rounded-lg px-4 py-2 text-sm font-semibold ${active ? "mf-button-primary" : "mf-category-tab"}`;
 }
 
 function ProductSkeleton() {

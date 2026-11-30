@@ -28,7 +28,7 @@ export function OrderActionBar({
   onConfirm,
   disabled,
   busy,
-  totalLabel = "Jami",
+  totalLabel,
   notice,
 }: Props) {
   const t = useTranslations("Customer");
@@ -63,7 +63,7 @@ export function OrderActionBar({
       ) : null}
       <div className="mf-order-action-row">
         <div className="mf-order-action-total">
-          <span>{totalLabel}</span>
+          <span>{totalLabel ?? t("jami_52cea6a5")}</span>
           <strong>
             <AnimatedMoney value={total} />
           </strong>

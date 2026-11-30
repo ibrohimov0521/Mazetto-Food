@@ -20,41 +20,15 @@ import { Modal } from "../admin-ui/modal";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 
-/*
- * Mijoz saytining bosh sahifasi: hero slaydlar va aksiyalar.
- *
- * DIQQAT: bu yerdagi o'zgarishlar mijozlarga DARHOL ko'rinadi.
- * Shuning uchun o'chirish tasdiqlash oynasi orqali bajariladi.
- *
- * UCHTA TUZATISH:
- *
- *  1. RASM. Maydon oddiy matn edi: admin `/homepage/banner.webp` kabi yo'lni
- *     qo'lda yozardi va faylni serverga ALOHIDA joylashtirishi kerak
- *     bo'lardi — ya'ni qator bazada bo'lib, rasm hech qachon chiqmasligi
- *     mumkin edi. `ImageDropzone` `folder="homepage"` ni qabul qiladi va
- *     allaqachon mavjud edi, lekin bu ekranda ishlatilmasdi. Matn maydoni
- *     SAQLANADI (mavjud yo'llar allaqachon yozilgan) — yuklash uni
- *     to'ldiradi, almashtirmaydi.
- *
- *  2. MUDDAT. Jadvalda "Muddat" ustuni bor edi va `startAt`/`endAt` ni
- *     ko'rsatardi, lekin formada bu maydonlar YO'Q edi — ya'ni ustun hech
- *     qachon to'lmaydigan qiymatni ko'rsatib turardi. Endi ikkisi ham
- *     tahrirlanadi.
- *
- *  3. MAYDONNI BO'SHATISH. Forma bo'sh maydonni `undefined` qilib yuborardi,
- *     `JSON.stringify` esa `undefined` ni TASHLAB KETADI — natijada backend
- *     `dto.subtitle !== undefined` tekshiruvidan o'tmaydi va bir marta
- *     yozilgan qo'shimcha matnni, rasmni yoki belgini QAYTA O'CHIRIB
- *     BO'LMASDI. Endi bo'sh maydon `null` bilan yuboriladi — backend
- *     (`homepage.service.ts` dagi `heroData`) aynan shuni kutadi.
- */
-
 type HomepageItem = {
   id: string;
   title: string;
   subtitle?: string | null;
   description?: string | null;
   imageUrl?: string | null;
+  mobileImageUrl?: string | null;
+  product?: { imageUrl?: string | null; sellingPrice?: string | number } | null;
+  category?: { imageUrl?: string | null } | null;
   targetUrl?: string | null;
   ctaLabel?: string | null;
   badge?: string | null;
@@ -66,11 +40,18 @@ type HomepageItem = {
 };
 
 type EntityKind = "hero" | "promotion";
+type ArtworkSlot = "imageUrl" | "mobileImageUrl";
+
+const artworkSlots = [
+  { field: "imageUrl", label: "Kompyuter", promotionProfile: "homepageDesktop", photoProfile: "homepagePhotoDesktop" },
+  { field: "mobileImageUrl", label: "Telefon", promotionProfile: "homepageMobile", photoProfile: "homepagePhotoMobile" },
+] as const;
 
 type FormState = {
   title: string;
   body: string;
   imageUrl: string;
+  mobileImageUrl: string;
   targetUrl: string;
   ctaLabel: string;
   badge: string;
@@ -85,6 +66,7 @@ const emptyForm: FormState = {
   title: "",
   body: "",
   imageUrl: "",
+  mobileImageUrl: "",
   targetUrl: "",
   ctaLabel: "",
   badge: "",
@@ -101,7 +83,7 @@ const endpoints: Record<EntityKind, string> = {
 };
 
 const tabs: TabItem[] = [
-  { key: "hero", label: "Hero slaydlar", icon: "monitor" },
+  { key: "hero", label: "Asosiy slaydlar", icon: "monitor" },
   { key: "promotion", label: "Aksiyalar", icon: "megaphone" },
 ];
 
@@ -161,6 +143,8 @@ export function AdminHomepagePage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [previewSlot, setPreviewSlot] = useState<ArtworkSlot>("imageUrl");
+  const [uploads, setUploads] = useState({ imageUrl: false, mobileImageUrl: false });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [pendingDelete, setPendingDelete] = useState<{
@@ -187,9 +171,16 @@ export function AdminHomepagePage() {
   const slides = data?.[0] ?? [];
   const promotions = data?.[1] ?? [];
   const rows = tab === "hero" ? slides : promotions;
+  const editingItem = editorKind
+    ? (editorKind === "hero" ? slides : promotions).find((item) => item.id === editingId)
+    : undefined;
+  const isPhotoEditor = editorKind === "hero";
+  const uploading = uploads.imageUrl || uploads.mobileImageUrl;
+  const editorBusy = isSaving || uploading;
 
   function openCreate(kind: EntityKind): void {
     setEditorKind(kind);
+    setPreviewSlot("imageUrl");
     setEditingId(null);
     setErrors({});
     setForm(emptyForm);
@@ -197,12 +188,14 @@ export function AdminHomepagePage() {
 
   function openEdit(kind: EntityKind, item: HomepageItem): void {
     setEditorKind(kind);
+    setPreviewSlot("imageUrl");
     setEditingId(item.id);
     setErrors({});
     setForm({
       title: item.title,
       body: bodyText(item) ?? "",
       imageUrl: item.imageUrl ?? "",
+      mobileImageUrl: item.mobileImageUrl ?? "",
       targetUrl: item.targetUrl ?? "",
       ctaLabel: item.ctaLabel ?? "",
       badge: item.badge ?? "",
@@ -227,7 +220,7 @@ export function AdminHomepagePage() {
     const next: Record<string, string> = {};
 
     if (!form.title.trim()) {
-      next.title = "Sarlavha kiritilishi shart.";
+      next.title = isPhotoEditor ? "Slayd nomini kiriting." : "Sarlavha kiritilishi shart.";
     }
 
     const sortOrder = Number(form.sortOrder);
@@ -237,7 +230,11 @@ export function AdminHomepagePage() {
         "Tartib raqami 0 yoki undan katta butun son bo'lishi kerak.";
     }
 
-    if (form.discountPercent.trim()) {
+    if (isPhotoEditor && form.isActive && !form.imageUrl.trim() && !form.mobileImageUrl.trim() && !editingItem?.product?.imageUrl) {
+      next.artwork = "Faol slayd uchun kamida bitta rasm yuklang yoki rasm manzilini kiriting.";
+    }
+
+    if (!isPhotoEditor && form.discountPercent.trim()) {
       const discount = Number(form.discountPercent);
 
       if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
@@ -245,7 +242,15 @@ export function AdminHomepagePage() {
       }
     }
 
-    if (form.startAt && form.endAt && form.startAt > form.endAt) {
+    const addressFields = isPhotoEditor ? ["imageUrl", "mobileImageUrl"] as const : ["imageUrl", "mobileImageUrl", "targetUrl"] as const;
+    for (const field of addressFields) {
+      const value = form[field].trim();
+      if (value && !validHomepageAddress(value)) {
+        next[field] = "Sayt ichidagi / bilan boshlanadigan yo‘l yoki to‘liq http(s) manzil kiriting.";
+      }
+    }
+
+    if (form.startAt && form.endAt && form.startAt >= form.endAt) {
       next.endAt = "Tugash vaqti boshlanish vaqtidan keyin bo'lishi kerak.";
     }
 
@@ -255,7 +260,7 @@ export function AdminHomepagePage() {
   async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (!editorKind) {
+    if (!editorKind || editorBusy) {
       return;
     }
 
@@ -268,19 +273,10 @@ export function AdminHomepagePage() {
 
     setIsSaving(true);
 
-    /*
-     * Bo'sh maydon `null` bilan yuboriladi, `undefined` bilan EMAS —
-     * fayl boshidagi 3-izohga qarang. `forbidNonWhitelisted: true`
-     * bo'lgani uchun tana faqat DTO maydonlaridan iborat.
-     */
     const payload: Record<string, unknown> = {
       title: form.title.trim(),
-      [editorKind === "hero" ? "subtitle" : "description"]:
-        form.body.trim() || null,
       imageUrl: form.imageUrl.trim() || null,
-      targetUrl: form.targetUrl.trim() || null,
-      ctaLabel: form.ctaLabel.trim() || null,
-      badge: form.badge.trim() || null,
+      mobileImageUrl: form.mobileImageUrl.trim() || null,
       sortOrder: Number(form.sortOrder),
       isActive: form.isActive,
       startAt: toIso(form.startAt),
@@ -293,6 +289,10 @@ export function AdminHomepagePage() {
      * bilan ishlamaydi, 0 esa "chegirma yo'q" degani.
      */
     if (editorKind === "promotion") {
+      payload.description = form.body.trim() || null;
+      payload.targetUrl = form.targetUrl.trim() || null;
+      payload.ctaLabel = form.ctaLabel.trim() || null;
+      payload.badge = form.badge.trim() || null;
       payload.discountPercent = form.discountPercent.trim()
         ? Number(form.discountPercent)
         : 0;
@@ -305,7 +305,7 @@ export function AdminHomepagePage() {
           body: JSON.stringify(payload),
         });
         showToast(
-          "Saqlandi. O'zgarish mijoz saytida darhol ko'rinadi.",
+          "Saqlandi. Saytda e’lon holati va muddatiga ko‘ra ko‘rinadi.",
           "success",
         );
       } else {
@@ -314,7 +314,7 @@ export function AdminHomepagePage() {
           body: JSON.stringify(payload),
         });
         showToast(
-          "Yaratildi. O'zgarish mijoz saytida darhol ko'rinadi.",
+          "Yaratildi. Saytda e’lon holati va muddatiga ko‘ra ko‘rinadi.",
           "success",
         );
       }
@@ -387,38 +387,40 @@ export function AdminHomepagePage() {
   const columns: DataTableColumn<HomepageItem>[] = [
     {
       key: "title",
-      header: "Sarlavha",
+      header: tab === "hero" ? "Slayd" : "Sarlavha",
       primary: true,
-      render: (item) => (
-        <div className="flex min-w-0 items-center gap-3">
-          {item.imageUrl ? (
-            // `next/image` tashqi manzil uchun sozlama talab qiladi va 40px
-            // eskiz uchun hech narsa qo'shmaydi.
-            <img
-              alt=""
-              className="h-10 w-10 shrink-0 rounded-mz-control border border-mz-border object-cover"
-              src={productImage(item.imageUrl)}
-            />
-          ) : (
-            <span className="h-10 w-10 shrink-0 rounded-mz-control border border-dashed border-mz-border-strong" />
-          )}
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-mz-text">{item.title}</p>
-            <p className="truncate text-[13px] text-mz-text-muted">
-              {bodyText(item) ?? "Qo'shimcha matn yo'q"}
-            </p>
+      render: (item) => {
+        const image = item.imageUrl || item.mobileImageUrl || (tab === "hero" ? item.product?.imageUrl : undefined);
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            {image ? (
+              // `next/image` tashqi manzil uchun sozlama talab qiladi va 40px
+              // eskiz uchun hech narsa qo'shmaydi.
+              <img
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-mz-control border border-mz-border object-cover"
+                src={productImage(image)}
+              />
+            ) : (
+              <span className="h-10 w-10 shrink-0 rounded-mz-control border border-dashed border-mz-border-strong" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-mz-text">{item.title}</p>
+              <p className="truncate text-[13px] text-mz-text-muted">
+                {tab === "hero" ? describeSlideArtwork(item) : bodyText(item) ?? "Qo'shimcha matn yo'q"}
+              </p>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "status",
       header: "Holat",
-      render: (item) => (
-        <Badge tone={item.isActive ? "success" : "neutral"} withDot>
-          {item.isActive ? "Mijozga ko'rinadi" : "Ko'rinmaydi"}
-        </Badge>
-      ),
+      render: (item) => {
+        const status = publicationStatus(item);
+        return <Badge tone={status.tone} withDot>{status.label}</Badge>;
+      },
     },
     {
       key: "window",
@@ -479,7 +481,7 @@ export function AdminHomepagePage() {
           }
           description={
             tab === "hero"
-              ? "Mijoz saytining yuqorisidagi aylanuvchi banner. Slayd qo'shilmasa sayt standart kontentni ko'rsatadi."
+              ? "Mijoz saytining yuqorisidagi galereya uchun rasm yuklang, tartibini va e’lon muddatini belgilang."
               : "Aksiyalar bo'limi. Faol aksiya bo'lmasa bo'lim mijoz saytida avtomatik yashiriladi."
           }
           title="Bosh sahifa kontenti"
@@ -500,7 +502,7 @@ export function AdminHomepagePage() {
 
         <div id="homepage-panel" role="tabpanel">
           <DataTable
-            caption={tab === "hero" ? "Hero slaydlar" : "Aksiyalar"}
+            caption={tab === "hero" ? "Asosiy slaydlar" : "Aksiyalar"}
             columns={columns}
             emptyDescription={
               tab === "hero"
@@ -542,25 +544,28 @@ export function AdminHomepagePage() {
 
       {/* --- Tahrirlash formasi -------------------------------------------- */}
       <Modal
-        description="O'zgarish saqlangandan keyin mijoz saytida darhol ko'rinadi."
+        description={isPhotoEditor
+          ? "Rasmlar saytdagi galereyada belgilangan muddat va tartibda ko‘rinadi."
+          : "Rasm va matnni tekshiring. Saytda e’lon holati va muddatiga ko‘ra ko‘rinadi."}
         dismissOnBackdrop={false}
         footer={
           <>
-            <Button onClick={closeEditor} variant="ghost">
+            <Button disabled={editorBusy} onClick={closeEditor} variant="ghost">
               Bekor qilish
             </Button>
             <Button
+              disabled={uploading}
               form="homepage-form"
               isLoading={isSaving}
               size="lg"
               type="submit"
             >
-              Saqlash
+              {uploading ? "Rasm yuklanmoqda" : "Saqlash"}
             </Button>
           </>
         }
         isOpen={editorKind !== null}
-        onClose={closeEditor}
+        onClose={() => { if (!editorBusy) closeEditor(); }}
         title={
           editingId
             ? editorKind === "hero"
@@ -573,7 +578,8 @@ export function AdminHomepagePage() {
       >
         <form className="grid gap-3" id="homepage-form" onSubmit={save}>
           <FormField
-            label="Sarlavha"
+            {...(isPhotoEditor ? { hint: "Slaydni ro‘yxatda topish va rasmni ovozli o‘qishda ishlatiladi." } : {})}
+            label={isPhotoEditor ? "Slayd nomi" : "Sarlavha"}
             required
             {...(errors.title ? { error: errors.title } : {})}
           >
@@ -589,100 +595,145 @@ export function AdminHomepagePage() {
             )}
           </FormField>
 
-          <FormField
-            label={editorKind === "hero" ? "Qo'shimcha matn" : "Tavsif"}
-          >
-            {(props) => (
-              <Textarea
-                {...props}
-                maxLength={500}
-                onChange={(event) =>
-                  setForm({ ...form, body: event.target.value })
-                }
-                value={form.body}
-              />
-            )}
-          </FormField>
+          {editorKind === "promotion" ? (
+            <FormField label="Tavsif">
+              {(props) => (
+                <Textarea
+                  {...props}
+                  maxLength={500}
+                  onChange={(event) =>
+                    setForm({ ...form, body: event.target.value })
+                  }
+                  value={form.body}
+                />
+              )}
+            </FormField>
+          ) : null}
 
-          {/*
-            Rasm: yuklash ZONASI + yo'l maydoni. Yuklash yo'lni to'ldiradi,
-            shuning uchun mavjud qo'lda yozilgan yo'llar ham ishlayveradi.
-          */}
-          {/*
-            `FormField` ISHLATILMAYDI: u `<label htmlFor>` chiqaradi va
-            `ImageDropzone` ichida bog'lanadigan yagona boshqaruv yashirin
-            `<input type="file">`. Yorliq unga ishora qilsa ham foydasi yo'q,
-            bog'lanmasa esa yaroqsiz `<label>` qoladi. Dropzone o'zining
-            `aria-describedby` izohini beradi, shuning uchun bu yerda oddiy
-            sarlavha yetarli.
-          */}
-          <div className="grid gap-1">
-            <p className="text-[13px] font-semibold text-mz-text">Rasm</p>
-            <ImageDropzone
-              folder="homepage"
-              imageProfile={editorKind === "hero" ? "hero" : "promotion"}
-              onUploaded={(url) =>
-                setForm((current) => ({ ...current, imageUrl: url }))
-              }
-              value={form.imageUrl ? productImage(form.imageUrl) : ""}
+          <section aria-labelledby="homepage-preview-heading" className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-mz-text" id="homepage-preview-heading">Saytdagi ko‘rinish</h3>
+              <div aria-label="Qurilma" className="flex gap-1" role="group">
+                {artworkSlots.map(({ field, label }) => (
+                  <button
+                    aria-pressed={previewSlot === field}
+                    className="min-h-11 rounded-md border border-mz-border px-3 text-sm font-semibold text-mz-text focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-[#003c40] aria-pressed:bg-[#003c40] aria-pressed:text-white"
+                    key={field}
+                    onClick={() => setPreviewSlot(field)}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <HomepagePreview
+              device={previewSlot === "imageUrl" ? "desktop" : "mobile"}
+              form={form}
+              item={editingItem}
+              kind={editorKind ?? "hero"}
             />
-          </div>
+          </section>
 
-          <FormField
-            hint="Media serveridagi nisbiy yo'l, masalan /homepage/banner.webp. Bo'sh qoldirilsa rasm o'chiriladi"
-            label="Rasm manzili"
-          >
-            {(props) => (
-              <TextInput
-                {...props}
-                onChange={(event) =>
-                  setForm({ ...form, imageUrl: event.target.value })
-                }
-                value={form.imageUrl}
-              />
-            )}
-          </FormField>
+          <fieldset className="grid gap-3">
+            <legend className="mb-1 font-semibold text-mz-text">{isPhotoEditor ? "Slayd rasmlari" : "Banner rasmlari"}</legend>
+            <p className="text-[13px] text-mz-text-muted">
+              {isPhotoEditor
+                ? "Bitta rasm ikkala qurilmada ham ishlaydi. Galereyadagi eskiz uchun 4:5 nisbatda rasm tayyorlang."
+                : "Bitta rasm ham ikkala qurilmada ishlaydi. Muhim obyektni markazda saqlang. Sarlavha va chegirmani forma maydonlariga yozing."}
+            </p>
+            {errors.artwork ? <p className="text-sm font-medium text-mz-danger" role="alert">{errors.artwork}</p> : null}
+            {artworkSlots.map(({ field, label, promotionProfile, photoProfile }) => (
+              <div className="grid min-w-0 gap-2 rounded-mz-card border border-mz-border p-3" key={field}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-[13px] font-semibold text-mz-text">{label} rasmi</h4>
+                  {form[field] ? (
+                    <Button
+                      aria-label={label + " rasmini olib tashlash"}
+                      disabled={uploads[field] || isSaving}
+                      onClick={() => setForm((current) => ({ ...current, [field]: "" }))}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Rasmni olib tashlash
+                    </Button>
+                  ) : null}
+                </div>
+                <ImageDropzone
+                  disabled={isSaving}
+                  folder="homepage"
+                  imageProfile={isPhotoEditor ? photoProfile : promotionProfile}
+                  onUploaded={(url) => {
+                    setForm((current) => ({ ...current, [field]: url }));
+                    setPreviewSlot(field);
+                  }}
+                  onUploadStateChange={(busy) => setUploads((current) => ({ ...current, [field]: busy }))}
+                  showPreview={false}
+                  value={form[field].trim() ? productImage(form[field].trim()) : ""}
+                />
+                <FormField label={label + " rasmi manzili"} {...(errors[field] ? { error: errors[field] } : {})}>
+                  {(props) => (
+                    <TextInput
+                      {...props}
+                      disabled={uploads[field] || isSaving}
+                      maxLength={2048}
+                      onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))}
+                      placeholder="/homepage/banner.webp"
+                      value={form[field]}
+                    />
+                  )}
+                </FormField>
+              </div>
+            ))}
+          </fieldset>
 
-          <FormField
-            hint="Bosilganda mijoz qaysi sahifaga o'tadi. Bo'sh bo'lsa havola bo'lmaydi"
-            label="Havola manzili"
-          >
-            {(props) => (
-              <TextInput
-                {...props}
-                onChange={(event) =>
-                  setForm({ ...form, targetUrl: event.target.value })
-                }
-                value={form.targetUrl}
-              />
-            )}
-          </FormField>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FormField label="Tugma matni">
+          {editorKind === "promotion" ? (
+            <FormField
+              hint="Masalan /product/… yoki /menu. Bo‘sh qoldirilsa bog‘langan mahsulot, kategoriya yoki menyu ochiladi."
+              label="Havola manzili"
+              {...(errors.targetUrl ? { error: errors.targetUrl } : {})}
+            >
               {(props) => (
                 <TextInput
                   {...props}
-                  maxLength={40}
                   onChange={(event) =>
-                    setForm({ ...form, ctaLabel: event.target.value })
+                    setForm({ ...form, targetUrl: event.target.value })
                   }
-                  value={form.ctaLabel}
+                  value={form.targetUrl}
                 />
               )}
             </FormField>
-            <FormField hint="Masalan: Yangi, -20%" label="Belgi">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  maxLength={40}
-                  onChange={(event) =>
-                    setForm({ ...form, badge: event.target.value })
-                  }
-                  value={form.badge}
-                />
-              )}
-            </FormField>
+          ) : null}
+
+          <div className={isPhotoEditor ? "" : "grid gap-3 sm:grid-cols-3"}>
+            {editorKind === "promotion" ? (
+              <>
+                <FormField label="Tugma matni">
+                  {(props) => (
+                    <TextInput
+                      {...props}
+                      maxLength={40}
+                      onChange={(event) =>
+                        setForm({ ...form, ctaLabel: event.target.value })
+                      }
+                      value={form.ctaLabel}
+                    />
+                  )}
+                </FormField>
+                <FormField hint="Masalan: Yangi, -20%" label="Belgi">
+                  {(props) => (
+                    <TextInput
+                      {...props}
+                      maxLength={40}
+                      onChange={(event) =>
+                        setForm({ ...form, badge: event.target.value })
+                      }
+                      value={form.badge}
+                    />
+                  )}
+                </FormField>
+              </>
+            ) : null}
             <FormField
               hint="Kichik raqam oldinda turadi"
               label="Tartib raqami"
@@ -704,7 +755,7 @@ export function AdminHomepagePage() {
 
           {editorKind === "promotion" ? (
             <FormField
-              hint="0–100. Bo'sh qoldirilsa chegirma yo'q deb saqlanadi"
+              hint="Saytdagi aksiya belgisida ko‘rinadi. Mahsulot yoki buyurtma narxini o‘zgartirish alohida sozlanadi."
               label="Chegirma foizi"
               {...(errors.discountPercent
                 ? { error: errors.discountPercent }
@@ -715,6 +766,7 @@ export function AdminHomepagePage() {
                   {...props}
                   max={100}
                   min={0}
+                  step={0.01}
                   onChange={(event) =>
                     setForm({ ...form, discountPercent: event.target.value })
                   }
@@ -767,7 +819,7 @@ export function AdminHomepagePage() {
             boxed
             checked={form.isActive}
             description="O'chirilsa yozuv saqlanadi, lekin mijoz saytida ko'rinmaydi"
-            label="Mijoz saytida ko'rinadi"
+            label="E’lon faol"
             onChange={(checked) => setForm({ ...form, isActive: checked })}
           />
         </form>
@@ -775,7 +827,7 @@ export function AdminHomepagePage() {
 
       {/* --- O'chirishni tasdiqlash ---------------------------------------- */}
       <Modal
-        description="Bu amalni orqaga qaytarib bo'lmaydi. O'zgarish mijoz saytida darhol ko'rinadi."
+        description="Yozuv bazadan butunlay o‘chiriladi. Vaqtincha yashirish uchun faollikni o‘chiring."
         footer={
           <>
             <Button onClick={() => setPendingDelete(null)} variant="ghost">
@@ -797,9 +849,99 @@ export function AdminHomepagePage() {
       >
         <p className="text-sm text-mz-text">
           <span className="font-semibold">{pendingDelete?.title}</span>{" "}
-          o&apos;chiriladi va mijoz saytidan darhol yo&apos;qoladi.
+          o&apos;chiriladi va mijoz saytida ko‘rinmaydi.
         </p>
       </Modal>
+    </div>
+  );
+}
+
+
+function validHomepageAddress(value: string): boolean {
+  if (/^\/(?![/\\])/.test(value)) return true;
+  try {
+    return ["https:", "http:"].includes(new URL(value).protocol) && /^https?:\/\//i.test(value);
+  } catch {
+    return false;
+  }
+}
+
+function describeSlideArtwork(item: HomepageItem): string {
+  if (item.imageUrl && item.mobileImageUrl) return "Kompyuter va telefon rasmlari";
+  if (item.imageUrl || item.mobileImageUrl) return "Bitta rasm, ikkala qurilma uchun";
+  if (item.product?.imageUrl) return "Mahsulot rasmi";
+  return "Rasm qo‘shilmagan";
+}
+
+function publicationStatus(item: HomepageItem) {
+  const now = Date.now();
+  if (!item.isActive) return { tone: "neutral", label: "Faol emas" } as const;
+  if (item.startAt && Date.parse(item.startAt) > now) return { tone: "info", label: "Rejalashtirilgan" } as const;
+  if (item.endAt && Date.parse(item.endAt) < now) return { tone: "neutral", label: "Muddati tugagan" } as const;
+  return { tone: "success", label: "E’londa" } as const;
+}
+
+function HomepagePreview({ device, form, item, kind }: {
+  device: "desktop" | "mobile";
+  form: FormState;
+  item: HomepageItem | undefined;
+  kind: EntityKind;
+}) {
+  const mobile = device === "mobile";
+  const selected = (mobile ? form.mobileImageUrl : form.imageUrl).trim();
+  const other = (mobile ? form.imageUrl : form.mobileImageUrl).trim();
+  const source = selected || other || item?.product?.imageUrl || (kind === "promotion" ? item?.category?.imageUrl : undefined);
+  const deviceLabel = mobile ? "Telefon ko‘rinishi" : "Kompyuter ko‘rinishi";
+  const fallbackNote = !selected && other
+    ? <p className="mt-1 text-xs text-mz-text-muted">Bu qurilmada ikkinchi rasm ko‘rsatiladi.</p>
+    : null;
+
+  if (kind === "hero") {
+    return (
+      <div>
+        <div
+          aria-label={deviceLabel}
+          className={"aspect-[4/5] w-full overflow-hidden rounded-[18px] border border-mz-border bg-mz-surface-sunken " + (mobile ? "max-w-[168px]" : "max-w-[212px]")}
+          data-homepage-preview={device}
+        >
+          {source ? (
+            <img alt={form.title.trim() || "Slayd rasmi"} className="h-full w-full object-cover" src={productImage(source)} />
+          ) : (
+            <div className="grid h-full place-items-center px-3 text-center text-sm text-mz-text-muted">Rasm yuklang</div>
+          )}
+        </div>
+        {fallbackNote}
+      </div>
+    );
+  }
+
+  const percent = Number(form.discountPercent);
+  const badge = form.badge.trim() || (percent > 0 && percent <= 100 ? percent + "% chegirma" : "");
+  const action = form.ctaLabel.trim() || "Ko‘rish";
+
+  return (
+    <div className={mobile ? "mx-auto w-full max-w-[18rem]" : "min-w-0"}>
+      <div
+        aria-label={deviceLabel}
+        className={
+          "grid overflow-hidden rounded-xl border border-mz-border bg-mz-surface text-mz-text " +
+          (mobile ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center")
+        }
+        data-homepage-preview={device}
+      >
+        <div className="min-w-0 space-y-2 p-3 [overflow-wrap:anywhere]">
+          {badge ? <p className="w-fit rounded bg-[#ffd83d] px-2 py-1 text-xs font-bold text-[#07373a]">{badge}</p> : null}
+          <p className={(mobile ? "text-base" : "text-lg") + " font-bold leading-tight"}>{form.title.trim() || "Sarlavha"}</p>
+          {form.body.trim() ? <p className="line-clamp-3 text-xs text-mz-text-muted">{form.body.trim()}</p> : null}
+          <span className="inline-block text-xs font-bold text-mz-accent">{action}</span>
+        </div>
+        {source ? (
+          <div className={(mobile ? "row-start-1 aspect-video" : "aspect-square") + " relative w-full overflow-hidden bg-[#174e50]"}>
+            <img alt="" className="h-full w-full object-cover" src={productImage(source)} />
+          </div>
+        ) : null}
+      </div>
+      {fallbackNote}
     </div>
   );
 }
