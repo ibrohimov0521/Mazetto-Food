@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { getApiBaseUrl } from "./auth";
+import { getStaffRealtimeOrigin } from "./auth";
 import { apiFetch } from "./api";
 import { refreshBeforeCursorCheckpoint } from "./realtime-cursor-checkpoint.mjs";
 
@@ -274,7 +274,7 @@ export function useStaffRealtime(options: {
     }
 
     setState("connecting");
-    const socket = io(getApiBaseUrl().replace(/\/api\/v1\/?$/, ""), {
+    const socket = io(getStaffRealtimeOrigin(), {
       auth: { token, tokenType: "staff" },
       transports: ["websocket"],
       reconnection: true,

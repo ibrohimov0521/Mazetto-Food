@@ -581,7 +581,7 @@ function WaiterFloor() {
             error.status < 500 &&
             !(
               error.status === 409 &&
-              error.message.toLowerCase().includes("still in progress")
+              error.apiMessage?.toLowerCase().includes("still in progress")
             )
           ) {
             tableOrderActionKeys.current.delete(intentStorageKey);

@@ -22,3 +22,14 @@ export function isMazettoFoodHost(hostname) {
     normalizedHostname.endsWith("." + platformRootDomain)
   );
 }
+
+export function resolveStaffRestBase({ hostname, production, desktop, configuredUrl }) {
+  if (desktop && production) {
+    const tenantApiBase = getMazettoFoodApiBaseUrl(hostname);
+    if (tenantApiBase) return tenantApiBase;
+  }
+
+  if (isMazettoFoodHost(hostname)) return "/api/v1";
+  if (desktop) return "http://127.0.0.1:7359/api/v1";
+  return configuredUrl ?? "http://localhost:4000/api/v1";
+}
