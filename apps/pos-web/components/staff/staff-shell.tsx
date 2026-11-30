@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Leaf, RefreshCw, X } from "lucide-react";
 import { useAuth } from "../auth/auth-provider";
@@ -12,6 +12,8 @@ import {
   getApiFreshnessSnapshot,
   subscribeApiFreshness,
 } from "../../lib/offline-freshness.mjs";
+import { useMobileDrawer } from "../../lib/use-mobile-drawer";
+import { KitchenOrderAlert } from "../kitchen/kitchen-order-alert";
 import { PanelNavbar } from "../auth/panel-navbar";
 import styles from "./staff.module.css";
 
@@ -60,30 +62,13 @@ export function StaffShell({
     setIsPanelMenuOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!showSidebar) return;
-    const desktop = window.matchMedia("(min-width: 1024px)");
-    const closeDesktopDrawer = () => {
-      if (desktop.matches) setIsPanelMenuOpen(false);
-    };
-    desktop.addEventListener("change", closeDesktopDrawer);
-    return () => desktop.removeEventListener("change", closeDesktopDrawer);
-  }, [showSidebar]);
-
-  useEffect(() => {
-    if (!isPanelMenuOpen) return;
-
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setIsPanelMenuOpen(false);
-    }
-
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isPanelMenuOpen]);
+  const closeMenu = useCallback(() => setIsPanelMenuOpen(false), []);
+  useMobileDrawer("staff-sidebar", showSidebar && isPanelMenuOpen, closeMenu);
 
   return (
     <main className={`${styles.shell} ${terminal ? styles.terminal : ""}`}>
       <PanelNavbar
+        inert={isPanelMenuOpen}
         user={user}
         title={title}
         className={styles.header ?? ""}
@@ -98,9 +83,10 @@ export function StaffShell({
       />
       {showSidebar && isPanelMenuOpen ? (
         <button
-          aria-label="Menyuni yopish"
+          aria-hidden="true"
+          tabIndex={-1}
           className={styles.panelMenuOverlay}
-          onClick={() => setIsPanelMenuOpen(false)}
+          onClick={closeMenu}
           type="button"
         />
       ) : null}
@@ -114,13 +100,16 @@ export function StaffShell({
             className={styles.staffSidebar}
             data-mobile-open={isPanelMenuOpen}
             id="staff-sidebar"
+            role={isPanelMenuOpen ? "dialog" : undefined}
+            aria-modal={isPanelMenuOpen || undefined}
           >
             <div className={styles.panelDrawerHeader}>
               <strong>{title} amallari</strong>
               <button
                 aria-label="Menyuni yopish"
+                data-drawer-close
                 className={styles.iconButton}
-                onClick={() => setIsPanelMenuOpen(false)}
+                onClick={closeMenu}
                 title="Yopish"
                 type="button"
               >
@@ -129,10 +118,13 @@ export function StaffShell({
             </div>
             <div className={styles.sidebarActions}>{actions}</div>
           </aside>
-          <div className={styles.staffMain}>{children}</div>
+          <div className={styles.staffMain} inert={isPanelMenuOpen}>
+            <KitchenOrderAlert />
+            {children}
+          </div>
         </div>
       ) : (
-        children
+        <><KitchenOrderAlert />{children}</>
       )}
     </main>
   );

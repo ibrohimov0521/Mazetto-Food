@@ -519,7 +519,7 @@ export function AdminRolesPage() {
       <Card className="min-w-0">
         <CardHeader
           description="Satr — huquq, ustun — rol. Belgi qo'yilgan kesishmada rolda o'sha huquq bor."
-          title="Rol × permission matritsasi"
+          title="Rol va ruxsatlar matritsasi"
         />
 
         <FilterBar>
@@ -563,7 +563,7 @@ export function AdminRolesPage() {
             description={
               hasFilters
                 ? "Qidiruv yoki modul filtrini o'zgartirib ko'ring."
-                : "Serverdan permission ro'yxati kelmadi."
+                : "Ruxsatlar ro‘yxatini yuklab bo‘lmadi."
             }
             icon={hasFilters ? "search" : "inbox"}
             title={hasFilters ? "Huquq topilmadi" : "Permission yo'q"}
@@ -617,7 +617,7 @@ export function AdminRolesPage() {
             <div className="mz-thin-scrollbar hidden max-h-[70vh] max-w-full overflow-auto md:block">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">
-                Rollar va permissionlar matritsasi
+                Rollar va ruxsatlar matritsasi
               </caption>
               <thead className="sticky top-0 z-10">
                 <tr className="border-b border-mz-border bg-mz-surface-sunken">

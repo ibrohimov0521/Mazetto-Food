@@ -552,7 +552,7 @@ export function AdminOnlineOrdersPage() {
             </Button>
           }
           description="Tasdiqlash va bekor qilish kassa buyurtmasiga yoziladi; kuryer faqat yetkazish buyurtmasiga biriktiriladi."
-          title="Online buyurtmalar"
+          title="Qabul va yetkazish navbati"
         />
 
         <FilterBar>

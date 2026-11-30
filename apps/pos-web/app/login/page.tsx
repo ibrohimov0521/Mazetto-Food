@@ -124,14 +124,7 @@ export default function LoginPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-100">
               MAZETTO FOOD
             </p>
-            <h1 className="mt-3 max-w-md text-2xl font-bold lg:mt-8 lg:text-4xl">
-              Xodimlar paneli
-            </h1>
-          </div>
-          <div className="hidden gap-3 text-sm text-emerald-50 lg:grid">
-            <p>Filial bo'yicha cheklangan kirish</p>
-            <p>Rol va permission bilan himoyalangan ish joylari</p>
-            <p>JWT va refresh session xavfsizligi</p>
+
           </div>
         </div>
 
@@ -140,14 +133,11 @@ export default function LoginPage() {
           onSubmit={handleSubmit}
         >
           <div>
-            <p className="text-sm font-semibold text-emerald-700">
-              Xavfsiz kirish
-            </p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-normal text-neutral-950">
-              Xush kelibsiz
-            </h2>
+            <h1 className="text-3xl font-semibold text-mz-text">
+              Xodim sifatida kirish
+            </h1>
             <p className="mt-2 text-sm text-neutral-500">
-              Davom etish uchun xodim emaili yoki telefon raqamini kiriting.
+              Ish hisobingizning telefon raqami yoki emailini kiriting. Parolni tiklash uchun restoran administratoriga murojaat qiling.
             </p>
           </div>
 

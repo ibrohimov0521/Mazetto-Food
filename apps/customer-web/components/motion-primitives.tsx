@@ -1,7 +1,8 @@
 "use client";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { useEffect, useRef, useState } from "react";
+import { formatCustomerNumber } from "@/lib/customer-display";
 
 // The section wrappers used to run a framer-motion opacity tween from 1 to 1,
 // so they are plain elements now; the visible entrance comes from CSS.
@@ -15,7 +16,6 @@ export const MotionButton = "button";
 const countDuration = 180;
 
 export function AnimatedNumber({ value }: { value: number }) {
-  const locale = useLocale();
   const [display, setDisplay] = useState(value);
   const fromRef = useRef(value);
   const frameRef = useRef(0);
@@ -47,7 +47,7 @@ export function AnimatedNumber({ value }: { value: number }) {
 
   return (
     <span>
-      {Math.round(display).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")}
+      {formatCustomerNumber(Math.round(display))}
     </span>
   );
 }

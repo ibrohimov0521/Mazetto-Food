@@ -9,13 +9,16 @@ export function Card({
   children,
   className = "",
   as: Tag = "section",
+  id,
 }: {
   children: React.ReactNode;
   className?: string;
   as?: "section" | "article" | "div";
+  id?: string;
 }) {
   return (
     <Tag
+      id={id}
       className={`rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-card ${className}`}
     >
       {children}
@@ -35,7 +38,7 @@ export function CardHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-mz-border px-4 py-3">
       <div className="min-w-0">
-        <h2 className="truncate text-base font-semibold text-mz-text">
+        <h2 className="break-words text-base font-semibold text-mz-text">
           {title}
         </h2>
         {description ? (
@@ -43,7 +46,7 @@ export function CardHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>
+        <div className="flex max-w-full flex-wrap gap-2">{actions}</div>
       ) : null}
     </div>
   );

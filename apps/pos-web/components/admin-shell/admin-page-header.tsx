@@ -70,19 +70,19 @@ export function AdminPageHeader({
 
           <div className="min-w-0">
             {effectiveBreadcrumbs && effectiveBreadcrumbs.length > 0 ? (
-              <nav aria-label="Breadcrumb" className="mb-1">
+              <nav aria-label="Sahifa yo‘li" className="mb-1">
                 <ol className="flex flex-wrap items-center gap-1 text-xs font-medium text-mz-text-muted">
                   {effectiveBreadcrumbs.map((crumb, index) => {
                     const isLast = index === effectiveBreadcrumbs.length - 1;
 
                     return (
                       <li
-                        className="flex items-center gap-1"
+                        className={index < effectiveBreadcrumbs.length - 2 && effectiveBreadcrumbs.length > 3 ? "hidden items-center gap-1 sm:flex" : "flex min-w-0 items-center gap-1"}
                         key={`${crumb.label}-${index}`}
                       >
                         {crumb.href && !isLast ? (
                           <Link
-                            className="rounded-mz-control px-1 py-0.5 transition hover:text-mz-accent hover:underline"
+                            className="inline-flex min-h-6 items-center rounded-mz-control px-1 transition hover:text-mz-accent hover:underline"
                             href={crumb.href}
                           >
                             {crumb.label}
@@ -108,7 +108,7 @@ export function AdminPageHeader({
               </nav>
             ) : null}
 
-            <h1 className="truncate text-xl font-bold text-mz-text sm:text-2xl">
+            <h1 className="break-words text-xl font-bold text-mz-text sm:text-2xl">
               {title}
             </h1>
 

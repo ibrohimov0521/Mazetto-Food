@@ -7,14 +7,15 @@ import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
-import { BrandBotanical } from "./brand-botanical";
-import { useCart, type CartFlight } from "../lib/cart";
+import { Moon, Sun } from "lucide-react";
+import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("Customer");
   const navigation = useTranslations("Navigation");
   const locale = useLocale();
   const pathname = usePathname();
+  const isCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
   const { cartFlight, finishCartFlight, items, subtotal, toastMessage } = useCart();
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
   const navItems = useMemo(
@@ -29,10 +30,9 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"}>
-        <BrandBotanical />
+    <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined}>
         <header className="mf-topbar inset-x-0 top-0 z-20 border-b pt-[env(safe-area-inset-top)] md:fixed">
-          <div className="relative mx-auto flex h-[3.75rem] max-w-6xl items-center justify-center px-4 md:h-14 md:justify-between md:gap-3">
+          <div className="mf-header-inner mx-auto flex max-w-6xl items-center justify-between gap-3 px-4">
             <Link aria-label={t("mazetto_food_bosh_sahifa_2182bd78")} className="mf-header-logo shrink-0" href="/">
               <BrandLogo className="h-full w-full" priority sizes="(max-width: 767px) 240px, 220px" />
             </Link>
@@ -42,17 +42,18 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               <Link aria-current={isNavActive(pathname, "/profile") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/profile"))} href="/profile">{navigation("profile")}</Link>
               <Link aria-current={isNavActive(pathname, "/cart") ? "page" : undefined} aria-label={cartAriaLabel(itemCount, subtotal, locale)} data-cart-target="true" className="pressable ripple mf-button-primary grid min-w-[9.75rem] shrink-0 grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-2 whitespace-nowrap px-4 py-2" href="/cart">
                 <CartIcon />
-                <span className="block min-w-0 text-center">{items.length ? formatCompact(subtotal, locale) : navigation("cart")}</span>
+                <span className="block min-w-0 text-center">{items.length ? formatMoney(subtotal, locale) : navigation("cart")}</span>
               </Link>
             </nav>
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 md:static md:translate-y-0">
+            <div className="flex shrink-0 items-center gap-2">
+              <ThemeToggle />
               <LocaleSwitcher />
             </div>
           </div>
         </header>
         <div aria-hidden="true" className="mf-header-spacer hidden md:block" />
         <div className="mf-route-content">{children}</div>
-          <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav mazetto-glass-nav fixed inset-x-3 bottom-[calc(var(--mf-bottom-nav-gap)+env(safe-area-inset-bottom))] z-40 h-[var(--mf-bottom-nav-height)] rounded-[1.25rem] px-1 py-1 md:hidden">
+          {!isCheckout ? <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav mazetto-glass-nav fixed inset-x-3 bottom-[calc(var(--mf-bottom-nav-gap)+env(safe-area-inset-bottom))] z-40 h-[var(--mf-bottom-nav-height)] rounded-[1.25rem] px-1 py-1 md:hidden">
             <div className="grid h-full grid-cols-5 gap-0.5">
               {navItems.map((item) => {
                 const active = isNavActive(pathname, item.href);
@@ -65,12 +66,12 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                         className="mazetto-liquid-active absolute inset-0 rounded-[1rem]"
                       />
                     ) : null}
-                    <span className={`mf-nav-icon relative ${item.href === "/cart" ? "grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-[#F5CF00] to-[#FFD83D] text-[#07373A] shadow-[0_8px_18px_rgba(245,207,0,0.28)]" : active ? "text-[#FFE86B]" : ""}`} data-active={active ? "true" : "false"} data-cart={item.href === "/cart" ? "true" : "false"}>
+                    <span className={`mf-nav-icon relative ${item.href === "/cart" ? "grid h-7 w-7 place-items-center rounded-full bg-[#FFD83D] text-[#07373A]" : active ? "text-[#FFE86B]" : ""}`} data-active={active ? "true" : "false"} data-cart={item.href === "/cart" ? "true" : "false"}>
                       <Icon />
                     </span>
-                    <span className={`relative max-w-full whitespace-nowrap ${active ? "text-[#FFE86B]" : ""}`}>{item.href === "/cart" && items.length ? formatCompact(subtotal, locale) : item.shortLabel}</span>
+                    <span className={`relative max-w-full text-center ${active ? "text-[#FFE86B]" : ""}`}>{item.shortLabel}</span>
                     {item.href === "/cart" && items.length ? (
-                      <span className="absolute right-1 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#F5CF00] px-1 text-[10px] font-black leading-none text-[#07373A] shadow-[0_8px_18px_rgba(245,207,0,0.24)]">
+                      <span className="absolute right-1 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#F5CF00] px-1 text-[10px] font-black leading-none text-[#07373A]">
                         {formatCartCount(itemCount)}
                       </span>
                     ) : null}
@@ -78,12 +79,12 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
-          </nav>
+          </nav> : null}
         <CartFlightOverlay flight={cartFlight} onDone={finishCartFlight} />
         {toastMessage ? (
           <div
             role="status"
-            className="mf-toast mf-toast-enter fixed inset-x-4 bottom-[calc(var(--mf-bottom-nav-space)+env(safe-area-inset-bottom)+0.5rem)] z-50 mx-auto max-w-sm rounded-xl px-4 py-3 text-sm font-bold md:bottom-5"
+            className="mf-toast mf-shell-toast mf-toast-enter fixed inset-x-4 bottom-[calc(var(--mf-bottom-nav-space)+env(safe-area-inset-bottom)+0.5rem)] z-50 mx-auto max-w-sm rounded-xl px-4 py-3 text-sm font-bold md:bottom-5"
           >
             {localizeCustomerCopy(toastMessage, locale)}
           </div>
@@ -92,10 +93,45 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function formatCompact(value: number, locale: string): string {
-  const numberLocale = locale === "ru" ? "ru-RU" : "uz-UZ";
-  const currency = locale === "ru" ? "сум" : "so" + String.fromCharCode(39) + "m";
-  return value.toLocaleString(numberLocale) + " " + currency;
+const themeKey = "mazetto.customer.theme";
+
+function ThemeToggle() {
+  const navigation = useTranslations("Navigation");
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => {
+      const theme = document.documentElement.dataset.mazeTheme;
+      setDark(theme === "dark" || (theme !== "light" && system.matches));
+    };
+    sync();
+    system.addEventListener("change", sync);
+    return () => system.removeEventListener("change", sync);
+  }, []);
+
+  function toggle() {
+    const theme = dark ? "light" : "dark";
+    document.documentElement.dataset.mazeTheme = theme;
+    try {
+      window.localStorage.setItem(themeKey, theme);
+    } catch {
+      // In private browsing the choice can still apply to this page.
+    }
+    setDark(!dark);
+  }
+
+  return (
+    <button
+      aria-label={navigation("darkMode")}
+      aria-pressed={dark}
+      className="mf-theme-toggle"
+      onClick={toggle}
+      type="button"
+    >
+      {dark ? <Sun aria-hidden="true" size={19} /> : <Moon aria-hidden="true" size={19} />}
+    </button>
+  );
 }
 
 function formatCartCount(count: number): string {
@@ -103,12 +139,10 @@ function formatCartCount(count: number): string {
 }
 
 function cartAriaLabel(itemCount: number, subtotal: number, locale: string): string {
-  const numberLocale = locale === "ru" ? "ru-RU" : "uz-UZ";
-  const currency = locale === "ru" ? "сум" : "so" + String.fromCharCode(39) + "m";
   if (!itemCount) return locale === "ru" ? "Корзина" : "Savat";
   const plural = new Intl.PluralRules("ru").select(itemCount);
   const quantity = locale === "ru" ? plural === "one" ? "товар" : plural === "few" ? "товара" : "товаров" : "ta mahsulot";
-  const total = subtotal.toLocaleString(numberLocale) + " " + currency;
+  const total = formatMoney(subtotal, locale);
   return (locale === "ru" ? "Корзина, итого " : "Savat, jami ") + total + ", " + formatCartCount(itemCount) + " " + quantity;
 }
 

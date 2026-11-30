@@ -1,6 +1,7 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { useMemo, useRef, useState } from "react";
 import { MediaImage } from "./media-image";
@@ -30,13 +31,13 @@ export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading 
   const title = activeSlide?.title ?? fallbackProduct?.name ?? "MAZETTO FOOD";
   const imageUrl = activeSlide?.imageUrl ?? product?.imageUrl;
   const subtitle = activeSlide?.subtitle?.trim() || "";
-  const href = activeIndex === 0 ? menuHref : activeSlide?.targetUrl ?? (product ? `/product/${product.id}` : menuHref);
+  const href = activeSlide?.targetUrl ?? (activeSlide?.product ? `/product/${activeSlide.product.id}` : menuHref);
 
   return (
     <section aria-label={t("mazetto_taomlari_c11c4a49")} aria-roledescription={t("karusel_89b47e15")} className="mf-home-hero mf-hero-restored" data-home-slider>
       <div className="mf-hero-copy">
         <p className="mf-hero-eyebrow">{activeSlide?.badge || t("mazetto_food_2300a7ce")}</p>
-        <h1>{title}</h1>
+        <h1 aria-live="polite">{title}</h1>
         {subtitle ? <p className="mf-hero-description">{subtitle}</p> : null}
         <div className="mf-hero-actions">
         <Link className="pressable mf-button-primary mf-home-order-cta" href={href}>
@@ -65,22 +66,17 @@ export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading 
           src={imageUrl}
         />}
       </div>
-      <div className="mf-hero-navigation">
-        <div className="flex min-w-0 flex-wrap">
-          {safeSlides.map((slide, index) => <button
-            aria-label={`${index + 1}-slayd`}
-            aria-pressed={index === activeIndex}
-            className="mf-hero-dot"
-            key={slide.id}
-            onClick={() => goTo(index)}
-            type="button"
-          ><span /></button>)}
+      {safeSlides.length > 1 ? (
+        <div className="mf-hero-navigation">
+          <button aria-label={t("oldingi_slayd_f6129426")} className="mf-slider-arrow" onClick={() => goTo(activeIndex - 1)} type="button">
+            <ChevronLeft aria-hidden="true" size={20} />
+          </button>
+          <span className="mf-hero-count" aria-hidden="true">{(activeIndex % safeSlides.length) + 1} / {safeSlides.length}</span>
+          <button aria-label={t("keyingi_slayd_98327368")} className="mf-slider-arrow" onClick={() => goTo(activeIndex + 1)} type="button">
+            <ChevronRight aria-hidden="true" size={20} />
+          </button>
         </div>
-        {safeSlides.length > 1 ? <div className="flex gap-2">
-          <button aria-label={t("oldingi_slayd_f6129426")} className="pressable mf-slider-arrow grid h-11 w-11 place-items-center rounded-full" onClick={() => goTo(activeIndex - 1)} type="button">‹</button>
-          <button aria-label={t("keyingi_slayd_98327368")} className="pressable mf-slider-arrow grid h-11 w-11 place-items-center rounded-full" onClick={() => goTo(activeIndex + 1)} type="button">›</button>
-        </div> : null}
-      </div>
+      ) : null}
     </section>
   );
 }

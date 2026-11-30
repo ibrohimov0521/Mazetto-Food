@@ -13,7 +13,7 @@ export default function RolesPage() {
           { label: "Rollar" },
         ]}
         description="Rol matritsasi va permission katalogi — faqat ko'rish"
-        title="Rollar va permissionlar"
+        title="Rollar va ruxsatlar"
       />
       <AdminRolesPage />
     </>

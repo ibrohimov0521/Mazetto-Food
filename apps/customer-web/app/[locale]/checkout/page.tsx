@@ -241,7 +241,7 @@ function CheckoutFlow() {
   useEffect(() => {
     if (customer) {
       setName(customer.name);
-      setPhone(customer.phone);
+      setPhone(nationalPhoneValue(customer.phone));
     }
   }, [customer]);
 
@@ -486,7 +486,7 @@ function CheckoutFlow() {
     return (
       <section className="mx-auto max-w-3xl px-4 py-10">
         <div className="mf-checkout-card p-8">
-          <p className="text-sm font-black uppercase text-[#0A7168]">
+          <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">
             {t("rasmiylashtirish_28dca60c")}
           </p>
           <CustomerAuthPanel
@@ -574,9 +574,11 @@ function CheckoutFlow() {
               ) : (
                 <Truck size={21} />
               )}
-              {type === "PICKUP"
-                ? t("olib_ketish_903d19bf")
-                : t("yetkazish_manzili_1de1c8d6")}
+              {fulfillment
+                ? type === "PICKUP"
+                  ? t("olib_ketish_903d19bf")
+                  : t("yetkazish_manzili_1de1c8d6")
+                : t("qabul_qilish_usuli_24c2e8dd")}
             </h2>
             {fulfillment ? (
               <div className="mf-selected-fulfillment">
@@ -860,6 +862,7 @@ function CheckoutFlow() {
         </aside>
       </div>
       <OrderActionBar
+        placement="checkout"
         total={total}
         totalLabel={
           loadingQuote ? "Hisoblanmoqda..." : quote ? "Jami" : "Mahsulotlar"

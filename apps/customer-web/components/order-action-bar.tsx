@@ -9,6 +9,7 @@ import { AnimatedMoney } from "./motion-primitives";
 import "./order-action-bar.css";
 
 type Props = {
+  placement?: "cart" | "checkout";
   total: number;
   label: string;
   href?: string;
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function OrderActionBar({
+  placement = "cart",
   total,
   label,
   href,
@@ -50,6 +52,7 @@ export function OrderActionBar({
   return createPortal(
     <div
       className="mf-order-action"
+      data-placement={placement}
       role="region"
       aria-label={t("buyurtmani_yakunlash_52e18c4a")}
     >

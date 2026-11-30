@@ -100,10 +100,10 @@ export function CartUpsell({ categories: providedCategories, loading: providedLo
     <MotionDiv {...sectionMotion} className="mt-5">
       <div className="mb-2.5 flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-[#17314A] sm:text-2xl">{t("hech_narsa_qolib_ketmadimi_8b2f80d0")}</h2>
-          <p className="mt-0.5 text-xs font-semibold text-[#586B7D] sm:text-sm">{t("sous_ichimlik_yoki_gazak_qo_shing_9da8955d")}</p>
+          <h2 className="text-xl font-black text-[color:var(--mf-text)] sm:text-2xl">{t("hech_narsa_qolib_ketmadimi_8b2f80d0")}</h2>
+          <p className="mt-0.5 text-xs font-semibold text-[color:var(--mf-muted)] sm:text-sm">{t("sous_ichimlik_yoki_gazak_qo_shing_9da8955d")}</p>
         </div>
-        <Link className="hidden text-sm font-black text-[#0A7168] sm:inline" href="/menu">{t("menyu_e4bc6451")}</Link>
+        <Link className="hidden text-sm font-black text-[color:var(--mf-ink-accent)] sm:inline" href="/menu">{t("menyu_e4bc6451")}</Link>
       </div>
       <div
         aria-label={t("qo_shimcha_mahsulotlar_02bd5846")}
@@ -146,9 +146,9 @@ function UpsellCard({
         src={product.imageUrl}
       />
       <div className="grid min-w-0 gap-2 p-2.5">
-        <h3 className="line-clamp-2 min-h-[2.25rem] text-sm font-black leading-tight text-[#17314A]">{displayName}</h3>
+        <h3 className="line-clamp-2 min-h-[2.25rem] text-sm font-black leading-tight text-[color:var(--mf-text)]">{displayName}</h3>
         <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <span className="min-w-0 truncate text-xs font-black text-[#0A7168]">{formatMoney(price, locale)}</span>
+          <span className="min-w-0 truncate text-xs font-black text-[color:var(--mf-ink-accent)]">{formatMoney(price, locale)}</span>
           {canQuickAdd ? (
             <MotionButton
               {...buttonMotion}

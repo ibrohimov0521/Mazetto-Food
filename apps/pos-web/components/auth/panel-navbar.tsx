@@ -66,6 +66,7 @@ export function PanelNavbar({
   hasSidebar = true,
   hasNavigation = true,
   className = "",
+  inert,
 }: {
   user: AuthUser | null;
   isCollapsed: boolean;
@@ -78,6 +79,7 @@ export function PanelNavbar({
   hasSidebar?: boolean;
   hasNavigation?: boolean;
   className?: string;
+  inert?: boolean;
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
@@ -112,6 +114,7 @@ export function PanelNavbar({
 
   return (
     <header
+      inert={inert}
       className={`mz-shell-surface mz-panel-header sticky top-0 flex shrink-0 items-center gap-2 border-b border-mz-shell-border bg-mz-shell px-2 text-mz-shell-fg sm:px-3 ${className}`}
       style={{ height: "var(--mz-header-h)", zIndex: "var(--mz-z-header)" }}
     >
@@ -120,7 +123,7 @@ export function PanelNavbar({
           aria-controls={sidebarId}
           aria-expanded={isMobileOpen}
           aria-label={isMobileOpen ? "Menyuni yopish" : "Menyuni ochish"}
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg ${hasSidebar ? "lg:hidden" : ""}`}
+          className={`grid size-11 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg ${hasSidebar ? "lg:hidden" : ""}`}
           title={isMobileOpen ? "Menyuni yopish" : "Menyuni ochish"}
           onClick={onToggleMobile}
           type="button"

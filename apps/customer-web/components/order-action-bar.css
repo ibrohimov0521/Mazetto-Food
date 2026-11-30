@@ -15,16 +15,6 @@
   overflow: hidden;
   letter-spacing: 0;
 }
-.mf-order-action::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: url("/brand/botanical-sprig.svg") center right 42% / 110px
-    no-repeat;
-  opacity: 0.22;
-  pointer-events: none;
-}
 .mf-order-action-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(160px, 0.9fr);
@@ -105,6 +95,9 @@
     width: min(700px, calc(100% - 20px));
     padding: 10px 12px;
     border-radius: 12px;
+  }
+  .mf-order-action[data-placement="checkout"] {
+    bottom: calc(8px + env(safe-area-inset-bottom));
   }
   .mf-order-action-row {
     gap: 10px;

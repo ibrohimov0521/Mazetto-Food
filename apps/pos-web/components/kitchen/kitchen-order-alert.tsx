@@ -153,19 +153,17 @@ export function KitchenOrderAlert() {
 
   if (!canMonitor || !noticeCount || pathname === "/kitchen") return null;
   return (
-    <div
-      aria-live="assertive"
-      className="fixed right-4 top-16 z-[9999] flex max-w-sm items-center gap-4 rounded-md border border-emerald-300 bg-white px-4 py-3 text-sm text-emerald-950 shadow-lg"
-      role="status"
-    >
-      <span>
-        {noticeCount} ta yangi buyurtma oshxona navbatida
-        {soundOn && !chime.unlocked
-          ? " - ovozni ochish uchun ekranga bosing"
-          : ""}
-      </span>
-      <Link className="shrink-0 font-semibold underline" href="/kitchen">
-        Oshxonani ochish
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-mz-border bg-mz-surface px-4 py-1 text-sm text-mz-text">
+      <p role="status" className="min-w-0 flex-1 basis-32">
+        {noticeCount} ta yangi oshxona buyurtmasi
+      </p>
+      {soundOn && !chime.unlocked ? (
+        <button className="min-h-10 font-semibold text-mz-accent-strong" onClick={chime.unlock} type="button">
+          Ovozni yoqish
+        </button>
+      ) : null}
+      <Link className="inline-flex min-h-10 items-center font-semibold text-mz-accent-strong underline" href="/kitchen">
+        Oshxonaga o‘tish
       </Link>
     </div>
   );

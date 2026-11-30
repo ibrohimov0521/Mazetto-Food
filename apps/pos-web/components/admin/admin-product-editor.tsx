@@ -760,10 +760,20 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
   return (
     <form className="space-y-5 pb-2" onSubmit={save} ref={formRef}>
+      <nav aria-label="Mahsulot formasi bo‘limlari" className="flex flex-wrap gap-2">
+        {[
+          ["product-details", "Asosiy ma’lumot"],
+          ["product-prices", "Narx va variantlar"],
+          ["product-addons", "Qo‘shimchalar"],
+          ["product-visibility", "Ko‘rinish"],
+        ].map(([id, label]) => (
+          <a key={id} href={"#" + id} className="inline-flex min-h-10 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
+        ))}
+      </nav>
       <fieldset className="contents" disabled={!canEdit}>
         <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
           <div className="grid gap-5">
-            <Card>
+            <Card id="product-details" className="scroll-mt-20">
               <CardHeader title="Asosiy ma'lumot" />
               <CardBody className="grid gap-3">
                 <FormField
@@ -1123,7 +1133,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
               </Card>
             ) : null}
 
-            <Card>
+            <Card id="product-prices" className="scroll-mt-20">
               <CardHeader
                 actions={
                   <Button onClick={addVariant} size="sm" variant="ghost">
@@ -1131,7 +1141,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   </Button>
                 }
                 description="Bitta variant standart bo'lishi shart — u asosiy narx sifatida ishlatiladi"
-                title="Variantlar"
+                title="Narx va variantlar"
               />
               <CardBody className="grid gap-3">
                 {errors.variantDefault ? (
@@ -1260,7 +1270,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
               - har bir biriktirilgan modifier uchun majburiy, min va maks
                 tanlov qoidalari shu yerning o'zida boshqariladi.
           */}
-            <Card>
+            <Card id="product-addons" className="scroll-mt-20">
               <CardHeader
                 actions={
                   <ButtonLink href="/admin/modifiers" size="sm" variant="ghost">
@@ -1268,13 +1278,13 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   </ButtonLink>
                 }
                 description={`${selectedModifierIds.length} ta biriktirilgan`}
-                title="Qo'shimchalar (modifier)"
+                title="Qo‘shimchalar"
               />
               <CardBody className="grid gap-3">
                 {modifierCatalog.length === 0 ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="text-sm text-mz-text-muted">
-                      Modifier katalogi bo&apos;sh.
+                      Qo‘shimchalar katalogi bo‘sh.
                     </p>
                     <ButtonLink
                       href="/admin/modifiers"
@@ -1458,7 +1468,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
           </div>
 
           <aside className="grid content-start gap-5">
-            <Card>
+            <Card id="product-visibility" className="scroll-mt-20">
               <CardHeader title="Katalog holati" />
               <CardBody className="grid gap-3">
                 <div className="flex flex-wrap gap-2">

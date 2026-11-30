@@ -1006,7 +1006,7 @@ function PosTerminal() {
                 onClick={openCheckout}
                 type="button"
               >
-                <span>Jami</span>
+                <span>To&apos;lovga o&apos;tish</span>
                 <strong>{money(total)}</strong>
                 <ArrowRight size={20} aria-hidden="true" />
               </button>
@@ -1211,7 +1211,7 @@ function PosTerminal() {
           </div>
         </StaffDialog>
       )}
-      {catalog && (
+      {catalog && mobileView === "cart" && (
         <div className={styles.mobilePaybar}>
           <div>
             <small>{itemCount} ta mahsulot</small>
@@ -1220,12 +1220,10 @@ function PosTerminal() {
           <button
             className={styles.primary}
             disabled={isSubmitting || !cart.length}
-            onClick={() =>
-              mobileView === "menu" ? setMobileView("cart") : openCheckout()
-            }
+            onClick={openCheckout}
             type="button"
           >
-            {mobileView === "menu" ? "Buyurtma" : "To'lov"}
+            To&apos;lovga o&apos;tish
             <ArrowRight size={18} />
           </button>
         </div>

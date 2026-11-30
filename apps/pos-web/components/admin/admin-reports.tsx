@@ -321,8 +321,7 @@ export function AdminReportsPage() {
     <div className="grid gap-5">
       <Card>
         <CardHeader
-          description="Filtr darhol qo'llanadi — barcha hisobot tablari shu oraliqni ishlatadi"
-          title="Hisobot oralig'i"
+          title="Davr va filial"
         />
         <CardBody className="grid gap-3">
           <ChipGroup
@@ -768,6 +767,17 @@ function SalesReportBody({
 
   return (
     <>
+      <nav aria-label="Savdo hisoboti bo‘limlari" className="flex flex-wrap gap-2">
+        {[
+          ["report-sales", "Savdo"],
+          ["report-payments", "To‘lovlar"],
+          ["report-channels", "Kanallar"],
+          ["report-branches", "Filiallar"],
+        ].map(([id, label]) => (
+          <a key={id} href={"#" + id} className="inline-flex min-h-10 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
+        ))}
+      </nav>
+      <div id="report-sales" className="scroll-mt-20">
       <StatGrid>
         <StatBox
           icon="wallet"
@@ -791,6 +801,7 @@ function SalesReportBody({
           value={formatMoney(report.cashSales)}
         />
       </StatGrid>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <InfoBox
@@ -905,7 +916,7 @@ function SalesReportBody({
       </Card>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <Card>
+        <Card id="report-payments" className="scroll-mt-20">
           <CardHeader description={branchName} title="To'lovlar kesimi" />
           <DataTable
             caption="To'lov usullari kesimi"
@@ -918,7 +929,7 @@ function SalesReportBody({
           />
         </Card>
 
-        <Card>
+        <Card id="report-channels" className="scroll-mt-20">
           <CardHeader
             description="Web · Telegram · Kassa"
             title="Kanal kesimi"
@@ -936,7 +947,7 @@ function SalesReportBody({
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <Card>
+        <Card id="report-branches" className="scroll-mt-20">
           <CardHeader
             description="Filial qamrovi qoidasi bilan cheklangan"
             title="Filiallar"

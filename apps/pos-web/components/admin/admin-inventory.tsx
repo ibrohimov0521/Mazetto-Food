@@ -867,7 +867,17 @@ export function AdminInventoryPage() {
         />
       </StatGrid>
 
-      <Card>
+      <nav aria-label="Ombor bo‘limlari" className="flex flex-wrap gap-2">
+        {[
+          ["stock", "Zaxira"],
+          ["ingredients", "Ingredientlar"],
+          ["warehouses", "Omborlar"],
+          ["movements", "Harakatlar"],
+        ].map(([id, label]) => (
+          <a key={id} href={"#inventory-" + id} className="inline-flex min-h-10 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
+        ))}
+      </nav>
+      <Card id="inventory-stock" className="scroll-mt-20">
         <CardHeader
           actions={
             <>
@@ -980,7 +990,7 @@ export function AdminInventoryPage() {
       </Card>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <Card>
+        <Card id="inventory-ingredients" className="scroll-mt-20">
           <CardHeader description="Retseptlarda ishlatiladigan xomashyolar" title="Ingredientlar" actions={canEdit && selectedIngredientIds.length ? <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("ingredients", selectedIngredientIds)}>{selectedIngredientIds.length} ta o'chirish</Button> : undefined} />
           <DataTable
             caption="Ingredientlar"
@@ -999,7 +1009,7 @@ export function AdminInventoryPage() {
             rows={ingredients}
           />
         </Card>
-        <Card>
+        <Card id="inventory-warehouses" className="scroll-mt-20">
           <CardHeader description="Filialning faol saqlash joylari" title="Omborlar" actions={canEdit && selectedWarehouseIds.length ? <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("warehouses", selectedWarehouseIds)}>{selectedWarehouseIds.length} ta o'chirish</Button> : undefined} />
           <DataTable
             caption="Omborlar"
@@ -1019,7 +1029,7 @@ export function AdminInventoryPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card id="inventory-movements" className="scroll-mt-20">
         <CardHeader
           description="Kirim, chiqim, tuzatish va yo'qotishlar"
           title="Harakatlar"

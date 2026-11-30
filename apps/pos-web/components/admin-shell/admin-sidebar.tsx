@@ -74,13 +74,15 @@ export function AdminSidebar({
   return (
     <aside
       aria-label="Admin navigatsiyasi"
+      role={isMobileOpen ? "dialog" : undefined}
+      aria-modal={isMobileOpen || undefined}
       id="admin-sidebar"
       className={[
         "mz-shell-surface mz-sidebar-transition mz-thin-scrollbar",
         "fixed inset-y-0 left-0 flex flex-col overflow-y-auto",
         "bg-mz-shell text-mz-shell-fg",
-        "lg:translate-x-0",
-        isMobileOpen ? "translate-x-0" : "-translate-x-full",
+        "lg:visible lg:translate-x-0",
+        isMobileOpen ? "visible translate-x-0" : "invisible -translate-x-full",
       ].join(" ")}
       style={{
         width: isCollapsed ? "var(--mz-sidebar-mini-w)" : "var(--mz-sidebar-w)",
@@ -91,7 +93,7 @@ export function AdminSidebar({
       }}
     >
       <div
-        className="flex shrink-0 items-center border-b border-mz-shell-border px-3"
+        className="flex shrink-0 items-center justify-between border-b border-mz-shell-border px-3"
         style={{ height: "var(--mz-header-h)" }}
       >
         <Link
@@ -116,6 +118,11 @@ export function AdminSidebar({
             width={isCollapsed ? 32 : 154}
           />
         </Link>
+        {isMobileOpen ? (
+          <button aria-label="Menyuni yopish" className="grid size-11 place-items-center rounded-mz-control lg:hidden" data-drawer-close onClick={onNavigate} type="button">
+            <Icon name="close" />
+          </button>
+        ) : null}
       </div>
 
       <nav className="flex-1 px-2 py-3">
@@ -129,7 +136,7 @@ export function AdminSidebar({
                 <button
                   aria-expanded={isOpen}
                   className={[
-                    "flex min-h-9 w-full items-center justify-between gap-2 rounded-mz-control px-2.5 text-left text-[11px] font-bold uppercase transition",
+                    "flex min-h-9 w-full items-center justify-between gap-2 rounded-mz-control px-2.5 text-left text-[13px] font-semibold transition",
                     containsActiveItem
                       ? "bg-mz-shell-raised text-mz-shell-fg"
                       : "text-mz-shell-fg-muted hover:bg-mz-shell-raised hover:text-mz-shell-fg",

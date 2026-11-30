@@ -96,7 +96,7 @@
   padding: 12px;
   border: 1px solid #cbd8d0;
   border-radius: 8px;
-  background: #fff;
+  background: var(--mf-card);
   cursor: pointer;
 }
 .mf-fulfillment-branch > svg,
@@ -154,7 +154,7 @@
   padding: 36px 10px;
 }
 .mf-pickup-location > svg {
-  color: #087d78;
+  color: var(--mf-ink-accent);
 }
 .mf-pickup-location p {
   color: var(--mf-muted);
@@ -168,7 +168,7 @@
 }
 .mf-selected-fulfillment > svg {
   flex: 0 0 auto;
-  color: #087d78;
+  color: var(--mf-ink-accent);
   margin-top: 3px;
 }
 .mf-selected-fulfillment > div {

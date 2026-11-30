@@ -1,4 +1,5 @@
 "use client";
+import { Heart, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
@@ -14,11 +15,12 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
+  const description = product.description?.trim();
   const imageRef = useRef<HTMLDivElement | null>(null);
   const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
-  const requiresConfiguration = product.modifiers.some((link) => link.isRequired) || !variant;
+  const requiresConfiguration = product.modifiers.some((link) => link.isRequired) || product.variants.length > 1 || !variant;
   const quickCartKey = useMemo(
     () =>
       cartItemKey({
@@ -44,7 +46,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
     />
   ) : requiresConfiguration ? (
     <Link aria-label={meta("chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={`/product/${product.id}`}>
-      {compact ? "+" : t("tanlash_9c8e93d8")}
+      {compact ? <Plus aria-hidden="true" size={19} /> : t("tanlash_9c8e93d8")}
     </Link>
   ) : (
     <button
@@ -68,7 +70,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
       }}
       type="button"
     >
-      {compact ? "+" : t("qo_shish_50bbede6")}
+      {compact ? <Plus aria-hidden="true" size={19} /> : t("qo_shish_50bbede6")}
     </button>
   );
 
@@ -76,10 +78,10 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
     <article
       // Lift without scaling/tilting the text and image's rasterized layer.
       data-product-card="true"
-      className={`mf-product-card mf-product-card-locked mf-product-card-lift mf-leaf-corner group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
+      className={`mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
-        <Link href={`/product/${product.id}`}>
+        <Link aria-hidden="true" tabIndex={-1} href={`/product/${product.id}`}>
           <MediaImage
             alt={displayName}
             aspectClassName={compact ? "aspect-[1.22/1]" : "aspect-[4/3]"}
@@ -101,15 +103,12 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
           }}
           type="button"
         >
-          ♥
+          <Heart aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
         </button>
         {product.isCombo ? (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-[#F5CF00] px-2.5 py-1 text-[11px] font-black uppercase text-[#07373A] shadow-[0_10px_22px_rgba(245,207,0,0.28)]">
             {t("set_448ab73b")}</span>
         ) : null}
-        <div className="mf-product-action-slot">
-          {actionControl}
-        </div>
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
@@ -120,14 +119,13 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
             {product.preparationTime != null ? meta("minutes", { minutes: product.preparationTime }) : ""}
           </span>
         </div>
-        <p className={`${compact ? "line-clamp-2 text-[12px] leading-4" : "line-clamp-2 min-h-11 text-sm leading-5"} mf-product-description text-white/80`}>
-          {product.description?.trim() || t("buyurtmadan_keyin_issiq_tayyorlanadi_7d962529")}
-        </p>
+        {description ? <p className="mf-product-description line-clamp-2 text-sm">{description}</p> : null}
         <div className="mf-product-price-row flex min-w-0 items-center justify-between gap-2 sm:gap-3">
           <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00]`}>
             {formatMoney(price, locale)}
           </span>
         </div>
+        <div className="mf-product-action-slot">{actionControl}</div>
       </div>
     </article>
   );

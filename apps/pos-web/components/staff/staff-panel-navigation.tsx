@@ -27,7 +27,7 @@ export function CashierWorkspaceNavigation({
     hasPermission(user, "PAYMENT_CREATE")
       ? {
           href: "/pos/payment",
-          label: "Kutilayotgan to'lovlar",
+          label: "To'lov navbati",
           icon: Banknote,
         }
       : null,
