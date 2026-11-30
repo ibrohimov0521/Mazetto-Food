@@ -1,9 +1,10 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { CarouselControls, ScrollCarousel, useCarouselRotation } from "./carousel-controls";
 import { MediaImage } from "./media-image";
 import { formatMoney } from "../lib/cart";
 import { formatCustomerNumber } from "../lib/customer-display";
@@ -23,6 +24,7 @@ export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading 
   const safeSlides = useMemo(() => slides.filter((slide) => slide.title), [slides]);
   const index = safeSlides.length ? activeIndex % safeSlides.length : 0;
   const activeSlide = safeSlides[index];
+  const rotation = useCarouselRotation(safeSlides.length > 1 && !loading, () => goTo(index + 1));
 
   function goTo(index: number) {
     if (!safeSlides.length) return;
@@ -36,27 +38,16 @@ export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading 
   const href = activeSlide?.targetUrl ?? (activeSlide?.product ? `/product/${activeSlide.product.id}` : menuHref);
 
   return (
-    <section aria-label={t("mazetto_taomlari_c11c4a49")} aria-roledescription={t("karusel_89b47e15")} className="mf-home-hero mf-hero-restored" data-home-slider>
+    <section aria-label={t("mazetto_taomlari_c11c4a49")} aria-roledescription={t("karusel_89b47e15")} className="mf-home-hero mf-hero-restored" data-home-slider ref={rotation.ref} {...rotation.events}>
       <div className="mf-hero-copy">
         <p className="mf-hero-eyebrow">{activeSlide?.badge || t("mazetto_food_2300a7ce")}</p>
-        <h1 aria-live="polite">{title}</h1>
+        <h1 aria-live={rotation.rotating ? "off" : "polite"}>{title}</h1>
         {subtitle ? <p className="mf-hero-description">{subtitle}</p> : null}
         <div className="mf-hero-actions">
           <Link className="pressable mf-button-primary mf-home-order-cta" href={href}>
             {activeSlide?.ctaLabel ?? t("buyurtma_berish_35f24ff1")}
           </Link>
           {product ? <p className="mf-hero-price">{formatMoney(product.sellingPrice, locale)}</p> : null}
-          {safeSlides.length > 1 ? (
-            <div className="mf-hero-navigation">
-              <button aria-label={t("oldingi_slayd_f6129426")} className="mf-slider-arrow" onClick={() => goTo(index - 1)} type="button">
-                <ChevronLeft aria-hidden="true" size={20} />
-              </button>
-              <span className="mf-hero-count" aria-hidden="true">{index + 1} / {safeSlides.length}</span>
-              <button aria-label={t("keyingi_slayd_98327368")} className="mf-slider-arrow" onClick={() => goTo(index + 1)} type="button">
-                <ChevronRight aria-hidden="true" size={20} />
-              </button>
-            </div>
-          ) : null}
         </div>
       </div>
       <div className="mf-home-hero-media" onTouchStart={(event) => {
@@ -81,63 +72,31 @@ export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading 
           src={imageUrl}
         />}
       </div>
+      {safeSlides.length > 1 ? (
+        <CarouselControls
+          className="mf-hero-controls"
+          playing={rotation.playing}
+          onMove={(direction) => goTo(index + direction)}
+          onToggle={rotation.toggle}
+          summary={`${index + 1} / ${safeSlides.length}`}
+        />
+      ) : null}
     </section>
   );
 }
 
 export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[] }) {
   const t = useTranslations("Customer");
-  const trackId = useId();
-  const trackRef = useRef<HTMLUListElement>(null);
-  const [position, setPosition] = useState({ before: false, after: false });
-
-  function updatePosition() {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const before = track.scrollLeft > 1;
-    const after = track.scrollLeft + track.clientWidth < track.scrollWidth - 1;
-    setPosition((current) =>
-      current.before === before && current.after === after ? current : { before, after },
-    );
-  }
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const observer = new ResizeObserver(updatePosition);
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [promotions.length]);
-
-  function scrollOffers(direction: -1 | 1) {
-    const track = trackRef.current;
-    if (!track) return;
-    track.scrollBy({
-      left: direction * track.clientWidth,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-  }
-
   if (!promotions.length) return null;
 
   return (
-    <section aria-labelledby={trackId + "-title"} className="mf-offers mx-auto max-w-6xl px-4 pb-8">
-      <div className="mf-offers-header">
-        <h2 className="mf-section-heading" id={trackId + "-title"}>{t("aksiyalar_0f33a44b")}</h2>
-        {position.before || position.after ? (
-          <div className="mf-offers-controls">
-            <button aria-controls={trackId} aria-label={t("oldingi_slayd_f6129426")} disabled={!position.before} onClick={() => scrollOffers(-1)} type="button">
-              <ChevronLeft aria-hidden="true" size={20} />
-            </button>
-            <button aria-controls={trackId} aria-label={t("keyingi_slayd_98327368")} disabled={!position.after} onClick={() => scrollOffers(1)} type="button">
-              <ChevronRight aria-hidden="true" size={20} />
-            </button>
-          </div>
-        ) : null}
-      </div>
-      <ul className="mf-offers-track no-scrollbar" id={trackId} onScroll={updatePosition} ref={trackRef}>
+    <div className="mf-offers mx-auto max-w-6xl px-4 pb-8">
+      <h2 className="mf-section-heading mb-3">{t("aksiyalar_0f33a44b")}</h2>
+      <ScrollCarousel
+        itemCount={promotions.length}
+        label={t("aksiyalar_0f33a44b")}
+        trackClassName="mf-offers-track no-scrollbar"
+      >
         {promotions.map((promotion) => {
           const href = promotion.targetUrl || (promotion.product
             ? "/product/" + promotion.product.id
@@ -149,7 +108,7 @@ export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[
             : null);
           const description = promotion.description?.trim();
           return (
-            <li key={promotion.id}>
+            <div className="mf-offer-slide" key={promotion.id}>
               <Link className="mf-offer" data-has-artwork={Boolean(imageUrl)} href={href}>
                 <div className="mf-offer-copy">
                   {badge ? <span className="mf-offer-badge">{badge}</span> : null}
@@ -171,10 +130,10 @@ export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[
                   />
                 ) : null}
               </Link>
-            </li>
+            </div>
           );
         })}
-      </ul>
-    </section>
+      </ScrollCarousel>
+    </div>
   );
 }

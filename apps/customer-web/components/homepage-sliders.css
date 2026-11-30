@@ -1,38 +1,3 @@
-.mf-offers-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  min-height: 44px;
-}
-
-.mf-offers-controls {
-  display: flex;
-  gap: 6px;
-}
-
-.mf-offers-controls button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--mf-border);
-  border-radius: 10px;
-  background: var(--mf-card);
-  color: var(--mf-ink-accent);
-  cursor: pointer;
-}
-
-.mf-offers-controls button:hover:not(:disabled) {
-  background: var(--mf-raised);
-}
-
-.mf-offers-controls button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 .mf-offers-track {
   display: grid;
   grid-auto-flow: column;
@@ -46,7 +11,7 @@
   list-style: none;
 }
 
-.mf-offers-track > li {
+.mf-offer-slide {
   min-width: 0;
   scroll-snap-align: start;
 }
@@ -66,8 +31,7 @@
   grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
 }
 
-.mf-offer:focus-visible,
-.mf-offers-controls button:focus-visible {
+.mf-offer:focus-visible {
   outline: 2px solid var(--mf-focus);
   outline-offset: -3px;
 }
@@ -135,7 +99,7 @@
     grid-auto-columns: 94%;
   }
 
-  .mf-offers-track:has(> li:only-child) {
+  .mf-offers-track:has(> .mf-offer-slide:only-child) {
     grid-auto-columns: 100%;
   }
 
@@ -152,3 +116,51 @@
     aspect-ratio: 16 / 9;
   }
 }
+
+.mf-carousel-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  margin: 8px auto 0;
+  color: var(--mf-text);
+}
+.mf-carousel-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--mf-border);
+  border-radius: 10px;
+  background: var(--mf-card);
+  color: var(--mf-ink-accent);
+}
+.mf-carousel-controls button:hover {
+  background: var(--mf-raised);
+}
+.mf-carousel-controls button:focus-visible {
+  outline: 2px solid var(--mf-focus);
+  outline-offset: 2px;
+}
+.mf-carousel-count {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mf-hero-controls {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin: 0;
+  padding: 8px 12px;
+  color: #e9f5ee;
+}
+.mf-hero-controls button {
+  border-color: #4c797a;
+  background: #104b4e;
+  color: #f5faf6;
+}
+.mf-hero-controls button:hover { background: #1d6162; }
+.mf-hero-controls button:focus-visible { outline-color: #ffe15c; }
