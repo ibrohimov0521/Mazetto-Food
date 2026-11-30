@@ -43,8 +43,8 @@ type EntityKind = "hero" | "promotion";
 type ArtworkSlot = "imageUrl" | "mobileImageUrl";
 
 const artworkSlots = [
-  { field: "imageUrl", label: "Kompyuter", profile: "homepageDesktop" },
-  { field: "mobileImageUrl", label: "Telefon", profile: "homepageMobile" },
+  { field: "imageUrl", label: "Kompyuter", promotionProfile: "homepageDesktop", photoProfile: "homepagePhotoDesktop" },
+  { field: "mobileImageUrl", label: "Telefon", promotionProfile: "homepageMobile", photoProfile: "homepagePhotoMobile" },
 ] as const;
 
 type FormState = {
@@ -83,7 +83,7 @@ const endpoints: Record<EntityKind, string> = {
 };
 
 const tabs: TabItem[] = [
-  { key: "hero", label: "Bosh bannerlar", icon: "monitor" },
+  { key: "hero", label: "Asosiy slaydlar", icon: "monitor" },
   { key: "promotion", label: "Aksiyalar", icon: "megaphone" },
 ];
 
@@ -174,6 +174,7 @@ export function AdminHomepagePage() {
   const editingItem = editorKind
     ? (editorKind === "hero" ? slides : promotions).find((item) => item.id === editingId)
     : undefined;
+  const isPhotoEditor = editorKind === "hero";
   const uploading = uploads.imageUrl || uploads.mobileImageUrl;
   const editorBusy = isSaving || uploading;
 
@@ -219,7 +220,7 @@ export function AdminHomepagePage() {
     const next: Record<string, string> = {};
 
     if (!form.title.trim()) {
-      next.title = "Sarlavha kiritilishi shart.";
+      next.title = isPhotoEditor ? "Slayd nomini kiriting." : "Sarlavha kiritilishi shart.";
     }
 
     const sortOrder = Number(form.sortOrder);
@@ -229,7 +230,11 @@ export function AdminHomepagePage() {
         "Tartib raqami 0 yoki undan katta butun son bo'lishi kerak.";
     }
 
-    if (form.discountPercent.trim()) {
+    if (isPhotoEditor && form.isActive && !form.imageUrl.trim() && !form.mobileImageUrl.trim() && !editingItem?.product?.imageUrl) {
+      next.artwork = "Faol slayd uchun kamida bitta rasm yuklang yoki rasm manzilini kiriting.";
+    }
+
+    if (!isPhotoEditor && form.discountPercent.trim()) {
       const discount = Number(form.discountPercent);
 
       if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
@@ -237,7 +242,8 @@ export function AdminHomepagePage() {
       }
     }
 
-    for (const field of ["imageUrl", "mobileImageUrl", "targetUrl"] as const) {
+    const addressFields = isPhotoEditor ? ["imageUrl", "mobileImageUrl"] as const : ["imageUrl", "mobileImageUrl", "targetUrl"] as const;
+    for (const field of addressFields) {
       const value = form[field].trim();
       if (value && !validHomepageAddress(value)) {
         next[field] = "Sayt ichidagi / bilan boshlanadigan yo‘l yoki to‘liq http(s) manzil kiriting.";
@@ -269,13 +275,8 @@ export function AdminHomepagePage() {
 
     const payload: Record<string, unknown> = {
       title: form.title.trim(),
-      [editorKind === "hero" ? "subtitle" : "description"]:
-        form.body.trim() || null,
       imageUrl: form.imageUrl.trim() || null,
       mobileImageUrl: form.mobileImageUrl.trim() || null,
-      targetUrl: form.targetUrl.trim() || null,
-      ctaLabel: form.ctaLabel.trim() || null,
-      badge: form.badge.trim() || null,
       sortOrder: Number(form.sortOrder),
       isActive: form.isActive,
       startAt: toIso(form.startAt),
@@ -288,6 +289,10 @@ export function AdminHomepagePage() {
      * bilan ishlamaydi, 0 esa "chegirma yo'q" degani.
      */
     if (editorKind === "promotion") {
+      payload.description = form.body.trim() || null;
+      payload.targetUrl = form.targetUrl.trim() || null;
+      payload.ctaLabel = form.ctaLabel.trim() || null;
+      payload.badge = form.badge.trim() || null;
       payload.discountPercent = form.discountPercent.trim()
         ? Number(form.discountPercent)
         : 0;
@@ -382,29 +387,32 @@ export function AdminHomepagePage() {
   const columns: DataTableColumn<HomepageItem>[] = [
     {
       key: "title",
-      header: "Sarlavha",
+      header: tab === "hero" ? "Slayd" : "Sarlavha",
       primary: true,
-      render: (item) => (
-        <div className="flex min-w-0 items-center gap-3">
-          {item.imageUrl || item.mobileImageUrl ? (
-            // `next/image` tashqi manzil uchun sozlama talab qiladi va 40px
-            // eskiz uchun hech narsa qo'shmaydi.
-            <img
-              alt=""
-              className="h-10 w-10 shrink-0 rounded-mz-control border border-mz-border object-cover"
-              src={productImage(item.imageUrl || item.mobileImageUrl)}
-            />
-          ) : (
-            <span className="h-10 w-10 shrink-0 rounded-mz-control border border-dashed border-mz-border-strong" />
-          )}
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-mz-text">{item.title}</p>
-            <p className="truncate text-[13px] text-mz-text-muted">
-              {bodyText(item) ?? "Qo'shimcha matn yo'q"}
-            </p>
+      render: (item) => {
+        const image = item.imageUrl || item.mobileImageUrl || (tab === "hero" ? item.product?.imageUrl : undefined);
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            {image ? (
+              // `next/image` tashqi manzil uchun sozlama talab qiladi va 40px
+              // eskiz uchun hech narsa qo'shmaydi.
+              <img
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-mz-control border border-mz-border object-cover"
+                src={productImage(image)}
+              />
+            ) : (
+              <span className="h-10 w-10 shrink-0 rounded-mz-control border border-dashed border-mz-border-strong" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-mz-text">{item.title}</p>
+              <p className="truncate text-[13px] text-mz-text-muted">
+                {tab === "hero" ? describeSlideArtwork(item) : bodyText(item) ?? "Qo'shimcha matn yo'q"}
+              </p>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "status",
@@ -473,7 +481,7 @@ export function AdminHomepagePage() {
           }
           description={
             tab === "hero"
-              ? "Mijoz saytining yuqorisidagi aylanuvchi banner. Slayd qo'shilmasa sayt standart kontentni ko'rsatadi."
+              ? "Mijoz saytining yuqorisidagi galereya uchun rasm yuklang, tartibini va e’lon muddatini belgilang."
               : "Aksiyalar bo'limi. Faol aksiya bo'lmasa bo'lim mijoz saytida avtomatik yashiriladi."
           }
           title="Bosh sahifa kontenti"
@@ -494,7 +502,7 @@ export function AdminHomepagePage() {
 
         <div id="homepage-panel" role="tabpanel">
           <DataTable
-            caption={tab === "hero" ? "Bosh bannerlar" : "Aksiyalar"}
+            caption={tab === "hero" ? "Asosiy slaydlar" : "Aksiyalar"}
             columns={columns}
             emptyDescription={
               tab === "hero"
@@ -536,7 +544,9 @@ export function AdminHomepagePage() {
 
       {/* --- Tahrirlash formasi -------------------------------------------- */}
       <Modal
-        description="Rasm va matnni tekshiring. Saytda e’lon holati va muddatiga ko‘ra ko‘rinadi."
+        description={isPhotoEditor
+          ? "Rasmlar saytdagi galereyada belgilangan muddat va tartibda ko‘rinadi."
+          : "Rasm va matnni tekshiring. Saytda e’lon holati va muddatiga ko‘ra ko‘rinadi."}
         dismissOnBackdrop={false}
         footer={
           <>
@@ -568,7 +578,8 @@ export function AdminHomepagePage() {
       >
         <form className="grid gap-3" id="homepage-form" onSubmit={save}>
           <FormField
-            label="Sarlavha"
+            {...(isPhotoEditor ? { hint: "Slaydni ro‘yxatda topish va rasmni ovozli o‘qishda ishlatiladi." } : {})}
+            label={isPhotoEditor ? "Slayd nomi" : "Sarlavha"}
             required
             {...(errors.title ? { error: errors.title } : {})}
           >
@@ -584,20 +595,20 @@ export function AdminHomepagePage() {
             )}
           </FormField>
 
-          <FormField
-            label={editorKind === "hero" ? "Qo'shimcha matn" : "Tavsif"}
-          >
-            {(props) => (
-              <Textarea
-                {...props}
-                maxLength={500}
-                onChange={(event) =>
-                  setForm({ ...form, body: event.target.value })
-                }
-                value={form.body}
-              />
-            )}
-          </FormField>
+          {editorKind === "promotion" ? (
+            <FormField label="Tavsif">
+              {(props) => (
+                <Textarea
+                  {...props}
+                  maxLength={500}
+                  onChange={(event) =>
+                    setForm({ ...form, body: event.target.value })
+                  }
+                  value={form.body}
+                />
+              )}
+            </FormField>
+          ) : null}
 
           <section aria-labelledby="homepage-preview-heading" className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -625,16 +636,20 @@ export function AdminHomepagePage() {
           </section>
 
           <fieldset className="grid gap-3">
-            <legend className="mb-1 font-semibold text-mz-text">Banner rasmlari</legend>
+            <legend className="mb-1 font-semibold text-mz-text">{isPhotoEditor ? "Slayd rasmlari" : "Banner rasmlari"}</legend>
             <p className="text-[13px] text-mz-text-muted">
-              Bitta rasm ham ikkala qurilmada ishlaydi. Muhim obyektni markazda saqlang. Sarlavha va chegirmani forma maydonlariga yozing.
+              {isPhotoEditor
+                ? "Bitta rasm ikkala qurilmada ham ishlaydi. Galereyadagi eskiz uchun 4:5 nisbatda rasm tayyorlang."
+                : "Bitta rasm ham ikkala qurilmada ishlaydi. Muhim obyektni markazda saqlang. Sarlavha va chegirmani forma maydonlariga yozing."}
             </p>
-            {artworkSlots.map(({ field, label, profile }) => (
+            {errors.artwork ? <p className="text-sm font-medium text-mz-danger" role="alert">{errors.artwork}</p> : null}
+            {artworkSlots.map(({ field, label, promotionProfile, photoProfile }) => (
               <div className="grid min-w-0 gap-2 rounded-mz-card border border-mz-border p-3" key={field}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-[13px] font-semibold text-mz-text">{label} rasmi</h4>
                   {form[field] ? (
                     <Button
+                      aria-label={label + " rasmini olib tashlash"}
                       disabled={uploads[field] || isSaving}
                       onClick={() => setForm((current) => ({ ...current, [field]: "" }))}
                       size="sm"
@@ -647,14 +662,14 @@ export function AdminHomepagePage() {
                 <ImageDropzone
                   disabled={isSaving}
                   folder="homepage"
-                  imageProfile={profile}
+                  imageProfile={isPhotoEditor ? photoProfile : promotionProfile}
                   onUploaded={(url) => {
                     setForm((current) => ({ ...current, [field]: url }));
                     setPreviewSlot(field);
                   }}
                   onUploadStateChange={(busy) => setUploads((current) => ({ ...current, [field]: busy }))}
                   showPreview={false}
-                  value={productImage(form[field])}
+                  value={form[field].trim() ? productImage(form[field].trim()) : ""}
                 />
                 <FormField label={label + " rasmi manzili"} {...(errors[field] ? { error: errors[field] } : {})}>
                   {(props) => (
@@ -672,47 +687,53 @@ export function AdminHomepagePage() {
             ))}
           </fieldset>
 
-          <FormField
-            hint="Masalan /product/… yoki /menu. Bo‘sh qoldirilsa bog‘langan mahsulot, kategoriya yoki menyu ochiladi."
-            label="Havola manzili"
-            {...(errors.targetUrl ? { error: errors.targetUrl } : {})}
-          >
-            {(props) => (
-              <TextInput
-                {...props}
-                onChange={(event) =>
-                  setForm({ ...form, targetUrl: event.target.value })
-                }
-                value={form.targetUrl}
-              />
-            )}
-          </FormField>
+          {editorKind === "promotion" ? (
+            <FormField
+              hint="Masalan /product/… yoki /menu. Bo‘sh qoldirilsa bog‘langan mahsulot, kategoriya yoki menyu ochiladi."
+              label="Havola manzili"
+              {...(errors.targetUrl ? { error: errors.targetUrl } : {})}
+            >
+              {(props) => (
+                <TextInput
+                  {...props}
+                  onChange={(event) =>
+                    setForm({ ...form, targetUrl: event.target.value })
+                  }
+                  value={form.targetUrl}
+                />
+              )}
+            </FormField>
+          ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FormField label="Tugma matni">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  maxLength={40}
-                  onChange={(event) =>
-                    setForm({ ...form, ctaLabel: event.target.value })
-                  }
-                  value={form.ctaLabel}
-                />
-              )}
-            </FormField>
-            <FormField hint="Masalan: Yangi, -20%" label="Belgi">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  maxLength={40}
-                  onChange={(event) =>
-                    setForm({ ...form, badge: event.target.value })
-                  }
-                  value={form.badge}
-                />
-              )}
-            </FormField>
+          <div className={isPhotoEditor ? "" : "grid gap-3 sm:grid-cols-3"}>
+            {editorKind === "promotion" ? (
+              <>
+                <FormField label="Tugma matni">
+                  {(props) => (
+                    <TextInput
+                      {...props}
+                      maxLength={40}
+                      onChange={(event) =>
+                        setForm({ ...form, ctaLabel: event.target.value })
+                      }
+                      value={form.ctaLabel}
+                    />
+                  )}
+                </FormField>
+                <FormField hint="Masalan: Yangi, -20%" label="Belgi">
+                  {(props) => (
+                    <TextInput
+                      {...props}
+                      maxLength={40}
+                      onChange={(event) =>
+                        setForm({ ...form, badge: event.target.value })
+                      }
+                      value={form.badge}
+                    />
+                  )}
+                </FormField>
+              </>
+            ) : null}
             <FormField
               hint="Kichik raqam oldinda turadi"
               label="Tartib raqami"
@@ -845,6 +866,13 @@ function validHomepageAddress(value: string): boolean {
   }
 }
 
+function describeSlideArtwork(item: HomepageItem): string {
+  if (item.imageUrl && item.mobileImageUrl) return "Kompyuter va telefon rasmlari";
+  if (item.imageUrl || item.mobileImageUrl) return "Bitta rasm, ikkala qurilma uchun";
+  if (item.product?.imageUrl) return "Mahsulot rasmi";
+  return "Rasm qo‘shilmagan";
+}
+
 function publicationStatus(item: HomepageItem) {
   const now = Date.now();
   if (!item.isActive) return { tone: "neutral", label: "Faol emas" } as const;
@@ -862,38 +890,58 @@ function HomepagePreview({ device, form, item, kind }: {
   const mobile = device === "mobile";
   const selected = (mobile ? form.mobileImageUrl : form.imageUrl).trim();
   const other = (mobile ? form.imageUrl : form.mobileImageUrl).trim();
-  const source = selected || other || item?.product?.imageUrl || item?.category?.imageUrl;
-  const hero = kind === "hero";
+  const source = selected || other || item?.product?.imageUrl || (kind === "promotion" ? item?.category?.imageUrl : undefined);
+  const deviceLabel = mobile ? "Telefon ko‘rinishi" : "Kompyuter ko‘rinishi";
+  const fallbackNote = !selected && other
+    ? <p className="mt-1 text-xs text-mz-text-muted">Bu qurilmada ikkinchi rasm ko‘rsatiladi.</p>
+    : null;
+
+  if (kind === "hero") {
+    return (
+      <div>
+        <div
+          aria-label={deviceLabel}
+          className={"aspect-[4/5] w-full overflow-hidden rounded-[18px] border border-mz-border bg-mz-surface-sunken " + (mobile ? "max-w-[168px]" : "max-w-[212px]")}
+          data-homepage-preview={device}
+        >
+          {source ? (
+            <img alt={form.title.trim() || "Slayd rasmi"} className="h-full w-full object-cover" src={productImage(source)} />
+          ) : (
+            <div className="grid h-full place-items-center px-3 text-center text-sm text-mz-text-muted">Rasm yuklang</div>
+          )}
+        </div>
+        {fallbackNote}
+      </div>
+    );
+  }
+
   const percent = Number(form.discountPercent);
-  const badge = form.badge.trim() || (hero ? "Mazetto Food" : percent > 0 && percent <= 100 ? percent + "% chegirma" : "");
-  const action = form.ctaLabel.trim() || (hero ? "Buyurtma berish" : "Ko‘rish");
+  const badge = form.badge.trim() || (percent > 0 && percent <= 100 ? percent + "% chegirma" : "");
+  const action = form.ctaLabel.trim() || "Ko‘rish";
 
   return (
     <div className={mobile ? "mx-auto w-full max-w-[18rem]" : "min-w-0"}>
       <div
-        aria-label={mobile ? "Telefon ko‘rinishi" : "Kompyuter ko‘rinishi"}
+        aria-label={deviceLabel}
         className={
-          "grid overflow-hidden rounded-xl border border-mz-border " +
-          (hero ? "bg-[#003c40] text-white " : "bg-mz-surface text-mz-text ") +
+          "grid overflow-hidden rounded-xl border border-mz-border bg-mz-surface text-mz-text " +
           (mobile ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center")
         }
         data-homepage-preview={device}
       >
         <div className="min-w-0 space-y-2 p-3 [overflow-wrap:anywhere]">
-          {badge ? <p className={hero ? "text-xs font-bold text-[#ffe15c]" : "w-fit rounded bg-[#ffd83d] px-2 py-1 text-xs font-bold text-[#07373a]"}>{badge}</p> : null}
+          {badge ? <p className="w-fit rounded bg-[#ffd83d] px-2 py-1 text-xs font-bold text-[#07373a]">{badge}</p> : null}
           <p className={(mobile ? "text-base" : "text-lg") + " font-bold leading-tight"}>{form.title.trim() || "Sarlavha"}</p>
-          {form.body.trim() ? <p className={hero ? "line-clamp-2 text-xs text-[#d8e9e2]" : "line-clamp-3 text-xs text-mz-text-muted"}>{form.body.trim()}</p> : null}
-          <span className={hero ? "inline-block rounded-md bg-[#ffd83d] px-2.5 py-1.5 text-xs font-bold text-[#07373a]" : "inline-block text-xs font-bold text-mz-accent"}>
-            {action}
-          </span>
+          {form.body.trim() ? <p className="line-clamp-3 text-xs text-mz-text-muted">{form.body.trim()}</p> : null}
+          <span className="inline-block text-xs font-bold text-mz-accent">{action}</span>
         </div>
-        {source || hero ? (
+        {source ? (
           <div className={(mobile ? "row-start-1 aspect-video" : "aspect-square") + " relative w-full overflow-hidden bg-[#174e50]"}>
-            {source ? <img alt="" className="h-full w-full object-cover" src={productImage(source)} /> : null}
+            <img alt="" className="h-full w-full object-cover" src={productImage(source)} />
           </div>
         ) : null}
       </div>
-      {!selected && other ? <p className="mt-1 text-xs text-mz-text-muted">Bu qurilmada ikkinchi rasm ko‘rsatiladi.</p> : null}
+      {fallbackNote}
     </div>
   );
 }

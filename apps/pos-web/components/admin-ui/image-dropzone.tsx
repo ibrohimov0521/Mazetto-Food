@@ -16,7 +16,7 @@ const ACCEPTED_TYPES = new Set([
 const MAX_BYTES = 5 * 1024 * 1024;
 
 type UploadResponse = { url: string; objectName: string };
-type ImageProfile = "product" | "homepageDesktop" | "homepageMobile";
+type ImageProfile = "product" | "homepageDesktop" | "homepageMobile" | "homepagePhotoDesktop" | "homepagePhotoMobile";
 type ImageDimensions = { width: number; height: number };
 
 const PROFILE_COPY: Record<
@@ -45,6 +45,18 @@ const PROFILE_COPY: Record<
     recommendation: "Tavsiya 960 × 540 px (16:9).",
     minimum: { width: 640, height: 360 },
     ratio: "aspect-video",
+  },
+  homepagePhotoDesktop: {
+    label: "Kompyuter rasmi",
+    recommendation: "Tavsiya 1200 × 1500 px (4:5).",
+    minimum: { width: 800, height: 800 },
+    ratio: "aspect-[4/5]",
+  },
+  homepagePhotoMobile: {
+    label: "Telefon rasmi",
+    recommendation: "Tavsiya 720 × 900 px (4:5).",
+    minimum: { width: 640, height: 360 },
+    ratio: "aspect-[4/5]",
   },
 };
 
