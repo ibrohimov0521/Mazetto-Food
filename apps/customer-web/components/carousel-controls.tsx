@@ -2,11 +2,12 @@
 
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useHorizontalDrag } from "@/lib/use-horizontal-drag";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 const rotationMs = 3000;
 
-export function useCarouselRotation(available: boolean, advance: () => void) {
+export function useCarouselRotation(available: boolean, advance: () => void, interval: number | null = rotationMs) {
   const ref = useRef<HTMLElement>(null);
   const [inView, setInView] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -42,10 +43,10 @@ export function useCarouselRotation(available: boolean, advance: () => void) {
   }, [available]);
 
   useEffect(() => {
-    if (!rotating) return;
-    const timer = window.setInterval(() => onTick(), rotationMs);
+    if (!rotating || interval === null) return;
+    const timer = window.setInterval(() => onTick(), interval);
     return () => window.clearInterval(timer);
-  }, [rotating]);
+  }, [rotating, interval]);
 
   return {
     ref,
@@ -91,14 +92,16 @@ export function CarouselControls({ trackId, playing, onToggle, onMove, summary, 
   );
 }
 
-export function ScrollCarousel({ label, itemCount, children, trackClassName, className = "" }: {
+export function ScrollCarousel({ label, itemCount, children, trackClassName, className = "", controls = true }: {
   label: string;
   itemCount: number;
   children: ReactNode;
   trackClassName: string;
   className?: string;
+  controls?: boolean;
 }) {
   const trackId = useId();
+  const drag = useHorizontalDrag();
   const trackRef = useRef<HTMLDivElement>(null);
   const [hasOverflow, setHasOverflow] = useState(false);
   const rotation = useCarouselRotation(hasOverflow, () => scroll(1));
@@ -132,8 +135,8 @@ export function ScrollCarousel({ label, itemCount, children, trackClassName, cla
 
   return (
     <section aria-label={label} className={className} ref={rotation.ref} {...rotation.events}>
-      <div className={trackClassName} id={trackId} ref={trackRef}>{children}</div>
-      {hasOverflow ? (
+      <div className={trackClassName} id={trackId} ref={trackRef} {...drag}>{children}</div>
+      {controls && hasOverflow ? (
         <CarouselControls trackId={trackId} playing={rotation.playing} onMove={scroll} onToggle={rotation.toggle} />
       ) : null}
     </section>

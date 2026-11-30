@@ -7,7 +7,7 @@ import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
-import { Moon, Sun } from "lucide-react";
+import { House, Moon, ReceiptText, ShoppingBag, Sun, UserRound, UtensilsCrossed } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
@@ -20,11 +20,11 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
   const navItems = useMemo(
     () => [
-      { href: "/", label: navigation("home"), shortLabel: navigation("homeShort"), icon: HomeIcon },
-      { href: "/menu", label: navigation("menu"), shortLabel: navigation("menu"), icon: MenuIcon },
-      { href: "/cart", label: navigation("cart"), shortLabel: navigation("cart"), icon: CartIcon },
-      { href: "/orders", label: navigation("orders"), shortLabel: navigation("orderShort"), icon: OrdersIcon },
-      { href: "/profile", label: navigation("profile"), shortLabel: navigation("profile"), icon: ProfileIcon },
+      { href: "/", label: navigation("home"), shortLabel: navigation("homeShort"), icon: House },
+      { href: "/menu", label: navigation("menu"), shortLabel: navigation("menu"), icon: UtensilsCrossed },
+      { href: "/cart", label: navigation("cart"), shortLabel: navigation("cart"), icon: ShoppingBag },
+      { href: "/orders", label: navigation("orders"), shortLabel: navigation("orderShort"), icon: ReceiptText },
+      { href: "/profile", label: navigation("profile"), shortLabel: navigation("profile"), icon: UserRound },
     ],
     [navigation],
   );
@@ -41,7 +41,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
               <Link aria-current={isNavActive(pathname, "/orders") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/orders"))} href="/orders">{navigation("orders")}</Link>
               <Link aria-current={isNavActive(pathname, "/profile") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/profile"))} href="/profile">{navigation("profile")}</Link>
               <Link aria-current={isNavActive(pathname, "/cart") ? "page" : undefined} aria-label={cartAriaLabel(itemCount, subtotal, locale)} data-cart-target="true" className="pressable ripple mf-button-primary grid min-w-[9.75rem] shrink-0 grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-2 whitespace-nowrap px-4 py-2" href="/cart">
-                <CartIcon />
+                <ShoppingBag aria-hidden="true" size={20} />
                 <span className="block min-w-0 text-center">{items.length ? formatMoney(subtotal, locale) : navigation("cart")}</span>
               </Link>
             </nav>
@@ -53,33 +53,33 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         </header>
         <div aria-hidden="true" className="mf-header-spacer hidden md:block" />
         <div className="mf-route-content">{children}</div>
-          {!isCheckout ? <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav mazetto-glass-nav fixed inset-x-3 bottom-[calc(var(--mf-bottom-nav-gap)+env(safe-area-inset-bottom))] z-40 h-[var(--mf-bottom-nav-height)] rounded-[1.25rem] px-1 py-1 md:hidden">
-            <div className="grid h-full grid-cols-5 gap-0.5">
+        {!isCheckout ? (
+          <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
+            <div className="mf-bottom-nav-items">
               {navItems.map((item) => {
                 const active = isNavActive(pathname, item.href);
                 const Icon = item.icon;
-
+                const cart = item.href === "/cart";
                 return (
-                  <Link aria-current={active ? "page" : undefined} aria-label={item.href === "/cart" ? cartAriaLabel(itemCount, subtotal, locale) : item.label} className={`pressable relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-[1rem] px-0.5 text-[11px] font-black leading-tight text-white/82 ${item.href === "/cart" ? "mf-nav-cart" : ""}`} data-cart-target={item.href === "/cart" ? "true" : undefined} href={item.href} key={item.href}>
-                    {active ? (
-                      <span
-                        className="mazetto-liquid-active absolute inset-0 rounded-[1rem]"
-                      />
-                    ) : null}
-                    <span className={`mf-nav-icon relative ${item.href === "/cart" ? "grid h-7 w-7 place-items-center rounded-full bg-[#FFD83D] text-[#07373A]" : active ? "text-[#FFE86B]" : ""}`} data-active={active ? "true" : "false"} data-cart={item.href === "/cart" ? "true" : "false"}>
-                      <Icon />
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    aria-label={cart ? cartAriaLabel(itemCount, subtotal, locale) : item.label}
+                    className={cart ? "mf-mobile-nav-link mf-nav-cart" : "mf-mobile-nav-link"}
+                    data-cart-target={cart ? "true" : undefined}
+                    href={item.href}
+                    key={item.href}
+                  >
+                    <span className="mf-mobile-nav-icon">
+                      <Icon aria-hidden="true" size={20} />
+                      {cart && itemCount > 0 ? <span aria-hidden="true" className="mf-mobile-nav-count">{formatCartCount(itemCount)}</span> : null}
                     </span>
-                    <span className={`relative max-w-full text-center ${active ? "text-[#FFE86B]" : ""}`}>{item.shortLabel}</span>
-                    {item.href === "/cart" && items.length ? (
-                      <span className="absolute right-1 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#F5CF00] px-1 text-[10px] font-black leading-none text-[#07373A]">
-                        {formatCartCount(itemCount)}
-                      </span>
-                    ) : null}
+                    {active ? <span className="mf-mobile-nav-label">{item.shortLabel}</span> : null}
                   </Link>
                 );
               })}
             </div>
-          </nav> : null}
+          </nav>
+        ) : null}
         <CartFlightOverlay flight={cartFlight} onDone={finishCartFlight} />
         {toastMessage ? (
           <div
@@ -237,24 +237,4 @@ function CartFlightOverlay({ flight, onDone }: { flight: CartFlight | null; onDo
       }}
     />
   );
-}
-
-function HomeIcon() {
-  return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24"><path d="M4 10.8 12 4l8 6.8V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9.2Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" /></svg>;
-}
-
-function MenuIcon() {
-  return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h10" stroke="currentColor" strokeLinecap="round" strokeWidth="2" /></svg>;
-}
-
-function CartIcon() {
-  return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24"><path d="M5 5h2l1.4 9.2a2 2 0 0 0 2 1.8h6.8a2 2 0 0 0 1.9-1.4L21 8H8" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" /><path d="M10 20h.01M18 20h.01" stroke="currentColor" strokeLinecap="round" strokeWidth="3" /></svg>;
-}
-
-function OrdersIcon() {
-  return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24"><path d="M7 4h10l2 3v13H5V7l2-3Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="2" /><path d="M8 10h8M8 14h8M8 18h5" stroke="currentColor" strokeLinecap="round" strokeWidth="2" /></svg>;
-}
-
-function ProfileIcon() {
-  return <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 21a7.5 7.5 0 0 1 15 0" stroke="currentColor" strokeLinecap="round" strokeWidth="2" /></svg>;
 }

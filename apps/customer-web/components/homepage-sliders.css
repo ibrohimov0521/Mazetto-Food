@@ -164,3 +164,89 @@
 }
 .mf-hero-controls button:hover { background: #1d6162; }
 .mf-hero-controls button:focus-visible { outline-color: #ffe15c; }
+
+.mf-story-track {
+  display: flex;
+  gap: clamp(10px, 2vw, 18px);
+  overflow-x: auto;
+  padding: 6px 4px 12px;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+}
+.mf-story-preview {
+  flex: 0 0 clamp(128px, 43vw, 212px);
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid var(--mf-border);
+  border-radius: 18px;
+  background: var(--mf-card);
+  scroll-snap-align: start;
+  cursor: zoom-in;
+}
+.mf-story-preview:focus-visible, .mf-story-close:focus-visible {
+  outline: 2px solid var(--mf-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mf-story-preview { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
+  .mf-story-preview:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 14px rgb(0 32 35 / 17%);
+  }
+}
+.mf-story-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 704px);
+  max-width: none;
+  max-height: min(94dvh, 850px);
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+}
+.mf-story-dialog::backdrop {
+  background: rgb(4 24 25 / 83%);
+  backdrop-filter: blur(6px);
+}
+html:has(.mf-story-dialog[open]) { overflow: hidden; }
+.mf-story-viewer { position: relative; padding-block-start: 52px; }
+.mf-story-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  background: var(--mf-card);
+  color: var(--mf-text);
+  cursor: pointer;
+}
+.mf-story-image {
+  width: 100%;
+  height: min(calc(90dvh - 52px), 718px);
+  border-radius: 16px;
+}
+.mf-category-loop {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  scroll-behavior: auto;
+  overscroll-behavior-inline: contain;
+  padding-block: 3px 6px;
+}
+.mf-category-loop-group {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding-inline-end: 10px;
+}
+.mf-category-loop-group > * {
+  width: clamp(102px, 20vw, 128px);
+  flex: 0 0 auto;
+}
+.mf-category-loop-group[aria-hidden="true"] { cursor: pointer; }

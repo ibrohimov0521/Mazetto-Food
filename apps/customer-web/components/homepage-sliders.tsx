@@ -1,87 +1,106 @@
 "use client";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { useMemo, useRef, useState } from "react";
-import { CarouselControls, ScrollCarousel, useCarouselRotation } from "./carousel-controls";
+import { useEffect, useRef, useState } from "react";
+import { ScrollCarousel } from "./carousel-controls";
 import { MediaImage } from "./media-image";
-import { formatMoney } from "../lib/cart";
 import { formatCustomerNumber } from "../lib/customer-display";
 import "./homepage-sliders.css";
 import type { HomepageHeroSlide, HomepagePromotion, Product } from "../lib/types";
 
-export function HomepageHeroSlider({ slides, fallbackProduct, menuHref, loading }: {
+export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
   slides: HomepageHeroSlide[];
   fallbackProduct: Product | undefined;
-  menuHref: string;
   loading: boolean;
 }) {
-  const locale = useLocale();
   const t = useTranslations("Customer");
-  const [activeIndex, setActiveIndex] = useState(0);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const safeSlides = useMemo(() => slides.filter((slide) => slide.title), [slides]);
-  const index = safeSlides.length ? activeIndex % safeSlides.length : 0;
-  const activeSlide = safeSlides[index];
-  const rotation = useCarouselRotation(safeSlides.length > 1 && !loading, () => goTo(index + 1));
+  const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const photos = slides.filter((slide) => slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl);
 
-  function goTo(index: number) {
-    if (!safeSlides.length) return;
-    setActiveIndex((index + safeSlides.length) % safeSlides.length);
+  if (!photos.length && fallbackProduct?.imageUrl) {
+    photos.push({
+      id: fallbackProduct.id,
+      title: fallbackProduct.name,
+      imageUrl: fallbackProduct.imageUrl,
+      sortOrder: 0,
+    });
   }
 
-  const product = activeSlide ? activeSlide.product : fallbackProduct;
-  const title = activeSlide?.title ?? fallbackProduct?.name ?? "MAZETTO FOOD";
-  const imageUrl = activeSlide?.imageUrl || activeSlide?.mobileImageUrl || product?.imageUrl;
-  const subtitle = activeSlide?.subtitle?.trim() || "";
-  const href = activeSlide?.targetUrl ?? (activeSlide?.product ? `/product/${activeSlide.product.id}` : menuHref);
+  useEffect(() => {
+    if (opened && dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
+  }, [opened]);
 
   return (
-    <section aria-label={t("mazetto_taomlari_c11c4a49")} aria-roledescription={t("karusel_89b47e15")} className="mf-home-hero mf-hero-restored" data-home-slider ref={rotation.ref} {...rotation.events}>
-      <div className="mf-hero-copy">
-        <p className="mf-hero-eyebrow">{activeSlide?.badge || t("mazetto_food_2300a7ce")}</p>
-        <h1 aria-live={rotation.rotating ? "off" : "polite"}>{title}</h1>
-        {subtitle ? <p className="mf-hero-description">{subtitle}</p> : null}
-        <div className="mf-hero-actions">
-          <Link className="pressable mf-button-primary mf-home-order-cta" href={href}>
-            {activeSlide?.ctaLabel ?? t("buyurtma_berish_35f24ff1")}
-          </Link>
-          {product ? <p className="mf-hero-price">{formatMoney(product.sellingPrice, locale)}</p> : null}
-        </div>
-      </div>
-      <div className="mf-home-hero-media" onTouchStart={(event) => {
-        const touch = event.touches[0];
-        touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
-      }} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={(event) => {
-        const start = touchStart.current;
-        const end = event.changedTouches[0];
-        touchStart.current = null;
-        if (!start || !end) return;
-        const dx = end.clientX - start.x;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(end.clientY - start.y)) goTo(index + (dx < 0 ? 1 : -1));
-      }}>
-        {loading ? <div className="skeleton h-full" /> : <MediaImage
-          alt=""
-          aspectClassName="h-full"
-          fit="cover"
-          priority
-          mobileSrc={activeSlide?.mobileImageUrl}
-          mobileSizes="calc(100vw - 24px)"
-          sizes="(max-width: 767px) calc(100vw - 24px), (max-width: 1152px) 54vw, 605px"
-          src={imageUrl}
-        />}
-      </div>
-      {safeSlides.length > 1 ? (
-        <CarouselControls
-          className="mf-hero-controls"
-          playing={rotation.playing}
-          onMove={(direction) => goTo(index + direction)}
-          onToggle={rotation.toggle}
-          summary={`${index + 1} / ${safeSlides.length}`}
-        />
+    <>
+      <h1 className="sr-only">Mazetto Food</h1>
+      {loading || photos.length ? (
+        <ScrollCarousel
+          controls={false}
+          itemCount={photos.length}
+          label={t("mazetto_taomlari_c11c4a49")}
+          trackClassName="mf-story-track no-scrollbar"
+        >
+          {loading && !photos.length ? (
+            <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
+          ) : photos.map((slide, index) => (
+            <button
+              aria-label={t("openPhoto", { title: slide.title })}
+              aria-haspopup="dialog"
+              className="mf-story-preview"
+              key={slide.id}
+              onClick={() => setOpened(slide)}
+              type="button"
+            >
+              <MediaImage
+                alt=""
+                aspectClassName="h-full"
+                fallbackLabel={slide.title}
+                priority={index === 0}
+                src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
+                mobileSrc={slide.mobileImageUrl}
+                mobileSizes="44vw"
+                sizes="(max-width: 639px) 44vw, (max-width: 1023px) 28vw, 212px"
+              />
+            </button>
+          ))}
+        </ScrollCarousel>
       ) : null}
-    </section>
+      {opened ? (
+        <dialog
+          aria-label={opened.title}
+          className="mf-story-dialog"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
+          onClose={() => setOpened(null)}
+          ref={dialogRef}
+        >
+          <div className="mf-story-viewer">
+            <button
+              aria-label={t("yopish_483046a0")}
+              className="mf-story-close"
+              onClick={() => dialogRef.current?.close()}
+              type="button"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            <MediaImage
+              alt={opened.title}
+              aspectClassName="mf-story-image"
+              eager
+              fit="contain"
+              fallbackLabel={opened.title}
+              mobileSrc={opened.mobileImageUrl}
+              sizes="(max-width: 767px) 92vw, 704px"
+              src={opened.imageUrl || opened.mobileImageUrl || opened.product?.imageUrl}
+            />
+          </div>
+        </dialog>
+      ) : null}
+    </>
   );
 }
 
