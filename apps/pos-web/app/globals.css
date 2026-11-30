@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../../../packages/ui/src";
 @import "./admin-theme.css";
+@import "../../../packages/ui/src/glass-controls.css";
 
 :root {
   color-scheme: light;

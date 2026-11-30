@@ -142,6 +142,7 @@ export function ButtonLink({
 }: ButtonLinkProps) {
   const linkProps = {
     ...props,
+    "data-mz-button": "",
     className: buttonClass(variant, size, className),
     href,
     children,

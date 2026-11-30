@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../../packages/ui/src/glass-controls.css";
 
 :root {
   color-scheme: light;
@@ -790,6 +791,18 @@ img {
   transition: transform 160ms ease;
 }
 
+.mf-product-stepper .mf-stepper-face[aria-hidden="false"] {
+  gap: 2px;
+  padding: 3px;
+}
+.mf-product-stepper .mf-stepper-face button {
+  border-radius: 8px;
+  background: #ffe581;
+}
+.mf-product-stepper .mf-stepper-face button:hover {
+  background: #fff0a8;
+}
+
 .mf-product-stepper.is-collapsed {
   width: var(--mf-product-stepper-collapsed);
   min-width: var(--mf-product-stepper-collapsed);
@@ -1334,7 +1347,6 @@ img {
 
 .mazetto-glass,
 .mazetto-liquid-surface,
-.mazetto-glass-button,
 .mazetto-glass-chip,
 .mazetto-glass-nav {
   position: relative;
@@ -1347,7 +1359,6 @@ img {
 
 .mazetto-glass::before,
 .mazetto-liquid-surface::before,
-.mazetto-glass-button::before,
 .mazetto-glass-chip::before,
 .mazetto-glass-nav::before {
   position: absolute;
@@ -1372,7 +1383,6 @@ img {
 
 .mazetto-glass::after,
 .mazetto-liquid-surface::after,
-.mazetto-glass-button::after,
 .mazetto-glass-chip::after,
 .mazetto-glass-nav::after {
   position: absolute;
@@ -1388,21 +1398,6 @@ img {
   background: #08686a;
   border-color: rgba(245, 245, 239, 0.32);
   box-shadow: 0 -2px 12px rgba(0, 55, 59, 0.16);
-}
-
-.mazetto-glass-button {
-  transition:
-    transform 160ms ease,
-    box-shadow 220ms ease,
-    border-color 220ms ease,
-    background-color 220ms ease;
-}
-
-.mazetto-glass-button:hover {
-  border-color: rgba(245, 207, 0, 0.38);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 16px 36px rgba(245, 207, 0, 0.18);
 }
 
 .mazetto-glass-chip {

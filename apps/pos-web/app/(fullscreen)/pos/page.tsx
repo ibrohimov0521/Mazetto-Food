@@ -1347,7 +1347,7 @@ function PosTerminal() {
                 const quantity = selectedModifierQuantities[id] ?? 0;
 
                 return (
-                  <div className={styles.choice} key={id}>
+                  <div className={`${styles.choice} ${styles.modifierChoice}`} key={id}>
                     <span>
                       {modifier.modifier.name}
                       {modifier.isRequired ? " (majburiy)" : ""}
@@ -1366,7 +1366,7 @@ function PosTerminal() {
                       >
                         <Minus size={16} />
                       </button>
-                      <output>{quantity}</output>
+                      <output aria-live="polite">{quantity}</output>
                       <button
                         aria-label={`${modifier.modifier.name}ni ko'paytirish`}
                         disabled={isSubmitting || quantity >= maximum}
@@ -1387,7 +1387,7 @@ function PosTerminal() {
               })}
             </fieldset>
           )}
-          <div className={styles.dialogActions} data-keyboard-actions>
+          <div className={`${styles.dialogActions} ${styles.balancedDialogActions}`} data-keyboard-actions>
             <button
               className={styles.button}
               onClick={() => setSelectedProduct(null)}

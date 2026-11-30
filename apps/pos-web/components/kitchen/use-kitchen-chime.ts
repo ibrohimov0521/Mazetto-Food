@@ -131,11 +131,12 @@ export function useKitchenChime({
     if (unlocked || !supported || !soundOn) return;
 
     const handle = () => unlock();
-    window.addEventListener("pointerdown", handle, { once: true });
+    // Let the clicked control finish before the alert can shrink above it.
+    window.addEventListener("click", handle, { once: true });
     window.addEventListener("keydown", handle, { once: true });
 
     return () => {
-      window.removeEventListener("pointerdown", handle);
+      window.removeEventListener("click", handle);
       window.removeEventListener("keydown", handle);
     };
   }, [soundOn, supported, unlock, unlocked]);
