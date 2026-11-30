@@ -6,12 +6,27 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from "class-validator";
 
-export class HomepageHeroSlideDto {
+class HomepageArtworkDto {
+  @IsOptional()
+  @IsString()
+  imageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @Matches(/^(?:\/(?![/\\])|https?:\/\/[^\s/])/i, {
+    message: "Telefon rasmi uchun media manzili yoki / bilan boshlanadigan yo‘l kiriting",
+  })
+  mobileImageUrl?: string | null;
+}
+
+export class HomepageHeroSlideDto extends HomepageArtworkDto {
   @IsString()
   @MaxLength(120)
   title!: string;
@@ -20,10 +35,6 @@ export class HomepageHeroSlideDto {
   @IsString()
   @MaxLength(500)
   subtitle?: string;
-
-  @IsOptional()
-  @IsString()
-  imageUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -66,7 +77,7 @@ export class HomepageHeroSlideDto {
   endAt?: string;
 }
 
-export class UpdateHomepageHeroSlideDto {
+export class UpdateHomepageHeroSlideDto extends HomepageArtworkDto {
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -76,10 +87,6 @@ export class UpdateHomepageHeroSlideDto {
   @IsString()
   @MaxLength(500)
   subtitle?: string;
-
-  @IsOptional()
-  @IsString()
-  imageUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -122,7 +129,7 @@ export class UpdateHomepageHeroSlideDto {
   endAt?: string;
 }
 
-export class PromotionDto {
+export class PromotionDto extends HomepageArtworkDto {
   @IsString()
   @MaxLength(120)
   title!: string;
@@ -131,10 +138,6 @@ export class PromotionDto {
   @IsString()
   @MaxLength(500)
   description?: string;
-
-  @IsOptional()
-  @IsString()
-  imageUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -194,7 +197,7 @@ export class PromotionDto {
   endAt?: string;
 }
 
-export class UpdatePromotionDto {
+export class UpdatePromotionDto extends HomepageArtworkDto {
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -204,10 +207,6 @@ export class UpdatePromotionDto {
   @IsString()
   @MaxLength(500)
   description?: string;
-
-  @IsOptional()
-  @IsString()
-  imageUrl?: string;
 
   @IsOptional()
   @IsString()

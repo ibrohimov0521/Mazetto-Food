@@ -1066,21 +1066,22 @@ model Product {
 }
 
 model HomepageHeroSlide {
-  id        String    @id @default(cuid())
-  productId String?
-  title     String
-  subtitle  String?
-  imageUrl  String?
-  ctaLabel  String?
-  targetUrl String?
-  badge     String?
-  accent    Json?
-  sortOrder Int       @default(0)
-  isActive  Boolean   @default(true)
-  startAt   DateTime?
-  endAt     DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  productId      String?
+  title          String
+  subtitle       String?
+  imageUrl       String?
+  mobileImageUrl String?
+  ctaLabel       String?
+  targetUrl      String?
+  badge          String?
+  accent         Json?
+  sortOrder      Int       @default(0)
+  isActive       Boolean   @default(true)
+  startAt        DateTime?
+  endAt          DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
@@ -1098,6 +1099,7 @@ model Promotion {
   title            String
   description      String?
   imageUrl         String?
+  mobileImageUrl   String?
   ctaLabel         String?
   targetUrl        String?
   badge            String?

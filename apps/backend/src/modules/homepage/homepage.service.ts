@@ -269,6 +269,7 @@ export class HomepageService {
         product.description ??
         "MAZETTO FOOD menyusidan issiq va tez tayyorlanadigan taom.",
       imageUrl: product.imageUrl,
+      mobileImageUrl: null,
       ctaLabel: "Buyurtma berish",
       targetUrl: `/product/${product.id}`,
       badge: product.isCombo ? "Set" : "Tavsiya",
@@ -368,6 +369,9 @@ export class HomepageService {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.subtitle !== undefined ? { subtitle: dto.subtitle } : {}),
       ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
+      ...(dto.mobileImageUrl !== undefined
+        ? { mobileImageUrl: dto.mobileImageUrl }
+        : {}),
       ...(dto.productId !== undefined
         ? { productId: dto.productId || null }
         : {}),
@@ -393,6 +397,9 @@ export class HomepageService {
         ? { description: dto.description }
         : {}),
       ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
+      ...(dto.mobileImageUrl !== undefined
+        ? { mobileImageUrl: dto.mobileImageUrl }
+        : {}),
       ...(dto.productId !== undefined
         ? { productId: dto.productId || null }
         : {}),
