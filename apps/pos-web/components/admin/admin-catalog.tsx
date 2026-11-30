@@ -49,6 +49,7 @@ type ProductVariant = {
   id?: string;
   name: string;
   sellingPrice: string;
+  costPrice?: string | null;
   isDefault: boolean;
 };
 
@@ -152,7 +153,7 @@ export function AdminProductsPage() {
   }
 
   /*
-   * Arxivlash `DELETE` bilan, qayta yoqish `PATCH { isActive: true }` bilan.
+   * Arxivlash va qaytarish alohida DELETE/PATCH amallari bilan bajariladi.
    * Ikkisi ham MIJOZ SAYTIDA darhol ko'rinadi, shuning uchun ikkisi ham
    * tasdiqlash oynasidan o'tadi.
    */
@@ -175,9 +176,8 @@ export function AdminProductsPage() {
         });
         showToast(`${pending.product.name} butunlay o'chirildi.`, "success");
       } else {
-        await apiFetch(`/menu/products/${pending.product.id}`, {
+        await apiFetch(`/menu/products/${pending.product.id}/restore`, {
           method: "PATCH",
-          body: JSON.stringify({ isActive: true }),
         });
         showToast(`${pending.product.name} menyuga qaytarildi.`, "success");
       }
@@ -199,9 +199,16 @@ export function AdminProductsPage() {
   }
 
   async function permanentlyDeleteSelected(): Promise<void> {
-    const selected = products.filter((product) => selectedIds.includes(product.id));
+    const selected = products.filter((product) =>
+      selectedIds.includes(product.id),
+    );
     if (!selected.length) return;
-    if (!window.confirm(`${selected.length} ta mahsulotni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
+    if (
+      !window.confirm(
+        `${selected.length} ta mahsulotni bazadan butunlay o'chirishni tasdiqlaysizmi?`,
+      )
+    )
+      return;
     try {
       await apiFetch("/menu/products/bulk/permanent", {
         method: "DELETE",
@@ -211,7 +218,12 @@ export function AdminProductsPage() {
       showToast(`${selected.length} ta mahsulot o'chirildi.`, "success");
       load();
     } catch (caught) {
-      showToast(caught instanceof Error ? caught.message : "Tanlangan mahsulotlarni o'chirib bo'lmadi.", "danger");
+      showToast(
+        caught instanceof Error
+          ? caught.message
+          : "Tanlangan mahsulotlarni o'chirib bo'lmadi.",
+        "danger",
+      );
     }
   }
 
@@ -233,9 +245,9 @@ export function AdminProductsPage() {
                   ? "success"
                   : product.catalogVisibility === "CUSTOM"
                     ? "success"
-                  : product.catalogVisibility === "LEGACY"
-                    ? "warning"
-                    : "neutral"
+                    : product.catalogVisibility === "LEGACY"
+                      ? "warning"
+                      : "neutral"
               }
             >
               {catalogVisibilityLabel(product.catalogVisibility)}
@@ -293,7 +305,11 @@ export function AdminProductsPage() {
           title="Mahsulotlar"
           actions={
             selectedIds.length ? (
-              <Button onClick={() => void permanentlyDeleteSelected()} size="sm" variant="danger">
+              <Button
+                onClick={() => void permanentlyDeleteSelected()}
+                size="sm"
+                variant="danger"
+              >
                 {selectedIds.length} ta tanlanganini o'chirish
               </Button>
             ) : isFiltered ? (
@@ -389,59 +405,54 @@ export function AdminProductsPage() {
               : "Katalog hozircha bo'sh."
           }
           emptyIcon={isFiltered ? "search" : "inbox"}
-          emptyTitle={
-            isFiltered ? "Mos mahsulot topilmadi" : "Mahsulot yo'q"
-          }
+          emptyTitle={isFiltered ? "Mos mahsulot topilmadi" : "Mahsulot yo'q"}
           getRowKey={(product) => product.id}
           isLoading={isLoading && !data}
           rows={filtered}
           selectable={canArchive}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
-          selectionDisabled={(product: Product) => product.catalogVisibility !== "CUSTOM"}
+          selectionDisabled={(product: Product) =>
+            product.catalogVisibility !== "CUSTOM"
+          }
           rowActions={(product: Product) => (
             <>
-                    {/*
+              {/*
                       Tahrirlash `ButtonLink` (next/link) bilan: `RowAction`
                       ning `href` varianti oddiy `<a>` chiqaradi, ya'ni
                       butun sahifa qayta yuklanadi. Balandlik `sm` — qator
                       amali ikonkalari bilan bir xil 36px.
                     */}
-                    <ButtonLink
-                      href={`/admin/products/${product.id}`}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      {canEdit ? "Tahrir" : "Ko'rish"}
-                    </ButtonLink>
-                    {canArchive ? (
-                      product.isAvailable ? (
-                        <RowAction
-                          icon="trash"
-                          label={`${product.name} — menyudan olish`}
-                          onClick={() =>
-                            setPending({ product, mode: "archive" })
-                          }
-                          tone="danger"
-                        />
-                      ) : (
-                        <RowAction
-                          icon="check"
-                          label={`${product.name} — menyuga qaytarish`}
-                          onClick={() =>
-                            setPending({ product, mode: "restore" })
-                          }
-                        />
-                      )
-                    ) : null}
-                    {canArchive && product.catalogVisibility === "CUSTOM" ? (
-                      <RowAction
-                        icon="trash"
-                        label={`${product.name} — butunlay o'chirish`}
-                        onClick={() => setPending({ product, mode: "delete" })}
-                        tone="danger"
-                      />
-                    ) : null}
+              <ButtonLink
+                href={`/admin/products/${product.id}`}
+                size="sm"
+                variant="ghost"
+              >
+                {canEdit ? "Tahrir" : "Ko'rish"}
+              </ButtonLink>
+              {canArchive ? (
+                product.isAvailable ? (
+                  <RowAction
+                    icon="eye"
+                    label={product.name + " — menyudan vaqtincha olib qo'yish"}
+                    onClick={() => setPending({ product, mode: "archive" })}
+                  />
+                ) : (
+                  <RowAction
+                    icon="check"
+                    label={`${product.name} — menyuga qaytarish`}
+                    onClick={() => setPending({ product, mode: "restore" })}
+                  />
+                )
+              ) : null}
+              {canArchive && product.catalogVisibility === "CUSTOM" ? (
+                <RowAction
+                  icon="trash"
+                  label={`${product.name} — butunlay o'chirish`}
+                  onClick={() => setPending({ product, mode: "delete" })}
+                  tone="danger"
+                />
+              ) : null}
             </>
           )}
         />
@@ -452,7 +463,7 @@ export function AdminProductsPage() {
           pending?.mode === "archive"
             ? "Mahsulot o'chirilmaydi — menyudan chiqadi va mijoz saytida ko'rinmay qoladi. Buyurtma tarixi saqlanadi, keyin qaytarish mumkin."
             : pending?.mode === "delete"
-              ? "Mahsulot bazadan butunlay o'chiriladi. Agar u buyurtma, savat, retsept, set yoki aksiya bilan bog'langan bo'lsa tizim o'chirishni rad qiladi."
+              ? "Mahsulot serverdagi katalogdan butunlay o'chadi; faol savatlardagi qatori ham olinadi. Buyurtma tarixi, narx tarixi, retsept, filial sozlamasi, mijoz sevimlisi, reklama yoki boshqa setga bog'langan bo'lsa, tizim o'chirishni bloklaydi. Oddiy yashirish uchun ko'z belgisini tanlang."
               : "Mahsulot menyuga qaytadi va mijoz saytida darhol ko'rinadi."
         }
         footer={
@@ -473,7 +484,7 @@ export function AdminProductsPage() {
                 ? "Menyudan olish"
                 : pending?.mode === "delete"
                   ? "Butunlay o'chirish"
-                : "Menyuga qaytarish"}
+                  : "Menyuga qaytarish"}
             </Button>
           </>
         }
@@ -485,7 +496,7 @@ export function AdminProductsPage() {
               ? `${pending.product.name} menyudan olinsinmi?`
               : pending.mode === "delete"
                 ? `${pending.product.name} butunlay o'chirilsinmi?`
-              : `${pending.product.name} qaytarilsinmi?`
+                : `${pending.product.name} qaytarilsinmi?`
             : "Tasdiqlash"
         }
       />

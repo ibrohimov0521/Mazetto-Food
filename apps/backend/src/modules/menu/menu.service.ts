@@ -6,6 +6,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import {
   customerVisibleProductCodeSet,
   isCustomerVisibleProductCode,
@@ -21,6 +22,7 @@ import type {
   UpdateProductDto,
 } from "./dto/menu-management.dto";
 import { validateProductBundleItems } from "./product-bundle-items";
+import { writeAuditLog } from "../audit/audit-write";
 
 /*
  * Mahsulot-modifikator bog'lamining guruh sozlamalari.
@@ -163,6 +165,7 @@ export class MenuService {
             code: true,
             name: true,
             sellingPrice: true,
+            costPrice: true,
             isDefault: true,
             isAvailable: true,
             sortOrder: true,
@@ -420,8 +423,8 @@ export class MenuService {
     });
   }
 
-  async permanentlyDeleteCategories(ids: string[]) {
-    await this.assertSingleTenantCatalog();
+  async permanentlyDeleteCategories(ids: string[], user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
     const uniqueIds = [
       ...new Set(
         (ids ?? []).filter((id) => typeof id === "string" && id.trim()),
@@ -445,24 +448,32 @@ export class MenuService {
       throw new NotFoundException("Tanlangan kategoriyalarning biri topilmadi");
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const products = await tx.product.findMany({
-        where: { categoryId: { in: uniqueIds } },
-        select: { id: true },
-      });
-      await this.deleteProductRows(
-        tx,
-        products.map((product) => product.id),
+    const blocked = categories.find(
+      (category) =>
+        category._count.products ||
+        category._count.children ||
+        category._count.promotions,
+    );
+    if (blocked) {
+      throw new BadRequestException(
+        "“" +
+          blocked.name +
+          "” kategoriyasida mahsulot, quyi kategoriya yoki aksiya bor. Avval bog'lanmalarni xavfsiz ko'chiring.",
       );
-      await tx.promotion.updateMany({
-        where: { categoryId: { in: uniqueIds } },
-        data: { categoryId: null },
-      });
-      await tx.category.updateMany({
-        where: { parentId: { in: uniqueIds } },
-        data: { parentId: null },
-      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
       await tx.category.deleteMany({ where: { id: { in: uniqueIds } } });
+      for (const category of categories) {
+        await writeAuditLog(tx, {
+          tenantId,
+          userId: user.id,
+          action: "MENU_CATEGORY_DELETED",
+          entity: "Category",
+          entityId: category.id,
+          metadata: { name: category.name },
+        });
+      }
     });
     return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
@@ -541,8 +552,12 @@ export class MenuService {
     return this.getProduct(product.id);
   }
 
-  async updateProduct(id: string, dto: UpdateProductDto) {
-    await this.assertSingleTenantCatalog();
+  async updateProduct(
+    id: string,
+    dto: UpdateProductDto,
+    user?: AuthenticatedUser,
+  ) {
+    const tenantId = await this.assertSingleTenantCatalog();
     const existingProduct = await this.prisma.product.findUnique({
       where: { id },
       select: {
@@ -710,54 +725,82 @@ export class MenuService {
           where: { bundleProductId: id },
         });
       }
+
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user?.id ?? null,
+        action: "PRODUCT_UPDATED",
+        entity: "Product",
+        entityId: id,
+        metadata: {
+          fields: Object.keys(dto),
+          variantCount: dto.variants?.length,
+          modifierCount: dto.modifiers?.length,
+          bundleItemCount: dto.bundleItems?.length,
+        },
+      });
     });
 
     return this.getProduct(id);
   }
 
-  async deleteProduct(id: string) {
-    await this.assertSingleTenantCatalog();
-    await this.assertProduct(id);
-
-    return this.prisma.product.update({
+  async deleteProduct(id: string, user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    const product = await this.prisma.product.findUnique({
       where: { id },
-      data: { isAvailable: false },
+      select: { id: true, name: true },
+    });
+    if (!product) throw new NotFoundException("Product not found");
+
+    return this.prisma.$transaction(async (tx) => {
+      const archived = await tx.product.update({
+        where: { id },
+        data: { isAvailable: false },
+      });
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "PRODUCT_ARCHIVED",
+        entity: "Product",
+        entityId: id,
+        metadata: { name: product.name },
+      });
+      return archived;
     });
   }
 
-  async permanentlyDeleteProduct(id: string) {
-    await this.assertSingleTenantCatalog();
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        code: true,
-        _count: {
-          select: {
-            cartItems: true,
-            orderItems: true,
-            favorites: true,
-            usedInBundles: true,
-            bundleItems: true,
-            heroSlides: true,
-            promotions: true,
-            variants: { where: { recipe: { isNot: null } } },
-          },
-        },
-      },
+  async restoreProduct(id: string, user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({
+        where: { id },
+        select: { id: true, name: true },
+      });
+      if (!product) throw new NotFoundException("Product not found");
+
+      const restored = await tx.product.update({
+        where: { id },
+        data: { isAvailable: true },
+      });
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "PRODUCT_RESTORED",
+        entity: "Product",
+        entityId: id,
+        metadata: { name: product.name },
+      });
+      return restored;
     });
+  }
 
-    if (!product) {
-      throw new NotFoundException("Product not found");
-    }
-
-    await this.prisma.$transaction((tx) => this.deleteProductRows(tx, [id]));
-
+  async permanentlyDeleteProduct(id: string, user: AuthenticatedUser) {
+    await this.permanentlyDeleteProducts([id], user);
     return { deleted: true, id };
   }
 
-  async permanentlyDeleteProducts(ids: string[]) {
-    await this.assertSingleTenantCatalog();
+  async permanentlyDeleteProducts(ids: string[], user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
     const uniqueIds = [
       ...new Set(
         (ids ?? []).filter((id) => typeof id === "string" && id.trim()),
@@ -766,60 +809,124 @@ export class MenuService {
     if (!uniqueIds.length) {
       throw new BadRequestException("Kamida bitta mahsulot tanlanishi kerak");
     }
-    const deleted: string[] = [];
-    await this.prisma.$transaction(async (tx) => {
+
+    return this.prisma.$transaction(async (tx) => {
+      // Bound SQL parameters plus row locks prevent references from appearing
+      // between the dependency check and permanent deletion.
+      await tx.$queryRawUnsafe(
+        "SELECT id FROM products WHERE id = ANY($1::text[]) FOR UPDATE",
+        uniqueIds,
+      );
+      await tx.$queryRawUnsafe(
+        'SELECT id FROM product_variants WHERE "productId" = ANY($1::text[]) FOR UPDATE',
+        uniqueIds,
+      );
+
       const products = await tx.product.findMany({
         where: { id: { in: uniqueIds } },
-        select: { id: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          _count: {
+            select: {
+              orderItems: true,
+              priceHistory: true,
+              favorites: true,
+              usedInBundles: true,
+              bundleItems: true,
+              heroSlides: true,
+              promotions: true,
+              branchAvailabilities: true,
+            },
+          },
+        },
       });
       if (products.length !== uniqueIds.length) {
         throw new NotFoundException("Tanlangan mahsulotlarning biri topilmadi");
       }
-      await this.deleteProductRows(tx, uniqueIds);
-      deleted.push(...uniqueIds);
-    });
-    return { deleted: true, count: deleted.length, ids: deleted };
-  }
 
-  private async deleteProductRows(tx: Prisma.TransactionClient, ids: string[]) {
-    const uniqueIds = [...new Set(ids.filter(Boolean))];
-    if (!uniqueIds.length) return;
+      const nonCustom = products.find(
+        (product) => this.getCatalogVisibility(product.code) !== "CUSTOM",
+      );
+      if (nonCustom) {
+        throw new BadRequestException(
+          "“" +
+            nonCustom.name +
+            "” standart yoki legacy katalog mahsuloti. Uni butunlay o'chirib bo'lmaydi; menyudan yashiring.",
+        );
+      }
 
-    const variantIds = (
-      await tx.productVariant.findMany({
+      const variants = await tx.productVariant.findMany({
         where: { productId: { in: uniqueIds } },
-        select: { id: true },
-      })
-    ).map((variant) => variant.id);
+        select: {
+          id: true,
+          productId: true,
+          _count: { select: { orderItems: true, priceHistory: true } },
+          recipe: { select: { id: true } },
+        },
+      });
+      const blockedProduct = products.find((product) => {
+        const counts = product._count;
+        return (
+          counts.orderItems ||
+          counts.priceHistory ||
+          counts.favorites ||
+          counts.usedInBundles ||
+          counts.bundleItems ||
+          counts.heroSlides ||
+          counts.promotions ||
+          counts.branchAvailabilities
+        );
+      });
+      const blockedVariant = variants.find(
+        (variant) =>
+          variant._count.orderItems ||
+          variant._count.priceHistory ||
+          variant.recipe,
+      );
+      if (blockedProduct || blockedVariant) {
+        const blockedId =
+          blockedProduct?.id ??
+          variants.find(
+            (variant) =>
+              variant._count.orderItems ||
+              variant._count.priceHistory ||
+              variant.recipe,
+          )?.productId;
+        const name =
+          products.find((product) => product.id === blockedId)?.name ??
+          "Mahsulot";
+        throw new BadRequestException(
+          "“" +
+            name +
+            "” buyurtma, narx tarixi, retsept, filial sozlamasi, mijoz sevimlisi, reklama yoki set bilan bog'langan. Ma'lumot tarixini saqlash uchun mahsulotni menyudan yashiring.",
+        );
+      }
 
-    await tx.cartItem.deleteMany({ where: { productId: { in: uniqueIds } } });
-    await tx.homepageHeroSlide.updateMany({
-      where: { productId: { in: uniqueIds } },
-      data: { productId: null },
+      const deletedIds: string[] = [];
+      for (const product of products) {
+        const removedCartItems = await tx.cartItem.deleteMany({
+          where: { productId: product.id },
+        });
+        await tx.product.delete({ where: { id: product.id } });
+        await writeAuditLog(tx, {
+          tenantId,
+          userId: user.id,
+          action: "PRODUCT_PERMANENTLY_DELETED",
+          entity: "Product",
+          entityId: product.id,
+          metadata: {
+            name: product.name,
+            code: product.code,
+            removedCartItems: removedCartItems.count,
+          },
+        });
+        deletedIds.push(product.id);
+      }
+
+      return { deleted: true, count: deletedIds.length, ids: deletedIds };
     });
-    await tx.promotion.updateMany({
-      where: { productId: { in: uniqueIds } },
-      data: { productId: null },
-    });
-    await tx.productBundleItem.updateMany({
-      where: { componentProductId: { in: uniqueIds } },
-      data: { componentProductId: null },
-    });
-    await tx.orderItem.updateMany({
-      where: { productId: { in: uniqueIds } },
-      data: { productId: null, variantId: null },
-    });
-    if (variantIds.length) {
-      await tx.cartItem.updateMany({
-        where: { variantId: { in: variantIds } },
-        data: { variantId: null },
-      });
-      await tx.orderItem.updateMany({
-        where: { variantId: { in: variantIds } },
-        data: { variantId: null },
-      });
-    }
-    await tx.product.deleteMany({ where: { id: { in: uniqueIds } } });
   }
 
   /**

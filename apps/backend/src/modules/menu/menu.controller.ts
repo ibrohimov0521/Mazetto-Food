@@ -10,6 +10,8 @@ import {
 } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { Permissions } from "../../common/decorators/permissions.decorator";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { ListMenuDto } from "./dto/list-menu.dto";
 import {
   CreateCategoryDto,
@@ -45,8 +47,11 @@ export class MenuController {
 
   @Delete("categories/bulk/permanent")
   @Permissions(PERMISSIONS.MENU_DELETE)
-  permanentlyDeleteCategories(@Body() dto: { ids: string[] }) {
-    return this.menuService.permanentlyDeleteCategories(dto.ids);
+  permanentlyDeleteCategories(
+    @Body() dto: { ids: string[] },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.permanentlyDeleteCategories(dto.ids, user);
   }
 
   @Delete("categories/:id")
@@ -75,26 +80,48 @@ export class MenuController {
 
   @Patch("products/:id")
   @Permissions(PERMISSIONS.MENU_EDIT)
-  updateProduct(@Param("id") id: string, @Body() dto: UpdateProductDto) {
-    return this.menuService.updateProduct(id, dto);
+  updateProduct(
+    @Param("id") id: string,
+    @Body() dto: UpdateProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.updateProduct(id, dto, user);
   }
 
   @Delete("products/bulk/permanent")
   @Permissions(PERMISSIONS.MENU_DELETE)
-  permanentlyDeleteProducts(@Body() dto: { ids: string[] }) {
-    return this.menuService.permanentlyDeleteProducts(dto.ids);
+  permanentlyDeleteProducts(
+    @Body() dto: { ids: string[] },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.permanentlyDeleteProducts(dto.ids, user);
   }
 
   @Delete("products/:id")
   @Permissions(PERMISSIONS.MENU_DELETE)
-  deleteProduct(@Param("id") id: string) {
-    return this.menuService.deleteProduct(id);
+  deleteProduct(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.deleteProduct(id, user);
+  }
+
+  @Patch("products/:id/restore")
+  @Permissions(PERMISSIONS.MENU_DELETE)
+  restoreProduct(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.restoreProduct(id, user);
   }
 
   @Delete("products/:id/permanent")
   @Permissions(PERMISSIONS.MENU_DELETE)
-  permanentlyDeleteProduct(@Param("id") id: string) {
-    return this.menuService.permanentlyDeleteProduct(id);
+  permanentlyDeleteProduct(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.permanentlyDeleteProduct(id, user);
   }
 
   @Get("modifiers")
