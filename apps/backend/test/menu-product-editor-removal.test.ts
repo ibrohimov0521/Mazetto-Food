@@ -23,6 +23,12 @@ test("product edit archives omitted variants and persists an empty modifier list
       },
       create: async () => ({}),
     },
+    auditLog: {
+      create: async (args: unknown) => {
+        calls.audit = args;
+        return {};
+      },
+    },
     productModifier: {
       findMany: async () => [
         {
@@ -60,12 +66,16 @@ test("product edit archives omitted variants and persists an empty modifier list
   const service = new MenuService(prisma as never);
   service.getProduct = async () => ({ id: "product-a" }) as never;
 
-  await service.updateProduct("product-a", {
-    variants: [
-      { id: "variant-keep", name: "Kichik", price: 12000, isDefault: true },
-    ],
-    modifiers: [],
-  });
+  await service.updateProduct(
+    "product-a",
+    {
+      variants: [
+        { id: "variant-keep", name: "Kichik", price: 12000, isDefault: true },
+      ],
+      modifiers: [],
+    },
+    { id: "admin-a", roles: [], permissions: [] },
+  );
 
   assert.deepEqual(calls.variantArchive, {
     where: { productId: "product-a" },
