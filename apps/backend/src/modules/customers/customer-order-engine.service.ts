@@ -82,7 +82,12 @@ export class CustomerOrderEngineService {
   async createOnlineOrder(
     customerId: string,
     dto: CreateOnlineOrderDto,
-    options?: { source?: OrderSource; orderNumberPrefix?: string },
+    options?: {
+      source?: OrderSource;
+      orderNumberPrefix?: string;
+      expectedTotal?: string;
+      beforeCreate?: (tx: TransactionClient) => Promise<void>;
+    },
   ) {
     let kitchenTicket: Awaited<
       ReturnType<KitchenService["createTicketForOrder"]>
@@ -160,6 +165,7 @@ export class CustomerOrderEngineService {
       const createOrder = () =>
         this.prisma.$transaction(
           async (tx) => {
+            await options?.beforeCreate?.(tx);
             const orderSource = options?.source ?? OrderSource.WEB;
             const displayOrder = await allocateDisplayOrderNumber(
               tx,
@@ -224,6 +230,9 @@ export class CustomerOrderEngineService {
               subtotal,
               deliveryFee,
             );
+            if (options?.expectedTotal !== undefined && pricing.total.toFixed(2) !== options.expectedTotal) {
+              throw new ConflictException("Narx o‘zgardi. Yangi hisobni ko‘rib chiqing.");
+            }
             await this.recalculateOrderTotals(
               tx,
               order.id,

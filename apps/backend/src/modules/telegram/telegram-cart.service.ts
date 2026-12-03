@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -7,6 +7,7 @@ import {
   type CustomerScreenTarget,
 } from "./telegram-customer-screen.service";
 import {
+  cartModifierSignature,
   customerCallbackPrefix,
   escapeHtml,
   formatMoney,
@@ -71,8 +72,11 @@ export class TelegramCartService {
     });
   }
 
-  getCartWithItems(customerId: string) {
-    return this.prisma.cart.findFirst({
+  getCartWithItems(
+    customerId: string,
+    db: Pick<Prisma.TransactionClient, "cart"> = this.prisma,
+  ) {
+    return db.cart.findFirst({
       where: { customerId },
       orderBy: { updatedAt: "desc" },
       include: {
@@ -98,6 +102,109 @@ export class TelegramCartService {
     });
   }
 
+  getCheckoutCart(customerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockTelegramCart(tx, customerId);
+      return this.getCartWithItems(customerId, tx);
+    });
+  }
+
+  async addCartItem(
+    customerId: string,
+    productId: string,
+    variantId: string | null,
+    quantity = 1,
+    modifiers: Array<{ modifierId: string; quantity: number }> = [],
+    operation?: { key: string; requestHash: string },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockTelegramCart(tx, customerId);
+      const scope = "telegram-mini-cart:" + customerId;
+      if (operation) {
+        const previous = await tx.idempotencyRequest.findUnique({
+          where: { scope_key: { scope, key: operation.key } },
+        });
+        if (previous) {
+          if (previous.requestHash !== operation.requestHash) {
+            throw new ConflictException(
+              "Bu savat amali boshqa tanlov uchun ishlatilgan.",
+            );
+          }
+          return;
+        }
+        const summary = await tx.telegramCheckoutSession.findFirst({
+          where: { customerId, step: "SUMMARY", expiresAt: { gt: new Date() } },
+          select: { id: true },
+        });
+        if (summary) {
+          throw new ConflictException(
+            "Botdagi buyurtmani yakunlang yoki /cancel yuboring.",
+          );
+        }
+        await tx.idempotencyRequest.create({
+          data: {
+            scope,
+            key: operation.key,
+            requestHash: operation.requestHash,
+            correlationId: operation.key,
+            status: "COMPLETED",
+            completedAt: new Date(),
+            expiresAt: new Date(),
+          },
+        });
+      }
+      const cart = await this.getOrCreateCartForTransaction(tx, customerId);
+      await this.lockCartLine(tx, cart.id, productId, variantId);
+
+      const existingItems = await tx.cartItem.findMany({
+        where: {
+          cartId: cart.id,
+          productId,
+          variantId,
+          notes: null,
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          quantity: true,
+          modifierSnapshot: true,
+        },
+      });
+      const existing = existingItems.find(
+        (item) =>
+          cartModifierSignature(readCartModifiers(item.modifierSnapshot)) ===
+          cartModifierSignature(modifiers),
+      );
+
+      if (existing) {
+        await tx.cartItem.update({
+          where: { id: existing.id },
+          data: {
+            quantity: new Prisma.Decimal(existing.quantity).add(quantity),
+          },
+          select: { id: true },
+        });
+        return;
+      }
+
+      await tx.cartItem.create({
+        data: {
+          cartId: cart.id,
+          productId,
+          variantId,
+          quantity: new Prisma.Decimal(quantity),
+          modifierSnapshot: modifiers.map(
+            ({ modifierId, quantity: count }) => ({
+              modifierId,
+              quantity: count,
+            }),
+          ),
+        },
+        select: { id: true },
+      });
+    });
+  }
+
   findCustomerCartItem(customerId: string, cartItemId: string) {
     return this.prisma.cartItem.findFirst({
       where: { id: cartItemId, cart: { customerId } },
@@ -119,7 +226,9 @@ export class TelegramCartService {
         select: { id: true },
       });
       if (!cart) return 0;
-      const deleted = await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+      const deleted = await tx.cartItem.deleteMany({
+        where: { cartId: cart.id },
+      });
       return deleted.count;
     });
   }

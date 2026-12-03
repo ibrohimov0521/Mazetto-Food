@@ -1,3 +1,4 @@
+import { telegramMenuUrl } from "./telegram-menu-config";
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import {
   isMessageNotModifiedError,
@@ -145,8 +146,9 @@ export class TelegramCustomerScreenService implements OnModuleInit {
         { command: "support", description: "Biz bilan aloqa" },
       ],
     });
+    const url = telegramMenuUrl();
     await this.telegramRequest("setChatMenuButton", {
-      menu_button: { type: "commands" },
+      menu_button: url ? { type: "web_app", text: "Menyu", web_app: { url } } : { type: "commands" },
     });
   }
 

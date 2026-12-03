@@ -1313,9 +1313,10 @@ async function testDeliveryFlow(): Promise<void> {
   assert.match(lastText(), /Sergeli 7, 12-uy, 3-podyezd/);
   assert.match(lastText(), /To'lov: <b>Naqd<\/b>/);
 
+  const confirm = lastCheckoutConfirmation();
   await service.handleCustomerCallback({
     ...callbackBase,
-    data: "cust:confirm:cart_1",
+    data: confirm,
   });
   assert.equal(engineCalls.length, 1);
   assert.equal(engineCalls[0]?.customerId, customer.id);
@@ -1333,7 +1334,7 @@ async function testDeliveryFlow(): Promise<void> {
   assert.equal(prisma.checkoutSession, null);
   await service.handleCustomerCallback({
     ...callbackBase,
-    data: "cust:confirm:cart_1",
+    data: confirm,
   });
   assert.equal(
     engineCalls.length,
@@ -1361,7 +1362,7 @@ async function testPickupRegression(): Promise<void> {
 
   await service.handleCustomerCallback({
     ...callbackBase,
-    data: "cust:confirm:cart_1",
+    data: lastCheckoutConfirmation(),
   });
   assert.equal(engineCalls.length, 1);
   assert.equal(engineCalls[0]?.dto.type, "PICKUP");
@@ -1410,7 +1411,7 @@ async function testDeliveryNoteFlow(): Promise<void> {
 
   await service.handleCustomerCallback({
     ...callbackBase,
-    data: "cust:confirm:cart_1",
+    data: lastCheckoutConfirmation(),
   });
   assert.equal(engineCalls.length, 1);
   assert.equal(engineCalls[0]?.dto.type, "DELIVERY");
@@ -1502,8 +1503,9 @@ function createService(prisma: InMemoryPrisma) {
     createOnlineOrder: async (
       customerId: string,
       dto: EngineCall["dto"],
-      options?: { source?: OrderSource },
+      options?: { source?: OrderSource; beforeCreate?: (tx: InMemoryPrisma) => Promise<void> },
     ) => {
+      await options?.beforeCreate?.(prisma);
       engineCalls.push({
         customerId,
         dto,
@@ -1570,6 +1572,13 @@ function lastPayload(): SentTelegramPayload {
   assert.ok(payload, "expected a Telegram payload");
 
   return payload;
+}
+
+function lastCheckoutConfirmation(): string {
+  const data = lastPayload().reply_markup?.inline_keyboard?.flat()
+    .find((button) => button.callback_data?.startsWith("cust:confirm:"))?.callback_data;
+  assert.ok(data && /^cust:confirm:cart_1:[0-9a-f]{16}$/.test(data));
+  return data;
 }
 
 function lastKeyboardText(): string {

@@ -1,10 +1,11 @@
-import { Body, Controller, ForbiddenException, Param, Post, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Logger, Param, Post, UnauthorizedException } from "@nestjs/common";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
 import { Public } from "../../common/decorators/public.decorator";
 import { RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
 import { TelegramCustomerAuthService } from "./telegram-customer-auth.service";
 import { TelegramOrderNotificationService } from "./telegram-order-notification.service";
+import { TelegramMiniAppService } from "./telegram-mini-app.service";
 import { TelegramStaffService } from "./telegram-staff.service";
 
 type TelegramDiagnosticMessage = {
@@ -25,11 +26,13 @@ type TelegramDiagnosticUpdate = {
 @RequiresTenantFeature("TELEGRAM_ORDERS")
 @Controller("telegram")
 export class TelegramController {
+  private readonly logger = new Logger(TelegramController.name);
   constructor(
     private readonly telegramCustomerAuthService: TelegramCustomerAuthService,
     private readonly telegramOrderNotificationService: TelegramOrderNotificationService,
     private readonly prisma: PrismaService,
     private readonly telegramStaffService?: TelegramStaffService,
+    private readonly miniApp?: TelegramMiniAppService,
   ) {}
 
   @Public()
@@ -46,14 +49,28 @@ export class TelegramController {
       return { ok: true, handled: true };
     }
 
-    if (!(await this.hasTenantContext())) {
+    const tenantId = await this.activeTenantId();
+    if (!tenantId) {
       return { ok: true, handled: false };
+    }
+
+    try {
+      if (await this.miniApp?.handleUpdate(update, tenantId)) {
+        return { ok: true, handled: true };
+      }
+    } catch {
+      this.logger.warn("Could not send interactive Telegram menu response.");
     }
 
     const customerResult =
       await this.telegramCustomerAuthService.handleWebhookUpdate(update);
 
     if (customerResult.handled) {
+      try {
+        await this.miniApp?.offerAfterStart(update, tenantId);
+      } catch {
+        this.logger.warn("Could not send Telegram welcome menu.");
+      }
       return customerResult;
     }
 
@@ -69,7 +86,7 @@ export class TelegramController {
     })) {
       return { ok: true, handled: true };
     }
-    if (!(await this.hasTenantContext())) {
+    if (!(await this.activeTenantId())) {
       return { ok: true, handled: false };
     }
     return (
@@ -85,12 +102,11 @@ export class TelegramController {
     }
   }
 
-  private async hasTenantContext(): Promise<boolean> {
+  private async activeTenantId(): Promise<string | null> {
     try {
-      await resolveSoleActiveTenantId(this.prisma);
-      return true;
+      return await resolveSoleActiveTenantId(this.prisma);
     } catch (error) {
-      if (error instanceof ForbiddenException) return false;
+      if (error instanceof ForbiddenException) return null;
       throw error;
     }
   }

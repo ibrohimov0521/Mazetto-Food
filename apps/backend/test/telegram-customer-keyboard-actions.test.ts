@@ -1,3 +1,4 @@
+import { TelegramCartService } from "../src/modules/telegram/telegram-cart.service";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TelegramCustomerOrderingService } from "../src/modules/telegram/telegram-customer-ordering.service";
@@ -129,30 +130,11 @@ function createCartHarness(existingItems: CartHarnessItem[] = []) {
       callback: (transaction: typeof tx) => Promise<unknown>,
     ) => callback(tx),
   };
-  const cart = {
-    lockTelegramCart: async () => undefined,
-    getOrCreateCartForTransaction: async () => ({ id: "cart-1" }),
-    lockCartLine: async () => undefined,
-  };
-  const service = new TelegramCustomerOrderingService(
-    prisma as never,
-    {} as never,
-    {} as never,
-    cart as never,
-    {} as never,
-    {} as never,
-  );
-  const addCartItem = (
-    service as unknown as {
-      addCartItem: (
-        customerId: string,
-        productId: string,
-        variantId: string | null,
-        quantity: number,
-        modifiers: Array<{ modifierId: string; quantity: number }>,
-      ) => Promise<{ id: string }>;
-    }
-  ).addCartItem.bind(service);
+  const cart = new TelegramCartService(prisma as never, {} as never);
+  cart.lockTelegramCart = async () => undefined;
+  cart.getOrCreateCartForTransaction = async () => ({ id: "cart-1" });
+  cart.lockCartLine = async () => undefined;
+  const addCartItem = cart.addCartItem.bind(cart);
 
   return { addCartItem, mutations };
 }

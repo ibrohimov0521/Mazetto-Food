@@ -178,6 +178,16 @@ export class TelegramCustomerAuthService {
         return { ok: true, handled: true };
       }
 
+      if (
+        process.env.TELEGRAM_MINI_APP_URL &&
+        message.chat?.type === "private" &&
+        message.chat.id === message.from?.id &&
+        message.text?.trim() === "/start mazetto_cart"
+      ) {
+        await this.telegramCustomerOrderingService.sendCartFromMessage(message);
+        return { ok: true, handled: true };
+      }
+
       if (message.text?.trim().startsWith("/start")) {
         await this.sendStartOrMainMenu(message);
         return { ok: true, handled: true };
