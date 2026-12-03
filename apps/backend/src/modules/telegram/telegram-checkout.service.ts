@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { orderStatusLabel as sharedOrderStatusLabel } from "../../common/utils/order-status-label";
 import { CustomerOrderType, OrderSource, Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -749,10 +749,19 @@ export class TelegramCheckoutService {
             ...(item.notes ? { notes: item.notes } : {}),
           })),
         },
-        { source: OrderSource.TELEGRAM, orderNumberPrefix: "TG" },
+        {
+          source: OrderSource.TELEGRAM,
+          orderNumberPrefix: "TG",
+          beforeCreate: async (tx) => {
+            await this.cart.lockTelegramCart(tx, customer.id);
+            const latest = await this.cart.getCartWithItems(customer.id, tx);
+            if (!latest || this.createTelegramOrderIdempotencyKey(customer.id, latest, session) !== idempotencyKey) {
+              throw new BadRequestException("Savat o‘zgardi. Yangi hisobni oching.");
+            }
+            await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+          },
+        },
       );
-
-      await this.prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
       await this.checkoutSession.clearCheckoutSession(
         customer.id,
         target.chatId,

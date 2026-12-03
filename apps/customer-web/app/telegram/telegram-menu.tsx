@@ -3,6 +3,11 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import {
+  TelegramCheckout,
+  TelegramOrders,
+  type TrackedOrder,
+} from "./telegram-checkout";
 import styles from "./telegram-menu.module.css";
 
 type TelegramApp = {
@@ -11,6 +16,7 @@ type TelegramApp = {
   expand(): void;
   openTelegramLink(url: string): void;
   close(): void;
+  requestContact?(callback: (shared: boolean) => void): void;
 };
 type Product = {
   id: string;
@@ -62,7 +68,10 @@ function post<T>(route: string, body: object) {
 export function TelegramMenu() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"menu" | "cart">("menu");
+  const [tab, setTab] = useState<"menu" | "cart" | "checkout" | "orders">(
+    "menu",
+  );
+  const [newest, setNewest] = useState<TrackedOrder | null>(null);
   const [category, setCategory] = useState("");
   const [selected, setSelected] = useState<Product | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
@@ -72,7 +81,7 @@ export function TelegramMenu() {
     if (loading.current) return;
     if (!app?.initData) {
       setError(
-        "Bu menyuni Mazetto Telegram botida /miniapp buyrug‘i bilan oching.",
+        "Bu menyuni Mazetto Telegram botidagi «Menyu» tugmasidan oching.",
       );
       return;
     }
@@ -96,17 +105,23 @@ export function TelegramMenu() {
     void loadMenu();
   }, [loadMenu]);
 
-  const openBot = (checkout = false) => {
+  const request = useCallback(<T,>(action: string, body: object = {}) => {
+    const initData = telegram()?.initData;
+    if (!initData)
+      return Promise.reject(new Error("Menyuni Telegram orqali qayta oching."));
+    return post<T>("checkout/" + action, { initData, ...body });
+  }, []);
+
+  const linkPhone = () => {
     const app = telegram();
-    if (!app) return;
-    if (!menu?.botLink) {
-      app.close();
-      return;
+    if (app?.requestContact) {
+      app.requestContact((shared) => {
+        if (shared) void loadMenu();
+      });
+    } else {
+      if (menu?.botLink) app?.openTelegramLink(menu.botLink + "?start");
+      app?.close();
     }
-    app.openTelegramLink(
-      checkout ? menu.botLink + "?start=mazetto_cart" : menu.botLink + "?start",
-    );
-    app.close();
   };
 
   const categories = [
@@ -149,6 +164,16 @@ export function TelegramMenu() {
             >
               Savat · {itemCount}
             </button>
+            <button
+              type="button"
+              aria-pressed={tab === "orders"}
+              onClick={() => {
+                setTab("orders");
+                setSelected(null);
+              }}
+            >
+              Buyurtmalar
+            </button>
           </nav>
         )}
       </header>
@@ -177,9 +202,9 @@ export function TelegramMenu() {
               <button
                 className={styles.secondary}
                 type="button"
-                onClick={() => openBot()}
+                onClick={linkPhone}
               >
-                Botga qaytish
+                Telefonni bog‘lash
               </button>
               <button
                 className={styles.secondary}
@@ -202,7 +227,21 @@ export function TelegramMenu() {
               </button>
             </p>
           )}
-          {tab === "cart" ? (
+          {tab === "checkout" ? (
+            <TelegramCheckout
+              request={request}
+              onBack={() => setTab("cart")}
+              onComplete={(order) => {
+                setNewest(order);
+                setCart(null);
+                setTab("orders");
+              }}
+            />
+          ) : tab === "orders" ? (
+            menu.linked ? (
+              <TelegramOrders request={request} newest={newest} />
+            ) : null
+          ) : tab === "cart" ? (
             <section className={styles.panel}>
               <h1>Savat</h1>
               {!itemCount && <p>Savat hozircha bo‘sh.</p>}
@@ -226,15 +265,10 @@ export function TelegramMenu() {
                   <button
                     className={styles.primary}
                     type="button"
-                    onClick={() => openBot(true)}
+                    onClick={() => setTab("checkout")}
                   >
-                    Botda buyurtmani davom ettirish
+                    Buyurtma berish
                   </button>
-                  <p className={styles.hint}>
-                    {menu.botLink
-                      ? "Filial va manzilni bot suhbatida tanlaysiz."
-                      : "Bot suhbatida /cart buyrug‘ini yuboring."}
-                  </p>
                 </>
               )}
             </section>

@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, Post, Req } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Req,
+  Param,
+  NotFoundException,
+} from "@nestjs/common";
 import { Public } from "../../common/decorators/public.decorator";
 import { RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
 import { requireTrustedTenantId } from "../../common/tenant/require-trusted-tenant";
@@ -24,6 +32,27 @@ export class TelegramMiniAppController {
   @HttpCode(200)
   add(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     return this.miniApp.addFromWeb(
+      body,
+      requireTrustedTenantId(request.tenantContext),
+    );
+  }
+
+  @Post("checkout/:action")
+  @HttpCode(200)
+  checkout(
+    @Param("action") action: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (
+      action !== "options" &&
+      action !== "quote" &&
+      action !== "confirm" &&
+      action !== "orders"
+    )
+      throw new NotFoundException();
+    return this.miniApp.webCheckout(
+      action,
       body,
       requireTrustedTenantId(request.tenantContext),
     );

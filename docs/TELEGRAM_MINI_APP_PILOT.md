@@ -1,15 +1,14 @@
-# Telegram menyusi sinovi
+# Telegram buyurtmalari
 
-Mazetto mijoz botining shaxsiy suhbatida `/miniapp` tezkor kartani va to‘liq menyu tugmasini ochadi. Telegram kartasida tanlovlar serverga yuborilmasdan boshqariladi. Savatga qo‘shilganda backend tanlovni va narx versiyasini katalog bilan tekshiradi.
+Botning shaxsiy suhbatida `/start` va «Menyu» tugmasi tezkor kartani chiqaradi. «Taomlar» bo‘limida variant, qo‘shimcha va miqdor tanlanadi. «Savat» ichida filialdan olib ketish yoki saqlangan manzilga yetkazish tanlanadi. Buyurtma tasdiqlanishidan oldin yakuniy summa ko‘rsatiladi. «Buyurtmalar» bo‘limida raqam va joriy holat chiqadi.
 
-Mini App mavjud Telegram hisobiga bog‘langan mijozni aniqlaydi. Telefon bog‘lanmagan bo‘lsa, mijoz botdagi `/start` orqali odatdagidek telefonini yuborishi mumkin. Chat va Mini App bitta Telegram savatidan foydalanadi. Savatdagi tugma buyurtmani botda davom ettiradi, u yerda filial, manzil va to‘lov tasdiqlanadi.
+To‘liq Mini App katta katalog va yangi yetkazish manzilini kiritish uchun ishlatiladi. U yerdan ham buyurtma berish va holatini ko‘rish mumkin. Telegram’i bog‘lanmagan mijoz telefonini Telegram tugmasi orqali ulaydi. Ikkala interfeysda mijoz va Telegram savati bir xil.
 
-## Staging
+## Sozlash va qabul qilish
 
-1. Backend, customer-web va mijoz Telegram agentini bir commitdan sinov muhitiga chiqaring. Staging bazasi, alohida mijoz test boti va tekshirilgan HTTPS restoran domenidan foydalaning. Staging bazasida bitta faol restoran va shu restoranda `TELEGRAM_ORDERS` kerak.
-2. Backendga `TELEGRAM_MINI_APP_URL` sifatida sinov customer-web manzilining `/telegram` sahifasini va `TELEGRAM_CUSTOMER_BOT_URL` sifatida test botning `https://t.me/...` manzilini bering. HTML kartani yoqish uchun backendda `TELEGRAM_MENU_WIDGET_ENABLED=true` qo‘ying. Bu pilot uchun production sozlamalarini o‘zgartirish shart emas.
-3. Mijoz botini odatiy webhook sozlash bosqichi bilan ulang. Agent `widget_query` yangilanishini faqat mijoz boti uchun ro‘yxatga oladi. `allowed_updates` da ushbu qiymat borligini webhook holatidan tekshiring.
-4. Android, iOS va Desktop’da `/miniapp` ni yuboring. Variant, qo‘shimcha va miqdorni tanlang. Savatga qo‘shing va Mini App’da aynan shu qatorni ko‘ring. Mini App’dan yana bitta taom qo‘shing va botdagi savatga qayting. Telegram kartasi chiqmasa, pastdagi Mini App tugmasi yoki `/menu` yo‘li ishlashini tekshiring.
-5. Bog‘lanmagan hisobda savatga yozilmasligini, telefon bog‘langach avvalgi mijoz hisobi saqlanishini va ikki marta yuborilgan bitta savat amali takrorlanmasligini tekshiring. Botda buyurtmani yakunlab, staging POS’da `TELEGRAM` manbali bitta buyurtma paydo bo‘lishini tekshiring.
+1. Backend va customer-web bir reliz orqali yangilanadi. Sinov muhiti uchun backendda alohida mijoz boti, tasdiqlangan HTTPS restoran domenidagi `/telegram` manzili (`TELEGRAM_MINI_APP_URL`) va test bot manzili (`TELEGRAM_CUSTOMER_BOT_URL`) ishlatiladi. Mazetto production boti uchun standart manzil `https://mazettofood.uz/telegram`. Restoranda `TELEGRAM_ORDERS` yoqilgan bo‘lishi kerak.
+2. Mijoz botining webhookidagi mavjud turdagi yangilanishlarni saqlang va `widget_query` ni qo‘shing. Agent webhookni ro‘yxatga olganda mijoz botiga bu yangilanishni qo‘shadi. Webhook manzili va xavfsizlik kaliti chiqarmasdan `getWebhookInfo` orqali yangi tur kelishini tekshiring.
+3. Android, iOS va Desktop’da tezkor menyuni oching. Bir taomga variant va qo‘shimcha tanlang. Filialdan olib ketish, saqlangan manzilga yetkazish, Mini App’da yangi manzil kiritish va buyurtma holatini yangilashni tekshiring. Real buyurtma sinovi alohida test bazasida bajariladi.
+4. POS’da `TELEGRAM` manbali bitta buyurtma paydo bo‘lishini, tasdiqlash qayta bosilganda buyurtma takrorlanmasligini va POS holati o‘zgarsa bot kartasida yangilanishini tekshiring.
 
-Widget’ni o‘chirish uchun `TELEGRAM_MENU_WIDGET_ENABLED=false` belgilang. Pilotni to‘liq o‘chirish uchun `TELEGRAM_MINI_APP_URL` qiymatini olib tashlang. Mini App faqat Telegram bergan imzolangan joriy ma’lumotlar bilan ochiladi.
+Faqat HTML kartani o‘chirish uchun `TELEGRAM_MENU_WIDGET_ENABLED=false` belgilang. Interaktiv menyuni o‘chirish uchun backend sozlamasida `TELEGRAM_MINI_APP_URL=` ni aniq bo‘sh qiymat qilib belgilang.

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Param, Post, UnauthorizedException } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Logger, Param, Post, UnauthorizedException } from "@nestjs/common";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
 import { Public } from "../../common/decorators/public.decorator";
@@ -26,6 +26,7 @@ type TelegramDiagnosticUpdate = {
 @RequiresTenantFeature("TELEGRAM_ORDERS")
 @Controller("telegram")
 export class TelegramController {
+  private readonly logger = new Logger(TelegramController.name);
   constructor(
     private readonly telegramCustomerAuthService: TelegramCustomerAuthService,
     private readonly telegramOrderNotificationService: TelegramOrderNotificationService,
@@ -53,14 +54,23 @@ export class TelegramController {
       return { ok: true, handled: false };
     }
 
-    if (await this.miniApp?.handleUpdate(update, tenantId)) {
-      return { ok: true, handled: true };
+    try {
+      if (await this.miniApp?.handleUpdate(update, tenantId)) {
+        return { ok: true, handled: true };
+      }
+    } catch {
+      this.logger.warn("Could not send interactive Telegram menu response.");
     }
 
     const customerResult =
       await this.telegramCustomerAuthService.handleWebhookUpdate(update);
 
     if (customerResult.handled) {
+      try {
+        await this.miniApp?.offerAfterStart(update, tenantId);
+      } catch {
+        this.logger.warn("Could not send Telegram welcome menu.");
+      }
       return customerResult;
     }
 

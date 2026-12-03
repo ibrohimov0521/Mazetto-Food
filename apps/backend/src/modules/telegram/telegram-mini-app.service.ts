@@ -1,3 +1,5 @@
+import { TelegramInteractiveCheckout } from "./telegram-interactive-checkout.service";
+import { telegramMenuUrl, telegramWidgetEnabled } from "./telegram-menu-config";
 import {
   BadRequestException,
   ConflictException,
@@ -165,10 +167,11 @@ export class TelegramMiniAppService {
     private readonly prisma: PrismaService,
     private readonly cart: TelegramCartService,
     private readonly screen: TelegramCustomerScreenService,
+    private readonly checkout?: TelegramInteractiveCheckout,
   ) {}
 
   private appUrl() {
-    return httpsUrl(process.env.TELEGRAM_MINI_APP_URL);
+    return telegramMenuUrl();
   }
 
   private botLink() {
@@ -197,7 +200,7 @@ export class TelegramMiniAppService {
   private findCustomer(tenantId: string, userId: string) {
     return this.prisma.customer.findUnique({
       where: { tenantId_telegramUserId: { tenantId, telegramUserId: userId } },
-      select: { id: true },
+      select: { id: true, name: true },
     });
   }
 
@@ -245,6 +248,30 @@ export class TelegramMiniAppService {
       throw new BadRequestException("Mahsulot tanlovi yaroqsiz.");
     await this.addSelection(tenantId, customer.id, parsed.data);
     return this.cartSummary(customer.id);
+  }
+
+  async webCheckout(
+    action: "options" | "quote" | "confirm" | "orders",
+    body: unknown,
+    trustedTenantId: string,
+  ) {
+    const { tenantId, customer } = await this.webActor(body, trustedTenantId);
+    if (!customer || !this.checkout)
+      throw new UnauthorizedException(
+        "Telefon raqamingizni Telegram botida bog‘lang.",
+      );
+    if (action === "orders") return this.checkout.tracking(customer);
+    if (action === "options") return this.checkout.options(tenantId, customer);
+    if (action === "quote")
+      return this.checkout.quote(
+        tenantId,
+        customer,
+        this.checkout.parseChoice(body),
+      );
+    const payload = z.object({ ref: z.string() }).safeParse(body);
+    if (!payload.success)
+      throw new BadRequestException("Hisobni qayta oching.");
+    return this.checkout.confirm(customer, payload.data.ref);
   }
 
   private async cartSummary(customerId: string) {
@@ -332,9 +359,20 @@ export class TelegramMiniAppService {
       if (!query.success) return false;
       const { chat, from, id: queryId, data } = query.data;
       if (chat.id !== from.id) return false;
-      let result: { message: string; accepted: boolean };
+      let result: object;
       try {
-        result = await this.addFromWidget(tenantId, String(from.id), data);
+        if (!telegramWidgetEnabled())
+          throw new BadRequestException("Tezkor menyu vaqtincha yopiq.");
+        if (/^(cart|orders|quote:|confirm:)/.test(data) && this.checkout) {
+          const customer = await this.findCustomer(tenantId, String(from.id));
+          result = customer
+            ? await this.checkout.widgetAction(tenantId, customer, data)
+            : {
+                message: "Telefon raqamingizni botdagi tugma orqali bog‘lang.",
+              };
+        } else {
+          result = await this.addFromWidget(tenantId, String(from.id), data);
+        }
       } catch (error) {
         result = {
           message:
@@ -360,22 +398,47 @@ export class TelegramMiniAppService {
     if (
       !message.success ||
       message.data.chat.id !== message.data.from.id ||
-      message.data.text.trim() !== "/miniapp"
+      !["/miniapp", "🍽 Menyu"].includes(message.data.text.trim())
     )
       return false;
-    const chatId = String(message.data.chat.id);
+    await this.sendMenu(String(message.data.chat.id), tenantId, appUrl);
+    return true;
+  }
+
+  async offerAfterStart(update: unknown, tenantId: string) {
+    const appUrl = this.appUrl();
+    if (
+      !appUrl ||
+      typeof update !== "object" ||
+      update === null ||
+      !("message" in update)
+    )
+      return;
+    const message = privateActor
+      .extend({ text: z.literal("/start") })
+      .safeParse(update.message);
+    if (!message.success || message.data.chat.id !== message.data.from.id)
+      return;
+    await this.sendMenu(String(message.data.chat.id), tenantId, appUrl);
+  }
+
+  private async sendMenu(
+    chatId: string,
+    tenantId: string,
+    appUrl: string,
+  ): Promise<void> {
     const reply_markup = {
       inline_keyboard: [
         [
           {
             text: "To‘liq menyu va savat",
-            web_app: { url: appUrl.toString() },
+            web_app: { url: appUrl },
           },
         ],
       ],
     };
 
-    if (process.env.TELEGRAM_MENU_WIDGET_ENABLED === "true") {
+    if (telegramWidgetEnabled()) {
       const rows = await this.prisma.product.findMany({
         where: {
           ...this.productsWhere(tenantId),
@@ -402,7 +465,7 @@ export class TelegramMiniAppService {
               "Mazetto tezkor menyusi. To‘liq katalogni pastdagi tugmadan oching.",
             reply_markup,
           });
-          return true;
+          return;
         } catch {
           // A rejected widget still leaves the customer a working entry point.
         }
@@ -413,7 +476,6 @@ export class TelegramMiniAppService {
       text: "Mazetto menyusini oching.",
       reply_markup,
     });
-    return true;
   }
 
   private async addFromWidget(tenantId: string, userId: string, input: string) {
@@ -421,7 +483,7 @@ export class TelegramMiniAppService {
       /^([A-Za-z0-9_-]{1,26}):([a-f0-9]{8}):([0-4]):([1-9][0-9]?):([0-9a-z]{0,10}):([a-f0-9]{12})$/.exec(
         input,
       );
-    if (!match || process.env.TELEGRAM_MENU_WIDGET_ENABLED !== "true")
+    if (!match || !telegramWidgetEnabled())
       throw new BadRequestException("Tezkor menyuni qayta oching.");
     const [
       ,
@@ -435,7 +497,7 @@ export class TelegramMiniAppService {
     const customer = await this.findCustomer(tenantId, userId);
     if (!customer)
       return {
-        message: "Avval botda telefoningizni bog‘lang. /start",
+        message: "Telefon raqamingizni botdagi tugma orqali bog‘lang.",
         accepted: false,
       };
     const row = await this.prisma.product.findFirst({
