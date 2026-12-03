@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import type { DeliveryPoint } from "@/lib/delivery-location";
 import {
   TelegramCheckout,
   TelegramOrders,
@@ -16,7 +17,22 @@ type TelegramApp = {
   expand(): void;
   openTelegramLink(url: string): void;
   close(): void;
+  isVersionAtLeast?(version: string): boolean;
   requestContact?(callback: (shared: boolean) => void): void;
+  LocationManager?: {
+    init(callback: () => void): void;
+    isInited: boolean;
+    isLocationAvailable: boolean;
+    getLocation(
+      callback: (
+        location: {
+          latitude: number;
+          longitude: number;
+          horizontal_accuracy: number | null;
+        } | null,
+      ) => void,
+    ): void;
+  };
 };
 type Product = {
   id: string;
@@ -43,6 +59,7 @@ type Cart = {
     quantity: number;
   }[];
 };
+type CartAction = "dec" | "inc" | "remove";
 type Menu = {
   products: Product[];
   linked: boolean;
@@ -58,6 +75,30 @@ function telegram() {
     ?.WebApp;
 }
 
+async function locateInTelegram(): Promise<DeliveryPoint | null | undefined> {
+  const app = telegram();
+  const manager = app?.LocationManager;
+  if (!manager || app.isVersionAtLeast?.("8.0") === false) return undefined;
+  if (!manager.isInited)
+    await new Promise<void>((resolve) => manager.init(resolve));
+  if (!manager.isLocationAvailable) return undefined;
+  const location = await new Promise<{
+    latitude: number;
+    longitude: number;
+    horizontal_accuracy: number | null;
+  } | null>((resolve) => manager.getLocation(resolve));
+  if (!location) return null;
+  const accuracy = location.horizontal_accuracy;
+  return {
+    latitude: location.latitude,
+    longitude: location.longitude,
+    ...(accuracy !== null && Number.isFinite(accuracy) && accuracy >= 0
+      ? { accuracyMeters: Math.min(accuracy, 100000) }
+      : {}),
+    source: "gps",
+  };
+}
+
 function post<T>(route: string, body: object) {
   return apiFetch<T>("/telegram/mini-app/" + route, {
     method: "POST",
@@ -68,6 +109,7 @@ function post<T>(route: string, body: object) {
 export function TelegramMenu() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [error, setError] = useState("");
+  const [botEntry, setBotEntry] = useState(false);
   const [tab, setTab] = useState<"menu" | "cart" | "checkout" | "orders">(
     "menu",
   );
@@ -76,16 +118,25 @@ export function TelegramMenu() {
   const [selected, setSelected] = useState<Product | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
   const loading = useRef(false);
+  const editingCart = useRef(false);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
   const loadMenu = useCallback(async () => {
     const app = telegram();
     if (loading.current) return;
     if (!app?.initData) {
+      setBotEntry(
+        ["mazettofood.uz", "www.mazettofood.uz"].includes(
+          window.location.hostname,
+        ),
+      );
       setError(
         "Bu menyuni Mazetto Telegram botidagi «Menyu» tugmasidan oching.",
       );
       return;
     }
     loading.current = true;
+    setBotEntry(false);
     app.ready();
     app.expand();
     setError("");
@@ -111,6 +162,56 @@ export function TelegramMenu() {
       return Promise.reject(new Error("Menyuni Telegram orqali qayta oching."));
     return post<T>("checkout/" + action, { initData, ...body });
   }, []);
+
+  async function openCart() {
+    const initData = telegram()?.initData;
+    if (!initData || editingCart.current) return;
+    setTab("cart");
+    setSelected(null);
+    if (!menu?.linked) return;
+    editingCart.current = true;
+    setCartBusy(true);
+    setCartMessage("");
+    try {
+      setCart(await post<Cart>("cart/view", { initData }));
+    } catch (cause) {
+      setCartMessage(
+        cause instanceof Error ? cause.message : "Savat yuklanmadi.",
+      );
+    } finally {
+      editingCart.current = false;
+      setCartBusy(false);
+    }
+  }
+
+  async function changeQuantity(
+    item: Cart["items"][number],
+    operation: CartAction,
+  ) {
+    const initData = telegram()?.initData;
+    if (!initData || editingCart.current) return;
+    editingCart.current = true;
+    setCartBusy(true);
+    setCartMessage("");
+    try {
+      const next = await post<Cart & { changed: boolean }>("cart/quantity", {
+        initData,
+        itemId: item.id,
+        operation,
+        expected: item.quantity,
+      });
+      setCart(next);
+      if (!next.changed)
+        setCartMessage("Savat yangilandi. Qatorni qayta tanlang.");
+    } catch (cause) {
+      setCartMessage(
+        cause instanceof Error ? cause.message : "Savatni yangilab bo‘lmadi.",
+      );
+    } finally {
+      editingCart.current = false;
+      setCartBusy(false);
+    }
+  }
 
   const linkPhone = () => {
     const app = telegram();
@@ -146,6 +247,7 @@ export function TelegramMenu() {
           <nav className={styles.tabs} aria-label="Menyu va savat">
             <button
               type="button"
+              disabled={cartBusy}
               aria-pressed={tab === "menu"}
               onClick={() => {
                 setTab("menu");
@@ -156,16 +258,15 @@ export function TelegramMenu() {
             </button>
             <button
               type="button"
+              disabled={cartBusy}
               aria-pressed={tab === "cart"}
-              onClick={() => {
-                setTab("cart");
-                setSelected(null);
-              }}
+              onClick={openCart}
             >
               Savat · {itemCount}
             </button>
             <button
               type="button"
+              disabled={cartBusy}
               aria-pressed={tab === "orders"}
               onClick={() => {
                 setTab("orders");
@@ -182,14 +283,20 @@ export function TelegramMenu() {
         <section className={styles.panel} aria-live="polite">
           <h1>Mazetto menyusi</h1>
           <p>{error || "Menyu yuklanmoqda…"}</p>
-          {error && (
-            <button
-              className={styles.secondary}
-              type="button"
-              onClick={loadMenu}
-            >
-              Qayta urinish
-            </button>
+          {botEntry ? (
+            <a className={styles.secondary} href="https://t.me/mazettofoodbot">
+              Telegram botini ochish
+            </a>
+          ) : (
+            error && (
+              <button
+                className={styles.secondary}
+                type="button"
+                onClick={loadMenu}
+              >
+                Qayta urinish
+              </button>
+            )
           )}
         </section>
       ) : (
@@ -230,7 +337,8 @@ export function TelegramMenu() {
           {tab === "checkout" ? (
             <TelegramCheckout
               request={request}
-              onBack={() => setTab("cart")}
+              locateDevice={locateInTelegram}
+              onBack={openCart}
               onComplete={(order) => {
                 setNewest(order);
                 setCart(null);
@@ -244,17 +352,43 @@ export function TelegramMenu() {
           ) : tab === "cart" ? (
             <section className={styles.panel}>
               <h1>Savat</h1>
+              {cartMessage && <p role="status">{cartMessage}</p>}
               {!itemCount && <p>Savat hozircha bo‘sh.</p>}
               {!!itemCount && (
                 <>
                   <ul className={styles.cartList}>
                     {cart?.items.map((item) => (
-                      <li key={item.id}>
-                        <span>
+                      <li key={item.id} className={styles.cartLine}>
+                        <strong>
                           {item.name}
                           {item.variant ? " · " + item.variant : ""}
-                        </span>
-                        <strong>{item.quantity} dona</strong>
+                        </strong>
+                        <fieldset
+                          className={styles.cartActions}
+                          disabled={cartBusy}
+                          aria-label={item.name}
+                        >
+                          <Stepper
+                            label={item.name + " soni"}
+                            value={item.quantity}
+                            min={0}
+                            max={99}
+                            onChange={(value) =>
+                              void changeQuantity(
+                                item,
+                                value > item.quantity ? "inc" : "dec",
+                              )
+                            }
+                          />
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            aria-label={item.name + "ni savatdan o‘chirish"}
+                            onClick={() => void changeQuantity(item, "remove")}
+                          >
+                            O‘chirish
+                          </button>
+                        </fieldset>
                       </li>
                     ))}
                   </ul>
@@ -265,6 +399,7 @@ export function TelegramMenu() {
                   <button
                     className={styles.primary}
                     type="button"
+                    disabled={cartBusy}
                     onClick={() => setTab("checkout")}
                   >
                     Buyurtma berish

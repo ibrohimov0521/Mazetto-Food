@@ -17,9 +17,15 @@ type Props = {
   point: DeliveryPoint | null;
   center?: { latitude: number; longitude: number } | null | undefined;
   onChange: (point: DeliveryPoint) => void;
+  locateDevice?: (() => Promise<DeliveryPoint | null | undefined>) | undefined;
 };
 
-export default function DeliveryMap({ point, center, onChange }: Props) {
+export default function DeliveryMap({
+  point,
+  center,
+  onChange,
+  locateDevice,
+}: Props) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const container = useRef<HTMLDivElement>(null);
@@ -213,16 +219,10 @@ export default function DeliveryMap({ point, center, onChange }: Props) {
     }
   }, [point]);
 
-  function locate() {
+  async function locate() {
     if (!window.isSecureContext) {
       setGpsError(
         "Joylashuv uchun saytni xavfsiz HTTPS manzilidan oching. Xaritadan ham tanlashingiz mumkin.",
-      );
-      return;
-    }
-    if (!navigator.geolocation) {
-      setGpsError(
-        "Bu brauzer joylashuvni aniqlay olmaydi. Xaritadan manzil tanlang.",
       );
       return;
     }
@@ -245,26 +245,44 @@ export default function DeliveryMap({ point, center, onChange }: Props) {
         ),
       12000,
     );
+    function accept(position: DeliveryPoint) {
+      if (request !== gpsRequest.current) return;
+      if (
+        !Number.isFinite(position.latitude) ||
+        !Number.isFinite(position.longitude)
+      ) {
+        fail("Joylashuv aniqlanmadi. Xaritadan manzilni belgilang.");
+        return;
+      }
+      clearTimeout(gpsTimeout.current);
+      setLocating(false);
+      emit.current(position);
+    }
     try {
+      const nativePoint = locateDevice ? await locateDevice() : undefined;
+      if (request !== gpsRequest.current) return;
+      if (nativePoint === null) {
+        fail(
+          "Telegram’da joylashuvga ruxsat bering yoki xaritadan manzilni tanlang.",
+        );
+        return;
+      }
+      if (nativePoint) {
+        accept(nativePoint);
+        return;
+      }
+      if (!navigator.geolocation) {
+        fail("Bu qurilmada joylashuv aniqlanmadi. Xaritadan manzil tanlang.");
+        return;
+      }
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          if (request !== gpsRequest.current) return;
-          clearTimeout(gpsTimeout.current);
-          if (
-            !Number.isFinite(position.coords.latitude) ||
-            !Number.isFinite(position.coords.longitude)
-          ) {
-            fail("Joylashuv aniqlanmadi. Xaritadan manzilni belgilang.");
-            return;
-          }
-          setLocating(false);
-          emit.current({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracyMeters: Math.min(position.coords.accuracy, 100000),
+        ({ coords }) =>
+          accept({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracyMeters: Math.min(coords.accuracy, 100000),
             source: "gps",
-          });
-        },
+          }),
         (error) => {
           fail(
             error.code === 1

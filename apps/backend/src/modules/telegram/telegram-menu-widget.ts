@@ -129,7 +129,7 @@ function setTab(tab) {
     button("Savat", () => setTab("cart"), tab === "cart"),
     button("Buyurtmalar", () => setTab("orders"), tab === "orders")
   );
-  if (tab === "cart") ask("cart", drawCart);
+  if (tab === "cart") ask("cart:0", drawCart);
   if (tab === "orders") ask("orders", result => drawOrders(result.orders));
 }
 function line(label) {
@@ -143,7 +143,7 @@ async function ask(command, show) {
   byId("status").textContent = "Yuklanmoqda…";
   try {
     const result = JSON.parse((await widget.request(command)).result);
-    byId("status").textContent = result.message || "";
+    byId("status").textContent = result.message || result.notice || "";
     if (result.message) return;
     show(result);
   } catch {
@@ -157,20 +157,38 @@ function drawCart(view) {
   if (!view.count) { details.replaceChildren(line("Savat bo‘sh.")); return; }
   let address = "-";
   function render() {
-    details.replaceChildren(line("Savat: " + view.count + " ta qator"), ...view.items.map(item => line(item)));
+    details.replaceChildren(...view.items.map(([name, quantity], i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const label = document.createElement("span");
+      label.textContent = name;
+      const edit = operation => ask(["edit", view.view, i, operation].join(":"), drawCart);
+      row.append(label, button("−", () => edit("dec")), String(quantity));
+      if (quantity < 99) row.append(button("+", () => edit("inc")));
+      row.append(button("O‘chirish", () => edit("remove")));
+      return row;
+    }));
+    const pages = document.createElement("section");
+    if (view.page > 0) pages.append(button("Oldingi", () => ask("cart:" + (view.page - 1), drawCart)));
+    if (view.page < view.lastPage) pages.append(button("Keyingi", () => ask("cart:" + (view.page + 1), drawCart)));
+    details.append(pages, line("Jami: " + money(Number(view.total))));
     const choices = document.createElement("section");
     choices.append(button("Olib ketish", () => { address = "-"; render(); }, address === "-"));
     view.addresses.forEach((name, i) => choices.append(button(name, () => { address = String(i); render(); }, String(i) === address)));
+    if (view.branches.some(([, , delivery]) => delivery)) {
+      choices.append(button("📍 Hozirgi joylashuv", () => { address = "gps"; render(); }, address === "gps"));
+    }
     details.append(choices);
     const branches = document.createElement("section");
     view.branches.forEach(([name, pickup, delivery], i) => {
       if (address === "-" ? pickup : delivery) {
-        branches.append(button(name, () => ask(["quote", view.view, i, address].join(":"), result => drawQuote(result.quote))));
+        branches.append(button(name, () => address === "gps"
+          ? ask(["location", view.view, i].join(":"), () => {})
+          : ask(["quote", view.view, i, address].join(":"), result => drawQuote(result.quote))));
       }
     });
     details.append(branches);
     if (!branches.childNodes.length) details.append(line("Bu usul uchun hozir ochiq filial yo‘q."));
-    details.append(line("Yangi manzil uchun pastdagi «To‘liq menyu va savat» tugmasini bosing."));
   }
   render();
 }

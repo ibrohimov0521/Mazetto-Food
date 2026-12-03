@@ -1,5 +1,4 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { RedisCacheService } from "../../cache/redis-cache.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
@@ -210,9 +209,26 @@ export class TelegramCustomerOrderingService {
       return true;
     }
 
-    if (action === "qty" && values[0] && values[1]) {
-      await this.screen.answerCallback(callback);
-      await this.changeCartQuantity(target, customer, values[0], values[1]);
+    if (action === "qty" && values[0]) {
+      const [itemId, operation, snapshot] = values;
+      const expected = snapshot === undefined ? undefined : Number(snapshot);
+      const changed =
+        (operation === "dec" ||
+          operation === "inc" ||
+          operation === "remove") &&
+        (expected === undefined ||
+          (Number.isFinite(expected) && expected > 0)) &&
+        (await this.cart.changeQuantity(
+          customer.id,
+          itemId,
+          operation,
+          expected,
+        ));
+      await this.screen.answerCallback(
+        callback,
+        changed ? undefined : "Savat yangilandi. Qatorni qayta tanlang.",
+      );
+      await this.cart.sendCart(target, customer);
       return true;
     }
 
@@ -1124,34 +1140,6 @@ export class TelegramCustomerOrderingService {
   ): string | null {
     const code = record?.code?.trim();
     return code || record?.id || null;
-  }
-
-  private async changeCartQuantity(
-    target: CustomerScreenTarget,
-    customer: LinkedCustomer,
-    cartItemId: string,
-    direction: string,
-  ): Promise<void> {
-    const item = await this.cart.findCustomerCartItem(customer.id, cartItemId);
-
-    if (!item) {
-      await this.cart.sendCart(target, customer);
-      return;
-    }
-
-    const current = Number(item.quantity);
-    const next = direction === "inc" ? current + 1 : current - 1;
-
-    if (next <= 0) {
-      await this.prisma.cartItem.delete({ where: { id: cartItemId } });
-    } else {
-      await this.prisma.cartItem.update({
-        where: { id: cartItemId },
-        data: { quantity: new Prisma.Decimal(next) },
-      });
-    }
-
-    await this.cart.sendCart(target, customer);
   }
 
   private async handleCartClear(

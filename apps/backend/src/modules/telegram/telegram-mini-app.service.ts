@@ -14,6 +14,7 @@ import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
 import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { TelegramCartService } from "./telegram-cart.service";
+import { customerCallbackPrefix } from "./telegram-customer-presentation";
 import {
   resolveTelegramPhotoUrl,
   TelegramCustomerScreenService,
@@ -250,6 +251,36 @@ export class TelegramMiniAppService {
     return this.cartSummary(customer.id);
   }
 
+  async viewCart(body: unknown, trustedTenantId: string) {
+    const { customer } = await this.webActor(body, trustedTenantId);
+    return customer ? this.cartSummary(customer.id) : null;
+  }
+
+  async changeQuantity(body: unknown, trustedTenantId: string) {
+    const { customer } = await this.webActor(body, trustedTenantId);
+    if (!customer)
+      throw new UnauthorizedException(
+        "Avval Telegram botida telefon raqamingizni bog‘lang.",
+      );
+    const parsed = z
+      .object({
+        itemId: id,
+        operation: z.enum(["dec", "inc", "remove"]),
+        expected: z.number().positive().max(9_999_999.999),
+      })
+      .safeParse(body);
+    if (!parsed.success)
+      throw new BadRequestException("Savat qatorini qayta tanlang.");
+    const { itemId, operation, expected } = parsed.data;
+    const changed = await this.cart.changeQuantity(
+      customer.id,
+      itemId,
+      operation,
+      expected,
+    );
+    return { ...(await this.cartSummary(customer.id)), changed };
+  }
+
   async webCheckout(
     action: "options" | "quote" | "confirm" | "orders",
     body: unknown,
@@ -363,10 +394,20 @@ export class TelegramMiniAppService {
       try {
         if (!telegramWidgetEnabled())
           throw new BadRequestException("Tezkor menyu vaqtincha yopiq.");
-        if (/^(cart|orders|quote:|confirm:)/.test(data) && this.checkout) {
+        if (
+          /^(?:cart(?::|$)|orders$|quote:|confirm:|edit:|location:)/.test(
+            data,
+          ) &&
+          this.checkout
+        ) {
           const customer = await this.findCustomer(tenantId, String(from.id));
           result = customer
-            ? await this.checkout.widgetAction(tenantId, customer, data)
+            ? await this.checkout.widgetAction(
+                tenantId,
+                customer,
+                data,
+                String(chat.id),
+              )
             : {
                 message: "Telefon raqamingizni botdagi tugma orqali bog‘lang.",
               };
@@ -431,8 +472,14 @@ export class TelegramMiniAppService {
       inline_keyboard: [
         [
           {
-            text: "To‘liq menyu va savat",
+            text: "Mini App · To‘liq menyu",
             web_app: { url: appUrl },
+          },
+        ],
+        [
+          {
+            text: "💬 Chatda buyurtma",
+            callback_data: `${customerCallbackPrefix}:menu`,
           },
         ],
       ],
@@ -462,7 +509,7 @@ export class TelegramMiniAppService {
             html,
             allow_queries: true,
             caption:
-              "Mazetto tezkor menyusi. To‘liq katalogni pastdagi tugmadan oching.",
+              "Mazetto tezkor menyusi. To‘liq katalogni Mini App tugmasidan oching.",
             reply_markup,
           });
           return;
@@ -517,7 +564,7 @@ export class TelegramMiniAppService {
       Number(variantIndex) >= Math.max(1, product.variants.length)
     )
       throw new BadRequestException(
-        "Menyu o‘zgardi. /miniapp orqali yangilang.",
+        "Menyu o‘zgardi. Mini App tugmasidan yangilang.",
       );
     const parsed = selection.safeParse({
       productId,

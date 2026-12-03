@@ -23,6 +23,8 @@ import {
  * chiqarish halqa bog'liqlik yaratardi. Endi ikkalasi ham shu servisga
  * pastga qarab bog'lanadi.
  */
+export type TelegramCartAction = "dec" | "inc" | "remove";
+
 @Injectable()
 export class TelegramCartService {
   constructor(
@@ -205,15 +207,29 @@ export class TelegramCartService {
     });
   }
 
-  findCustomerCartItem(customerId: string, cartItemId: string) {
-    return this.prisma.cartItem.findFirst({
-      where: { id: cartItemId, cart: { customerId } },
-      select: {
-        id: true,
-        productId: true,
-        quantity: true,
-        modifierSnapshot: true,
-      },
+  async changeQuantity(
+    customerId: string,
+    itemId: string,
+    action: TelegramCartAction,
+    expected?: number,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockTelegramCart(tx, customerId);
+      const cart = await this.getCartWithItems(customerId, tx);
+      const item = cart?.items.find((row) => row.id === itemId);
+      if (!item) return false;
+      const current = Number(item.quantity);
+      if (expected !== undefined && expected !== current) return false;
+      if (action === "remove" || (action === "dec" && item.quantity.lte(1))) {
+        await tx.cartItem.delete({ where: { id: item.id } });
+        return true;
+      }
+      if (action === "inc" && current >= 99) return false;
+      await tx.cartItem.update({
+        where: { id: item.id },
+        data: { quantity: item.quantity.add(action === "inc" ? 1 : -1) },
+      });
+      return true;
     });
   }
 
@@ -388,18 +404,23 @@ export class TelegramCartService {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          ...cart.items.flatMap((item) => [
-            [
+          ...cart.items.map((item) => {
+            const prefix = `${customerCallbackPrefix}:qty:${item.id}:`;
+            const quantity = item.quantity.toString();
+            return [
               {
-                text: `− ${item.product.name}`,
-                callback_data: `${customerCallbackPrefix}:qty:${item.id}:dec`,
+                text: `− ${item.product.name.slice(0, 28)} (${quantity})`,
+                callback_data: prefix + "dec:" + quantity,
               },
+              ...(item.quantity.lt(99)
+                ? [{ text: "+", callback_data: prefix + "inc:" + quantity }]
+                : []),
               {
-                text: "+",
-                callback_data: `${customerCallbackPrefix}:qty:${item.id}:inc`,
+                text: "🗑 O‘chirish",
+                callback_data: prefix + "remove:" + quantity,
               },
-            ],
-          ]),
+            ];
+          }),
           [
             {
               text: "✅ Buyurtma berish",

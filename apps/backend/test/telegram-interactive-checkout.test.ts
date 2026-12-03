@@ -88,7 +88,7 @@ test("Widget quote binds customer, cart and price before creating a Telegram ord
 
 test("Private start and menu button expose Mini App even if Telegram does not accept the Widget", async (t) => {
   const variables = {
-    TELEGRAM_MINI_APP_URL: "https://example.com/telegram",
+    TELEGRAM_MINI_APP_URL: "https://example.com/",
     TELEGRAM_MENU_WIDGET_ENABLED: "false",
   };
   const before = Object.keys(variables).map(
@@ -136,4 +136,95 @@ test("Private start and menu button expose Mini App even if Telegram does not ac
     "tenant",
   );
   assert.equal(calls.length, 2);
+});
+
+test("Widget pages the shared cart and routes live location to the same private chat", async () => {
+  const customer = { id: "owner", name: "Test" };
+  const longName = '🔥 "Taom" '.repeat(20);
+  const items = Array.from({ length: 4 }, (_, index) => ({
+    id: "line-" + index,
+    product: { name: longName },
+    variant: null,
+    quantity: index + 1,
+  }));
+  const branches = Array.from({ length: 4 }, (_, index) => ({
+    id: "branch-" + index,
+    name: longName,
+    deliveryEnabled: true,
+    pickupEnabled: true,
+    acceptsOrders: true,
+    isOpen: true,
+  }));
+  const cached = new Map<string, unknown>();
+  const changes: unknown[][] = [];
+  const locations: unknown[][] = [];
+  const checkout = new TelegramInteractiveCheckout(
+    {
+      customerAddress: {
+        findMany: async () =>
+          Array.from({ length: 3 }, (_, i) => ({
+            id: String(i),
+            label: longName,
+          })),
+      },
+      tenantFeature: { findUnique: async () => ({ isEnabled: true }) },
+    } as never,
+    { listCustomerBranches: async () => branches } as never,
+    {
+      getCartWithItems: async () => ({ items }),
+      calculateCartTotals: async () => ({ total: 35000 }),
+      changeQuantity: async (...args: [string, string, string, number]) => {
+        changes.push(args);
+        items.splice(
+          items.findIndex((item) => item.id === args[1]),
+          1,
+        );
+        return true;
+      },
+    } as never,
+    {} as never,
+    {
+      setJson: async (key: string, value: unknown) => cached.set(key, value),
+      getJson: async (key: string) => cached.get(key) ?? null,
+    } as never,
+    {
+      requestWidgetDeliveryLocation: async (...args: unknown[]) =>
+        locations.push(args),
+    } as never,
+  );
+
+  const first = await checkout.widgetAction("tenant", customer, "cart:0");
+  assert.ok("view" in first && first.view && first.items);
+  assert.equal(first.items.length, 3);
+  assert.ok(Buffer.byteLength(JSON.stringify(first)) <= 1024);
+  const second = await checkout.widgetAction("tenant", customer, "cart:1");
+  assert.ok("view" in second && second.view && second.items);
+  assert.equal(second.items.length, 1);
+  await assert.rejects(
+    checkout.widgetAction(
+      "tenant",
+      { id: "other", name: "Other" },
+      "edit:" + second.view + ":0:remove",
+    ),
+  );
+  const updated = await checkout.widgetAction(
+    "tenant",
+    customer,
+    "edit:" + second.view + ":0:remove",
+  );
+  assert.deepEqual(changes, [["owner", "line-3", "remove", 4]]);
+  assert.ok("page" in updated);
+  assert.equal(updated.page, 0);
+  await checkout.widgetAction(
+    "tenant",
+    customer,
+    "location:" + first.view + ":1",
+    "123",
+  );
+  assert.equal(locations.length, 1);
+  assert.deepEqual(locations[0], [
+    { chatId: "123" },
+    customer,
+    { id: "branch-1", name: longName, pickup: true, delivery: true },
+  ]);
 });

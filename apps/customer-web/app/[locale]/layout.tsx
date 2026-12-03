@@ -93,6 +93,14 @@ export default async function LocaleLayout({
     <html lang={locale} suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{
+          __html: `
+            if (/^\\/(?:uz\\/?|ru\\/?)?$/.test(location.pathname) &&
+                new URLSearchParams(location.hash.slice(1)).get("tgWebAppData")) {
+              location.replace("/telegram" + location.hash);
+            }
+          `,
+        }} />
+        <script dangerouslySetInnerHTML={{
           __html: "try{var t=localStorage.getItem('mazetto.customer.theme');if(t==='light'||t==='dark')document.documentElement.dataset.mazeTheme=t}catch{}",
         }} />
         <NextIntlClientProvider>

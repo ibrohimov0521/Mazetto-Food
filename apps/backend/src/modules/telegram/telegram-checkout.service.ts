@@ -291,6 +291,36 @@ export class TelegramCheckoutService {
     await this.sendCheckoutSummary(target, customer);
   }
 
+  async requestWidgetDeliveryLocation(
+    target: CustomerScreenTarget,
+    customer: Pick<LinkedCustomer, "id">,
+    branch: { id: string; name: string },
+  ) {
+    const session = await this.checkoutSession.getActiveCheckoutSession(
+      customer.id,
+      target.chatId,
+    );
+    if (session?.step === "SUMMARY")
+      throw new BadRequestException(
+        "Chatdagi buyurtmani yakunlang yoki bekor qiling.",
+      );
+    if (!(await this.cart.getCartWithItems(customer.id))?.items.length)
+      throw new BadRequestException("Savat bo‘sh.");
+
+    await this.checkoutSession.upsertCheckoutSession(
+      customer.id,
+      target.chatId,
+      {
+        branchId: branch.id,
+        orderType: CustomerOrderType.DELIVERY,
+        step: "ADDRESS",
+        address: null,
+        note: null,
+      },
+    );
+    await this.askDeliveryAddress(target, branch);
+  }
+
   async askDeliveryAddress(
     target: CustomerScreenTarget,
     branch: { name: string },
