@@ -144,7 +144,12 @@ async function setWebhook(botConfig: TelegramBotConfig): Promise<void> {
   const url = webhookUrl(botConfig);
   await telegramRequest<boolean>(botConfig, "setWebhook", {
     url,
-    allowed_updates: ["message", "callback_query", "my_chat_member"],
+    allowed_updates: [
+      "message",
+      "callback_query",
+      "my_chat_member",
+      ...(botConfig.mode === "staff" ? [] : ["widget_query"]),
+    ],
     drop_pending_updates: false,
   });
   console.log("Telegram webhook configured");

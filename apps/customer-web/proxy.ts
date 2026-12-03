@@ -9,6 +9,8 @@ import { routing } from "./i18n/routing";
 const intlMiddleware = createMiddleware(routing);
 
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/telegram") return NextResponse.next();
+
   if (
     request.nextUrl.pathname === "/api/v1" ||
     request.nextUrl.pathname.startsWith("/api/v1/")

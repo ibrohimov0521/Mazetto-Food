@@ -9,6 +9,8 @@ import { PaymentsModule } from "../payments/payments.module";
 import { TablesModule } from "../tables/tables.module";
 import { CashRegisterModule } from "../cash-register/cash-register.module";
 import { PrismaModule } from "../../prisma/prisma.module";
+import { TelegramMiniAppController } from "./telegram-mini-app.controller";
+import { TelegramMiniAppService } from "./telegram-mini-app.service";
 import { TelegramController } from "./telegram.controller";
 import { TelegramCustomerAuthService } from "./telegram-customer-auth.service";
 import { TelegramCustomerOrderingService } from "./telegram-customer-ordering.service";
@@ -32,7 +34,7 @@ import { TelegramStaffService } from "./telegram-staff.service";
     PaymentsModule,
     GeocodingModule,
   ],
-  controllers: [TelegramController],
+  controllers: [TelegramController, TelegramMiniAppController],
   providers: [
     CustomerCourierService,
     CustomerOrderEngineService,
@@ -41,6 +43,7 @@ import { TelegramStaffService } from "./telegram-staff.service";
     TelegramCustomerScreenService,
     TelegramCheckoutSessionService,
     TelegramCartService,
+    TelegramMiniAppService,
     TelegramCheckoutService,
     TelegramCustomerOrderHistoryService,
     TelegramCustomerOrderingService,

@@ -20,8 +20,6 @@ import {
   isSimpleQuickAddProduct,
   lavashTelegramRows,
   maskPhone,
-  cartModifierSignature,
-  readCartModifiers,
   requiredCartModifiers,
   requiredTelegramId,
   telegramProductButtonLabel,
@@ -256,7 +254,7 @@ export class TelegramCustomerOrderingService {
 
     if (action === "confirm" && values[0]) {
       await this.screen.answerCallback(callback);
-      await this.checkout.confirmCartOrder(target, customer, values[0]);
+      await this.checkout.confirmCartOrder(target, customer, values[0], values[1]);
       return true;
     }
 
@@ -953,7 +951,7 @@ export class TelegramCustomerOrderingService {
       product.variants.find((item) => item.isDefault) ??
       product.variants[0] ??
       null;
-    await this.addCartItem(customer.id, product.id, variant?.id ?? null);
+    await this.cart.addCartItem(customer.id, product.id, variant?.id ?? null);
     await this.screen.answerCallback(callback, "Savatga qo'shildi ✅");
 
     if (categoryId) {
@@ -1004,7 +1002,7 @@ export class TelegramCustomerOrderingService {
       return;
     }
 
-    await this.addCartItem(
+    await this.cart.addCartItem(
       customer.id,
       variant.productId,
       variant.id,
@@ -1103,7 +1101,7 @@ export class TelegramCustomerOrderingService {
     }
 
     const quantity = Math.max(1, Math.min(99, Number(rawQuantity) || 1));
-    await this.addCartItem(
+    await this.cart.addCartItem(
       customer.id,
       product.id,
       variant?.id ?? null,
@@ -1119,69 +1117,6 @@ export class TelegramCustomerOrderingService {
       customer.id,
       categoryId ?? product.categoryId,
     );
-  }
-
-  private async addCartItem(
-    customerId: string,
-    productId: string,
-    variantId: string | null,
-    quantity = 1,
-    modifiers: Array<{ modifierId: string; quantity: number }> = [],
-  ) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.cart.lockTelegramCart(tx, customerId);
-      const cart = await this.cart.getOrCreateCartForTransaction(
-        tx,
-        customerId,
-      );
-      await this.cart.lockCartLine(tx, cart.id, productId, variantId);
-
-      const existingItems = await tx.cartItem.findMany({
-        where: {
-          cartId: cart.id,
-          productId,
-          variantId,
-          notes: null,
-        },
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          quantity: true,
-          modifierSnapshot: true,
-        },
-      });
-      const existing = existingItems.find(
-        (item) =>
-          cartModifierSignature(readCartModifiers(item.modifierSnapshot)) ===
-          cartModifierSignature(modifiers),
-      );
-
-      if (existing) {
-        return tx.cartItem.update({
-          where: { id: existing.id },
-          data: {
-            quantity: new Prisma.Decimal(existing.quantity).add(quantity),
-          },
-          select: { id: true },
-        });
-      }
-
-      return tx.cartItem.create({
-        data: {
-          cartId: cart.id,
-          productId,
-          variantId,
-          quantity: new Prisma.Decimal(quantity),
-          modifierSnapshot: modifiers.map(
-            ({ modifierId, quantity: count }) => ({
-              modifierId,
-              quantity: count,
-            }),
-          ),
-        },
-        select: { id: true },
-      });
-    });
   }
 
   private callbackToken(

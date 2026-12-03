@@ -532,13 +532,6 @@ export class TelegramCheckoutService {
     target: CustomerScreenTarget,
     customer: LinkedCustomer,
   ): Promise<void> {
-    const cart = await this.cart.getCartWithItems(customer.id);
-
-    if (!cart?.items.length) {
-      await this.cart.sendCart(target, customer);
-      return;
-    }
-
     const session = await this.checkoutSession.getActiveCheckoutSession(
       customer.id,
       target.chatId,
@@ -579,6 +572,20 @@ export class TelegramCheckoutService {
       target.chatId,
       { step: "SUMMARY" },
     );
+    const cart = await this.cart.getCheckoutCart(customer.id);
+    if (!cart?.items.length) {
+      await this.checkoutSession.clearCheckoutSession(
+        customer.id,
+        target.chatId,
+      );
+      await this.cart.sendCart(target, customer);
+      return;
+    }
+    const revision = this.createTelegramOrderIdempotencyKey(
+      customer.id,
+      cart,
+      session,
+    ).slice(-16);
     const totals = await this.cart.calculateCartTotals(cart.items);
     const sessionLocation = deliveryLocationFromSession(session.address);
     const quote = await this.customerOrderEngine.quoteCheckout(customer.id, {
@@ -625,7 +632,7 @@ export class TelegramCheckoutService {
           [
             {
               text: "✅ Tasdiqlash",
-              callback_data: `${customerCallbackPrefix}:confirm:${cart.id}`,
+              callback_data: `${customerCallbackPrefix}:confirm:${cart.id}:${revision}`,
             },
           ],
           [
@@ -655,8 +662,9 @@ export class TelegramCheckoutService {
     target: CustomerScreenTarget,
     customer: LinkedCustomer,
     cartId: string,
+    revision?: string,
   ): Promise<void> {
-    const cart = await this.cart.getCartWithItems(customer.id);
+    const cart = await this.cart.getCheckoutCart(customer.id);
 
     if (!cart || cart.id !== cartId || !cart.items.length) {
       await this.screen.renderCustomerScreen(target, {
@@ -679,6 +687,16 @@ export class TelegramCheckoutService {
         text: "Bu tasdiqlash eskirgan. Iltimos, buyurtma turini qayta tanlang.",
       });
       await this.startCheckout(target, customer);
+      return;
+    }
+
+    const idempotencyKey = this.createTelegramOrderIdempotencyKey(
+      customer.id,
+      cart,
+      session,
+    );
+    if (session.step !== "SUMMARY" || idempotencyKey.slice(-16) !== revision) {
+      await this.sendCheckoutSummary(target, customer);
       return;
     }
 
@@ -711,11 +729,7 @@ export class TelegramCheckoutService {
         customer.id,
         {
           branchId: branch.id,
-          idempotencyKey: this.createTelegramOrderIdempotencyKey(
-            customer.id,
-            cart,
-            session,
-          ),
+          idempotencyKey,
           name: customer.name,
           type:
             orderType === CustomerOrderType.DELIVERY
@@ -814,5 +828,4 @@ export class TelegramCheckoutService {
 
     return `telegram:${customerId}:${cart.id}:${hash}`;
   }
-
 }
