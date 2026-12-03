@@ -119,9 +119,11 @@ function deliveryAddressText(value: string | null | undefined): string | null {
 
 function shouldReplaceLocationAddress(value: string): boolean {
   const normalized = value.toLowerCase();
+  const startsWithDetails =
+    /^(?:\d|uy\b|xonadon\b|podyezd\b|kirish\b|qavat\b|dom\b)/u.test(normalized);
   return (
-    value.length > 70 ||
-    normalized.includes(",") ||
+    (normalized.includes(",") && !startsWithDetails) ||
+    (value.length > 70 && !startsWithDetails) ||
     /\b(ko['‘`]?cha|kochasi|ko'chasi|street|улица|toshkent|chilonzor|yunusobod|sergeli|mirzo|shayxontohur|olmazor|bektemir|yakkasaroy|uchtepa|yashnobod|mirobod)\b/i.test(
       normalized,
     )

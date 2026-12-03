@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
+import { TelegramCheckoutService } from "../src/modules/telegram/telegram-checkout.service";
 import { TelegramInteractiveCheckout } from "../src/modules/telegram/telegram-interactive-checkout.service";
 import { TelegramMiniAppService } from "../src/modules/telegram/telegram-mini-app.service";
 
@@ -227,4 +228,75 @@ test("Widget pages the shared cart and routes live location to the same private 
     customer,
     { id: "branch-1", name: longName, pickup: true, delivery: true },
   ]);
+});
+
+test("Widget location keeps the detected street when house and floor include a comma", async () => {
+  let session: { step?: string; orderType?: string; address?: string } = {};
+  const messages: {
+    text: string;
+    reply_markup?: { keyboard: { request_location?: boolean }[][] };
+  }[] = [];
+  const checkout = new TelegramCheckoutService(
+    {} as never,
+    {} as never,
+    {
+      renderCustomerScreen: async (
+        _target: object,
+        payload: (typeof messages)[number],
+      ) => messages.push(payload),
+      telegramRequest: async (
+        _method: string,
+        payload: (typeof messages)[number],
+      ) => messages.push(payload),
+    } as never,
+    {
+      getActiveCheckoutSession: async () => session,
+      upsertCheckoutSession: async (
+        _customer: string,
+        _chat: string,
+        draft: typeof session,
+      ) => {
+        session = { ...session, ...draft };
+      },
+    } as never,
+    { getCartWithItems: async () => ({ items: [{ id: "item" }] }) } as never,
+    {
+      reverse: async () => ({ inCity: true, label: "Sergeli, Toshkent" }),
+    } as never,
+  );
+  const customer = { id: "linked", name: "Test" } as never;
+  const location = { latitude: 41.31, longitude: 69.25, accuracyMeters: 12 };
+  const branch = { id: "sergeli", name: "Sergeli" };
+  await checkout.requestWidgetDeliveryLocation(
+    { chatId: "123" },
+    customer,
+    branch,
+  );
+  assert.equal(session.step, "ADDRESS");
+  assert.equal(session.orderType, "DELIVERY");
+  assert.equal(
+    messages[0]?.reply_markup?.keyboard[0]?.[0]?.request_location,
+    true,
+  );
+
+  await checkout.acceptDeliveryLocation("123", customer, location);
+  await checkout.acceptDeliveryAddress("123", customer, "12, 2-qavat");
+  assert.equal(session.step, "ADDRESS_CONFIRM");
+  assert.match(messages.at(-1)?.text ?? "", /Sergeli, Toshkent, 12, 2-qavat/);
+  assert.match(session.address ?? "", /"latitude":41.31/);
+
+  await checkout.acceptDeliveryLocation("123", customer, location);
+  await checkout.acceptDeliveryAddress(
+    "123",
+    customer,
+    "Amir Temur ko‘chasi, 8",
+  );
+  assert.match(messages.at(-1)?.text ?? "", /Amir Temur ko‘chasi, 8/);
+  assert.doesNotMatch(messages.at(-1)?.text ?? "", /Sergeli/);
+
+  session.step = "SUMMARY";
+  await assert.rejects(
+    checkout.requestWidgetDeliveryLocation({ chatId: "123" }, customer, branch),
+    /yakunlang/,
+  );
 });
