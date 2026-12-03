@@ -93,6 +93,12 @@ const checks = [
     status: [401],
   },
   { name: "customer-web health", url: `${web}/api/health`, status: [200] },
+  {
+    name: "Telegram Mini App sahifasi",
+    url: `${web}/telegram`,
+    status: [200],
+    body: (text) => text.includes("telegram.org/js/telegram-web-app.js"),
+  },
   { name: "www customer-web health", url: `${www}/api/health`, status: [200] },
   ...["/", "/menu", "/cart", "/checkout", "/orders", "/profile"].map(
     (path) => ({

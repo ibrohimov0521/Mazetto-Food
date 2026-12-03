@@ -1,3 +1,5 @@
+import { RedisCacheService } from "../src/cache/redis-cache.service";
+import { TelegramInteractiveCheckout } from "../src/modules/telegram/telegram-interactive-checkout.service";
 import { JwtService } from "@nestjs/jwt";
 import { assertDisposableLoopbackDatabase } from "./isolated-db-target";
 import {
@@ -234,12 +236,13 @@ async function main(): Promise<void> {
       fixture,
     );
 
+    const initialConfirmation = telegramConfirmation(fixture.telegramCartId);
     const beforeTelegramConfirm = await orderGraphCounts(prisma);
     await services.telegramOrdering.handleCustomerCallback({
       id: "step8-confirm-a",
       message: { chat: { id: fixture.telegramChatId } },
       from: { id: fixture.telegramUserId },
-      data: `cust:confirm:${fixture.telegramCartId}`,
+      data: initialConfirmation,
     });
     const telegramOrder = await latestCustomerOrder(
       prisma,
@@ -283,7 +286,7 @@ async function main(): Promise<void> {
       id: "step8-stale-confirm",
       message: { chat: { id: fixture.telegramChatId } },
       from: { id: fixture.telegramUserId },
-      data: `cust:confirm:${fixture.telegramCartId}`,
+      data: initialConfirmation,
     });
     assert.deepEqual(
       await orderGraphCounts(prisma),
@@ -299,18 +302,20 @@ async function main(): Promise<void> {
     const afterPostSuccessNewOrder = await orderGraphCounts(prisma);
 
     const concurrentFixture = await createTelegramReadyCart(prisma, fixture);
+    await proveTelegramCheckoutSession(prisma, services.telegramOrdering, fixture);
+    const concurrentConfirmation = telegramConfirmation(concurrentFixture.cartId);
     await Promise.all([
       services.telegramOrdering.handleCustomerCallback({
         id: "step8-concurrent-1",
         message: { chat: { id: fixture.telegramChatId } },
         from: { id: fixture.telegramUserId },
-        data: `cust:confirm:${concurrentFixture.cartId}`,
+        data: concurrentConfirmation,
       }),
       services.telegramOrdering.handleCustomerCallback({
         id: "step8-concurrent-2",
         message: { chat: { id: fixture.telegramChatId } },
         from: { id: fixture.telegramUserId },
-        data: `cust:confirm:${concurrentFixture.cartId}`,
+        data: concurrentConfirmation,
       }),
     ]);
     const afterConcurrentConfirm = await orderGraphCounts(prisma);
@@ -325,6 +330,7 @@ async function main(): Promise<void> {
       "concurrent Telegram confirms must create one kitchen ticket only",
     );
 
+    await proveInteractiveTelegramCheckout(prisma, services.orderEngine, fixture);
     await proveRollbackSafety(services.orderEngine, prisma, fixture);
     await proveHistoryAndOwnership(services.customersService, fixture, {
       webCustomerOrderId: webOrder.customerOrder.id,
@@ -2089,6 +2095,33 @@ async function proveTelegramFlattenedCatalogFlow(
   });
 }
 
+function telegramConfirmation(cartId: string): string {
+  const prefix = "cust:confirm:" + cartId + ":";
+  const data = sentTelegramPayloads.at(-1)?.reply_markup?.inline_keyboard?.flat()
+    .find((button) => button.callback_data.startsWith(prefix))?.callback_data;
+  assert.ok(data && data.length <= 64, "expected checkout revision from the rendered confirmation button");
+  return data;
+}
+
+async function proveInteractiveTelegramCheckout(
+  prisma: PrismaService,
+  engine: CustomerOrderEngineService,
+  fixture: Awaited<ReturnType<typeof createFixture>>,
+) {
+  const { cartId } = await createTelegramReadyCart(prisma, fixture);
+  const cart = new TelegramCartService(prisma, new TelegramCustomerScreenService());
+  const checkout = new TelegramInteractiveCheckout(prisma, {} as BranchesService, cart, engine, new RedisCacheService());
+  const customer = { id: fixture.telegramCustomer.id, name: fixture.telegramCustomer.name };
+  const snapshot = await orderGraphCounts(prisma);
+  const quote = await checkout.quote(fixture.branch.tenantId, customer, { branchId: fixture.branch.id });
+  const first = await checkout.confirm(customer, quote.ref);
+  assert.deepEqual(await checkout.confirm(customer, quote.ref), first);
+  assert.equal((await orderGraphCounts(prisma)).orders, snapshot.orders + 1);
+  assert.equal(await prisma.cartItem.count({ where: { cartId } }), 0);
+  assert.ok((await checkout.tracking(customer)).some((order) => order.number === first.number));
+  await prisma.telegramCheckoutSession.deleteMany({ where: { customerId: customer.id, chatId: fixture.telegramChatId } });
+}
+
 async function proveTelegramCheckoutSession(
   prisma: PrismaService,
   telegramOrdering: TelegramCustomerOrderingService,
@@ -2231,7 +2264,7 @@ async function proveTelegramNewOrderAfterSuccess(
     id: "step15-post-success-confirm",
     message: { chat: { id: fixture.telegramChatId } },
     from: { id: fixture.telegramUserId },
-    data: `cust:confirm:${cart.id}`,
+    data: telegramConfirmation(cart.id),
   });
   const afterConfirm = await orderGraphCounts(prisma);
   assert.equal(afterConfirm.orders, beforeConfirm.orders + 1);
