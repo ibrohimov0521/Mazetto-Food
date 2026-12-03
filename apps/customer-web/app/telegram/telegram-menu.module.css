@@ -197,6 +197,24 @@
 .cartList strong {
   white-space: nowrap;
 }
+.cartList .cartLine {
+  flex-wrap: wrap;
+}
+.cartList .cartLine strong {
+  flex: 1 1 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cartActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .total {
   padding-top: 4px;
 }

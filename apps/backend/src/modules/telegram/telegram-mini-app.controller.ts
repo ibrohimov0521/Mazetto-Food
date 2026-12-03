@@ -37,6 +37,24 @@ export class TelegramMiniAppController {
     );
   }
 
+  @Post("cart/view")
+  @HttpCode(200)
+  cart(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.miniApp.viewCart(
+      body,
+      requireTrustedTenantId(request.tenantContext),
+    );
+  }
+
+  @Post("cart/quantity")
+  @HttpCode(200)
+  changeQuantity(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.miniApp.changeQuantity(
+      body,
+      requireTrustedTenantId(request.tenantContext),
+    );
+  }
+
   @Post("checkout/:action")
   @HttpCode(200)
   checkout(

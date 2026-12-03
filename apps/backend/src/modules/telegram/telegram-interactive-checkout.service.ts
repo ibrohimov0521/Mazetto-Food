@@ -21,6 +21,7 @@ import {
   normalizeDeliveryLocation,
 } from "../customers/delivery-location";
 import { TelegramCartService } from "./telegram-cart.service";
+import { TelegramCheckoutService } from "./telegram-checkout.service";
 import { readCartModifiers } from "./telegram-customer-presentation";
 
 const expiryMs = 5 * 60 * 1000;
@@ -34,6 +35,7 @@ const coordinate = z.object({
   floor: z.string().max(20).optional(),
   landmark: z.string().max(120).optional(),
   source: z.enum(["map", "gps"]),
+  accuracyMeters: z.number().min(0).max(100000).optional(),
 });
 
 const selection = z
@@ -49,8 +51,25 @@ type Choice = z.infer<typeof selection>;
 type Cart = NonNullable<
   Awaited<ReturnType<TelegramCartService["getCartWithItems"]>>
 >;
-type Preview = { branches: string[]; addresses: string[] };
+type Preview = {
+  branches: string[];
+  addresses: string[];
+  lines?: { id: string; quantity: number }[];
+  page?: number;
+};
 type Quote = { dto: CreateOnlineOrderDto; revision: string; total: string };
+
+const widgetPageSize = 3;
+
+function widgetLabel(value: string, maxBytes: number) {
+  let label = "";
+  for (const character of value) {
+    if (Buffer.byteLength(JSON.stringify(label + character)) > maxBytes - 3)
+      return label + "…";
+    label += character;
+  }
+  return label;
+}
 
 function revision(cart: Cart) {
   return createHash("sha256")
@@ -79,6 +98,7 @@ export class TelegramInteractiveCheckout {
     private readonly cart: TelegramCartService,
     private readonly orders: CustomerOrderEngineService,
     private readonly cache: RedisCacheService,
+    private readonly chatCheckout?: TelegramCheckoutService,
   ) {}
 
   async options(tenantId: string, customer: Customer) {
@@ -256,41 +276,19 @@ export class TelegramInteractiveCheckout {
     };
   }
 
-  async widgetAction(tenantId: string, customer: Customer, command: string) {
+  async widgetAction(
+    tenantId: string,
+    customer: Customer,
+    command: string,
+    chatId?: string,
+  ) {
     if (command === "orders")
       return { orders: await this.tracking(customer, 3) };
-    if (command === "cart") {
-      const cart = await this.cart.getCartWithItems(customer.id);
-      const options = await this.options(tenantId, customer);
-      const ref = randomBytes(9).toString("base64url");
-      const branches = options.branches.slice(0, 4);
-      const addresses = options.addresses.slice(0, 3);
-      await this.cache.setJson(
-        this.key(customer, "view", ref),
-        {
-          branches: branches.map((branch) => branch.id),
-          addresses: addresses.map((address) => address.id),
-        } satisfies Preview,
-        expiryMs,
-      );
-      return {
-        view: ref,
-        count: cart?.items.length ?? 0,
-        items: (cart?.items ?? [])
-          .slice(0, 4)
-          .map(
-            (item) =>
-              Number(item.quantity) + " × " + item.product.name.slice(0, 22),
-          ),
-        branches: branches.map((branch) => [
-          branch.name.slice(0, 28),
-          branch.pickup,
-          branch.delivery,
-        ]),
-        addresses: addresses.map((address) => address.label.slice(0, 22)),
-      };
-    }
+    if (command === "cart") return this.widgetCart(tenantId, customer);
     const [action, ref, branch, address] = command.split(":");
+    if (action === "cart" && /^[0-9]{1,6}$/.test(ref ?? ""))
+      return this.widgetCart(tenantId, customer, Number(ref));
+
     if (!ref || !/^[A-Za-z0-9_-]{12}$/.test(ref))
       throw new BadRequestException("Savatni qayta oching.");
     if (action === "confirm")
@@ -298,9 +296,50 @@ export class TelegramInteractiveCheckout {
     const view = await this.cache.getJson<Preview>(
       this.key(customer, "view", ref),
     );
-    const branchId = view?.branches[Number(branch)];
-    const addressId =
-      address === "-" ? undefined : view?.addresses[Number(address)];
+    if (action === "edit") {
+      const line = /^[0-2]$/.test(branch ?? "")
+        ? view?.lines?.[Number(branch)]
+        : undefined;
+      if (
+        !line ||
+        (address !== "inc" && address !== "dec" && address !== "remove")
+      )
+        throw new BadRequestException("Savatni qayta oching.");
+      const changed = await this.cart.changeQuantity(
+        customer.id,
+        line.id,
+        address,
+        line.quantity,
+      );
+      return {
+        ...(await this.widgetCart(tenantId, customer, view?.page ?? 0)),
+        ...(changed
+          ? {}
+          : { notice: "Savat yangilandi. Qatorni qayta tanlang." }),
+      };
+    }
+    const branchId = /^[0-3]$/.test(branch ?? "")
+      ? view?.branches[Number(branch)]
+      : undefined;
+    if (action === "location" && branchId && chatId && this.chatCheckout) {
+      const { branches } = await this.options(tenantId, customer);
+      const selected = branches.find(
+        (item) => item.id === branchId && item.delivery,
+      );
+      if (!selected)
+        throw new BadRequestException("Filial hozir yetkazib bermayapti.");
+      await this.chatCheckout.requestWidgetDeliveryLocation(
+        { chatId },
+        customer,
+        selected,
+      );
+      return {
+        message: "Bot chatida «Lokatsiyamni yuborish» tugmasini bosing.",
+      };
+    }
+    const addressId = /^[0-2]$/.test(address ?? "")
+      ? view?.addresses[Number(address)]
+      : undefined;
     if (action !== "quote" || !branchId || (address !== "-" && !addressId))
       throw new BadRequestException("Filial va manzilni qayta tanlang.");
     const quote = await this.quote(tenantId, customer, {
@@ -309,6 +348,79 @@ export class TelegramInteractiveCheckout {
     });
     return {
       quote: { ...quote, address: quote.address?.slice(0, 100) ?? null },
+    };
+  }
+
+  private async widgetCart(
+    tenantId: string,
+    customer: Customer,
+    page?: number,
+  ) {
+    const [cart, options] = await Promise.all([
+      this.cart.getCartWithItems(customer.id),
+      this.options(tenantId, customer),
+    ]);
+    const items = cart?.items ?? [];
+    const lastPage = Math.max(0, Math.ceil(items.length / widgetPageSize) - 1);
+    const currentPage = Math.min(page ?? 0, lastPage);
+    const pageItems = items.slice(
+      currentPage * widgetPageSize,
+      (currentPage + 1) * widgetPageSize,
+    );
+    const branches = options.branches.slice(0, 4);
+    const addresses = options.addresses.slice(0, 3);
+    const ref = randomBytes(9).toString("base64url");
+    const lines = pageItems.map((item) => ({
+      id: item.id,
+      quantity: Number(item.quantity),
+    }));
+    await this.cache.setJson(
+      this.key(customer, "view", ref),
+      {
+        branches: branches.map((branch) => branch.id),
+        addresses: addresses.map((address) => address.id),
+        lines,
+        page: currentPage,
+      } satisfies Preview,
+      expiryMs,
+    );
+    return {
+      view: ref,
+      count: items.length,
+      items:
+        page === undefined
+          ? items
+              .slice(0, 4)
+              .map(
+                (item) =>
+                  Number(item.quantity) +
+                  " × " +
+                  widgetLabel(item.product.name, 44),
+              )
+          : pageItems.map((item) => [
+              widgetLabel(
+                [item.product.name, item.variant?.name]
+                  .filter(Boolean)
+                  .join(" · "),
+                52,
+              ),
+              Number(item.quantity),
+            ]),
+      ...(page === undefined
+        ? {}
+        : {
+            page: currentPage,
+            lastPage,
+            total: (
+              await this.cart.calculateCartTotals(items)
+            ).total.toString(),
+          }),
+      branches: branches.map((branch) => [
+        widgetLabel(branch.name, 52),
+        branch.pickup,
+        branch.delivery,
+      ]),
+      addresses: addresses.map((address) => widgetLabel(address.label, 48)),
     };
   }
 

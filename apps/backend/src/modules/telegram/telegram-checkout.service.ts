@@ -119,9 +119,11 @@ function deliveryAddressText(value: string | null | undefined): string | null {
 
 function shouldReplaceLocationAddress(value: string): boolean {
   const normalized = value.toLowerCase();
+  const startsWithDetails =
+    /^(?:\d|uy\b|xonadon\b|podyezd\b|kirish\b|qavat\b|dom\b)/u.test(normalized);
   return (
-    value.length > 70 ||
-    normalized.includes(",") ||
+    (normalized.includes(",") && !startsWithDetails) ||
+    (value.length > 70 && !startsWithDetails) ||
     /\b(ko['‘`]?cha|kochasi|ko'chasi|street|улица|toshkent|chilonzor|yunusobod|sergeli|mirzo|shayxontohur|olmazor|bektemir|yakkasaroy|uchtepa|yashnobod|mirobod)\b/i.test(
       normalized,
     )
@@ -289,6 +291,36 @@ export class TelegramCheckoutService {
       },
     );
     await this.sendCheckoutSummary(target, customer);
+  }
+
+  async requestWidgetDeliveryLocation(
+    target: CustomerScreenTarget,
+    customer: Pick<LinkedCustomer, "id">,
+    branch: { id: string; name: string },
+  ) {
+    const session = await this.checkoutSession.getActiveCheckoutSession(
+      customer.id,
+      target.chatId,
+    );
+    if (session?.step === "SUMMARY")
+      throw new BadRequestException(
+        "Chatdagi buyurtmani yakunlang yoki bekor qiling.",
+      );
+    if (!(await this.cart.getCartWithItems(customer.id))?.items.length)
+      throw new BadRequestException("Savat bo‘sh.");
+
+    await this.checkoutSession.upsertCheckoutSession(
+      customer.id,
+      target.chatId,
+      {
+        branchId: branch.id,
+        orderType: CustomerOrderType.DELIVERY,
+        step: "ADDRESS",
+        address: null,
+        note: null,
+      },
+    );
+    await this.askDeliveryAddress(target, branch);
   }
 
   async askDeliveryAddress(

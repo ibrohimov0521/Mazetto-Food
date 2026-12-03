@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import { apiFetch } from "@/lib/api";
 import type { DeliveryPoint } from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 
@@ -23,10 +24,12 @@ const money = (value: string) =>
 
 export function TelegramCheckout({
   request,
+  locateDevice,
   onComplete,
   onBack,
 }: {
   request: CheckoutRequest;
+  locateDevice: () => Promise<DeliveryPoint | null | undefined>;
   onComplete: (order: TrackedOrder) => void;
   onBack: () => void;
 }) {
@@ -56,6 +59,56 @@ export function TelegramCheckout({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const addressEdited = useRef(false);
+  const houseEdited = useRef(false);
+
+  useEffect(() => {
+    if (!point || type !== "delivery" || saved || quote) return;
+    const requestController = new AbortController();
+    const timer = setTimeout(() => {
+      const query = new URLSearchParams({
+        lat: String(point.latitude),
+        lng: String(point.longitude),
+        lang: "uz",
+      });
+      void apiFetch<{ label: string; inCity: boolean; houseNumber?: string }>(
+        "/geocoding/reverse?" + query,
+        { signal: requestController.signal },
+      )
+        .then((result) => {
+          if (!result?.inCity || requestController.signal.aborted) return;
+          const parts = result.label
+            .split(",")
+            .map((part) => part.trim())
+            .filter(Boolean);
+          if (result.houseNumber && parts[0] === result.houseNumber)
+            parts.shift();
+          if (!addressEdited.current)
+            setAddress(parts.slice(0, 3).join(", ").slice(0, 200));
+          if (!houseEdited.current)
+            setHouse(result.houseNumber?.slice(0, 40) ?? "");
+        })
+        .catch(() => {
+          // Map and manual address entry remain available.
+        });
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      requestController.abort();
+    };
+  }, [point, type, saved, quote]);
+
+  function choosePoint(next: DeliveryPoint) {
+    if (
+      point?.latitude !== next.latitude ||
+      point?.longitude !== next.longitude
+    ) {
+      if (!addressEdited.current) setAddress("");
+      if (!houseEdited.current) setHouse("");
+    }
+    setPoint(next);
+  }
 
   async function submit() {
     if (pending.current) return;
@@ -204,14 +257,23 @@ export function TelegramCheckout({
                   </label>
                   {!saved && (
                     <>
-                      <DeliveryMap point={point} onChange={setPoint} />
+                      <DeliveryMap
+                        point={point}
+                        locateDevice={locateDevice}
+                        onChange={choosePoint}
+                      />
                       <label>
                         Ko‘cha
                         <input
                           autoComplete="address-line1"
                           value={address}
                           maxLength={200}
-                          onChange={(event) => setAddress(event.target.value)}
+                          onChange={(event) => {
+                            addressEdited.current = Boolean(
+                              event.target.value.trim(),
+                            );
+                            setAddress(event.target.value);
+                          }}
                         />
                       </label>
                       <label>
@@ -219,7 +281,12 @@ export function TelegramCheckout({
                         <input
                           value={house}
                           maxLength={40}
-                          onChange={(event) => setHouse(event.target.value)}
+                          onChange={(event) => {
+                            houseEdited.current = Boolean(
+                              event.target.value.trim(),
+                            );
+                            setHouse(event.target.value);
+                          }}
                         />
                       </label>
                       <label>

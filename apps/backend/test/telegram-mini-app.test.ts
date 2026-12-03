@@ -158,6 +158,19 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
           variant: { name: "Oddiy" },
         };
       },
+      changeQuantity: async (
+        customer: string,
+        itemId: string,
+        action: string,
+        expected: number,
+      ) => {
+        assert.equal(customer, "customer");
+        assert.equal(itemId, "line");
+        assert.equal(action, "remove");
+        if (cartItem?.quantity !== expected) return false;
+        cartItem = null;
+        return true;
+      },
       getCartWithItems: async () => ({ items: cartItem ? [cartItem] : [] }),
       calculateCartTotals: async () => ({ total: cartItem ? 58000 : 0 }),
     } as never,
@@ -202,6 +215,23 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
   };
   await service.handleUpdate({ widget_query: invalid }, "tenant");
   assert.equal(JSON.parse(answers[1]?.payload.data ?? "{}").accepted, false);
+
+  const remove = {
+    ...request,
+    itemId: "line",
+    operation: "remove",
+    expected: 2,
+  };
+  await assert.rejects(
+    service.changeQuantity({ ...remove, initData: "forged" }, "tenant"),
+  );
+  assert.equal((await service.menu(request, "tenant")).cart?.items.length, 1);
+  assert.deepEqual(await service.changeQuantity(remove, "tenant"), {
+    total: "0",
+    items: [],
+    changed: true,
+  });
+  assert.equal((await service.changeQuantity(remove, "tenant")).changed, false);
 
   linked = false;
   assert.equal((await service.menu(request, "tenant")).cart, null);

@@ -13,9 +13,10 @@ export function telegramMenuUrl(): string | null {
       : "");
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password
-      ? url.toString()
-      : null;
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (/^\/(?:uz\/?|ru\/?)?$/.test(url.pathname)) url.pathname = "/telegram";
+    url.hash = "";
+    return url.toString();
   } catch {
     return null;
   }

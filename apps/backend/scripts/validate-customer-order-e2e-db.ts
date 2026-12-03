@@ -2112,6 +2112,17 @@ async function proveInteractiveTelegramCheckout(
   const cart = new TelegramCartService(prisma, new TelegramCustomerScreenService());
   const checkout = new TelegramInteractiveCheckout(prisma, {} as BranchesService, cart, engine, new RedisCacheService());
   const customer = { id: fixture.telegramCustomer.id, name: fixture.telegramCustomer.name };
+  const line = await prisma.cartItem.findFirstOrThrow({ where: { cartId } });
+  const attempts = await Promise.all([
+    cart.changeQuantity(customer.id, line.id, "inc", 1),
+    cart.changeQuantity(customer.id, line.id, "inc", 1),
+  ]);
+  assert.deepEqual(attempts.sort(), [false, true]);
+  assert.equal(await cart.changeQuantity("other-customer", line.id, "remove", 2), false);
+  assert.equal(await cart.changeQuantity(customer.id, line.id, "dec", 2), true);
+  const updated = await prisma.cartItem.findUniqueOrThrow({ where: { id: line.id } });
+  assert.equal(updated.quantity.toNumber(), 1);
+  assert.deepEqual(updated.modifierSnapshot, line.modifierSnapshot);
   const snapshot = await orderGraphCounts(prisma);
   const quote = await checkout.quote(fixture.branch.tenantId, customer, { branchId: fixture.branch.id });
   const first = await checkout.confirm(customer, quote.ref);
