@@ -1,0 +1,52 @@
+/* Shared surface paint for storefront and staff controls. Component styles still
+   own intent colors, sizing and placement. Override legacy button effects once. */
+:root {
+  --mz-button-reflection:
+    linear-gradient(168deg, rgb(255 255 255 / 21%), transparent 48%),
+    linear-gradient(0deg, rgb(6 42 44 / 6%), transparent 30%);
+  --mz-button-depth:
+    inset 0 1px 0 rgb(255 255 255 / 64%),
+    inset 0 -1px 0 rgb(6 42 44 / 12%),
+    0 1px 2px rgb(6 42 44 / 12%),
+    0 3px 6px rgb(6 42 44 / 8%);
+  --mz-button-hover-depth:
+    inset 0 1px 0 rgb(255 255 255 / 75%),
+    inset 0 -1px 0 rgb(6 42 44 / 14%),
+    0 2px 3px rgb(6 42 44 / 13%),
+    0 4px 8px rgb(6 42 44 / 10%);
+  --mz-button-pressed-depth:
+    inset 0 1px 2px rgb(6 42 44 / 13%),
+    inset 0 -1px 0 rgb(255 255 255 / 35%);
+}
+
+:root :is(
+  button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"],
+  a[data-mz-button], a.mf-button-primary, a.mf-button-secondary, a.mf-button-cancel,
+  a.mf-order-action-button, a.mf-category-tab, a.mazetto-glass-button
+) {
+  background-image: var(--mz-button-reflection) !important;
+  box-shadow: var(--mz-button-depth) !important;
+}
+
+@media (hover: hover) {
+  :root :is(
+    button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"],
+    a[data-mz-button], a.mf-button-primary, a.mf-button-secondary, a.mf-button-cancel,
+    a.mf-order-action-button, a.mf-category-tab, a.mazetto-glass-button
+  ):hover:not(:disabled, [aria-disabled="true"]) {
+    box-shadow: var(--mz-button-hover-depth) !important;
+  }
+}
+
+:root :is(
+  button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"],
+  a[data-mz-button], a.mf-button-primary, a.mf-button-secondary, a.mf-button-cancel,
+  a.mf-order-action-button, a.mf-category-tab, a.mazetto-glass-button
+):active:not(:disabled, [aria-disabled="true"]) {
+  box-shadow: var(--mz-button-pressed-depth) !important;
+}
+
+:root :is(button, [role="button"], input, a):is(:disabled, [aria-disabled="true"]) {
+  background-image: none !important;
+  box-shadow: none !important;
+}

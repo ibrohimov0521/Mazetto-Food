@@ -64,29 +64,31 @@ export function CashChangePanel({
 }) {
   return (
     <div className={styles.payCash}>
-      <label className={styles.field}>
-        <span>Mijoz uzatgan naqd pul</span>
-        <input
-          className={styles.input}
-          inputMode="numeric"
-          type="number"
-          min="0"
-          step="1"
-          placeholder={String(cashDue)}
-          aria-describedby="pay-change-figure"
+      <div className={styles.payCashEntry}>
+        <label className={styles.field}>
+          <span>Mijoz uzatgan naqd pul</span>
+          <input
+            className={styles.input}
+            inputMode="numeric"
+            type="number"
+            min="0"
+            step="1"
+            placeholder={String(cashDue)}
+            aria-describedby="pay-change-figure"
+            disabled={disabled}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </label>
+        <button
+          className={styles.button}
           disabled={disabled}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
-      <button
-        className={styles.secondary}
-        disabled={disabled}
-        onClick={() => onChange(String(cashDue))}
-        type="button"
-      >
-        Aniq summa
-      </button>
+          onClick={() => onChange(String(cashDue))}
+          type="button"
+        >
+          Aniq summa
+        </button>
+      </div>
       <div
         className={styles.payChange}
         data-tone={cash.shortfall > 0 ? "short" : "change"}

@@ -406,7 +406,7 @@ function ReceiptPreview({ id }: { id: string }) {
                   <Printer size={18} aria-hidden="true" />
                   Brauzerda chop etish
                 </button>
-                <Link className={`${styles.button} ${styles.full}`} href="/pos">
+                <Link className={`${styles.button} ${styles.full}`} data-mz-button href="/pos">
                   <Check size={18} aria-hidden="true" />
                   Yangi buyurtma
                 </Link>

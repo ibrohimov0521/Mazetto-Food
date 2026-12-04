@@ -501,7 +501,7 @@ function PaymentTerminal() {
       sidebar
       actions={<CashierWorkspaceNavigation user={user} />}
     >
-      <div className={`${styles.content} ${styles.narrowContent}`}>
+      <div className={`${styles.content} ${styles.narrowContent} ${styles.paymentWorkspace}`}>
         <div className={styles.overview}>
           <h2 className={styles.pageHeading}>To'lovni qabul qilish</h2>
           <StaffSync
@@ -561,12 +561,13 @@ function PaymentTerminal() {
                       onClick={() => setSelectedOrderId(order.id)}
                       type="button"
                     >
-                      <strong>
-                        #{order.displayOrderNumber ?? order.orderNumber}
-                      </strong>
-                      <span className={styles.muted}>{tableLabel(order)}</span>
-                      <span className={styles.muted}>{orderOrigin(order)}</span>
-                      <b>{formatMoney(order.total)}</b>
+                      <span className={styles.payOrderLine}>
+                        <strong>#{order.displayOrderNumber ?? order.orderNumber}</strong>
+                        <b>{formatMoney(order.total)}</b>
+                      </span>
+                      <span className={styles.muted}>
+                        {orderContext(order)}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -575,14 +576,16 @@ function PaymentTerminal() {
                   Qidiruvni o'zgartiring yoki yangi buyurtma tushishini kuting.
                 </StaffEmpty>
               )}
-              <Pagination
-                count={orders.length}
-                isLoading={isLoading}
-                noun="buyurtma"
-                offset={offset}
-                onOffsetChange={setOffset}
-                pageSize={orderPageSize}
-              />
+              {offset > 0 || orders.length >= orderPageSize ? (
+                <Pagination
+                  count={orders.length}
+                  isLoading={isLoading}
+                  noun="buyurtma"
+                  offset={offset}
+                  onOffsetChange={setOffset}
+                  pageSize={orderPageSize}
+                />
+              ) : null}
             </aside>
 
             {selectedOrder ? (
@@ -596,10 +599,7 @@ function PaymentTerminal() {
                       <span className={styles.muted}>Buyurtma</span>
                       <h3 className={styles.payOrderNumber}>#{orderLabel}</h3>
                       <span className={styles.muted}>
-                        {tableLabel(selectedOrder)}
-                      </span>
-                      <span className={styles.muted}>
-                        {orderOrigin(selectedOrder)}
+                        {orderContext(selectedOrder)}
                       </span>
                     </div>
                     <div className={styles.payTotalBox}>
@@ -650,6 +650,7 @@ function PaymentTerminal() {
                     {tenders.map((tender, index) => (
                       <div
                         className={styles.payTenderRow}
+                        data-split={isSplit}
                         key={`tender-${index}`}
                       >
                         <label className={styles.field}>
@@ -813,7 +814,7 @@ function PaymentTerminal() {
 
                   <div className={styles.payActions}>
                     <div className={styles.payActionSummary}>
-                      <span>Buyurtma #{orderLabel}</span>
+                      <span>To‘lov · #{orderLabel}</span>
                       <strong>{outstandingLabel}</strong>
                     </div>
                     <button
@@ -899,7 +900,7 @@ function PaymentTerminal() {
               {submitError}
             </p>
           ) : null}
-          <div className={styles.dialogActions} data-keyboard-actions>
+          <div className={`${styles.dialogActions} ${styles.balancedDialogActions}`} data-keyboard-actions>
             <button
               className={styles.button}
               disabled={isSubmitting}
@@ -961,7 +962,7 @@ function PaymentTerminal() {
             {!completion.offlineQueued &&
             new URLSearchParams(window.location.search).get("returnTo") ===
               "kitchen" ? (
-              <Link className={styles.secondary} href="/kitchen">
+              <Link className={styles.secondary} data-mz-button href="/kitchen">
                 Oshxonaga qaytish
               </Link>
             ) : null}
@@ -1019,6 +1020,10 @@ function tableLabel(order: Order): string {
   return order.type ? orderTypeLabels[order.type] : "Olib ketish";
 }
 
+function orderContext(order: Order): string {
+  return [tableLabel(order), orderOrigin(order)].filter(Boolean).join(" · ");
+}
+
 function orderOrigin(order: Order): string {
   if (order.source === "WEB") return "Web buyurtma";
   if (order.source === "TELEGRAM") return "Telegram buyurtma";
@@ -1027,7 +1032,7 @@ function orderOrigin(order: Order): string {
     const name = employee
       ? [employee.firstName, employee.lastName].filter(Boolean).join(" ")
       : "";
-    return name ? `Zal · ${name}` : "Zal buyurtmasi";
+    return name;
   }
   return "Kassa buyurtmasi";
 }
