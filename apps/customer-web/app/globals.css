@@ -155,6 +155,20 @@ img {
   transform: scaleX(-1) rotate(16deg);
 }
 
+.mf-storefront-width {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.mf-page-gutter {
+  padding-inline: 1rem;
+}
+
+@media (max-width: 767px) {
+  .mf-page-gutter { padding-inline: 0.75rem; }
+}
+
 .mf-route-content {
   position: relative;
 }
@@ -162,8 +176,6 @@ img {
 .mf-shell[data-customer-surface="home"] > .mf-route-content {
   position: relative;
   overflow: hidden;
-  max-width: 1152px;
-  margin-inline: auto;
   background: var(--mf-ivory);
   border-radius: var(--mf-radius-surface) var(--mf-radius-surface) 0 0;
 }

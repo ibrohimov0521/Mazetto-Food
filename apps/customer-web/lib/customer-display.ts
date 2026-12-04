@@ -342,6 +342,7 @@ export function displayCustomerHome(
   locale = "uz",
 ): CustomerHome {
   return {
+    ...home,
     heroSlides: home.heroSlides.map((slide) => displayHeroSlide(slide, locale)),
     promotions: home.promotions.map((promotion) =>
       displayPromotion(promotion, locale),
@@ -681,27 +682,48 @@ const seedProductDescriptions: Record<string, string> = {
   KIDS_SET: "Nuggets with fries, cheese sauce, and water.",
 };
 
-// The homepage renders at most four recommended, four combo and six popular
-// products, so both the server payload and the client refresh carry only those.
-export function selectHomeProducts(
-  products: Product[],
-  home: CustomerHome,
-): Product[] {
-  const keep = new Set<string>();
-  for (const product of products
-    .filter((product) => product.isRecommended)
-    .slice(0, 4))
-    keep.add(product.id);
-  for (const product of products
-    .filter((product) => product.isCombo)
-    .slice(0, 4))
-    keep.add(product.id);
-  for (const product of products
-    .filter((product) => !product.isCombo)
-    .slice(0, 6))
-    keep.add(product.id);
+export function orderHomeItems<T extends { id: string }>(items: T[], ids: string[]): T[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return ids.flatMap((id) => {
+    const item = byId.get(id);
+    return item ? [item] : [];
+  });
+}
+
+export function homeProductSections(products: Product[], home: CustomerHome) {
+  const sections = home.sections;
+  const featured = products.filter((product) => product.isRecommended).slice(0, 4);
+  const regular = products.filter((product) => !product.isCombo);
+  const recommended = sections?.recommended
+    ? orderHomeItems(products, sections.recommended)
+    : featured.length ? featured : regular.slice(0, 4);
+  const recommendedIds = new Set(recommended.map((product) => product.id));
+  const popular = sections?.popular
+    ? orderHomeItems(products, sections.popular)
+    : regular.filter((product) => !recommendedIds.has(product.id)).slice(0, 6);
+  const combos = sections?.combos
+    ? orderHomeItems(products, sections.combos)
+    : products.filter((product) => product.isCombo).slice(0, 4);
+
+  return { recommended, popular, combos };
+}
+
+export function prepareHomeContent(products: Product[], home: CustomerHome) {
+  const { recommended, popular, combos } = homeProductSections(products, home);
+  const keep = new Set([...recommended, ...popular, ...combos].map((product) => product.id));
   for (const slide of home.heroSlides)
     if (slide.product?.id) keep.add(slide.product.id);
 
-  return products.filter((product) => keep.has(product.id));
+  return {
+    products: products.filter((product) => keep.has(product.id)),
+    home: {
+      ...home,
+      sections: {
+        ...home.sections,
+        recommended: recommended.map((product) => product.id),
+        popular: popular.map((product) => product.id),
+        combos: combos.map((product) => product.id),
+      },
+    },
+  };
 }

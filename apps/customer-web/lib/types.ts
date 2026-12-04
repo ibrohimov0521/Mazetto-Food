@@ -92,7 +92,10 @@ export type HomepagePromotion = {
   category?: Pick<Category, "id" | "name" | "imageUrl"> | null;
 };
 
+export type HomepageSectionLists = Partial<Record<"categories" | "recommended" | "popular" | "combos", string[]>>;
+
 export type CustomerHome = {
+  sections?: HomepageSectionLists;
   heroSlides: HomepageHeroSlide[];
   promotions: HomepagePromotion[];
 };

@@ -32,7 +32,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined}>
         <header className="mf-topbar inset-x-0 top-0 z-20 border-b pt-[env(safe-area-inset-top)] md:fixed">
-          <div className="mf-header-inner mx-auto flex max-w-6xl items-center justify-between gap-3 px-4">
+          <div className="mf-header-inner mf-storefront-width mf-page-gutter flex items-center justify-between gap-3">
             <Link aria-label={t("mazetto_food_bosh_sahifa_2182bd78")} className="mf-header-logo shrink-0" href="/">
               <BrandLogo className="h-full w-full" priority sizes="(max-width: 767px) 240px, 220px" />
             </Link>
@@ -52,7 +52,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <div aria-hidden="true" className="mf-header-spacer hidden md:block" />
-        <div className="mf-route-content">{children}</div>
+        <div className="mf-route-content mf-storefront-width">{children}</div>
         {!isCheckout ? (
           <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
             <div className="mf-bottom-nav-items">

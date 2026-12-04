@@ -169,9 +169,8 @@
   display: flex;
   gap: clamp(10px, 2vw, 18px);
   overflow-x: auto;
-  padding: 6px 4px 12px;
+  padding-block: 6px 12px;
   scroll-snap-type: x proximity;
-  scroll-padding-inline: 4px;
 }
 .mf-story-preview {
   flex: 0 0 clamp(128px, 43vw, 212px);
