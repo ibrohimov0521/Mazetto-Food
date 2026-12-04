@@ -535,11 +535,11 @@ function CheckoutFlow() {
   }
 
   const locked =
+    !online ||
     submitting ||
     loadingBranches ||
     loadingQuote ||
-    Boolean(branchError) ||
-    !online;
+    Boolean(branchError);
 
   return (
     <div className="mf-checkout-page mf-order-checkout">
