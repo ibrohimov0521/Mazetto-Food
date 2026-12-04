@@ -8,10 +8,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
@@ -21,6 +23,7 @@ import { TelegramCartService } from "./telegram-cart.service";
 import { customerCallbackPrefix } from "./telegram-customer-presentation";
 import {
   resolveTelegramPhotoUrl,
+  TelegramCustomerApiError,
   TelegramCustomerScreenService,
 } from "./telegram-customer-screen.service";
 import { buildTelegramMenuWidget } from "./telegram-menu-widget";
@@ -77,6 +80,32 @@ const widgetQuery = privateActor.extend({
     .refine((value) => Buffer.byteLength(value) <= 64),
   type: z.object({ type: z.literal("data") }).optional(),
 });
+
+function widgetSendFailure(error: unknown): string {
+  if (!(error instanceof TelegramCustomerApiError)) {
+    return error instanceof Error && error.name === "TimeoutError"
+      ? "timeout"
+      : "transport";
+  }
+  let description = "";
+  try {
+    const response = z
+      .object({ description: z.string() })
+      .safeParse(JSON.parse(error.responseBody));
+    if (response.success) description = response.data.description;
+  } catch {
+    // A proxy can return a non-JSON error response.
+  }
+  const code = description.match(
+    /\b(?:INPUT_MEDIA_WIDGET|WIDGET|BUTTON|CHAT)_[A-Z_]{2,60}\b/,
+  )?.[0];
+  if (code) return `HTTP ${error.status} ${code}`;
+  if (/chat not found/i.test(description))
+    return `HTTP ${error.status} chat_not_found`;
+  if (/not supported|not allowed|unsupported/i.test(description))
+    return `HTTP ${error.status} unsupported`;
+  return `HTTP ${error.status}`;
+}
 
 export function validateTelegramMiniAppUser(
   initData: string,
@@ -189,6 +218,8 @@ function menuProduct(row: ProductRow) {
 
 @Injectable()
 export class TelegramMiniAppService {
+  private readonly logger = new Logger(TelegramMiniAppService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly cart: TelegramCartService,
@@ -561,9 +592,17 @@ export class TelegramMiniAppService {
             reply_markup,
           });
           return;
-        } catch {
-          // A rejected widget still leaves the customer a working entry point.
+        } catch (error) {
+          const bytes = Buffer.byteLength(html);
+          const compressed = deflateSync(html, { level: 9 }).length;
+          this.logger.warn(
+            `Telegram Widget delivery failed: ${widgetSendFailure(error)} (HTML ${bytes} bytes, compressed ${compressed} bytes)`,
+          );
         }
+      } else {
+        this.logger.warn(
+          "Telegram Widget delivery skipped: no compatible menu layout",
+        );
       }
     }
     await this.screen.telegramRequest("sendMessage", {
