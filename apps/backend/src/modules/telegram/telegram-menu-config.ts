@@ -1,3 +1,5 @@
+export const telegramChatOrderLabel = "🍽 Chatda buyurtma";
+
 export function telegramMenuUrl(): string | null {
   const configured = process.env.TELEGRAM_MINI_APP_URL?.trim();
   const customerBot = (
@@ -24,7 +26,7 @@ export function telegramMenuUrl(): string | null {
 
 export function telegramWidgetEnabled() {
   const setting = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
-  return setting === undefined
-    ? Boolean(telegramMenuUrl())
-    : setting === "true";
+  return (
+    Boolean(telegramMenuUrl()) && (setting === undefined || setting === "true")
+  );
 }

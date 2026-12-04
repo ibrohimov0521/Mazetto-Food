@@ -1,5 +1,9 @@
 import { TelegramInteractiveCheckout } from "./telegram-interactive-checkout.service";
-import { telegramMenuUrl, telegramWidgetEnabled } from "./telegram-menu-config";
+import {
+  telegramChatOrderLabel,
+  telegramMenuUrl,
+  telegramWidgetEnabled,
+} from "./telegram-menu-config";
 import {
   BadRequestException,
   ConflictException,
@@ -47,10 +51,31 @@ const privateActor = z.object({
   from: z.object({ id: telegramId }),
   chat: z.object({ id: telegramId, type: z.literal("private") }),
 });
+const legacyMenuCallback = z.object({
+  id: z.string().min(1).max(100),
+  data: z.literal(`${customerCallbackPrefix}:menu`),
+  from: privateActor.shape.from,
+  message: z.object({
+    chat: privateActor.shape.chat,
+    reply_markup: z.object({
+      inline_keyboard: z.array(
+        z.array(
+          z.object({
+            text: z.string(),
+            callback_data: z.string().optional(),
+          }),
+        ),
+      ),
+    }),
+  }),
+});
 const widgetQuery = privateActor.extend({
   id: z.string().min(1).max(100),
-  data: z.string().max(64),
-  type: z.object({ type: z.literal("data") }),
+  data: z
+    .string()
+    .min(1)
+    .refine((value) => Buffer.byteLength(value) <= 64),
+  type: z.object({ type: z.literal("data") }).optional(),
 });
 
 export function validateTelegramMiniAppUser(
@@ -432,6 +457,28 @@ export class TelegramMiniAppService {
       return true;
     }
 
+    if ("callback_query" in update) {
+      const parsed = legacyMenuCallback.safeParse(update.callback_query);
+      if (!parsed.success) return false;
+      const { data, from, id: callbackId, message } = parsed.data;
+      if (
+        message.chat.id !== from.id ||
+        !message.reply_markup.inline_keyboard.some((row) =>
+          row.some(
+            (button) =>
+              button.text === "💬 Chatda buyurtma" &&
+              button.callback_data === data,
+          ),
+        )
+      )
+        return false;
+      await this.screen.telegramRequest("answerCallbackQuery", {
+        callback_query_id: callbackId,
+      });
+      await this.sendMenu(String(message.chat.id), tenantId, appUrl);
+      return true;
+    }
+
     if (!("message" in update)) return false;
     const message = privateActor
       .extend({ text: z.string() })
@@ -439,7 +486,9 @@ export class TelegramMiniAppService {
     if (
       !message.success ||
       message.data.chat.id !== message.data.from.id ||
-      !["/miniapp", "🍽 Menyu"].includes(message.data.text.trim())
+      !["/miniapp", "🍽 Menyu", telegramChatOrderLabel].includes(
+        message.data.text.trim(),
+      )
     )
       return false;
     await this.sendMenu(String(message.data.chat.id), tenantId, appUrl);
@@ -478,7 +527,7 @@ export class TelegramMiniAppService {
         ],
         [
           {
-            text: "💬 Chatda buyurtma",
+            text: "Matnli menyu",
             callback_data: `${customerCallbackPrefix}:menu`,
           },
         ],
@@ -508,8 +557,7 @@ export class TelegramMiniAppService {
             chat_id: chatId,
             html,
             allow_queries: true,
-            caption:
-              "Mazetto tezkor menyusi. To‘liq katalogni Mini App tugmasidan oching.",
+            caption: "Mazetto Food · Chatda buyurtma",
             reply_markup,
           });
           return;
@@ -520,7 +568,9 @@ export class TelegramMiniAppService {
     }
     await this.screen.telegramRequest("sendMessage", {
       chat_id: chatId,
-      text: "Mazetto menyusini oching.",
+      text: telegramWidgetEnabled()
+        ? "Chat ichidagi karta vaqtincha ochilmadi. Buyurtma uchun quyidagi menyulardan birini tanlang."
+        : "Mazetto menyusini oching.",
       reply_markup,
     });
   }

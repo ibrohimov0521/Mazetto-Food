@@ -35,27 +35,41 @@ export function buildTelegramMenuWidget(
 
   const catalogue = JSON.stringify(cards).replace(/</g, "\\u003c");
   const html = `<!doctype html><html lang="uz"><style>
-body{margin:0;font:14px system-ui;color:var(--tg-theme-text-color,#103934)}
-main{padding:12px 12px 18px}
-h2{margin:0 0 10px;font-size:20px}
-h3{margin:12px 0 8px;font-size:17px}
-section{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-button{border:0;border-radius:14px;padding:8px 10px;background:var(--tg-theme-secondary-bg-color,#e5efeb);color:inherit}
-button[aria-pressed="true"],#add{background:#ffd633;color:#172c28;font-weight:700}
-.row{display:flex;gap:6px;align-items:center;margin:5px 0}
-.row span:first-child{flex:1}
-#add{flex:1}
-#status{min-height:18px;margin:6px 0 0}
+body{margin:0;font:14px/1.4 system-ui;color:var(--tg-theme-text-color,#103934)}
+main{padding:12px 12px 16px}
+h2,h3,p{margin:0}
+h2{font-size:17px;font-weight:650;margin-bottom:8px}
+h3{font-size:20px;font-weight:650;overflow-wrap:anywhere}
+section,.row{display:flex;gap:6px;align-items:center}
+section{flex-wrap:wrap;margin-bottom:8px}
+button{border:0;border-radius:9px;min-height:36px;padding:6px 10px;font:inherit;background:var(--tg-theme-secondary-bg-color,#e5efeb);color:inherit}
+button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+button[aria-pressed="true"]{box-shadow:inset 0 -2px var(--tg-theme-accent-text-color,#008277);font-weight:650}
+#tabs{border-bottom:1px solid light-dark(#dce8e3,#344b46);padding-bottom:8px}
+#products button{flex:none;max-width:100%;overflow-wrap:anywhere}
+.ticket{background:var(--tg-theme-secondary-bg-color,#e5efeb);border-radius:12px;padding:10px 12px;margin-bottom:8px;border-left:3px solid #ffd633}
+.ticket p{font-variant-numeric:tabular-nums}
+#variants:not(:empty){margin:8px 0 0}
+#variants:empty{display:none}
+#extras:not(:empty){margin-bottom:8px}
+.row{margin:5px 0}
+.row span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#quantity button{min-width:40px;padding:6px;font-size:17px}
+#quantity .units{width:24px;text-align:center;font-variant-numeric:tabular-nums}
+#add{flex:1;min-height:40px;background:#ffd633;color:#172c28;font-weight:700}
+#status:not(:empty),#details p{margin:8px 0}
 </style><main>
-<h2>Mazetto tezkor menyusi</h2>
+<h2>Mazetto Food</h2>
 <section id="tabs" aria-label="Bo‘limlar"></section>
 <div id="catalog">
 <section id="products" aria-label="Taomlar"></section>
+<div class="ticket">
 <h3 id="title"></h3>
+<p id="unit-price"></p>
 <section id="variants" aria-label="Mahsulot turlari"></section>
+</div>
 <div id="extras"></div>
 <div class="row" id="quantity"></div>
-<div class="row"><button id="add" type="button">Savatga qo‘shish</button></div>
 </div>
 <div id="details"></div>
 <p id="status" role="status"></p>
@@ -65,6 +79,8 @@ const widget = window.TelegramWidget;
 const byId = id => document.getElementById(id);
 const money = price => new Intl.NumberFormat("uz-UZ").format(price) + " so‘m";
 let currentTab = "menu";
+const add = button("Savatga qo‘shish", () => addSelection());
+add.id = "add";
 let index = 0, variant = 0, count = 1, extras = [], pending = false, operation = "";
 function button(label, action, selected) {
   const node = document.createElement("button");
@@ -94,20 +110,30 @@ function redraw(note = "") {
       String(extras[i]), button("+", () => { extras[i] = Math.min(item.max, extras[i] + 1); redraw(); }));
     return row;
   });
-  byId("extras").replaceChildren(...extraRows);
-  byId("quantity").replaceChildren(button("−", () => { count = Math.max(1, count - 1); redraw(); }),
-    String(count), button("+", () => { count = Math.min(99, count + 1); redraw(); }));
+  byId("extras").replaceChildren(...(extraRows.length ? [line("Qo‘shimchalar"), ...extraRows] : []));
+  const units = document.createElement("span");
+  units.className = "units";
+  units.setAttribute("aria-label", "Miqdor");
+  units.textContent = String(count);
+  const less = button("−", () => { count = Math.max(1, count - 1); redraw(); });
+  const more = button("+", () => { count = Math.min(99, count + 1); redraw(); });
+  less.setAttribute("aria-label", "Miqdorni kamaytirish");
+  more.setAttribute("aria-label", "Miqdorni oshirish");
+  byId("quantity").replaceChildren(less, units, more, add);
+  const unit = product.variants[variant]?.price ?? product.price;
+  byId("unit-price").textContent = money(unit);
   const extrasPrice = product.modifiers.reduce((total, item, i) => total + item.price * extras[i], 0);
-  byId("add").textContent = "Savatga · " + money(((product.variants[variant]?.price ?? product.price) + extrasPrice) * count);
+  add.textContent = "Savatga · " + money((unit + extrasPrice) * count);
   byId("status").textContent = note;
 }
-byId("add").addEventListener("click", async () => {
+async function addSelection() {
   if (pending) return;
   if (!operation) operation = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => n.toString(16).padStart(2,"0")).join("");
   const product = menu[index];
   const modifiers = extras.map(value => value.toString(36).padStart(2,"0")).join("");
   const request = [product.id, product.revision, variant, count, modifiers, operation].join(":");
   pending = true;
+  add.disabled = true;
   byId("status").textContent = "Savatga qo‘shilmoqda…";
   try {
     const answer = JSON.parse((await widget.request(request)).result);
@@ -117,8 +143,9 @@ byId("add").addEventListener("click", async () => {
     byId("status").textContent = "Javob kelmadi. Yana urinib ko‘ring.";
   } finally {
     pending = false;
+    add.disabled = false;
   }
-});
+}
 function setTab(tab) {
   currentTab = tab;
   byId("catalog").style.display = tab === "menu" ? "" : "none";
