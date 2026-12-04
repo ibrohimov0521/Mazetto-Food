@@ -971,6 +971,20 @@ export class OrdersService {
     });
   }
 
+  async countPendingPayments(user: AuthenticatedUser): Promise<number> {
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
+    const branchId = resolveBranchScope(user);
+    return this.prisma.order.count({
+      where: {
+        ...buildOrderListWhere(
+          { paymentStatus: "PENDING", excludeStatus: "CANCELLED", excludeType: "DELIVERY" },
+          branchId,
+        ),
+        branch: { tenantId },
+      },
+    });
+  }
+
   async permanentlyDeleteOrders(ids: string[], user: AuthenticatedUser) {
     const uniqueIds = [
       ...new Set(

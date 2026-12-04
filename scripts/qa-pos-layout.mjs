@@ -125,7 +125,7 @@ try {
         shellRight: shell?.getBoundingClientRect().right,
         receiptRight: receipt?.getBoundingClientRect().right,
         bottomRight: bottom?.getBoundingClientRect().right,
-        bottomVisible: bottom && getComputedStyle(bottom).display !== "none",
+        bottomVisible: Boolean(bottom && getComputedStyle(bottom).display !== "none"),
       };
     });
     assert.ok(metrics.scrollWidth <= viewport.width + 1, "Horizontal overflow");

@@ -29,6 +29,7 @@ type RouteAccessRule = {
   permission?: string;
   /** Shu ro'yxatdan kamida bittasi talab qilinadigan route'lar uchun. */
   anyPermissions?: string[];
+  accountingAccess?: boolean;
 };
 
 const SUPER = "SUPER_ADMIN";
@@ -180,6 +181,7 @@ export const routeAccessRules: RouteAccessRule[] = [
 
   {
     pattern: "/admin/reports",
+    accountingAccess: true,
     roles: [SUPER, ADMIN, MANAGER, ACCOUNTANT],
     permission: "REPORT_SALES_VIEW",
     anyPermissions: [
@@ -251,21 +253,25 @@ export const routeAccessRules: RouteAccessRule[] = [
 
   {
     pattern: "/admin/shifts",
+    accountingAccess: true,
     roles: [SUPER, MANAGER],
     permission: "SHIFT_VIEW_BRANCH",
   },
   {
     pattern: "/admin/receipts",
+    accountingAccess: true,
     roles: [SUPER, MANAGER, ACCOUNTANT],
     permission: "RECEIPT_VIEW",
   },
   {
     pattern: "/admin/payments",
+    accountingAccess: true,
     roles: [SUPER, MANAGER, ACCOUNTANT],
     permission: "PAYMENT_VIEW",
   },
   {
     pattern: "/admin/expenses",
+    accountingAccess: true,
     roles: [SUPER, ADMIN, MANAGER, ACCOUNTANT],
     permission: "REPORT_EXPENSES_VIEW",
   },
@@ -298,7 +304,12 @@ export function checkRouteAccess(
     return "denied";
   }
 
-  if (pathname.startsWith("/admin") && !hasPermission(user, "ADMIN_ACCESS")) {
+  const accountant = rule.accountingAccess && user.roles.includes(ACCOUNTANT);
+  if (
+    pathname.startsWith("/admin") &&
+    !hasPermission(user, "ADMIN_ACCESS") &&
+    !accountant
+  ) {
     return "denied";
   }
 

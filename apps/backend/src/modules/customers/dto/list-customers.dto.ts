@@ -1,12 +1,14 @@
 import { Type } from "class-transformer";
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from "class-validator";
@@ -37,7 +39,22 @@ export class ListCustomersDto {
   offset = 0;
 }
 
+export class ListAdminCustomersDto extends ListCustomersDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  search?: string;
+
+  @IsOptional()
+  @IsIn(["TELEGRAM", "WEB", "BOTH"])
+  channel?: "TELEGRAM" | "WEB" | "BOTH";
+}
+
 export class ListOnlineOrdersDto extends ListCustomersDto {
+  @IsOptional()
+  @IsIn(["TELEGRAM", "WEB"])
+  source?: "TELEGRAM" | "WEB";
+
   @IsOptional()
   @IsString()
   branchId?: string;

@@ -189,7 +189,7 @@ export function AdminKitchenMonitor() {
         items: KitchenTicket[];
         hasMore: boolean;
         limit: number;
-      }>("/kitchen/orders");
+      }>("/kitchen/monitor");
 
       if (version !== request.current) {
         return false;
@@ -424,6 +424,10 @@ export function AdminKitchenMonitor() {
   ];
 
   function rowActions(ticket: KitchenTicket): React.ReactNode {
+    if (!user?.employeeId) {
+      return <span className="text-xs text-mz-text-muted">Faqat kuzatish</span>;
+    }
+
     if (ticket.pendingSync) {
       return (
         <Badge tone="warning" withDot>

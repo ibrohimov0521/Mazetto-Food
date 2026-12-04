@@ -5,6 +5,7 @@ import { apiFetch } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { hasPermission } from "../../lib/auth";
 import { useAuth } from "../auth/auth-provider";
+import { checkRouteAccess } from "../../lib/route-access";
 import { canSwitchBranch } from "../../lib/admin-nav";
 import { Badge } from "../admin-ui/badge";
 import { ButtonLink } from "../admin-ui/button";
@@ -352,7 +353,7 @@ export function AdminDashboard({
       ) : null}
 
       <KpiRow
-        links={orderLinks}
+        links={checkRouteAccess(user, "/admin/orders") === "allowed" ? orderLinks : undefined}
         openOrders={openOrders}
         presetLabel={presetLabel}
         report={report}
@@ -409,7 +410,7 @@ function KpiRow({
   report: SalesReport | null;
   openOrders: DashboardContext["openOrders"];
   presetLabel: string;
-  links: { all: string; paid: string; open: string };
+  links: { all: string; paid: string; open: string } | undefined;
 }) {
   if (!summary && !report) {
     return null;
@@ -428,7 +429,7 @@ function KpiRow({
   return (
     <StatGrid>
       <StatBox
-        href={links.paid}
+        {...(links ? { href: links.paid } : {})}
         hint={periodNote}
         icon="wallet"
         label="Tushum"
@@ -436,7 +437,7 @@ function KpiRow({
         value={formatMoney(revenue)}
       />
       <StatBox
-        href={links.all}
+        {...(links ? { href: links.all } : {})}
         hint={
           report
             ? `${report.cancelledOrders} ta bekor qilingan`
@@ -447,7 +448,7 @@ function KpiRow({
         value={`${orders ?? 0} ta`}
       />
       <StatBox
-        href={links.paid}
+        {...(links ? { href: links.paid } : {})}
         hint={periodNote}
         icon="chart"
         label="O'rtacha chek"
@@ -455,7 +456,7 @@ function KpiRow({
       />
       {openOrders ? (
         <StatBox
-          href={links.open}
+          {...(links ? { href: links.open } : {})}
           hint="Yangi, tayyorlanmoqda va tayyor"
           icon="clock"
           label="Ochiq buyurtmalar"
@@ -626,6 +627,7 @@ function TopProductsCard({
 }: {
   products: SalesReport["topProducts"];
 }) {
+  const { user } = useAuth();
   const columns: DataTableColumn<SalesReport["topProducts"][number]>[] = [
     {
       key: "name",
@@ -657,9 +659,11 @@ function TopProductsCard({
     <Card>
       <CardHeader
         actions={
-          <ButtonLink href="/admin/reports" size="sm" variant="ghost">
+          checkRouteAccess(user, "/admin/reports") === "allowed" ? (
+            <ButtonLink href="/admin/reports" size="sm" variant="ghost">
             Batafsil hisobot
           </ButtonLink>
+          ) : null
         }
         description="Tushum bo'yicha eng yaxshi 10 pozitsiya"
         title="Top mahsulotlar"
@@ -731,6 +735,7 @@ function BranchBreakdownCard({
 }: {
   rows: SalesReport["branchBreakdown"];
 }) {
+  const { user } = useAuth();
   const columns: DataTableColumn<SalesReport["branchBreakdown"][number]>[] = [
     {
       key: "branch",
@@ -762,9 +767,11 @@ function BranchBreakdownCard({
     <Card>
       <CardHeader
         actions={
-          <ButtonLink href="/admin/branches" size="sm" variant="ghost">
+          checkRouteAccess(user, "/admin/branches") === "allowed" ? (
+            <ButtonLink href="/admin/branches" size="sm" variant="ghost">
             Filiallar
           </ButtonLink>
+          ) : null
         }
         description="Tanlangan davrda filiallar bo'yicha tushum"
         title="Filiallar bo'yicha"
@@ -790,6 +797,7 @@ function BranchBreakdownCard({
  * smena ochish huquqini bermaydi.
  */
 function OpenShiftsCard({ shifts }: { shifts: SalesReport["shiftBreakdown"] }) {
+  const { user } = useAuth();
   const columns: DataTableColumn<SalesReport["shiftBreakdown"][number]>[] = [
     {
       key: "cashier",
@@ -851,9 +859,11 @@ function OpenShiftsCard({ shifts }: { shifts: SalesReport["shiftBreakdown"] }) {
     <Card>
       <CardHeader
         actions={
-          <ButtonLink href="/admin/shifts" size="sm" variant="ghost">
+          checkRouteAccess(user, "/admin/shifts") === "allowed" ? (
+            <ButtonLink href="/admin/shifts" size="sm" variant="ghost">
             Barcha smenalar
           </ButtonLink>
+          ) : null
         }
         description="Har xodimda filial bo'yicha bitta umumiy kassa smenasi bo'ladi"
         title="Ochiq kassa smenalari"
@@ -880,6 +890,7 @@ function OpenShiftsCard({ shifts }: { shifts: SalesReport["shiftBreakdown"] }) {
  * qabul qilyaptimi va kassa/printer joyidami" — javob shu yerda.
  */
 function BranchReadinessCard({ branches }: { branches: Branch[] }) {
+  const { user } = useAuth();
   const columns: DataTableColumn<Branch>[] = [
     {
       key: "name",
@@ -935,9 +946,11 @@ function BranchReadinessCard({ branches }: { branches: Branch[] }) {
     <Card>
       <CardHeader
         actions={
-          <ButtonLink href="/admin/branches" size="sm" variant="ghost">
+          checkRouteAccess(user, "/admin/branches") === "allowed" ? (
+            <ButtonLink href="/admin/branches" size="sm" variant="ghost">
             Filial sozlamalari
           </ButtonLink>
+          ) : null
         }
         description="Buyurtma qabuli, xodim va qurilma soni"
         title="Filial tayyorligi"
@@ -958,13 +971,16 @@ function CatalogCard({
 }: {
   catalog: NonNullable<DashboardContext["catalog"]>;
 }) {
+  const { user } = useAuth();
   return (
     <Card>
       <CardHeader
         actions={
-          <ButtonLink href="/admin/products" size="sm" variant="ghost">
+          checkRouteAccess(user, "/admin/products") === "allowed" ? (
+            <ButtonLink href="/admin/products" size="sm" variant="ghost">
             Mahsulotlar
           </ButtonLink>
+          ) : null
         }
         description="Menyu tuzilmasining hozirgi holati"
         title="Katalog"

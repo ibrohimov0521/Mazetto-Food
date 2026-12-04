@@ -28,6 +28,12 @@ export class KitchenController {
     return this.kitchenService.listOrdersWithOverflow(user);
   }
 
+  @Get("monitor")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.KITCHEN_VIEW)
+  monitorOrders(@CurrentUser() user: AuthenticatedUser) {
+    return this.kitchenService.listMonitorOrders(user);
+  }
+
   @Get("tv-display")
   @Permissions(PERMISSIONS.KITCHEN_VIEW)
   tvDisplayAvailability(@CurrentUser() user: AuthenticatedUser) {

@@ -1,5 +1,6 @@
 import type { IconName } from "../components/admin-ui/icon";
 import { hasPermission, hasRole, type AuthUser } from "./auth";
+import { checkRouteAccess } from "./route-access";
 
 /*
  * Admin navigatsiyasi — deklarativ, permission asosida.
@@ -40,6 +41,7 @@ export type AdminNavItem = {
   /** Faol holatni aniqlashda shu prefiksdagi barcha yo'llar hisobga olinadi. */
   matchPrefix?: string;
   featureCode?: string;
+  anyFeatureCodes?: string[];
 };
 
 export type AdminNavGroup = {
@@ -73,14 +75,14 @@ export const adminNavGroups: AdminNavGroup[] = [
        * ko'rsatilmaydi.
        */
       {
-        label: "Bosh sahifa",
+        label: "Filial boshqaruvi",
         icon: "monitor",
         href: "/manager/dashboard",
         permission: "DASHBOARD_VIEW",
         roles: ["BRANCH_MANAGER"],
       },
       {
-        label: "Bosh sahifa",
+        label: "Buxgalteriya",
         icon: "banknote",
         href: "/accounting",
         permission: "DASHBOARD_VIEW",
@@ -90,10 +92,10 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "operations",
-    label: "Operatsiyalar",
+    label: "Buyurtmalar",
     items: [
       {
-        label: "Buyurtmalar",
+        label: "Buyurtmalar tarixi",
         icon: "receipt",
         href: "/admin/orders",
         permission: "ORDER_VIEW",
@@ -101,12 +103,12 @@ export const adminNavGroups: AdminNavGroup[] = [
         matchPrefix: "/admin/orders",
       },
       {
-        label: "Sayt va bot buyurtmalari",
+        label: "Onlayn navbat",
         icon: "globe",
         href: "/admin/online-orders",
         permission: "ONLINE_ORDER_VIEW",
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-        featureCode: "WEB_ORDERS",
+        anyFeatureCodes: ["WEB_ORDERS", "TELEGRAM_ORDERS"],
       },
       {
         label: "Oshxona monitoringi",
@@ -127,30 +129,8 @@ export const adminNavGroups: AdminNavGroup[] = [
     ],
   },
   {
-    id: "customers-channels",
-    label: "Mijozlar va kanallar",
-    items: [
-      {
-        label: "Mijozlar",
-        icon: "user",
-        href: "/admin/customers",
-        permission: "CUSTOMER_VIEW",
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-        featureCode: "CUSTOMER_WEB",
-      },
-      {
-        label: "Telegram statistikasi",
-        icon: "chart",
-        href: "/admin/telegram",
-        permission: "CUSTOMER_VIEW",
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-        featureCode: "TELEGRAM_ORDERS",
-      },
-    ],
-  },
-  {
     id: "cash",
-    label: "Kassa va moliya",
+    label: "Moliya",
     items: [
       {
         label: "Smenalar",
@@ -204,7 +184,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "menu-marketing",
-    label: "Menyu va marketing",
+    label: "Menyu va sayt",
     items: [
       {
         label: "Mahsulotlar",
@@ -240,7 +220,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "inventory",
-    label: "Ombor va ta'minot",
+    label: "Ombor",
     items: [
       {
         label: "Zaxira",
@@ -270,7 +250,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "branches",
-    label: "Filiallar",
+    label: "Restoran",
     items: [
       {
         label: "Filiallar",
@@ -280,12 +260,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
         matchPrefix: "/admin/branches",
       },
-    ],
-  },
-  {
-    id: "equipment",
-    label: "Qurilmalar va chop etish",
-    items: [
       {
         label: "Desktop qurilmalar",
         icon: "monitor",
@@ -307,6 +281,14 @@ export const adminNavGroups: AdminNavGroup[] = [
         permission: "RECEIPT_PRINT",
         roles: ["SUPER_ADMIN", "BRANCH_MANAGER"],
       },
+      {
+        // Kill switch va cheklovlar — faqat SUPER_ADMIN.
+        label: "Restoran sozlamalari",
+        icon: "filter",
+        href: "/admin/settings",
+        permission: "SETTING_MANAGE",
+        roles: ["SUPER_ADMIN"],
+      },
     ],
   },
   {
@@ -321,12 +303,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
         matchPrefix: "/admin/staff",
       },
-    ],
-  },
-  {
-    id: "system",
-    label: "Tizim",
-    items: [
       {
         label: "Rollar va ruxsatlar",
         icon: "shield",
@@ -334,14 +310,34 @@ export const adminNavGroups: AdminNavGroup[] = [
         permission: "ROLE_VIEW",
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
       },
+    ],
+  },
+  {
+    id: "customers-channels",
+    label: "Mijozlar va kanallar",
+    items: [
       {
-        // Kill switch va cheklovlar — faqat SUPER_ADMIN.
-        label: "Restoran sozlamalari",
-        icon: "filter",
-        href: "/admin/settings",
-        permission: "SETTING_MANAGE",
-        roles: ["SUPER_ADMIN"],
+        label: "Mijozlar",
+        icon: "user",
+        href: "/admin/customers",
+        permission: "CUSTOMER_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+        anyFeatureCodes: ["CUSTOMER_WEB", "TELEGRAM_ORDERS"],
       },
+      {
+        label: "Telegram statistikasi",
+        icon: "chart",
+        href: "/admin/telegram",
+        permission: "CUSTOMER_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+        featureCode: "TELEGRAM_ORDERS",
+      },
+    ],
+  },
+  {
+    id: "system",
+    label: "Texnik nazorat",
+    items: [
       {
         // Jurnal global — faqat SUPER_ADMIN ko'radi (AuditLog da branchId yo'q).
         label: "Audit jurnali",
@@ -395,12 +391,23 @@ export function resolveAdminNav(user: AuthUser | null): AdminNavGroup[] {
           return false;
         }
 
+        if (
+          item.anyFeatureCodes &&
+          user.tenantFeatures &&
+          !item.anyFeatureCodes.some((code) => user.tenantFeatures?.includes(code))
+        ) {
+          return false;
+        }
+
         if (item.href.startsWith("/admin")) {
-          // Admin route access is permission-first so custom roles can use
-          // their explicitly granted workspace permissions. The `roles`
-          // field remains metadata for built-in-role documentation; applying
-          // it here would make the sidebar disagree with the route guard.
-          return hasPermission(user, "ADMIN_ACCESS");
+          if (
+            item.href === "/admin/dashboard" &&
+            hasRole(user, ["BRANCH_MANAGER"]) &&
+            !hasRole(user, ["SUPER_ADMIN", "ADMIN"])
+          ) {
+            return false;
+          }
+          return checkRouteAccess(user, item.href) === "allowed";
         }
 
         return hasRole(user, item.roles);

@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -14,6 +15,7 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import {
   ChangeOwnPasswordDto,
   CreateStaffDto,
+  ListStaffDto,
   ResetStaffPasswordDto,
   RehireStaffDto,
   TerminateStaffDto,
@@ -29,8 +31,8 @@ export class StaffController {
 
   @Get()
   @Permissions(PERMISSIONS.STAFF_VIEW)
-  listStaff(@CurrentUser() user: AuthenticatedUser) {
-    return this.staffService.listStaff(user);
+  listStaff(@CurrentUser() user: AuthenticatedUser, @Query() query: ListStaffDto) {
+    return this.staffService.listStaff(user, query);
   }
 
   @Get(":id")

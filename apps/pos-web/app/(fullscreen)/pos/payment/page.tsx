@@ -832,7 +832,7 @@ function PaymentTerminal() {
               </section>
             ) : orders.length ? (
               <StaffEmpty title="Buyurtma tanlanmagan">
-                Chapdagi ro'yxatdan buyurtmani tanlang.
+                Ro'yxatdan buyurtmani tanlang.
               </StaffEmpty>
             ) : null}
           </div>

@@ -157,3 +157,43 @@ test("all POS orders are hidden by the kitchen setting, including waiter tables"
     false,
   );
 });
+
+test("the admin monitor honors POS visibility and tenant scope without an employee", async () => {
+  const owner: AuthenticatedUser = {
+    id: "owner-a",
+    tenantId: "tenant-a",
+    membershipId: "membership-a",
+    roles: ["SUPER_ADMIN"],
+    permissions: ["ADMIN_ACCESS", "KITCHEN_VIEW"],
+    isGlobalScope: true,
+  };
+  const queries: { order?: Record<string, unknown> }[] = [];
+  const prisma = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    kitchenTicket: {
+      findMany: async ({ where }: { where: { order?: Record<string, unknown> } }) => {
+        queries.push(where);
+        return [];
+      },
+    },
+  };
+  let enabled = false;
+  const service = new KitchenService(
+    prisma as never,
+    {} as never,
+    { getBool: async () => enabled } as never,
+  );
+
+  await assert.rejects(service.listOrdersWithOverflow(owner), /xodim hisobiga/);
+  await service.listMonitorOrders(owner);
+  enabled = true;
+  await service.listMonitorOrders(owner);
+
+  const [hidden, shown] = queries;
+  assert.equal(queries.length, 2);
+  assert.ok(hidden && shown);
+  assert.deepEqual(hidden.order?.branch, { tenantId: "tenant-a" });
+  assert.deepEqual(hidden.order?.NOT, { source: OrderSource.POS });
+  assert.deepEqual(shown.order?.branch, { tenantId: "tenant-a" });
+  assert.equal(shown.order?.NOT, undefined);
+});

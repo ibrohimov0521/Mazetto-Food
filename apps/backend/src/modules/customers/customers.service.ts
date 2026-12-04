@@ -16,7 +16,7 @@ import { SettingsService } from "../settings/settings.service";
 import { CustomerOrderEngineService } from "./customer-order-engine.service";
 import {
   ListCustomerOrdersDto,
-  ListCustomersDto,
+  ListAdminCustomersDto,
   ListOnlineOrdersDto,
 } from "./dto/list-customers.dto";
 import {
@@ -366,21 +366,65 @@ export class CustomersService {
     return withDerivedCustomerOrderStatus(cancelled);
   }
 
-  async listCustomers(query: ListCustomersDto, user: AuthenticatedUser) {
+  async listCustomers(query: ListAdminCustomersDto, user: AuthenticatedUser) {
     const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const search = query.search?.trim();
+    const webOrder = { order: { source: "WEB" as const }, ...(branchId ? { branchId } : {}) };
+    const filters: Prisma.CustomerWhereInput[] = [];
 
-    return this.prisma.customer.findMany({
+    if (search) {
+      const match = { contains: search, mode: "insensitive" as const };
+      const digits = search.replace(/\D/g, "");
+      filters.push({
+        OR: [
+          { name: match },
+          { email: match },
+          { phone: { contains: digits.length >= 3 ? digits : search } },
+        ],
+      });
+    }
+    if (query.channel === "WEB" || query.channel === "BOTH") {
+      filters.push({
+        OR: [
+          { webVerifiedAt: { not: null } },
+          { customerOrders: { some: webOrder } },
+        ],
+      });
+    }
+    if (query.channel === "TELEGRAM" || query.channel === "BOTH") {
+      filters.push({ telegramUserId: { not: null } });
+    }
+
+    const customers = await this.prisma.customer.findMany({
       where: {
         tenantId,
         ...(branchId ? { customerOrders: { some: { branchId } } } : {}),
+        ...(filters.length ? { AND: filters } : {}),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: query.offset,
       take: query.limit,
-      include: {
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        telegramUserId: true,
+        telegramLinkedAt: true,
+        bonusBalance: true,
+        createdAt: true,
+        webVerifiedAt: true,
+        customerOrders: { where: webOrder, select: { id: true }, take: 1 },
         _count: { select: { customerOrders: true, favorites: true } },
       },
     });
+    return customers.map(({ webVerifiedAt, customerOrders, ...customer }) => ({
+      ...customer,
+      channels: [
+        ...(webVerifiedAt || customerOrders.length ? ["WEB"] : []),
+        ...(customer.telegramUserId ? ["TELEGRAM"] : []),
+      ],
+    }));
   }
 
   async deleteCustomersBulk(ids: string[], user: AuthenticatedUser) {
@@ -439,6 +483,7 @@ export class CustomersService {
     const orderFilters: Prisma.OrderWhereInput[] = [];
 
     if (status) orderFilters.push({ status });
+    if (query.source) orderFilters.push({ source: query.source });
     if (search) orderFilters.push(buildOrderSearchWhere(search));
 
     const customerOrders = await this.prisma.customerOrder.findMany({

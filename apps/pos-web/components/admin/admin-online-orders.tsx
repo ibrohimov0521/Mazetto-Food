@@ -124,6 +124,7 @@ export function AdminOnlineOrdersPage() {
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [source, setSource] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
@@ -167,11 +168,12 @@ export function AdminOnlineOrdersPage() {
         params.set("branchId", branchId);
       }
       if (status) params.set("status", status);
+      if (source) params.set("source", source);
       if (appliedQuery) params.set("search", appliedQuery);
 
       return apiFetch<CustomerOrder[]>(`/online-orders?${params.toString()}`);
     },
-    [appliedQuery, branchId, offset, status],
+    [appliedQuery, branchId, offset, source, status],
     "Online buyurtmalarni yuklab bo'lmadi.",
   );
   const orders = data ?? [];
@@ -572,7 +574,7 @@ export function AdminOnlineOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-44">
+          <div className="w-full sm:w-44">
             <FormField label="Holat">
               {(props) => (
                 <Select
@@ -594,8 +596,27 @@ export function AdminOnlineOrdersPage() {
             </FormField>
           </div>
 
+          <div className="w-full sm:w-44">
+            <FormField label="Kanal">
+              {(props) => (
+                <Select
+                  {...props}
+                  onChange={(event) => {
+                    setSource(event.target.value);
+                    setOffset(0);
+                  }}
+                  value={source}
+                >
+                  <option value="">Barcha kanallar</option>
+                  <option value="WEB">Sayt</option>
+                  <option value="TELEGRAM">Telegram</option>
+                </Select>
+              )}
+            </FormField>
+          </div>
+
           {showBranchFilter ? (
-            <div className="w-56">
+            <div className="w-full sm:w-56">
               <FormField label="Filial">
                 {(props) => (
                   <Select
@@ -623,7 +644,7 @@ export function AdminOnlineOrdersPage() {
           caption="Online buyurtmalar"
           columns={columns}
           emptyDescription={
-            query || status
+            query || status || source
               ? "Qidiruv yoki filtrni o'zgartirib ko'ring."
               : "Sayt va Telegram orqali buyurtma tushganda shu ro'yxatda paydo bo'ladi."
           }

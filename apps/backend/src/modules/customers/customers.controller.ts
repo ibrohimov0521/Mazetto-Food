@@ -17,7 +17,7 @@ import type { Response } from "express";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import {
   ListCustomerOrdersDto,
-  ListCustomersDto,
+  ListAdminCustomersDto,
   ListOnlineOrdersDto,
   AssignCourierDto,
   UpdateCourierOrderStatusDto,
@@ -29,7 +29,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import { Public } from "../../common/decorators/public.decorator";
-import { RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
+import { RequiresAnyTenantFeature, RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
 import type { AuthenticatedCustomer, CustomerAuthenticatedRequest } from "../../common/types/authenticated-customer";
 import { requireTrustedTenantId } from "../../common/tenant/require-trusted-tenant";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -269,7 +269,7 @@ export class CustomersAdminController {
   @Get("customers")
   @Permissions(PERMISSIONS.CUSTOMER_VIEW)
   listCustomers(
-    @Query() query: ListCustomersDto,
+    @Query() query: ListAdminCustomersDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.customersService.listCustomers(query, user);
@@ -298,7 +298,7 @@ export class CustomersAdminController {
   }
 
   @Get("online-orders")
-  @RequiresTenantFeature("WEB_ORDERS")
+  @RequiresAnyTenantFeature("WEB_ORDERS", "TELEGRAM_ORDERS")
   @Permissions(PERMISSIONS.ONLINE_ORDER_VIEW)
   listOnlineOrders(
     @Query() query: ListOnlineOrdersDto,

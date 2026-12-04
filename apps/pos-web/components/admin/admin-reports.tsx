@@ -396,6 +396,11 @@ export function AdminReportsPage() {
               )}
             </FormField>
 
+
+          </div>
+          <details className="rounded-mz-control border border-mz-border p-3">
+            <summary className="cursor-pointer font-medium">Qo‘shimcha filtrlar</summary>
+            <div className="mt-3 max-w-sm">
             <FormField label="Kanal">
               {(props) => (
                 <Select
@@ -404,13 +409,14 @@ export function AdminReportsPage() {
                   value={source}
                 >
                   <option value="">Barcha kanallar</option>
-                  <option value="WEB">Web</option>
+                  <option value="WEB">Sayt</option>
                   <option value="TELEGRAM">Telegram</option>
                   <option value="POS">Kassa</option>
                 </Select>
               )}
             </FormField>
-          </div>
+            </div>
+          </details>
         </CardBody>
       </Card>
 

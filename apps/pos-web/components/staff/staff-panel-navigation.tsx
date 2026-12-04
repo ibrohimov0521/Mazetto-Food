@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { apiFetch } from "../../lib/api";
 import {
   Banknote,
   ChefHat,
@@ -20,11 +22,38 @@ export function CashierWorkspaceNavigation({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const canReceivePayment = hasPermission(user, "PAYMENT_CREATE");
+  const branchId = user?.branchId;
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!canReceivePayment) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const { count } = await apiFetch<{ count: number }>("/orders/payment-queue-count", {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setWaiting(Number.isInteger(count) ? count : null);
+      } catch {
+        if (!controller.signal.aborted) setWaiting(null);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, 30_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [branchId, canReceivePayment, pathname, userId]);
   const entries = [
     hasPermission(user, "POS_USE")
       ? { href: "/pos", label: "Kassa", icon: ShoppingBasket }
       : null,
-    hasPermission(user, "PAYMENT_CREATE")
+    canReceivePayment
       ? {
           href: "/pos/payment",
           label: "To'lov navbati",
@@ -64,6 +93,9 @@ export function CashierWorkspaceNavigation({
               >
                 <Icon aria-hidden="true" size={18} />
                 <span>{label}</span>
+                {href === "/pos/payment" && canReceivePayment && waiting !== null ? (
+                  <span className={styles.paymentQueueCount}>{waiting}</span>
+                ) : null}
               </Link>
             );
           })}

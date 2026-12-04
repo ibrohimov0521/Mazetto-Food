@@ -29,7 +29,7 @@ const roles = [
   },
   {
     role: "CASHIER",
-    expected: "/shift",
+    expected: "/pos",
     permissions: ["SHIFT_VIEW_OWN", "POS_USE", "PAYMENT_CREATE"],
     adminAllowed: false,
   },
@@ -118,7 +118,11 @@ try {
       await context.route("**/api/v1/**", async (route) => {
         const pathname = new URL(route.request().url()).pathname;
         let data = [];
-        if (pathname.endsWith("/kitchen/orders")) {
+        if (pathname.endsWith("/cash-register/shift") && role.role === "CASHIER") {
+          data = { id: "qa-shift", status: "OPEN" };
+        } else if (pathname.endsWith("/pos/catalog")) {
+          data = { branchId: "qa-branch", products: [], categories: [], tables: [], paymentMethods: [] };
+        } else if (pathname.endsWith("/kitchen/orders")) {
           data = { items: role.role === "KITCHEN" && viewport.width === 1440 ? [kitchenHandoffTicket, kitchenCancelTicket] : [], hasMore: false, limit: 250 };
         } else if (pathname.endsWith("/kitchen/orders/qa-kitchen-ticket/complete")) {
           data = { ...kitchenHandoffTicket, status: "COMPLETED" };
@@ -189,6 +193,11 @@ try {
           viewport.width + 1,
         `${role.role} ${viewport.width}px horizontal overflow`,
       );
+
+      if (role.role === "ACCOUNTANT") {
+        await page.locator('main a[href="/admin/payments"]').click();
+        await page.getByRole("heading", { name: "To'lovlar", exact: true }).first().waitFor();
+      }
 
       if (!role.adminAllowed) {
         await page.goto(`${baseUrl}/admin/dashboard`, {

@@ -135,6 +135,10 @@ export class KitchenService {
 
   async listOrdersWithOverflow(user: AuthenticatedUser) {
     this.requireEmployee(user);
+    return this.listMonitorOrders(user);
+  }
+
+  async listMonitorOrders(user: AuthenticatedUser) {
     const scope = await resolveRestaurantScope(this.prisma, user);
     const showCashierPosOrders =
       (await this.settings?.getBool(
@@ -1160,7 +1164,7 @@ export class KitchenService {
   private requireEmployee(user: AuthenticatedUser): string {
     if (!user.employeeId) {
       throw new ForbiddenException(
-        "Authenticated user is not linked to an employee",
+        "Oshxona amallari uchun xodim hisobiga kiring.",
       );
     }
 

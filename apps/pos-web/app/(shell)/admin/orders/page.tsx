@@ -1,6 +1,7 @@
 "use client";
 
 import { AdminOrdersPage } from "../../../../components/admin/admin-orders";
+import { AdminOrderNavigation } from "../../../../components/admin-shell/admin-order-navigation";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
 export default function OrdersPage() {
@@ -13,8 +14,9 @@ export default function OrdersPage() {
           { label: "Buyurtmalar" },
         ]}
         description="Kassa, sayt va Telegram buyurtmalari bir ro'yxatda"
-        title="Buyurtmalar"
+        title="Buyurtmalar tarixi"
       />
+      <AdminOrderNavigation />
       <AdminOrdersPage />
     </>
   );
