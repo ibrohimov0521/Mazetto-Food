@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
 import { TelegramCartService } from "../src/modules/telegram/telegram-cart.service";
@@ -71,6 +72,127 @@ test("Widget embeds product names as text and fits the Telegram message budget",
   assert.doesNotMatch(html, /<script>alert/);
   assert.match(html, /\\u003c\/script>/);
   assert.match(html, /widget\.request\(request\)/);
+});
+
+test("Chatda buyurtma sends a Widget and keeps the text and web entry points distinct", async (t) => {
+  const saved = process.env.TELEGRAM_MINI_APP_URL;
+  const savedFlag = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
+  process.env.TELEGRAM_MINI_APP_URL = "https://menu.example.com/telegram";
+  process.env.TELEGRAM_MENU_WIDGET_ENABLED = "true";
+  t.after(() => {
+    if (saved === undefined) delete process.env.TELEGRAM_MINI_APP_URL;
+    else process.env.TELEGRAM_MINI_APP_URL = saved;
+    if (savedFlag === undefined)
+      delete process.env.TELEGRAM_MENU_WIDGET_ENABLED;
+    else process.env.TELEGRAM_MENU_WIDGET_ENABLED = savedFlag;
+  });
+
+  const codes = [
+    "CLASSIC_BURGER",
+    "CLASSIC_LAVASH",
+    "FRESH_HOT_DOG",
+    "NUGGETS",
+    "DONER_PLATE",
+  ];
+  const rows = codes.map((code, index) => ({
+    code,
+    id: "p" + index,
+    name: code,
+    sellingPrice: new Prisma.Decimal(24_000),
+    category: { id: "demo", name: "Demo" },
+    imageUrl: null,
+    variants: [],
+    modifiers: [],
+  }));
+  const sent: Array<{
+    method: string;
+    body: { html?: string; reply_markup?: { inline_keyboard: object[][] } };
+  }> = [];
+  let rejectWidget = false;
+  const service = new TelegramMiniAppService(
+    { product: { findMany: async () => rows } } as never,
+    {} as never,
+    {
+      telegramRequest: async (
+        method: string,
+        body: (typeof sent)[number]["body"],
+      ) => {
+        sent.push({ method, body });
+        if (rejectWidget && method === "sendWidget")
+          throw new Error("widget unavailable");
+      },
+    } as never,
+  );
+  const chat = { id: 42, type: "private" };
+  const from = { id: 42 };
+  assert.equal(
+    await service.handleUpdate(
+      { message: { chat, from, text: "🍽 Chatda buyurtma" } },
+      "tenant",
+    ),
+    true,
+  );
+  assert.equal(sent[0]?.method, "sendWidget");
+  const message = sent[0]?.body;
+  assert.ok(message?.html);
+  assert.ok(deflateSync(message.html, { level: 9 }).length <= 4096);
+  for (const code of codes) assert.ok(message.html.includes(code));
+  assert.deepEqual(message.reply_markup?.inline_keyboard, [
+    [
+      {
+        text: "Mini App · To‘liq menyu",
+        web_app: { url: "https://menu.example.com/telegram" },
+      },
+    ],
+    [{ text: "Matnli menyu", callback_data: "cust:menu" }],
+  ]);
+
+  const legacyButton = {
+    text: "💬 Chatda buyurtma",
+    callback_data: "cust:menu",
+  };
+  const callback_query = {
+    id: "callback",
+    from,
+    data: "cust:menu",
+    message: { chat, reply_markup: { inline_keyboard: [[legacyButton]] } },
+  };
+  assert.equal(await service.handleUpdate({ callback_query }, "tenant"), true);
+  assert.deepEqual(
+    sent.slice(1).map(({ method }) => method),
+    ["answerCallbackQuery", "sendWidget"],
+  );
+  assert.equal(
+    await service.handleUpdate(
+      {
+        callback_query: { ...callback_query, from: { id: 43 } },
+      },
+      "tenant",
+    ),
+    false,
+  );
+  assert.equal(
+    await service.handleUpdate(
+      {
+        callback_query: {
+          ...callback_query,
+          message: { chat, reply_markup: message.reply_markup },
+        },
+      },
+      "tenant",
+    ),
+    false,
+  );
+
+  rejectWidget = true;
+  await service.handleUpdate(
+    { message: { chat, from, text: "🍽 Menyu" } },
+    "tenant",
+  );
+  assert.deepEqual(
+    sent.slice(-2).map(({ method }) => method),
+    ["sendWidget", "sendMessage"],
+  );
 });
 
 test("Widget selection and Mini App use the same linked customer's cart", async (t) => {
@@ -187,7 +309,6 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
   const product = menu.products[0]!;
   const query = {
     id: "widget-query",
-    type: { type: "data" },
     chat: { id: 42, type: "private" },
     from: { id: 42 },
     data: [
@@ -201,7 +322,10 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
   };
 
   assert.equal(
-    await service.handleUpdate({ widget_query: query }, "tenant"),
+    await service.handleUpdate(
+      { widget_query: { ...query, type: { type: "data" } } },
+      "tenant",
+    ),
     true,
   );
   assert.equal(answers[0]?.method, "answerWidgetQuery");
@@ -232,6 +356,21 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
     changed: true,
   });
   assert.equal((await service.changeQuantity(remove, "tenant")).changed, false);
+
+  assert.equal(
+    await service.handleUpdate({ widget_query: query }, "tenant"),
+    true,
+  );
+  assert.equal(JSON.parse(answers.at(-1)?.payload.data ?? "{}").accepted, true);
+  assert.equal(
+    await service.handleUpdate(
+      {
+        widget_query: { ...query, type: { type: "sent_transaction" } },
+      },
+      "tenant",
+    ),
+    false,
+  );
 
   linked = false;
   assert.equal((await service.menu(request, "tenant")).cart, null);

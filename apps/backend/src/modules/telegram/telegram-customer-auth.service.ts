@@ -13,6 +13,7 @@ import { SettingsService } from "../settings/settings.service";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { TelegramCustomerOrderingService } from "./telegram-customer-ordering.service";
 import { customerCallbackPrefix } from "./telegram-customer-presentation";
+import { telegramChatOrderLabel } from "./telegram-menu-config";
 
 type TelegramMessage = {
   chat?: { id?: number | string; type?: string };
@@ -205,7 +206,7 @@ export class TelegramCustomerAuthService {
         return { ok: true, handled: true };
       }
 
-      if (text === "🍽 Menyu") {
+      if (text === "🍽 Menyu" || text === telegramChatOrderLabel) {
         await this.telegramCustomerOrderingService.sendCategoryMenu(message);
         return { ok: true, handled: true };
       }

@@ -27,6 +27,10 @@ import {
   normalizeTelegramModifierSelections,
   type TelegramModifierSelection,
 } from "./telegram-product-configurator";
+import {
+  telegramChatOrderLabel,
+  telegramWidgetEnabled,
+} from "./telegram-menu-config";
 import { TelegramCustomerOrderHistoryService } from "./telegram-customer-order-history.service";
 import {
   TelegramCustomerScreenService,
@@ -1265,16 +1269,19 @@ export class TelegramCustomerOrderingService {
     customerId?: string,
   ): Promise<void> {
     const cartLabel = await this.cartButtonLabel(customerId);
+    const widgetEnabled = telegramWidgetEnabled();
     await this.screen.renderCustomerScreen(target, {
       text: [
         `Assalomu alaykum${name ? `, ${escapeHtml(name)}` : ""}!`,
         "",
-        "Menyu, savat, filial va profilingiz tayyor.",
+        widgetEnabled
+          ? "Taom tanlash uchun «Chatda buyurtma»ni bosing."
+          : "Menyu, savat, filial va profilingiz tayyor.",
       ].join("\n"),
       parse_mode: "HTML",
       reply_markup: {
         keyboard: [
-          ["🍽 Menyu", cartLabel],
+          [widgetEnabled ? telegramChatOrderLabel : "🍽 Menyu", cartLabel],
           ["📦 Buyurtmalarim", "📍 Filial"],
           ["👤 Profil", "🏠 Bosh menyu"],
         ],
