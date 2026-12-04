@@ -92,9 +92,8 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || (mode === "phone" && phone.length !== 9)) return;
+    if (isSubmitting) return;
     setError(null);
-    setIsSubmitting(true);
 
     const currentIdentifier =
       mode === "phone" ? "+998" + phone : identifier.trim();
@@ -103,6 +102,22 @@ export default function LoginPage() {
       sameLoginIdentifier(currentIdentifier, selectedSavedIdentifier) &&
       !password;
 
+    const username = event.currentTarget.elements.namedItem("username");
+    if (mode === "phone" && phone.length !== 9) {
+      setError("Telefon raqamining 9 ta raqamini kiriting.");
+      return;
+    }
+    if (mode === "email" && (!currentIdentifier ||
+        (username instanceof HTMLInputElement && username.validity.typeMismatch))) {
+      setError("Email manzilini to‘g‘ri kiriting.");
+      return;
+    }
+    if (!useSavedCredential && password.length < 8) {
+      setError("Parol kamida 8 belgidan iborat bo‘lishi kerak.");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       await login(currentIdentifier, password, useSavedCredential);
     } catch (loginError) {
@@ -130,6 +145,7 @@ export default function LoginPage() {
 
         <form
           className="flex min-w-0 flex-col justify-center gap-5 p-5 sm:p-8"
+          noValidate
           onSubmit={handleSubmit}
         >
           <div>
