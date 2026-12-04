@@ -25,6 +25,16 @@ export type TelegramCallbackQuery = {
   from?: { id?: number | string };
 };
 
+export class TelegramCustomerApiError extends Error {
+  constructor(
+    method: string,
+    readonly status: number,
+    readonly responseBody: string,
+  ) {
+    super(`Telegram ${method} failed with ${status}: ${responseBody}`);
+  }
+}
+
 export type CustomerScreenTarget = {
   chatId: string;
   callbackQueryId?: string;
@@ -297,9 +307,7 @@ export class TelegramCustomerScreenService implements OnModuleInit {
         }
 
         const body = await response.text();
-        const error = new Error(
-          `Telegram ${method} failed with ${response.status}: ${body}`,
-        );
+        const error = new TelegramCustomerApiError(method, response.status, body);
 
         if (
           !this.shouldRetryTelegramRequest(error, response.status) ||

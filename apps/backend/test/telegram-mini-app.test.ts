@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import test from "node:test";
+import { Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { TelegramCartService } from "../src/modules/telegram/telegram-cart.service";
+import { TelegramCustomerApiError } from "../src/modules/telegram/telegram-customer-screen.service";
 import { buildTelegramMenuWidget } from "../src/modules/telegram/telegram-menu-widget";
 import {
   TelegramMiniAppService,
@@ -109,6 +111,8 @@ test("Chatda buyurtma sends a Widget and keeps the text and web entry points dis
     body: { html?: string; reply_markup?: { inline_keyboard: object[][] } };
   }> = [];
   let rejectWidget = false;
+  const warn = t.mock.method(Logger.prototype, "warn", () => {});
+  const traceMarker = "PRIVATE_PAYLOAD_MARKER";
   const service = new TelegramMiniAppService(
     { product: { findMany: async () => rows } } as never,
     {} as never,
@@ -119,7 +123,14 @@ test("Chatda buyurtma sends a Widget and keeps the text and web entry points dis
       ) => {
         sent.push({ method, body });
         if (rejectWidget && method === "sendWidget")
-          throw new Error("widget unavailable");
+          throw new TelegramCustomerApiError(
+            method,
+            400,
+            JSON.stringify({
+              ok: false,
+              description: "INPUT_MEDIA_WIDGET_HTML_INVALID " + traceMarker,
+            }),
+          );
       },
     } as never,
   );
@@ -193,6 +204,9 @@ test("Chatda buyurtma sends a Widget and keeps the text and web entry points dis
     sent.slice(-2).map(({ method }) => method),
     ["sendWidget", "sendMessage"],
   );
+  const warning = String(warn.mock.calls[0]?.arguments[0]);
+  assert.match(warning, /HTTP 400 INPUT_MEDIA_WIDGET_HTML_INVALID/);
+  assert.doesNotMatch(warning, new RegExp(traceMarker));
 });
 
 test("Widget selection and Mini App use the same linked customer's cart", async (t) => {
