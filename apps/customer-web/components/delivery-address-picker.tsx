@@ -17,7 +17,9 @@ import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 
 import {
   deliveryAddressText,
+  deliveryFieldErrors,
   isDeliveryLocation,
+  missingDeliveryField,
   readLastAddressId,
   rememberAddressId,
 } from "../lib/delivery-location";
@@ -87,7 +89,7 @@ export function DeliveryAddressPicker({
    */
   const autoFilledAddress = useRef<string | null>(null);
   const autoFilledHouse = useRef<string | null>(null);
-  const editorRef = useRef<HTMLDivElement>(null);
+  const mapFieldRef = useRef<HTMLDivElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const houseInputRef = useRef<HTMLInputElement>(null);
   const labelInputRef = useRef<HTMLInputElement>(null);
@@ -336,42 +338,22 @@ export function DeliveryAddressPicker({
 
   async function confirm() {
     if (operation.current || disabled) return;
-    const issue: {
-      field: Exclude<InvalidField, null>;
-      message: string;
-    } | null = !point
-      ? { field: "point", message: "Xaritada yetkazish nuqtasini belgilang." }
-      : details.address.trim().length < 3
-        ? {
-            field: "address",
-            message: "Ko'cha yoki mahalla nomini kiriting.",
-          }
-        : !details.house.trim()
-          ? {
-              field: "house",
-              message: "Uy yoki bino raqamini kiriting.",
-            }
-          : save && !label.trim()
-            ? { field: "label", message: "Manzil nomini kiriting." }
-            : null;
-
-    if (issue) {
-      setInvalidField(issue.field);
-      setFormError(issue.message);
+    const missing = missingDeliveryField(point, details.address, details.house);
+    const field = missing ?? (save && !label.trim() ? "label" : null);
+    if (field) {
+      setInvalidField(field);
+      setFormError(
+        field === "label" ? "Manzil nomini kiriting." : deliveryFieldErrors[field],
+      );
       requestAnimationFrame(() => {
-        const target =
-          issue.field === "address"
-            ? addressInputRef.current
-            : issue.field === "house"
-              ? houseInputRef.current
-              : issue.field === "label"
-                ? labelInputRef.current
-                : null;
+        const target = {
+          point: mapFieldRef.current,
+          address: addressInputRef.current,
+          house: houseInputRef.current,
+          label: labelInputRef.current,
+        }[field];
+        target?.scrollIntoView({ behavior: "instant", block: "center" });
         target?.focus({ preventScroll: true });
-        (target ?? editorRef.current)?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
       });
       return;
     }
@@ -581,21 +563,34 @@ export function DeliveryAddressPicker({
         </div>
       ) : null}
       {editing ? (
-        <div className="mf-address-editor" ref={editorRef}>
-          <DeliveryMap
-            point={point}
-            center={center}
-            onChange={(next) => {
-              setPoint(next);
-              setFormError(null);
-              setInvalidField(null);
-            }}
-          />
-          {invalidField === "point" ? (
-            <p className="mf-field-error mf-map-field-error" role="alert">
-              {localizeCustomerCopy(formError, locale)}
-            </p>
-          ) : null}
+        <div className="mf-address-editor">
+          <div
+            ref={mapFieldRef}
+            className="mf-address-map-field"
+            tabIndex={-1}
+            aria-describedby={
+              invalidField === "point" ? "delivery-point-error" : undefined
+            }
+          >
+            <DeliveryMap
+              point={point}
+              center={center}
+              onChange={(next) => {
+                setPoint(next);
+                setFormError(null);
+                setInvalidField(null);
+              }}
+            />
+            {invalidField === "point" ? (
+              <p
+                id="delivery-point-error"
+                className="mf-field-error"
+                role="alert"
+              >
+                {localizeCustomerCopy(formError, locale)}
+              </p>
+            ) : null}
+          </div>
           {locatingAddress ? (
             <p className="mf-location-notice" role="status">
               {t("manzil_aniqlanmoqda_0e9fa3cc")}</p>
@@ -605,6 +600,7 @@ export function DeliveryAddressPicker({
               {t("ko_cha_yoki_mahalla_605c9fea")}<input
                 ref={addressInputRef}
                 className="mf-input"
+                aria-label={t("ko_cha_yoki_mahalla_605c9fea")}
                 aria-invalid={invalidField === "address"}
                 aria-describedby={
                   invalidField === "address"
@@ -638,6 +634,7 @@ export function DeliveryAddressPicker({
               {t("uy_bino_34635c72")}<input
                 ref={houseInputRef}
                 className="mf-input"
+                aria-label={t("uy_bino_34635c72")}
                 aria-invalid={invalidField === "house"}
                 aria-describedby={
                   invalidField === "house" ? "delivery-house-error" : undefined

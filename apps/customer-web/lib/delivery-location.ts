@@ -21,6 +21,23 @@ export type SavedAddress = {
   updatedAt: string;
 };
 
+export const deliveryFieldErrors = {
+  point: "Xaritada yetkazish nuqtasini belgilang.",
+  address: "Ko'cha yoki mahalla nomini kiriting.",
+  house: "Uy yoki bino raqamini kiriting.",
+} as const;
+
+export function missingDeliveryField(
+  point: DeliveryPoint | null,
+  address: string,
+  house: string,
+): keyof typeof deliveryFieldErrors | null {
+  if (!point) return "point";
+  if (address.trim().length < 3) return "address";
+  if (!house.trim()) return "house";
+  return null;
+}
+
 export function isDeliveryLocation(value: unknown): value is DeliveryLocation {
   if (!value || typeof value !== "object") return false;
   const location = value as DeliveryLocation;

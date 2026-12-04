@@ -30,6 +30,7 @@ const russianCopy = {
   "Buyurtmani bekor qilib bo'lmadi.":"Не удалось отменить заказ.","Menyu yuklanmadi. Qayta urinib ko'ring.":"Не удалось загрузить меню. Попробуйте ещё раз.",
   "Buyurtmalarni yuklab bo'lmadi.":"Не удалось загрузить заказы.","Mahsulot topilmadi.":"Товар не найден.",
   "Manzillar yuklanmadi.":"Не удалось загрузить адреса.","Manzil o'chirildi":"Адрес удалён.","Manzilni o'chirib bo'lmadi.":"Не удалось удалить адрес.",
+  "Ko'cha yoki mahalla nomini kiriting.":"Укажите улицу или район.",
   "Tanlangan manzil":"Выбранный адрес","Uy yoki bino raqamini kiriting.":"Укажите номер дома или здания.",
   "Xaritada yetkazish nuqtasini belgilang.":"Отметьте точку доставки на карте.","Manzil nomini kiriting.":"Введите название адреса.",
   "Manzil saqlanmadi. Qayta urinib ko'ring.":"Адрес не сохранён. Попробуйте ещё раз.","Manzil o'chirilmadi.":"Не удалось удалить адрес.",

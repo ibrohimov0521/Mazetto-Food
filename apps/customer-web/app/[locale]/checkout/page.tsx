@@ -134,6 +134,10 @@ function CheckoutFlow() {
   const submitLock = useRef(false);
   const [comment, setComment] = useState("");
   const type: OrderType = fulfillment?.type ?? "DELIVERY";
+  const fulfillmentMissing =
+    !branchId ||
+    !fulfillmentConfirmed ||
+    (type === "DELIVERY" && !deliveryLocation);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -248,8 +252,7 @@ function CheckoutFlow() {
   const loadQuote = useCallback(async () => {
     const version = ++quoteRequest.current;
     setQuote(null);
-    if (!customer?.accessToken || !branchId || !items.length) {
-      setQuote(null);
+    if (!customer?.accessToken || !items.length || fulfillmentMissing) {
       setQuoteError(null);
       setLoadingQuote(false);
       return;
@@ -306,6 +309,7 @@ function CheckoutFlow() {
   }, [
     branchId,
     deliveryLocation,
+    fulfillmentMissing,
     customer?.accessToken,
     items.length,
     orderItemsPayload,
@@ -380,7 +384,7 @@ function CheckoutFlow() {
     if (firstField)
       requestAnimationFrame(() => {
         const target = document.getElementById(
-          firstField === "address"
+          firstField === "address" || firstField === "branchId"
             ? "delivery-address"
             : "checkout-" + firstField,
         );
@@ -402,12 +406,16 @@ function CheckoutFlow() {
       submitting ||
       loadingBranches ||
       loadingQuote ||
-      branchError ||
-      !quote
+      branchError
     )
       return;
     if (!validate() || !customer?.accessToken) {
       showToast("Ma'lumotlarni tekshirib chiqing");
+      return;
+    }
+
+    if (!quote) {
+      void loadQuote();
       return;
     }
 
@@ -527,12 +535,11 @@ function CheckoutFlow() {
   }
 
   const locked =
+    !online ||
     submitting ||
     loadingBranches ||
     loadingQuote ||
-    Boolean(branchError) ||
-    !online ||
-    !quote;
+    Boolean(branchError);
 
   return (
     <div className="mf-checkout-page mf-order-checkout">
@@ -626,7 +633,13 @@ function CheckoutFlow() {
                 {t("qabul_qilish_usulini_tanlash_f3462386")}
               </button>
             )}
-            <FieldError message={errors.address ?? errors.branchId} />
+            <FieldError
+              message={
+                fulfillmentMissing
+                  ? errors.address ?? errors.branchId
+                  : errors.branchId
+              }
+            />
             {branchError ? (
               <div role="alert">
                 <FieldError message={branchError} />
@@ -872,7 +885,7 @@ function CheckoutFlow() {
         busy={submitting || loadingQuote}
         notice={
           localizeCustomerCopy(
-            offlineMessage ?? submitError ?? quoteError,
+            offlineMessage ?? submitError ?? branchError ?? quoteError,
             locale,
           ) ?? null
         }
