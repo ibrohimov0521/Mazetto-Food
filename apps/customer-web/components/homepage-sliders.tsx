@@ -109,7 +109,7 @@ export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[
   if (!promotions.length) return null;
 
   return (
-    <div className="mf-offers mx-auto max-w-6xl px-4 pb-8">
+    <div className="mf-offers pb-8">
       <h2 className="mf-section-heading mb-3">{t("aksiyalar_0f33a44b")}</h2>
       <ScrollCarousel
         itemCount={promotions.length}

@@ -1,7 +1,7 @@
 import Home from "./home-client";
 import { getPublicHome } from "@/lib/public-catalog";
 import { jsonLd, pageMetadata, siteUrl } from "@/lib/seo";
-import { selectHomeProducts } from "@/lib/customer-display";
+import { prepareHomeContent } from "@/lib/customer-display";
 
 export const revalidate = 300;
 type Props = { params: Promise<{ locale: "uz" | "ru" }> };
@@ -24,7 +24,9 @@ export default async function HomePage({ params }: Props) {
   const loaded = await getPublicHome().catch(() => undefined);
   // Only the products the homepage renders travel in the RSC payload; the rest
   // of the catalog is fetched by /menu and by the client refresh.
-  const initial = loaded ? { ...loaded, products: selectHomeProducts(loaded.products, loaded.home) } : undefined;
+  const initial = loaded
+    ? { categories: loaded.categories, ...prepareHomeContent(loaded.products, loaded.home) }
+    : undefined;
   return (
     <>
       <script

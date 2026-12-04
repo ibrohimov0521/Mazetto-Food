@@ -4,16 +4,21 @@ import {
   Delete,
   Get,
   Param,
+  ParseEnumPipe,
   Patch,
   Post,
   Query,
 } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import { Public } from "../../common/decorators/public.decorator";
 import { RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
 import {
   HomepageHeroSlideDto,
+  HomepageSection,
+  UpdateHomepageSectionDto,
   PromotionDto,
   UpdateHomepageHeroSlideDto,
   UpdatePromotionDto,
@@ -35,6 +40,23 @@ export class CustomerHomepageController {
 @Controller("homepage")
 export class HomepageAdminController {
   constructor(private readonly homepageService: HomepageService) {}
+
+  @Get("sections")
+  @Permissions(PERMISSIONS.HOMEPAGE_MANAGE)
+  getSections(@CurrentUser() user: AuthenticatedUser) {
+    return this.homepageService.getSections(user);
+  }
+
+  @Patch("sections/:section")
+  @Permissions(PERMISSIONS.HOMEPAGE_MANAGE)
+  updateSection(
+    @Param("section", new ParseEnumPipe(HomepageSection))
+    section: HomepageSection,
+    @Body() dto: UpdateHomepageSectionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.homepageService.updateSection(section, dto.ids, user);
+  }
 
   @Get("hero-slides")
   @Permissions(PERMISSIONS.HOMEPAGE_MANAGE)

@@ -50,6 +50,7 @@ test("homepage service round-trips both images and clears the phone crop indepen
     restaurantTenant: { findMany: async () => [{ id: "tenant-fixture" }] },
     homepageHeroSlide: table(),
     promotion: table(),
+    setting: { findMany: async () => [] },
   } as unknown as PrismaService;
   const homepage = new HomepageService(prisma);
   const artwork = { title: "Mazetto", imageUrl: desktopUrl, mobileImageUrl: mobileUrl };

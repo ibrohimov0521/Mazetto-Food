@@ -14,15 +14,18 @@ import {
   type DataTableColumn,
 } from "../admin-ui/data-table";
 import { ErrorState, Skeleton } from "../admin-ui/feedback";
-import { Checkbox, FormField, TextInput, Textarea } from "../admin-ui/form";
+import { Checkbox, FormField, Select, TextInput, Textarea } from "../admin-ui/form";
 import { ImageDropzone } from "../admin-ui/image-dropzone";
 import { Modal } from "../admin-ui/modal";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 
+import { AdminHomepageSections, type HomepageSectionsData } from "./admin-homepage-sections";
+
 type HomepageItem = {
   id: string;
   title: string;
+  productId?: string | null;
   subtitle?: string | null;
   description?: string | null;
   imageUrl?: string | null;
@@ -40,6 +43,7 @@ type HomepageItem = {
 };
 
 type EntityKind = "hero" | "promotion";
+type HomepageTab = EntityKind | "sections";
 type ArtworkSlot = "imageUrl" | "mobileImageUrl";
 
 const artworkSlots = [
@@ -48,6 +52,7 @@ const artworkSlots = [
 ] as const;
 
 type FormState = {
+  productId: string;
   title: string;
   body: string;
   imageUrl: string;
@@ -63,6 +68,7 @@ type FormState = {
 };
 
 const emptyForm: FormState = {
+  productId: "",
   title: "",
   body: "",
   imageUrl: "",
@@ -85,6 +91,7 @@ const endpoints: Record<EntityKind, string> = {
 const tabs: TabItem[] = [
   { key: "hero", label: "Asosiy slaydlar", icon: "monitor" },
   { key: "promotion", label: "Aksiyalar", icon: "megaphone" },
+  { key: "sections", label: "Kategoriyalar va mahsulotlar", icon: "menu" },
 ];
 
 /**
@@ -137,7 +144,7 @@ function toIso(value: string): string | null {
 export function AdminHomepagePage() {
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState<EntityKind>("hero");
+  const [tab, setTab] = useState<HomepageTab>("hero");
   const [editorKind, setEditorKind] = useState<EntityKind | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -158,11 +165,13 @@ export function AdminHomepagePage() {
     isLoading,
     error,
     reload: load,
+    reloadAndWait,
   } = useApiResource(
     () =>
       Promise.all([
         apiFetch<HomepageItem[]>(endpoints.hero),
         apiFetch<HomepageItem[]>(endpoints.promotion),
+        apiFetch<HomepageSectionsData>("/homepage/sections"),
       ]),
     [],
     "Bosh sahifa kontentini yuklab bo'lmadi.",
@@ -171,6 +180,8 @@ export function AdminHomepagePage() {
   const slides = data?.[0] ?? [];
   const promotions = data?.[1] ?? [];
   const rows = tab === "hero" ? slides : promotions;
+  const sectionData = data?.[2];
+  const selectedProduct = sectionData?.products.find((product) => product.id === form.productId);
   const editingItem = editorKind
     ? (editorKind === "hero" ? slides : promotions).find((item) => item.id === editingId)
     : undefined;
@@ -183,7 +194,9 @@ export function AdminHomepagePage() {
     setPreviewSlot("imageUrl");
     setEditingId(null);
     setErrors({});
-    setForm(emptyForm);
+    const items = kind === "hero" ? slides : promotions;
+    const lastOrder = items.reduce((last, item) => Math.max(last, item.sortOrder), -1);
+    setForm({ ...emptyForm, sortOrder: String(lastOrder + 1) });
   }
 
   function openEdit(kind: EntityKind, item: HomepageItem): void {
@@ -192,6 +205,7 @@ export function AdminHomepagePage() {
     setEditingId(item.id);
     setErrors({});
     setForm({
+      productId: item.productId ?? "",
       title: item.title,
       body: bodyText(item) ?? "",
       imageUrl: item.imageUrl ?? "",
@@ -230,7 +244,7 @@ export function AdminHomepagePage() {
         "Tartib raqami 0 yoki undan katta butun son bo'lishi kerak.";
     }
 
-    if (isPhotoEditor && form.isActive && !form.imageUrl.trim() && !form.mobileImageUrl.trim() && !editingItem?.product?.imageUrl) {
+    if (isPhotoEditor && form.isActive && !form.imageUrl.trim() && !form.mobileImageUrl.trim() && !selectedProduct?.imageUrl && !(form.productId === editingItem?.productId && editingItem?.product?.imageUrl)) {
       next.artwork = "Faol slayd uchun kamida bitta rasm yuklang yoki rasm manzilini kiriting.";
     }
 
@@ -275,6 +289,7 @@ export function AdminHomepagePage() {
 
     const payload: Record<string, unknown> = {
       title: form.title.trim(),
+      productId: form.productId || null,
       imageUrl: form.imageUrl.trim() || null,
       mobileImageUrl: form.mobileImageUrl.trim() || null,
       sortOrder: Number(form.sortOrder),
@@ -365,7 +380,7 @@ export function AdminHomepagePage() {
   }
 
   async function deleteSelected(): Promise<void> {
-    if (!selectedIds.length) return;
+    if (tab === "sections" || !selectedIds.length) return;
     const label = tab === "hero" ? "slayd" : "aksiyani";
     if (!window.confirm(`${selectedIds.length} ta ${label}ni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
     setIsSaving(true);
@@ -458,16 +473,9 @@ export function AdminHomepagePage() {
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
 
-      {/*
-        IKKI RO'YXAT TAB'GA AJRATILDI.
-
-        Ilgari ikkita kartochka ustma-ust turardi va HAR BIRIDA o'z oltin
-        "Yangi ..." tugmasi bor edi — bir ekranda ikkita asosiy harakat.
-        Endi bitta asosiy tugma bor va u faol tab uchun ishlaydi.
-      */}
       <Card>
         <CardHeader
-          actions={
+          actions={tab === "sections" ? null : (
             <div className="flex flex-wrap gap-2">
               {selectedIds.length ? (
                 <Button onClick={() => void deleteSelected()} size="lg" variant="danger">
@@ -478,11 +486,13 @@ export function AdminHomepagePage() {
                 {tab === "hero" ? "Yangi slayd" : "Yangi aksiya"}
               </Button>
             </div>
-          }
+          )}
           description={
             tab === "hero"
               ? "Mijoz saytining yuqorisidagi galereya uchun rasm yuklang, tartibini va e’lon muddatini belgilang."
-              : "Aksiyalar bo'limi. Faol aksiya bo'lmasa bo'lim mijoz saytida avtomatik yashiriladi."
+              : tab === "sections"
+                ? "Har bir bo‘limda ko‘rinadigan yozuvlarni va ularning tartibini tanlang."
+                : "Aksiyalar bo'limi. Faol aksiya bo'lmasa bo'lim mijoz saytida avtomatik yashiriladi."
           }
           title="Bosh sahifa kontenti"
         />
@@ -493,7 +503,7 @@ export function AdminHomepagePage() {
             items={tabs}
             label="Bosh sahifa bo'limlari"
             onChange={(key) => {
-              setTab(key as EntityKind);
+              setTab(key as HomepageTab);
               setSelectedIds([]);
             }}
             panelId="homepage-panel"
@@ -501,7 +511,9 @@ export function AdminHomepagePage() {
         </div>
 
         <div id="homepage-panel" role="tabpanel">
-          <DataTable
+          {tab === "sections" ? (
+            sectionData ? <AdminHomepageSections data={sectionData} onSaved={reloadAndWait} /> : null
+          ) : <DataTable
             caption={tab === "hero" ? "Asosiy slaydlar" : "Aksiyalar"}
             columns={columns}
             emptyDescription={
@@ -538,7 +550,7 @@ export function AdminHomepagePage() {
               </>
             )}
             rows={rows}
-          />
+          />}
         </div>
       </Card>
 
@@ -595,6 +607,16 @@ export function AdminHomepagePage() {
             )}
           </FormField>
 
+          <FormField label="Bog‘langan mahsulot">
+            {(props) => (
+              <Select {...props} value={form.productId} onChange={(event) => setForm({ ...form, productId: event.target.value })}>
+                <option value="">Mahsulotsiz</option>
+                {form.productId && !selectedProduct ? <option value={form.productId}>Avval bog‘langan mahsulot</option> : null}
+                {sectionData?.products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </Select>
+            )}
+          </FormField>
+
           {editorKind === "promotion" ? (
             <FormField label="Tavsif">
               {(props) => (
@@ -631,6 +653,7 @@ export function AdminHomepagePage() {
               device={previewSlot === "imageUrl" ? "desktop" : "mobile"}
               form={form}
               item={editingItem}
+              productImageUrl={selectedProduct?.imageUrl ?? (form.productId === editingItem?.productId ? editingItem?.product?.imageUrl : null)}
               kind={editorKind ?? "hero"}
             />
           </section>
@@ -881,16 +904,17 @@ function publicationStatus(item: HomepageItem) {
   return { tone: "success", label: "E’londa" } as const;
 }
 
-function HomepagePreview({ device, form, item, kind }: {
+function HomepagePreview({ device, form, item, kind, productImageUrl }: {
   device: "desktop" | "mobile";
   form: FormState;
   item: HomepageItem | undefined;
+  productImageUrl?: string | null | undefined;
   kind: EntityKind;
 }) {
   const mobile = device === "mobile";
   const selected = (mobile ? form.mobileImageUrl : form.imageUrl).trim();
   const other = (mobile ? form.imageUrl : form.mobileImageUrl).trim();
-  const source = selected || other || item?.product?.imageUrl || (kind === "promotion" ? item?.category?.imageUrl : undefined);
+  const source = selected || other || productImageUrl || (kind === "promotion" ? item?.category?.imageUrl : undefined);
   const deviceLabel = mobile ? "Telefon ko‘rinishi" : "Kompyuter ko‘rinishi";
   const fallbackNote = !selected && other
     ? <p className="mt-1 text-xs text-mz-text-muted">Bu qurilmada ikkinchi rasm ko‘rsatiladi.</p>

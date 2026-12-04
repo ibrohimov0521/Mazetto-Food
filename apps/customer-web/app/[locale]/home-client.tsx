@@ -11,7 +11,7 @@ import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primit
 import { ProductCard } from "@/components/product-card";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
-import { displayCategory, displayCustomerHome, displayProducts, selectHomeProducts } from "@/lib/customer-display";
+import { displayCategory, displayCustomerHome, displayProducts, homeProductSections, orderHomeItems, prepareHomeContent } from "@/lib/customer-display";
 import type { Category, CustomerHome, Product } from "@/lib/types";
 
 export default function Home({ initial }: { initial?: { categories: Category[]; products: Product[]; home: CustomerHome } }) {
@@ -40,13 +40,13 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
         apiFetch<CustomerHome>("/customer/home"),
       ]);
       if (version !== loadVersion.current) return;
-      const homeProducts = selectHomeProducts(nextProducts, nextHome);
-      const next = snapshot(nextCategories, homeProducts, nextHome);
+      const { home: resolvedHome, products: homeProducts } = prepareHomeContent(nextProducts, nextHome);
+      const next = snapshot(nextCategories, homeProducts, resolvedHome);
       if (next === renderedRef.current) return;
       renderedRef.current = next;
       setCategories(sortSetsFirst(nextCategories.map((category) => displayCategory(category, locale))));
       setProducts(displayProducts(homeProducts, locale));
-      setHome(displayCustomerHome(nextHome, locale));
+      setHome(displayCustomerHome(resolvedHome, locale));
     } catch (error) {
       if (version !== loadVersion.current) return;
       setLoadError(error instanceof Error ? error.message : "Ma'lumotlarni yuklab bo'lmadi.");
@@ -74,50 +74,55 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
     };
   }, [initial, load]);
 
-  const featured = useMemo(() => products.filter((product) => product.isRecommended).slice(0, 4), [products]);
-  const combos = useMemo(() => products.filter((product) => product.isCombo).slice(0, 4), [products]);
-  const recommended = featured.length ? featured : products.filter((product) => !product.isCombo).slice(0, 4);
-  const popular = products.filter((product) => !product.isCombo && !recommended.some(({ id }) => id === product.id)).slice(0, 6);
+  const { recommended, popular, combos } = useMemo(() => homeProductSections(products, home), [home, products]);
+  const orderedCategories = useMemo(
+    () => home.sections?.categories ? orderHomeItems(categories, home.sections.categories) : categories,
+    [categories, home.sections?.categories],
+  );
   const primaryHero = home.heroSlides[0];
-  const heroProduct = products.find((product) => product.id === primaryHero?.product?.id) ?? featured[0] ?? popular[0] ?? products[0];
+  const heroProduct = products.find((product) => product.id === primaryHero?.product?.id) ?? recommended[0] ?? popular[0] ?? products[0];
 
   return (
     <SiteShell>
-      <MotionDiv {...pageMotion} className="mx-auto w-full max-w-6xl px-3 pb-3 pt-4 sm:px-4 lg:pt-5">
-        <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
-      </MotionDiv>
+      <div className="mf-page-gutter">
+        <MotionDiv {...pageMotion} className="pb-3 pt-4 lg:pt-5">
+          <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
+        </MotionDiv>
 
-      {loadError ? (
-        <section className="mx-auto max-w-6xl px-4 pb-6">
-          <div className="mf-card p-6 text-center">
-            <h2 className="text-2xl font-black text-white">{t("ma_lumotlar_yuklanmadi_797bb4d2")}</h2>
-            <p className="mt-2 text-sm font-semibold text-white/60">{loadError}</p>
-            <button className="pressable ripple mf-button-primary mt-5 px-5 py-3 font-black" onClick={() => void load()} type="button">
-              {t("qayta_urinish_422d2790")}</button>
-          </div>
-        </section>
-      ) : null}
+        {loadError ? (
+          <section className="pb-6">
+            <div className="mf-card p-6 text-center">
+              <h2 className="text-2xl font-black text-white">{t("ma_lumotlar_yuklanmadi_797bb4d2")}</h2>
+              <p className="mt-2 text-sm font-semibold text-white/60">{loadError}</p>
+              <button className="pressable ripple mf-button-primary mt-5 px-5 py-3 font-black" onClick={() => void load()} type="button">
+                {t("qayta_urinish_422d2790")}</button>
+            </div>
+          </section>
+        ) : null}
 
-      <MotionDiv {...sectionMotion} className="mx-auto w-full max-w-6xl px-4 pb-8">
-        <CategoryLoop categories={categories} loading={loading} />
-      </MotionDiv>
+        {loading || orderedCategories.length ? (
+          <MotionDiv {...sectionMotion} className="pb-8">
+            <CategoryLoop categories={orderedCategories} loading={loading} />
+          </MotionDiv>
+        ) : null}
 
-      <PromotionSlider promotions={home.promotions} />
-      {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+        <PromotionSlider promotions={home.promotions} />
+        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
 
-      {loading ? (
-        <>
-          <SkeletonProductSection title={t("ko_p_buyurtma_qilinadi_997b31e0")} />
-        </>
-      ) : (
-        <>
-          <ProductSection products={popular} title={t("ko_p_buyurtma_qilinadi_997b31e0")} />
-          <ProductSection products={combos} title={t("foydali_setlar_4e009779")} />
-        </>
-      )}
+        {loading ? (
+          <>
+            <SkeletonProductSection title={t("ko_p_buyurtma_qilinadi_997b31e0")} />
+          </>
+        ) : (
+          <>
+            <ProductSection products={popular} title={t("ko_p_buyurtma_qilinadi_997b31e0")} />
+            <ProductSection products={combos} title={t("foydali_setlar_4e009779")} />
+          </>
+        )}
 
-      <div className="mx-auto max-w-6xl px-4 pb-4">
-        <ContactFooter showProfile />
+        <div className="pb-4">
+          <ContactFooter showProfile />
+        </div>
       </div>
     </SiteShell>
   );
@@ -252,7 +257,7 @@ function ProductSection({ products, title, eager = false }: { products: Product[
   }
 
   return (
-    <MotionDiv {...sectionMotion} className="mf-home-products mx-auto max-w-6xl px-4 pb-7">
+    <MotionDiv {...sectionMotion} className="mf-home-products pb-7">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="mf-section-heading">{title}</h2>
         <Link className="pressable mf-section-link inline-flex min-h-10 items-center text-sm font-semibold" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>
@@ -266,7 +271,7 @@ function ProductSection({ products, title, eager = false }: { products: Product[
 
 function SkeletonProductSection({ title }: { title: string }) {
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-10">
+    <section className="pb-10">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="mf-section-heading">{title}</h2>
         <div className="skeleton h-5 w-24 rounded-full" />

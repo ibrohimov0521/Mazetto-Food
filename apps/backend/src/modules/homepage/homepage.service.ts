@@ -1,18 +1,33 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
-import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
+import {
+  resolveRestaurantTenantId,
+  resolveSoleActiveTenantId,
+} from "../../common/auth/tenant-scope";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { writeAuditLog } from "../audit/audit-write";
+import {
+  customerVisibleCategoryCodes,
+  customerVisibleProductWhere,
+} from "../customers/customer-catalog-visibility";
+import { HomepageSection } from "./dto/homepage.dto";
 import type {
   HomepageHeroSlideDto,
   PromotionDto,
   UpdateHomepageHeroSlideDto,
   UpdatePromotionDto,
 } from "./dto/homepage.dto";
+
+const sectionKeyPrefix = "homepage_section_";
+const sectionNames = Object.values(HomepageSection);
+
+type SectionLists = Partial<Record<HomepageSection, string[]>>;
 
 @Injectable()
 export class HomepageService {
@@ -21,9 +36,10 @@ export class HomepageService {
   async getCustomerHome(branchId?: string) {
     const tenantId = await resolveSoleActiveTenantId(this.prisma);
     await this.assertBranchBelongsToTenant(branchId, tenantId);
-    const [configuredHeroSlides, promotions] = await Promise.all([
+    const [configuredHeroSlides, promotions, sections] = await Promise.all([
       this.listActiveHeroSlides(tenantId),
       this.listActivePromotions(tenantId),
+      this.readSections(tenantId),
     ]);
 
     return {
@@ -31,6 +47,132 @@ export class HomepageService {
         ? configuredHeroSlides
         : await this.createProductHeroFallback(branchId, tenantId),
       promotions,
+      sections,
+    };
+  }
+
+  async getSections(user: AuthenticatedUser) {
+    const tenantId = await this.resolveSectionTenant(user);
+    const [sections, products, categories] = await Promise.all([
+      this.readSections(tenantId),
+      this.prisma.product.findMany({
+        where: this.sectionProductWhere(tenantId),
+        select: { id: true, name: true, imageUrl: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+      this.prisma.category.findMany({
+        where: this.sectionCategoryWhere(tenantId),
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    ]);
+
+    return { sections, products, categories };
+  }
+
+  async updateSection(
+    section: HomepageSection,
+    ids: string[] | null,
+    user: AuthenticatedUser,
+  ) {
+    const tenantId = await this.resolveSectionTenant(user);
+    const key = sectionKeyPrefix + section;
+    const where = { tenantId_key: { tenantId, key } };
+    const value = JSON.stringify(ids);
+
+    await this.prisma.$transaction(async (tx) => {
+      if (ids?.length) {
+        const count =
+          section === HomepageSection.Categories
+            ? await tx.category.count({
+                where: {
+                  ...this.sectionCategoryWhere(tenantId),
+                  id: { in: ids },
+                },
+              })
+            : await tx.product.count({
+                where: {
+                  ...this.sectionProductWhere(tenantId),
+                  id: { in: ids },
+                },
+              });
+        if (count !== ids.length) {
+          throw new BadRequestException(
+            "Tanlangan yozuvlardan biri mijoz saytida mavjud emas. Ro‘yxatni yangilang.",
+          );
+        }
+      }
+
+      const previous = await tx.setting.findUnique({
+        where,
+        select: { value: true },
+      });
+      await tx.setting.upsert({
+        where,
+        create: { tenantId, key, value, updatedById: user.id },
+        update: { value, updatedById: user.id },
+      });
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "HOMEPAGE_SECTION_UPDATED",
+        entity: "Setting",
+        entityId: key,
+        metadata: { before: previous?.value ?? "null", after: value },
+      });
+    });
+    return { section, ids };
+  }
+
+  private async resolveSectionTenant(user: AuthenticatedUser) {
+    // The storefront's homepage uses the same single-restaurant boundary as its slides.
+    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+    if ((await resolveRestaurantTenantId(this.prisma, user)) !== tenantId) {
+      throw new ForbiddenException("Bosh sahifa bu restoranga tegishli emas.");
+    }
+    return tenantId;
+  }
+
+  private async readSections(tenantId: string): Promise<SectionLists> {
+    const rows = await this.prisma.setting.findMany({
+      where: {
+        tenantId,
+        key: { in: sectionNames.map((section) => sectionKeyPrefix + section) },
+      },
+      select: { key: true, value: true },
+    });
+    const sections: SectionLists = {};
+    for (const { key, value } of rows) {
+      const section = sectionNames.find(
+        (name) => key === sectionKeyPrefix + name,
+      );
+      if (!section) continue;
+      try {
+        const ids: unknown = JSON.parse(value);
+        if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) {
+          sections[section] = ids;
+        }
+      } catch {
+        // An invalid stored list falls back to automatic selection.
+      }
+    }
+    return sections;
+  }
+
+  private sectionProductWhere(tenantId: string): Prisma.ProductWhereInput {
+    return {
+      ...this.tenantProductWhere(tenantId),
+      ...customerVisibleProductWhere(),
+      isAvailable: true,
+      category: this.tenantCategoryWhere(tenantId),
+    };
+  }
+
+  private sectionCategoryWhere(tenantId: string): Prisma.CategoryWhereInput {
+    return {
+      ...this.tenantCategoryWhere(tenantId),
+      isActive: true,
+      code: { in: [...customerVisibleCategoryCodes] },
     };
   }
 

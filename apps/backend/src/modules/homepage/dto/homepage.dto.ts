@@ -1,5 +1,8 @@
 import { Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsNumber,
@@ -10,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from "class-validator";
 
 class HomepageArtworkDto {
@@ -21,7 +25,8 @@ class HomepageArtworkDto {
   @IsString()
   @MaxLength(2048)
   @Matches(/^(?:\/(?![/\\])|https?:\/\/[^\s/])/i, {
-    message: "Telefon rasmi uchun media manzili yoki / bilan boshlanadigan yo‘l kiriting",
+    message:
+      "Telefon rasmi uchun media manzili yoki / bilan boshlanadigan yo‘l kiriting",
   })
   mobileImageUrl?: string | null;
 }
@@ -264,4 +269,24 @@ export class UpdatePromotionDto extends HomepageArtworkDto {
   @IsOptional()
   @IsDateString()
   endAt?: string;
+}
+
+export enum HomepageSection {
+  Categories = "categories",
+  Recommended = "recommended",
+  Popular = "popular",
+  Combos = "combos",
+}
+
+export class UpdateHomepageSectionDto {
+  @ValidateIf(
+    (_section: UpdateHomepageSectionDto, value: unknown) => value !== null,
+  )
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  @Matches(/^\S+$/, { each: true })
+  ids!: string[] | null;
 }
