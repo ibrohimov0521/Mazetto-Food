@@ -25,8 +25,8 @@ export function telegramMenuUrl(): string | null {
 }
 
 export function telegramWidgetEnabled() {
-  const setting = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
   return (
-    Boolean(telegramMenuUrl()) && (setting === undefined || setting === "true")
+    process.env.TELEGRAM_MENU_WIDGET_ENABLED === "true" &&
+    Boolean(telegramMenuUrl())
   );
 }
