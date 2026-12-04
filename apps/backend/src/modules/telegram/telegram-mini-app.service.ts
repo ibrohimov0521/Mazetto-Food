@@ -489,6 +489,7 @@ export class TelegramMiniAppService {
     }
 
     if ("callback_query" in update) {
+      if (!telegramWidgetEnabled()) return false;
       const parsed = legacyMenuCallback.safeParse(update.callback_query);
       if (!parsed.success) return false;
       const { data, from, id: callbackId, message } = parsed.data;
@@ -514,11 +515,14 @@ export class TelegramMiniAppService {
     const message = privateActor
       .extend({ text: z.string() })
       .safeParse(update.message);
+    if (!message.success || message.data.chat.id !== message.data.from.id)
+      return false;
+    const text = message.data.text.trim();
     if (
-      !message.success ||
-      message.data.chat.id !== message.data.from.id ||
-      !["/miniapp", "🍽 Menyu", telegramChatOrderLabel].includes(
-        message.data.text.trim(),
+      text !== "/miniapp" &&
+      !(
+        telegramWidgetEnabled() &&
+        ["🍽 Menyu", telegramChatOrderLabel].includes(text)
       )
     )
       return false;
@@ -530,6 +534,7 @@ export class TelegramMiniAppService {
     const appUrl = this.appUrl();
     if (
       !appUrl ||
+      !telegramWidgetEnabled() ||
       typeof update !== "object" ||
       update === null ||
       !("message" in update)

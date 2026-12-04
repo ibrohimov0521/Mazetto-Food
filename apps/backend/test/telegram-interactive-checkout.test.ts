@@ -87,20 +87,17 @@ test("Widget quote binds customer, cart and price before creating a Telegram ord
   assert.equal(placed, 1);
 });
 
-test("Private start and menu button expose Mini App even if Telegram does not accept the Widget", async (t) => {
-  const variables = {
-    TELEGRAM_MINI_APP_URL: "https://example.com/",
-    TELEGRAM_MENU_WIDGET_ENABLED: "false",
-  };
-  const before = Object.keys(variables).map(
-    (key) => [key, process.env[key]] as const,
-  );
-  Object.assign(process.env, variables);
+test("Ordinary chats and the Mini App still open when Widget delivery is off by default", async (t) => {
+  const previousUrl = process.env.TELEGRAM_MINI_APP_URL;
+  const previousFlag = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
+  process.env.TELEGRAM_MINI_APP_URL = "https://example.com/";
+  delete process.env.TELEGRAM_MENU_WIDGET_ENABLED;
   t.after(() => {
-    for (const [key, value] of before) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (previousUrl === undefined) delete process.env.TELEGRAM_MINI_APP_URL;
+    else process.env.TELEGRAM_MINI_APP_URL = previousUrl;
+    if (previousFlag === undefined)
+      delete process.env.TELEGRAM_MENU_WIDGET_ENABLED;
+    else process.env.TELEGRAM_MENU_WIDGET_ENABLED = previousFlag;
   });
   const calls: Array<{ method: string; body: unknown }> = [];
   const menus = new TelegramMiniAppService(
@@ -111,32 +108,47 @@ test("Private start and menu button expose Mini App even if Telegram does not ac
         calls.push({ method, body }),
     } as never,
   );
-  const message = {
-    chat: { id: 8, type: "private" },
-    from: { id: 8 },
-    text: "/start",
-  };
-  await menus.offerAfterStart({ message }, "tenant");
+  const chat = { id: 8, type: "private" };
+  const from = { id: 8 };
+  await menus.offerAfterStart(
+    { message: { chat, from, text: "/start" } },
+    "tenant",
+  );
+  for (const text of ["🍽 Menyu", "🍽 Chatda buyurtma"]) {
+    assert.equal(
+      await menus.handleUpdate({ message: { chat, from, text } }, "tenant"),
+      false,
+    );
+  }
+  const oldButton = { text: "💬 Chatda buyurtma", callback_data: "cust:menu" };
   assert.equal(
     await menus.handleUpdate(
-      { message: { ...message, text: "🍽 Menyu" } },
+      {
+        callback_query: {
+          id: "old",
+          data: "cust:menu",
+          from,
+          message: { chat, reply_markup: { inline_keyboard: [[oldButton]] } },
+        },
+      },
+      "tenant",
+    ),
+    false,
+  );
+  assert.equal(calls.length, 0);
+  assert.equal(
+    await menus.handleUpdate(
+      { message: { chat, from, text: "/miniapp" } },
       "tenant",
     ),
     true,
   );
-  assert.equal(calls.length, 2);
-  assert.ok(
-    calls.every(
-      ({ method, body }) =>
-        method === "sendMessage" &&
-        JSON.stringify(body).includes("https://example.com/telegram"),
-    ),
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.method, "sendMessage");
+  assert.match(
+    JSON.stringify(calls[0]?.body),
+    /https:\/\/example\.com\/telegram/,
   );
-  await menus.offerAfterStart(
-    { message: { ...message, chat: { id: 8, type: "group" } } },
-    "tenant",
-  );
-  assert.equal(calls.length, 2);
 });
 
 test("Widget pages the shared cart and routes live location to the same private chat", async () => {
