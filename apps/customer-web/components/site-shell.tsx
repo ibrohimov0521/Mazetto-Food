@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
+import { BrandBotanical } from "./brand-botanical";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import { House, Moon, ReceiptText, ShoppingBag, Sun, UserRound, UtensilsCrossed } from "lucide-react";
@@ -31,12 +32,12 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined}>
-        <header className="mf-topbar inset-x-0 top-0 z-20 border-b pt-[env(safe-area-inset-top)] md:fixed">
-          <div className="mf-header-inner mf-storefront-width mf-page-gutter flex items-center justify-between gap-3">
+        <header className="mf-topbar relative top-0 z-20 border-b pt-[env(safe-area-inset-top)] md:sticky">
+          <div className="mf-header-inner mf-page-gutter flex items-center justify-between gap-3">
             <Link aria-label={t("mazetto_food_bosh_sahifa_2182bd78")} className="mf-header-logo shrink-0" href="/">
               <BrandLogo className="h-full w-full" priority sizes="(max-width: 767px) 240px, 220px" />
             </Link>
-            <nav className="hidden min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden text-xs font-black text-white/72 md:flex md:gap-2 md:text-sm">
+            <nav className="hidden min-w-0 flex-1 items-center justify-end gap-1 text-xs font-bold md:flex md:gap-2 md:text-sm">
               <Link aria-current={isNavActive(pathname, "/menu") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/menu"))} href="/menu">{navigation("menu")}</Link>
               <Link aria-current={isNavActive(pathname, "/orders") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/orders"))} href="/orders">{navigation("orders")}</Link>
               <Link aria-current={isNavActive(pathname, "/profile") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/profile"))} href="/profile">{navigation("profile")}</Link>
@@ -51,8 +52,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <div aria-hidden="true" className="mf-header-spacer hidden md:block" />
-        <div className="mf-route-content mf-storefront-width">{children}</div>
+        <div className="mf-route-content">
+          <BrandBotanical />
+          {children}
+        </div>
         {!isCheckout ? (
           <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
             <div className="mf-bottom-nav-items">

@@ -51,8 +51,8 @@ export function AdminPageHeader({
   const effectiveBreadcrumbs = navigationBreadcrumbs ?? breadcrumbs;
 
   return (
-    <header className="mb-5 border-b border-mz-border pb-4">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+    <header className="mb-4 border-b border-mz-border pb-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="flex min-w-0 items-start gap-2.5">
           {backHref ? (
             <ButtonLink
@@ -121,7 +121,7 @@ export function AdminPageHeader({
         </div>
 
         {actions ? (
-          <div className="flex shrink-0 flex-wrap justify-start gap-2 xl:justify-end">
+          <div className="flex flex-wrap justify-start gap-2 md:max-w-[55%] md:justify-end">
             {actions}
           </div>
         ) : null}

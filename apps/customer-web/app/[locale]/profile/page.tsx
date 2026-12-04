@@ -56,7 +56,7 @@ type Dashboard = {
 export default function ProfilePage() {
   return (
     <SiteShell>
-      <div className="mx-auto max-w-6xl bg-[var(--mf-ivory)]">
+      <div className="mf-page-gutter bg-[var(--mf-ivory)]">
         <Profile />
         <div className="px-4 pb-4">
           <ContactFooter />
@@ -172,7 +172,7 @@ function Profile() {
   }
 
   return (
-    <MotionDiv {...pageMotion} className="mx-auto max-w-6xl px-4 py-5">
+    <MotionDiv {...pageMotion} className="mf-page-gutter py-5">
       {loadError ? (
         <div className="mf-card mb-4 p-4" role="alert">
           <p className="text-sm font-bold">{localizeCustomerCopy(loadError, locale)}</p>

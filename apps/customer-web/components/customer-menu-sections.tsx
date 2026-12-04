@@ -197,7 +197,7 @@ export function CustomerMenuSections({
   }
 
   return (
-    <div className={`mx-auto w-full max-w-6xl px-4 pb-8 ${compactTop ? "pt-1" : "pt-3 md:pt-5"}`}>
+    <div className={`mf-page-gutter w-full pb-8 ${compactTop ? "pt-1" : "pt-3 md:pt-5"}`}>
       {intro ? (
         <MotionDiv {...pageMotion} className="mf-menu-intro mf-organic px-4 pb-4 pt-3 sm:p-5">
           <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,360px)] lg:items-end">

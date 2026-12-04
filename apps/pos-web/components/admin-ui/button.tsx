@@ -14,6 +14,6 @@ export {
 
 export type ButtonLinkProps = Omit<SharedButtonLinkProps, "LinkComponent">;
 
-export function ButtonLink(props: ButtonLinkProps) {
-  return <SharedButtonLink {...props} LinkComponent={posLink} />;
+export function ButtonLink({ className = "", ...props }: ButtonLinkProps) {
+  return <SharedButtonLink {...props} className={"mz-button " + className} LinkComponent={posLink} />;
 }

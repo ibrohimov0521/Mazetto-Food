@@ -146,7 +146,7 @@ function ProductDetails({
       <section
         aria-busy="true"
         aria-label={t("mahsulot_yuklanmoqda_ab5f42c8")}
-        className="mf-product-detail-stage mx-auto w-full max-w-6xl px-3 py-4 sm:px-4"
+        className="mf-product-detail-stage mf-page-gutter w-full py-4"
       >
         <div className="mf-product-config p-4 sm:p-6">
           <div className="mf-product-overview">
@@ -165,7 +165,7 @@ function ProductDetails({
   const favorite = isFavorite(product.id);
   return (
     <>
-      <section className="mf-product-detail-stage mx-auto w-full max-w-6xl px-3 py-4 sm:px-4">
+      <section className="mf-product-detail-stage mf-page-gutter w-full py-4">
         <div className={`mf-product-config ${styles.layout}`}>
           <div className={styles.toolbar}>
             <Link

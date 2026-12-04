@@ -185,7 +185,7 @@ function OrdersDashboard() {
   }
 
   return (
-    <MotionDiv {...pageMotion} className="mx-auto grid w-full max-w-6xl gap-5 px-3 py-5 sm:px-4 sm:py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <MotionDiv {...pageMotion} className="mf-page-gutter grid w-full gap-5 py-5 sm:py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid min-w-0 gap-5">
         <div className="mf-checkout-card min-w-0 p-4 sm:p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtmani_kuzatish_909196a4")}</p>

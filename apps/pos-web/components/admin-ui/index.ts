@@ -8,14 +8,14 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from "./button";
-export { Card, CardBody, CardFooter, CardHeader } from "@mazetto/ui";
+export { Card, CardBody, CardFooter, CardHeader } from "./card";
 export {
   DataTable,
   RowAction,
   type DataTableColumn,
   type DataTableSort,
   type SortDirection,
-} from "@mazetto/ui";
+} from "./data-table";
 export { Icon, iconNames, type IconName } from "@mazetto/ui";
 export { ImageDropzone } from "./image-dropzone";
 export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "@mazetto/ui";

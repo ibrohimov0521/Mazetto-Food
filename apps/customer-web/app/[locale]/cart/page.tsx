@@ -118,7 +118,7 @@ function CartReview() {
   return (
     <MotionDiv
       {...pageMotion}
-      className="mf-cart-page mx-auto grid w-full max-w-6xl gap-5 px-4 pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,360px)]"
+      className="mf-cart-page mf-page-gutter grid w-full gap-5 pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,360px)]"
     >
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">

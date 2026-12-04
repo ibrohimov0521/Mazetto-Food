@@ -89,7 +89,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
             ref={imageRef}
             eager={eager}
             src={product.imageUrl}
-            sizes={compact ? "(max-width: 767px) 50vw, (max-width: 1152px) 33vw, (max-width: 1279px) 360px, 270px" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"}
+            sizes={compact ? "(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 25vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"}
           />
         </Link>
         <button

@@ -23,7 +23,7 @@ export default async function MenuPage() {
   return (
     <SiteShell>
       <CustomerMenuSections {...(initial ? { initial } : {})} />
-      <div className="mx-auto max-w-6xl px-4 pb-4">
+      <div className="mf-page-gutter pb-4">
         <ContactFooter showProfile />
       </div>
     </SiteShell>

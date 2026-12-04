@@ -38,7 +38,11 @@
   --mf-radius-pill: 999px;
   --mf-radius-surface: 24px;
   --mf-control-height: 44px;
-  --mf-header-height: 56px;
+  --mf-header-height: 58px;
+  --mf-page-gutter: clamp(0.75rem, 2.4vw, 3rem);
+  --mf-glass-light: linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 56%, rgb(0 40 44 / 5%));
+  --mf-glass-raised: inset 0 1px 0 rgb(255 255 255 / 38%), inset 0 -1px 0 rgb(0 40 44 / 8%), 0 1px 2px rgb(0 36 40 / 13%);
+  --mf-glass-pressed: inset 0 1px 3px rgb(0 36 40 / 19%);
   --mf-shadow: 0 3px 10px rgba(0, 55, 59, 0.12);
   --mf-glow:
     inset 0 1px 0 #fff3a3, 0 3px 0 #d9ae18, 0 5px 10px rgba(0, 55, 59, 0.12);
@@ -131,80 +135,38 @@ img {
 
 .mf-botanical-frame {
   position: absolute;
-  inset: 0 0 auto;
-  height: 520px;
-  overflow: hidden;
+  inset: 0;
+  overflow: clip;
   pointer-events: none;
-  z-index: 0;
 }
 
 .mf-botanical-frame span {
   position: absolute;
-  top: 68px;
-  width: 160px;
-  height: 310px;
-  background: url("/brand/botanical-sprig.svg") center / contain no-repeat;
+  inset-block: 0;
+  width: var(--mf-page-gutter);
+  background: url("/brand/botanical-sprig.svg") center top / 3.375rem auto repeat-y;
+  opacity: 0.24;
 }
 
 .mf-botanical-frame span:first-child {
-  left: -50px;
-  transform: rotate(16deg);
-}
-.mf-botanical-frame span:last-child {
-  right: -50px;
-  transform: scaleX(-1) rotate(16deg);
+  inset-inline-start: 0;
 }
 
-.mf-storefront-width {
-  width: 100%;
-  max-width: 72rem;
-  margin-inline: auto;
+.mf-botanical-frame span:last-child {
+  inset-inline-end: 0;
+  transform: scaleX(-1);
 }
 
 .mf-page-gutter {
-  padding-inline: 1rem;
-}
-
-@media (max-width: 767px) {
-  .mf-page-gutter { padding-inline: 0.75rem; }
+  padding-inline: var(--mf-page-gutter);
 }
 
 .mf-route-content {
   position: relative;
+  min-inline-size: 0;
 }
 
-.mf-shell[data-customer-surface="home"] > .mf-route-content {
-  position: relative;
-  overflow: hidden;
-  background: var(--mf-ivory);
-  border-radius: var(--mf-radius-surface) var(--mf-radius-surface) 0 0;
-}
-
-.mf-shell[data-customer-surface="home"] > .mf-route-content::before,
-.mf-shell[data-customer-surface="home"] > .mf-route-content::after {
-  position: absolute;
-  z-index: 0;
-  width: 7.5rem;
-  height: 10rem;
-  content: "";
-  background: url("/brand/botanical-sprig.svg") center / contain no-repeat;
-  opacity: 0.24;
-  pointer-events: none;
-}
-
-.mf-shell[data-customer-surface="home"] > .mf-route-content::before {
-  left: -2.4rem;
-  top: 8.7rem;
-  transform: rotate(26deg);
-}
-
-.mf-shell[data-customer-surface="home"] > .mf-route-content::after {
-  right: -2.6rem;
-  top: 4.1rem;
-  transform: scaleX(-1) rotate(22deg);
-}
-
-.mf-route-content > * {
+.mf-route-content > :not(.mf-botanical-frame) {
   position: relative;
   z-index: 1;
 }
@@ -217,28 +179,6 @@ img {
   object-fit: cover;
 }
 
-.mf-header-spacer {
-  height: calc(var(--mf-header-height) + 1px + env(safe-area-inset-top));
-}
-
-@media (max-width: 767px) {
-  .mf-topbar {
-    position: relative;
-  }
-  .mf-header-logo {
-    width: 200px;
-  }
-}
-
-@media (min-width: 1280px) {
-  .mf-botanical-frame span:first-child {
-    left: 0;
-  }
-  .mf-botanical-frame span:last-child {
-    right: 0;
-  }
-}
-
 .mf-app-shell {
   padding-bottom: calc(
     var(--mf-bottom-nav-space) + env(safe-area-inset-bottom)
@@ -248,43 +188,60 @@ img {
 }
 
 .mf-topbar {
-  inline-size: 100%;
-  border-color: rgba(255, 255, 255, 0.12);
-  background: #08686a;
+  border-color: var(--mf-border);
+  background-color: var(--mf-page);
+  background-color: color-mix(in srgb, var(--mf-page) 94%, transparent);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 16%), transparent 68%);
+  backdrop-filter: blur(14px) saturate(1.12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 2px 6px rgb(0 36 40 / 9%);
+  color: var(--mf-text);
   isolation: isolate;
-  overflow-x: clip;
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16);
-}
-
-.mf-top-nav-link {
-  border: 1px solid rgba(245, 245, 239, 0.44);
-  border-radius: 999px;
-  background: rgba(245, 245, 239, 0.86);
-  color: #07373a;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 10px 24px rgba(0, 32, 35, 0.12);
 }
 
 .mf-topbar::before,
 .mf-topbar::after {
   position: absolute;
-  top: -26px;
-  width: 90px;
-  height: 120px;
+  inset-block: 0;
+  width: 50%;
   z-index: -1;
   content: "";
-  background: url("/brand/botanical-sprig.svg") center / contain no-repeat;
-  opacity: 0.5;
+  background: url("/brand/botanical-sprig.svg") 0 37% / 6rem auto repeat-x;
+  opacity: 0.15;
   pointer-events: none;
 }
+
 .mf-topbar::before {
-  left: -12px;
-  transform: rotate(22deg);
+  inset-inline-start: 0;
 }
+
 .mf-topbar::after {
-  right: -12px;
-  transform: scaleX(-1) rotate(22deg);
+  inset-inline-end: 0;
+  transform: scaleX(-1);
+}
+
+.mf-top-nav-link,
+.mf-theme-toggle,
+.mf-locale-switch {
+  border: 1px solid var(--mf-border);
+  color: var(--mf-text);
+  background-color: color-mix(in srgb, var(--mf-card) 84%, transparent);
+}
+
+.mf-top-nav-link {
+  border-radius: var(--mf-radius-pill);
+}
+
+.mf-top-nav-link:hover,
+.mf-theme-toggle:hover,
+.mf-locale-switch button:hover {
+  background: var(--mf-raised);
+}
+
+.mf-top-nav-link.is-active,
+.mf-locale-switch button[aria-pressed="true"] {
+  border-color: #caa51d;
+  background: var(--mf-gold);
+  color: #07373a;
 }
 
 .mf-menu-section-heading::after {
@@ -296,23 +253,6 @@ img {
   vertical-align: middle;
   background: url("/brand/botanical-sprig.svg") center / contain no-repeat;
   pointer-events: none;
-}
-
-.mf-top-nav-link:hover {
-  border-color: rgba(245, 207, 0, 0.44);
-  background: rgba(255, 255, 248, 0.96);
-  color: #004f55;
-}
-
-.mf-top-nav-link.is-active {
-  border-color: rgba(245, 207, 0, 0.62);
-  background: linear-gradient(
-    135deg,
-    rgba(245, 207, 0, 0.92),
-    rgba(255, 216, 61, 0.94)
-  );
-  color: #07373a;
-  box-shadow: 0 12px 28px rgba(245, 207, 0, 0.2);
 }
 
 .mf-bottom-nav {
@@ -353,7 +293,7 @@ img {
 
 @media (min-width: 768px) {
   html {
-    scrollbar-gutter: stable;
+    scrollbar-gutter: stable both-edges;
   }
 }
 
@@ -493,6 +433,10 @@ img {
 }
 
 @media (max-width: 767px) {
+  :root { --mf-page-gutter: 0px; }
+  .mf-botanical-frame { display: none; }
+  .mf-header-inner { padding-inline: 0.5rem; }
+  .mf-offers > h2, .mf-home-products > :first-child { padding-inline: 0.5rem; }
   .mf-hero-restored {
     grid-template-rows: minmax(230px, auto) 64px;
     border-radius: 20px;
@@ -1661,16 +1605,6 @@ img {
     );
   }
 
-  .mf-topbar > div {
-    height: var(--mf-header-height);
-    padding-inline: 0.75rem;
-  }
-
-  .mf-header-logo {
-    width: 200px;
-    height: 52px;
-  }
-
   .mf-bottom-nav,
   .mf-bottom-nav.mazetto-glass-nav {
     left: 0.45rem;
@@ -2154,12 +2088,6 @@ img {
   background: rgba(0, 32, 35, 0.55);
 }
 
-@media (max-width: 389px) {
-  .mf-header-logo {
-    width: 170px;
-  }
-}
-
 /* Mazetto storefront. The photograph and ticket typography carry the brand. */
 :root {
   color-scheme: light dark;
@@ -2201,18 +2129,13 @@ img {
 }
 html { scroll-padding-block: 72px 88px; }
 body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
-.mf-shell[data-customer-surface="home"] > .mf-route-content { overflow: visible; border-radius: 0; }
-.mf-shell[data-customer-surface="home"] > .mf-route-content::before,
-.mf-shell[data-customer-surface="home"] > .mf-route-content::after,
-.mf-topbar::before, .mf-topbar::after, .mf-menu-intro::after,
-.mf-button-primary::before, .mf-checkout-heading::after { display: none; }
-.mf-topbar { background: #004f55; }
-.mf-header-inner { min-height: 58px; }
+.mf-menu-intro::after, .mf-button-primary::before, .mf-checkout-heading::after { display: none; }
+.mf-header-inner { min-height: var(--mf-header-height); }
 .mf-header-logo { flex: 0 1 174px; min-width: 76px; height: 42px; }
 .mf-header-logo img { object-fit: contain; object-position: left center; }
-.mf-theme-toggle { display: grid; place-items: center; min-width: 40px; height: 40px; color: #f4f8f1; border: 1px solid #649598; border-radius: 10px; }
-.mf-theme-toggle:hover { background: #12686a; }
-.mf-theme-toggle:focus-visible, .mf-topbar a:focus-visible, .mf-bottom-nav a:focus-visible { outline: 2px solid #ffe15c; outline-offset: -2px; }
+.mf-theme-toggle { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; }
+.mf-topbar :is(a, button):focus-visible { outline: 2px solid var(--mf-focus); outline-offset: 2px; }
+.mf-bottom-nav a:focus-visible { outline: 2px solid #ffe15c; outline-offset: -2px; }
 .mf-bottom-nav.mazetto-glass-nav { background: #004f55; box-shadow: 0 2px 8px rgb(0 32 35 / 20%); backdrop-filter: none; }
 .mf-bottom-nav .mazetto-liquid-active { background: #12686a; box-shadow: none; }
 .mf-bottom-nav a { min-height: 44px; }
@@ -2293,7 +2216,6 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
 .mf-checkout-progress [aria-current="step"] .mf-progress-number { color: #07373a; }
 .mf-order-checkout .mf-checkout-submit { color: #123a36; }
 @media (max-width: 767px) {
-  .mf-header-inner { padding-inline: 12px; }
   .mf-hero-restored { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: 0; border-radius: 16px; }
   .mf-hero-restored .mf-home-hero-media { grid-column: 1; grid-row: 1; aspect-ratio: 16 / 9; min-height: 0; }
   .mf-hero-copy { grid-column: 1; grid-row: 2; padding: 16px; }
@@ -2384,3 +2306,29 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
   scroll-snap-type: none;
 }
 .mf-category-strip[data-dragging] *, .mf-story-track[data-dragging] * { cursor: inherit; }
+
+.mf-app-shell :is(
+  button:where(:not(.sr-only, .mf-story-preview, .mf-stepper-face)),
+  a.pressable,
+  a.mf-button-secondary,
+  .mf-mobile-nav-icon,
+  .mf-product-stepper
+) {
+  background-image: var(--mf-glass-light);
+  box-shadow: var(--mf-glass-raised);
+}
+
+.mf-app-shell :is(button:not(.mf-story-preview), a.pressable, a.mf-button-secondary):active:not(:disabled) {
+  box-shadow: var(--mf-glass-pressed);
+}
+
+.mf-app-shell button:disabled {
+  box-shadow: none;
+}
+
+.mf-app-shell .mf-bottom-nav {
+  background-color: rgb(0 79 85 / 94%);
+  background-image: var(--mf-glass-light);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--mf-glass-raised);
+}

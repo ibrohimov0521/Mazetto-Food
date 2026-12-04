@@ -253,7 +253,7 @@ function OrderDetail() {
   }
 
   return (
-    <MotionDiv {...pageMotion} className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <MotionDiv {...pageMotion} className="mf-page-gutter grid w-full gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid min-w-0 gap-5">
         <section className="mf-checkout-card p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
