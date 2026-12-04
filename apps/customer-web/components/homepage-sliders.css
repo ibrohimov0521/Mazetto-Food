@@ -166,8 +166,9 @@
 .mf-hero-controls button:focus-visible { outline-color: #ffe15c; }
 
 .mf-story-track {
+  --mf-story-gap: clamp(0.625rem, 2vw, 1.125rem);
   display: flex;
-  gap: clamp(10px, 2vw, 18px);
+  gap: var(--mf-story-gap);
   overflow-x: auto;
   padding-block: 6px 12px;
   scroll-snap-type: x proximity;
@@ -182,9 +183,21 @@
   scroll-snap-align: start;
   cursor: zoom-in;
 }
+@media (min-width: 1024px) {
+  .mf-story-preview {
+    flex-basis: calc((100% - 4 * var(--mf-story-gap)) / 5);
+    max-block-size: 27rem;
+  }
+}
+
 .mf-story-preview:focus-visible, .mf-story-close:focus-visible {
   outline: 2px solid var(--mf-focus);
   outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .mf-story-preview:focus-visible {
+    outline-offset: -3px;
+  }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .mf-story-preview { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
@@ -240,6 +253,8 @@ html:has(.mf-story-dialog[open]) { overflow: hidden; }
 }
 .mf-category-loop-group {
   display: flex;
+  justify-content: center;
+  min-inline-size: 100%;
   flex: 0 0 auto;
   gap: 10px;
   padding-inline-end: 10px;

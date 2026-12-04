@@ -614,7 +614,7 @@ export function AdminRolesPage() {
                 );
               })}
             </div>
-            <div className="mz-thin-scrollbar hidden max-h-[70vh] max-w-full overflow-auto md:block">
+            <div className="mz-thin-scrollbar hidden max-w-full overflow-x-auto md:block">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">
                 Rollar va ruxsatlar matritsasi

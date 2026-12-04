@@ -20,13 +20,13 @@ export function LocaleSwitcher() {
   return (
     <div
       aria-label={t("ariaLabel")}
-      className="inline-flex shrink-0 items-center rounded-lg border border-white/20 bg-white/10 p-0.5"
+      className="mf-locale-switch inline-flex shrink-0 items-center rounded-lg p-0.5"
       role="group"
     >
       {(["uz", "ru"] as const).map((option) => (
         <button
           aria-pressed={locale === option}
-          className={`min-w-9 rounded-md px-2 py-1 text-xs font-black transition-colors ${locale === option ? "bg-[#F5CF00] text-[#07373A]" : "text-white/80 hover:bg-white/10"}`}
+          className="min-h-8 min-w-9 rounded-md px-2 text-xs font-bold transition-colors"
           key={option}
           onClick={() => changeLocale(option)}
           type="button"

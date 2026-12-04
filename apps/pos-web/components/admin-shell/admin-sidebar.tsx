@@ -144,7 +144,7 @@ export function AdminSidebar({
                   onClick={() => toggleGroup(group.id)}
                   type="button"
                 >
-                  <span className="truncate">{group.label}</span>
+                  <span className="min-w-0 text-left leading-tight">{group.label}</span>
                   <Icon
                     className={`h-3.5 w-3.5 shrink-0 transition-transform ${
                       isOpen ? "rotate-180" : ""
@@ -200,7 +200,7 @@ export function AdminSidebar({
                         tushib qolardi — bu esa ekran o'qish
                         dasturlari uchun eng oxirgi manba.
                       */}
-                        <span className={isCollapsed ? "sr-only" : "truncate"}>
+                        <span className={isCollapsed ? "sr-only" : "min-w-0 break-words leading-tight"}>
                           {item.label}
                         </span>
                       </Link>
@@ -224,7 +224,7 @@ export function AdminSidebar({
             title="Desktop ilovasini yuklab olish"
           >
             <Icon className="h-[18px] w-[18px] shrink-0" name="download" />
-            <span className={isCollapsed ? "sr-only" : "truncate"}>
+            <span className={isCollapsed ? "sr-only" : "min-w-0 break-words leading-tight"}>
               Desktop ilovasini yuklab olish
             </span>
           </a>

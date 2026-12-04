@@ -58,7 +58,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
-      <div className="mz-admin min-h-screen w-full max-w-full overflow-x-clip bg-mz-canvas">
+      <div className="mz-admin min-h-dvh w-full overflow-x-clip bg-mz-canvas">
         <AdminSidebar
           isCollapsed={isCollapsed && !isMobileOpen}
           isMobileOpen={isMobileOpen}
@@ -80,7 +80,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         <div
           inert={isMobileOpen}
           className={[
-            "mz-content mz-sidebar-transition flex min-h-screen min-w-0 flex-col",
+            "mz-content mz-sidebar-transition flex min-h-dvh min-w-0 flex-col",
             isCollapsed ? "mz-content--mini" : "",
           ].join(" ")}
         >
@@ -94,7 +94,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           />
 
           <KitchenOrderAlert />
-          <main className="mx-auto w-full min-w-0 max-w-[1760px] flex-1 px-3 py-3 sm:px-4 sm:py-4">
+          <main className="mz-admin-workspace w-full min-w-0 flex-1 bg-mz-surface px-3 py-3 sm:px-4 sm:py-4">
             {children}
           </main>
         </div>

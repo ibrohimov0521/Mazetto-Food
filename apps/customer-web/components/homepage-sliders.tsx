@@ -62,7 +62,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
                 src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
                 mobileSrc={slide.mobileImageUrl}
                 mobileSizes="44vw"
-                sizes="(max-width: 639px) 44vw, (max-width: 1023px) 28vw, 212px"
+                sizes="(max-width: 639px) 44vw, (max-width: 1023px) 212px, 20vw"
               />
             </button>
           ))}
@@ -144,7 +144,7 @@ export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[
                     aspectClassName="mf-offer-art"
                     mobileSizes="calc(100vw - 36px)"
                     mobileSrc={promotion.mobileImageUrl}
-                    sizes="(max-width: 767px) calc(100vw - 36px), (max-width: 1152px) 23vw, 246px"
+                    sizes="(max-width: 767px) calc(100vw - 36px), 23vw"
                     src={imageUrl}
                   />
                 ) : null}

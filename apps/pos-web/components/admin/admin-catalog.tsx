@@ -8,14 +8,14 @@ import { useApiResource } from "../../lib/use-api-resource";
 import { useAuth } from "../auth/auth-provider";
 import { Badge as UiBadge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
-import { Card, CardHeader } from "../admin-ui/card";
+import { Card } from "../admin-ui/card";
 import {
   DataTable,
   RowAction,
   type DataTableColumn,
 } from "../admin-ui/data-table";
 import { ErrorState } from "../admin-ui/feedback";
-import { FilterBar, FormField, Select, TextInput } from "../admin-ui/form";
+import { FormField, Select, TextInput } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
 import { catalogVisibilityLabel } from "./people-branch-labels";
@@ -235,10 +235,10 @@ export function AdminProductsPage() {
       render: (product) => (
         <div className="min-w-0">
           <p className="truncate font-semibold text-mz-text">{product.name}</p>
-          <p className="truncate text-[13px] text-mz-text-muted">
-            {product.code}
-          </p>
-          <div className="mt-1.5 flex flex-wrap gap-1">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="max-w-full truncate text-xs text-mz-text-muted">
+              {product.code}
+            </span>
             <UiBadge
               tone={
                 product.catalogVisibility === "CANONICAL"
@@ -296,94 +296,81 @@ export function AdminProductsPage() {
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
       <Card>
-        <CardHeader
-          description={
-            isLoading
-              ? "Yuklanmoqda…"
-              : `${filtered.length} / ${products.length} ta mahsulot`
-          }
-          title="Mahsulotlar"
-          actions={
-            selectedIds.length ? (
-              <Button
-                onClick={() => void permanentlyDeleteSelected()}
-                size="sm"
-                variant="danger"
-              >
-                {selectedIds.length} ta tanlanganini o'chirish
-              </Button>
-            ) : isFiltered ? (
-              <Button onClick={resetFilters} size="sm" variant="ghost">
-                Filtrni tozalash
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-sm text-mz-text-muted">
+          <p aria-live="polite">
+            {isLoading ? "Yuklanmoqda…" : filtered.length + " / " + products.length + " ta mahsulot"}
+          </p>
+          {selectedIds.length ? (
+            <Button
+              onClick={() => void permanentlyDeleteSelected()}
+              size="sm"
+              variant="danger"
+            >
+              {selectedIds.length} ta tanlanganini o'chirish
+            </Button>
+          ) : isFiltered ? (
+            <Button onClick={resetFilters} size="sm" variant="ghost">
+              Filtrni tozalash
+            </Button>
+          ) : null}
+        </div>
 
-        <FilterBar>
-          <div className="min-w-52 flex-1">
-            <FormField label="Qidiruv">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  placeholder="Nomi yoki kodi"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              )}
-            </FormField>
-          </div>
-          <div className="w-full sm:w-52">
-            <FormField label="Kategoriya">
-              {(props) => (
-                <Select
-                  {...props}
-                  value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                >
-                  <option value="ALL">Barchasi</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
-          </div>
-          <div className="w-full sm:w-44">
-            <FormField label="Katalog ko'rinishi">
-              {(props) => (
-                <Select
-                  {...props}
-                  value={visibility}
-                  onChange={(event) => setVisibility(event.target.value)}
-                >
-                  <option value="ALL">Barchasi</option>
-                  <option value="CANONICAL">Ommaviy menyu</option>
-                  <option value="CUSTOM">Qo&apos;shilgan ommaviy</option>
-                  <option value="LEGACY">Arxiv</option>
-                  <option value="INTERNAL">Faqat ichki</option>
-                </Select>
-              )}
-            </FormField>
-          </div>
-          <div className="w-full sm:w-40">
-            <FormField label="Holat">
-              {(props) => (
-                <Select
-                  {...props}
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value)}
-                >
-                  <option value="ALL">Barchasi</option>
-                  <option value="ACTIVE">Menyuda</option>
-                  <option value="ARCHIVED">Arxivda</option>
-                </Select>
-              )}
-            </FormField>
-          </div>
-        </FilterBar>
+        <div className="mz-catalog-filters grid grid-cols-2 items-end gap-3 border-y border-mz-border bg-mz-surface-sunken p-3">
+          <FormField label="Qidiruv">
+            {(props) => (
+              <TextInput
+                {...props}
+                placeholder="Nomi yoki kodi"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            )}
+          </FormField>
+          <FormField label="Kategoriya">
+            {(props) => (
+              <Select
+                {...props}
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="ALL">Barchasi</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
+          <FormField label="Katalog ko'rinishi">
+            {(props) => (
+              <Select
+                {...props}
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value)}
+              >
+                <option value="ALL">Barchasi</option>
+                <option value="CANONICAL">Ommaviy menyu</option>
+                <option value="CUSTOM">Qo&apos;shilgan ommaviy</option>
+                <option value="LEGACY">Arxiv</option>
+                <option value="INTERNAL">Faqat ichki</option>
+              </Select>
+            )}
+          </FormField>
+          <FormField label="Holat">
+            {(props) => (
+              <Select
+                {...props}
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                <option value="ALL">Barchasi</option>
+                <option value="ACTIVE">Menyuda</option>
+                <option value="ARCHIVED">Arxivda</option>
+              </Select>
+            )}
+          </FormField>
+        </div>
 
         <DataTable
           caption="Mahsulotlar ro'yxati"
