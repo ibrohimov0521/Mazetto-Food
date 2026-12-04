@@ -28,7 +28,7 @@ export function DesktopUpdateBadge() {
   const isReady = currentState === "downloaded";
   const isDownloading = currentState === "downloading";
   const isChecking = currentState === "checking";
-  const label = !bridge ? "Yangilanish" : isReady ? "O'rnatish" : isDownloading ? `%${status?.percent ?? 0}` : isChecking ? "Tekshirilmoqda" : currentState === "available" ? "Yuklash" : currentState === "error" ? "Yuklab olish" : "Yangilanishni tekshirish";
+  const label = !bridge ? "Yangilanish" : isReady ? "Yopish va o‘rnatish" : isDownloading ? `%${status?.percent ?? 0}` : isChecking ? "Tekshirilmoqda" : currentState === "available" ? "Yuklash" : currentState === "error" ? "Yuklab olish" : "Yangilanishni tekshirish";
   const Icon = !bridge ? Download : isReady ? RotateCw : isDownloading ? Download : RefreshCw;
 
   async function handleClick(): Promise<void> {

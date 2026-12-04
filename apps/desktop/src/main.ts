@@ -7,6 +7,7 @@ import {
   shell,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -123,14 +124,16 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (!mainWindow) {
+  if (!mainWindow && !shutdownStarted) {
     void createWindow().catch((error) => {
       console.error("[desktop] window recreation failed", error);
     });
   }
 });
 
-app.on("before-quit", (event) => {
+// A renderer can cancel the window close while editing. Keep the runtime
+// available until all windows have accepted the quit.
+app.on("will-quit", (event) => {
   if (shutdownComplete) return;
   event.preventDefault();
   if (shutdownStarted) return;
@@ -155,8 +158,12 @@ async function shutdownDesktop(): Promise<void> {
     updateTimer = null;
   }
 
-  uiProcess?.kill();
+  const activeUi = uiProcess;
   uiProcess = null;
+  const uiStopped = activeUi && activeUi.exitCode === null && activeUi.signalCode === null
+    ? withTimeout(once(activeUi, "exit"), 5_000, () => new Error("Bundled UI did not exit"))
+    : undefined;
+  activeUi?.kill();
   const activeGateway = gateway;
   const activePrintWorker = printWorker;
   printWorker = null;
@@ -164,6 +171,7 @@ async function shutdownDesktop(): Promise<void> {
   const results = await Promise.allSettled([
     activeGateway?.stop(),
     activePrintWorker?.stop(),
+    uiStopped,
   ]);
   for (const result of results) {
     if (result.status === "rejected") {
@@ -300,6 +308,18 @@ async function createWindow(uiUrl?: string): Promise<void> {
     }
     return { action: "deny" };
   });
+  const window = mainWindow;
+  window.webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      title: "Saqlanmagan o‘zgarishlar",
+      message: "Savdo yoki tahrir hali yakunlanmagan. Ilovani yopasizmi?",
+      buttons: ["Ishga qaytish", "Ilovani yopish"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
+  });
   mainWindow.webContents.on("will-navigate", (event, url) => {
     const target = new URL(url);
     const allowed = target.origin === new URL(targetUiUrl).origin;
@@ -349,7 +369,8 @@ function setupAutoUpdater(): void {
   });
   ipcMain.handle("desktop:updates:install", () => {
     if (updateStatus.state === "downloaded") {
-      autoUpdater.quitAndInstall(false, true);
+      // The updater launches the installer on quit, after our runtime cleanup.
+      app.quit();
     }
     return updateStatus;
   });
