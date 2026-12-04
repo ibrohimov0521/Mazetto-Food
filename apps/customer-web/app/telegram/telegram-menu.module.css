@@ -1,5 +1,6 @@
 .body {
   margin: 0;
+  color-scheme: light dark;
   background: var(--tg-theme-bg-color, #f4f6f1);
   font:
     16px/1.45 system-ui,
@@ -16,6 +17,19 @@
   --panel: var(--tg-theme-secondary-bg-color, #fff);
   --ink: var(--tg-theme-text-color, #103933);
   --brand: #ffd633;
+  --danger: var(
+    --tg-theme-destructive-text-color,
+    light-dark(#a3231d, #ffb6ac)
+  );
+  --mf-bg: #004f55;
+  --mf-card: var(--panel);
+  --mf-raised: var(--surface);
+  --mf-border: var(--line);
+  --mf-divider: var(--line);
+  --mf-ink-accent: var(--ink);
+  --mf-muted: var(--ink);
+  --mf-gold: var(--brand);
+  --mf-danger: var(--danger);
   --line: color-mix(in srgb, var(--ink) 14%, transparent);
   width: min(100%, 770px);
   min-height: var(--tg-viewport-stable-height, 100dvh);
@@ -237,6 +251,16 @@
   color: var(--ink);
   padding: 8px 10px;
   font: inherit;
+}
+.checkoutFields :is(select, input)[aria-invalid="true"] {
+  border-color: var(--danger, #a3231d);
+}
+.fieldError {
+  display: block;
+  margin: 0;
+  color: var(--danger, #a3231d);
+  font-size: 13px;
+  font-weight: 650;
 }
 @media (max-width: 460px) {
   .header {

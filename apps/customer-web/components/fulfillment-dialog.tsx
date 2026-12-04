@@ -219,7 +219,7 @@ export default function FulfillmentDialog({
                 </span>
               </label>
             ))}
-            {!branches.length ? (
+            {!branches.some(available) ? (
               <p className="mf-checkout-error">
                 {t("hozir_buyurtma_qabul_qiladigan_filial_d1d4aa45")}</p>
             ) : null}

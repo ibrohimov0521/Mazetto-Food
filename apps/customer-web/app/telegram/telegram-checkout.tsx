@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
 import { apiFetch } from "@/lib/api";
-import type { DeliveryPoint } from "@/lib/delivery-location";
+import {
+  deliveryFieldErrors,
+  missingDeliveryField,
+  type DeliveryPoint,
+} from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 
 type CheckoutRequest = <T>(action: string, body?: object) => Promise<T>;
@@ -18,6 +22,7 @@ type Quote = {
   deliveryFee: string;
   address: string | null;
 };
+type CheckoutField = "branch" | keyof typeof deliveryFieldErrors;
 export type TrackedOrder = { number: string; status: string };
 const money = (value: string) =>
   new Intl.NumberFormat("uz-UZ").format(Number(value)) + " so‘m";
@@ -45,6 +50,37 @@ export function TelegramCheckout({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
+  const branchField = useRef<HTMLSelectElement>(null);
+  const mapField = useRef<HTMLDivElement>(null);
+  const addressField = useRef<HTMLInputElement>(null);
+  const houseField = useRef<HTMLInputElement>(null);
+  const [invalidField, setInvalidField] = useState<CheckoutField | null>(null);
+
+  const branches =
+    options?.branches.filter((item) =>
+      type === "pickup" ? item.pickup : item.delivery,
+    ) ?? [];
+  const missing: CheckoutField | null = !branch
+    ? "branch"
+    : type === "delivery" && !saved
+      ? missingDeliveryField(point, address, house)
+      : null;
+  const shownError = missing === invalidField ? invalidField : null;
+
+  function fieldError(field: CheckoutField) {
+    if (shownError !== field) return null;
+    const message =
+      field === "branch"
+        ? branches.length
+          ? "Filialni tanlang."
+          : "Bu usul uchun hozir ochiq filial yo‘q."
+        : deliveryFieldErrors[field];
+    return (
+      <span id={field + "-error"} className={styles.fieldError} role="alert">
+        {message}
+      </span>
+    );
+  }
 
   const load = useCallback(async () => {
     setError("");
@@ -112,9 +148,24 @@ export function TelegramCheckout({
 
   async function submit() {
     if (pending.current) return;
+    setError("");
+    if (!quote && missing) {
+      setInvalidField(missing);
+      requestAnimationFrame(() => {
+        const target = {
+          branch: branchField.current,
+          point: mapField.current,
+          address: addressField.current,
+          house: houseField.current,
+        }[missing];
+        target?.scrollIntoView({ block: "center", behavior: "instant" });
+        target?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    setInvalidField(null);
     pending.current = true;
     setBusy(true);
-    setError("");
     try {
       if (quote) {
         onComplete(await request<TrackedOrder>("confirm", { ref: quote.ref }));
@@ -126,7 +177,7 @@ export function TelegramCheckout({
         setQuote(
           await request<Quote>("quote", { branchId: branch, addressId: saved }),
         );
-      } else if (point && address.trim() && house.trim()) {
+      } else if (point) {
         setQuote(
           await request<Quote>("quote", {
             branchId: branch,
@@ -146,16 +197,6 @@ export function TelegramCheckout({
     }
   }
 
-  const branches =
-    options?.branches.filter((item) =>
-      type === "pickup" ? item.pickup : item.delivery,
-    ) ?? [];
-  const valid = Boolean(
-    branch &&
-      (type === "pickup" ||
-        saved ||
-        (point && address.trim().length >= 3 && house.trim())),
-  );
   return (
     <section className={styles.panel}>
       <button
@@ -202,6 +243,7 @@ export function TelegramCheckout({
                   onClick={() => {
                     setType("pickup");
                     setBranch("");
+                    setInvalidField(null);
                   }}
                 >
                   Olib ketish
@@ -213,6 +255,7 @@ export function TelegramCheckout({
                     onClick={() => {
                       setType("delivery");
                       setBranch("");
+                      setInvalidField(null);
                     }}
                   >
                     Yetkazib berish
@@ -222,7 +265,12 @@ export function TelegramCheckout({
               <label>
                 Filial
                 <select
+                  ref={branchField}
                   aria-label="Filial"
+                  aria-invalid={shownError === "branch"}
+                  aria-describedby={
+                    shownError === "branch" ? "branch-error" : undefined
+                  }
                   value={branch}
                   onChange={(event) => setBranch(event.target.value)}
                 >
@@ -237,6 +285,7 @@ export function TelegramCheckout({
                     </option>
                   ))}
                 </select>
+                {fieldError("branch")}
               </label>
               {type === "delivery" && (
                 <>
@@ -257,15 +306,32 @@ export function TelegramCheckout({
                   </label>
                   {!saved && (
                     <>
-                      <DeliveryMap
-                        point={point}
-                        locateDevice={locateDevice}
-                        onChange={choosePoint}
-                      />
+                      <div
+                        ref={mapField}
+                        tabIndex={-1}
+                        aria-describedby={
+                          shownError === "point" ? "point-error" : undefined
+                        }
+                      >
+                        <DeliveryMap
+                          point={point}
+                          locateDevice={locateDevice}
+                          onChange={choosePoint}
+                        />
+                        {fieldError("point")}
+                      </div>
                       <label>
                         Ko‘cha
                         <input
+                          ref={addressField}
                           autoComplete="address-line1"
+                          aria-label="Ko‘cha"
+                          aria-invalid={shownError === "address"}
+                          aria-describedby={
+                            shownError === "address"
+                              ? "address-error"
+                              : undefined
+                          }
                           value={address}
                           maxLength={200}
                           onChange={(event) => {
@@ -275,10 +341,17 @@ export function TelegramCheckout({
                             setAddress(event.target.value);
                           }}
                         />
+                        {fieldError("address")}
                       </label>
                       <label>
                         Uy
                         <input
+                          ref={houseField}
+                          aria-label="Uy"
+                          aria-invalid={shownError === "house"}
+                          aria-describedby={
+                            shownError === "house" ? "house-error" : undefined
+                          }
                           value={house}
                           maxLength={40}
                           onChange={(event) => {
@@ -288,6 +361,7 @@ export function TelegramCheckout({
                             setHouse(event.target.value);
                           }}
                         />
+                        {fieldError("house")}
                       </label>
                       <label>
                         Xonadon (ixtiyoriy)
@@ -303,12 +377,7 @@ export function TelegramCheckout({
               )}
             </>
           )}
-          <button
-            className={styles.primary}
-            type="button"
-            disabled={!quote && !valid}
-            onClick={submit}
-          >
+          <button className={styles.primary} type="button" onClick={submit}>
             {busy
               ? "Yuklanmoqda…"
               : quote
