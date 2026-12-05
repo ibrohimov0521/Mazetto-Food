@@ -788,6 +788,7 @@ img {
 }
 
 .mf-category-strip {
+  overscroll-behavior-inline: contain;
   inline-size: 100%;
   max-inline-size: calc(100vw - 2rem);
   contain: inline-size;

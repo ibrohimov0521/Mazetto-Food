@@ -11,7 +11,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { extname, isAbsolute, join } from "node:path";
 import { DesktopGateway } from "./gateway.js";
 import { DesktopStore } from "./store.js";
 import {
@@ -56,6 +56,7 @@ const SAVED_LOGIN_CREDENTIALS_KEY = "saved_login_credentials_encrypted";
 const UPSTREAM_API_URL =
   process.env.MAZETTO_API_URL?.trim() || "https://api.mazettofood.uz/api/v1";
 const LOCAL_GATEWAY_API_URL = `http://127.0.0.1:${GATEWAY_PORT}/api/v1`;
+const DESKTOP_RELEASE_URL = "https://github.com/ibrohimov0521/Mazetto-Food/releases/latest";
 const DESKTOP_UPDATE_URL =
   process.env.MAZETTO_DESKTOP_UPDATE_URL?.trim() ||
   "https://github.com/ibrohimov0521/Mazetto-Food/releases/latest/download/";
@@ -95,6 +96,8 @@ let updateStatus: UpdateStatus = {
   checkedAt: null,
 };
 let updateTimer: NodeJS.Timeout | null = null;
+let downloadedInstaller: string | null = null;
+let requestedInstaller: string | null = null;
 
 const hasLock = app.requestSingleInstanceLock();
 if (!hasLock) {
@@ -142,9 +145,17 @@ app.on("will-quit", (event) => {
     .catch((error: unknown) => {
       console.error("[desktop] graceful shutdown failed", error);
     })
-    .finally(() => {
-      shutdownComplete = true;
-      app.quit();
+    .finally(async () => {
+      const installer = requestedInstaller;
+      requestedInstaller = null;
+      try {
+        if (installer) await openUpdateInstaller(installer);
+      } catch (error) {
+        console.error("[desktop] update fallback could not be opened", error);
+      } finally {
+        shutdownComplete = true;
+        app.quit();
+      }
     });
 });
 
@@ -319,6 +330,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
       cancelId: 0,
     });
     if (choice === 1) event.preventDefault();
+    else requestedInstaller = null;
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
     const target = new URL(url);
@@ -368,10 +380,19 @@ function setupAutoUpdater(): void {
     return updateStatus;
   });
   ipcMain.handle("desktop:updates:install", () => {
-    if (updateStatus.state === "downloaded") {
-      // The updater launches the installer on quit, after our runtime cleanup.
-      app.quit();
+    if (updateStatus.state !== "downloaded" || shutdownStarted || requestedInstaller) {
+      return updateStatus;
     }
+    if (!downloadedInstaller || !isAbsolute(downloadedInstaller) || extname(downloadedInstaller).toLowerCase() !== ".exe") {
+      setUpdateStatus({
+        state: "error",
+        message: "Yuklangan o‘rnatgich topilmadi. Yangilanishni qayta yuklang.",
+      });
+      return updateStatus;
+    }
+
+    requestedInstaller = downloadedInstaller;
+    setImmediate(() => app.quit());
     return updateStatus;
   });
 
@@ -386,7 +407,8 @@ function setupAutoUpdater(): void {
   }
 
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // The user can close Desktop normally without starting an unattended installer.
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.setFeedURL(resolveDesktopUpdateFeed(feedUrl));
   autoUpdater.on("checking-for-update", () =>
     setUpdateStatus({ state: "checking", message: null }),
@@ -414,14 +436,15 @@ function setupAutoUpdater(): void {
       message: null,
     }),
   );
-  autoUpdater.on("update-downloaded", (info) =>
+  autoUpdater.on("update-downloaded", (info) => {
+    downloadedInstaller = info.downloadedFile;
     setUpdateStatus({
       state: "downloaded",
       version: info.version,
       percent: 100,
       message: null,
-    }),
-  );
+    });
+  });
   autoUpdater.on("error", (error) =>
     setUpdateStatus({ state: "error", message: error.message }),
   );
@@ -432,6 +455,30 @@ function setupAutoUpdater(): void {
   );
   updateTimer.unref();
   void checkForUpdates(feedUrl);
+}
+
+async function openUpdateInstaller(installer: string): Promise<void> {
+  // The updater already verified this file during download. Open the normal
+  // Windows installer so the user can see progress and any error messages.
+  let error: string;
+  try {
+    error = await shell.openPath(installer);
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : String(caught);
+  }
+  if (!error) return;
+
+  console.error("[desktop] update installer did not start", error);
+  const { response } = await dialog.showMessageBox({
+    type: "error",
+    title: "MAZETTO Desktop yangilanishi",
+    message: "Yangilanish o‘rnatgichi ochilmadi.",
+    detail: "O‘rnatgichni rasmiy sahifadan yuklab olib ishga tushirishingiz mumkin.",
+    buttons: ["Yuklab olish sahifasi", "Yopish"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await shell.openExternal(DESKTOP_RELEASE_URL);
 }
 
 async function checkForUpdates(feedUrl: string | undefined): Promise<void> {
