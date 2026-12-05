@@ -13,7 +13,7 @@ export class TenantFeatureGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const feature = this.reflector.getAllAndOverride<TenantFeatureCode>(
+    const feature = this.reflector.getAllAndOverride<TenantFeatureCode | TenantFeatureCode[]>(
       TENANT_FEATURE_KEY,
       [context.getHandler(), context.getClass()],
     );
@@ -29,10 +29,15 @@ export class TenantFeatureGuard implements CanActivate {
       throw new ForbiddenException("Restoran domeni tasdiqlanmagan.");
     }
 
-    const enabled = await this.prisma.tenantFeature.findUnique({
-      where: { tenantId_code: { tenantId, code: feature } },
-      select: { isEnabled: true },
-    });
+    const enabled = Array.isArray(feature)
+      ? await this.prisma.tenantFeature.findFirst({
+          where: { tenantId, code: { in: feature }, isEnabled: true },
+          select: { isEnabled: true },
+        })
+      : await this.prisma.tenantFeature.findUnique({
+          where: { tenantId_code: { tenantId, code: feature } },
+          select: { isEnabled: true },
+        });
     if (!enabled?.isEnabled) {
       throw new ForbiddenException("Bu restoran uchun ushbu funksiya o‘chirilgan.");
     }

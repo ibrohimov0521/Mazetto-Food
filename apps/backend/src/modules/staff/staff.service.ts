@@ -27,6 +27,7 @@ import { KitchenGateway } from "../kitchen/kitchen.gateway";
 import type {
   ChangeOwnPasswordDto,
   CreateStaffDto,
+  ListStaffDto,
   ResetStaffPasswordDto,
   RehireStaffDto,
   UpdateStaffDto,
@@ -52,6 +53,17 @@ type BootstrapOwnerInput = {
 type NormalizedStaffLogin = {
   email: string | null;
   phone: string | null;
+};
+
+const staffRoleSearchLabels: Record<string, string> = {
+  SUPER_ADMIN: "Restoran egasi",
+  ADMIN: "Administrator",
+  BRANCH_MANAGER: "Filial menejeri",
+  CASHIER: "Kassir",
+  WAITER: "Ofitsiant",
+  KITCHEN: "Oshxona",
+  COURIER: "Kuryer",
+  ACCOUNTANT: "Buxgalter",
 };
 
 const staffSelect = {
@@ -114,15 +126,55 @@ export class StaffService {
     private readonly kitchenGateway?: KitchenGateway,
   ) {}
 
-  async listStaff(user: AuthenticatedUser) {
-    const branchId = resolveBranchScope(user);
+  async listStaff(user: AuthenticatedUser, query: ListStaffDto = {}) {
+    const globalOnly = query.branchId === "GLOBAL";
+    const branchId = resolveBranchScope(user, globalOnly ? undefined : query.branchId);
+    const filters: Prisma.UserWhereInput[] = [];
+
+    if (user.tenantId) {
+      const tenantId = await resolveRestaurantTenantId(this.prisma, user);
+      filters.push({
+        OR: [
+          { employee: { branch: { tenantId } } },
+          { employee: null, tenantMemberships: { some: { tenantId } } },
+        ],
+      });
+    }
+    if (globalOnly) filters.push({ employee: null });
+    if (query.status) filters.push({ isActive: query.status === "ACTIVE" });
+
+    const search = query.search?.trim();
+    if (search) {
+      const match = { contains: search, mode: "insensitive" as const };
+      const roleCodes = Object.entries(staffRoleSearchLabels)
+        .filter(([, label]) => label.toLowerCase().includes(search.toLowerCase()))
+        .map(([code]) => code);
+      filters.push({
+        OR: [
+          { displayName: match },
+          { email: match },
+          { phone: match },
+          { telegramUserId: match },
+          { employee: { firstName: match } },
+          { employee: { lastName: match } },
+          { employee: { employeeCode: match } },
+          { employee: { branch: { name: match } } },
+          {
+            roles: { some: { role: { OR: [{ name: match }, { code: match }, { code: { in: roleCodes } }] } } },
+          },
+        ],
+      });
+    }
+
     const staff = await this.prisma.user.findMany({
       where: {
-        ...(branchId ? { employee: { branchId } } : {}),
         ...restaurantUserWhere,
+        ...(branchId ? { employee: { branchId } } : {}),
+        ...(filters.length ? { AND: filters } : {}),
       },
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: query.offset ?? 0,
+      take: query.limit ?? 200,
       select: this.staffSelect(),
     });
 

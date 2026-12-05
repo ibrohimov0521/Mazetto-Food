@@ -140,6 +140,7 @@ export function getPrimaryRedirect(user: AuthUser): string {
   const role = orderedRoles.find((candidate) => user.roles.includes(candidate));
 
   if (role) {
+    if (role === "CASHIER" && hasPermission(user, "POS_USE")) return "/pos";
     return roleRedirects[role];
   }
 

@@ -101,3 +101,28 @@ test("o‘chirilgan restoran modullari sidebar'dan yashiriladi", () => {
   assert.equal(nav.some((item) => item.href === "/admin/kitchen-monitor"), false);
   assert.equal(nav.some((item) => item.href === "/admin/inventory"), true);
 });
+
+test("buxgalter moliyaviy ruxsat bilan ochadi va umumiy admin huquqini olmaydi", () => {
+  const user: AuthUser = {
+    id: "accountant",
+    roles: ["ACCOUNTANT"],
+    permissions: ["PAYMENT_VIEW", "REPORT_EXPENSES_VIEW"],
+  };
+  assert.equal(checkRouteAccess(user, "/admin/payments"), "allowed");
+  assert.equal(checkRouteAccess(user, "/admin/reports"), "allowed");
+  assert.equal(checkRouteAccess(user, "/admin/receipts"), "denied");
+  assert.equal(checkRouteAccess(user, "/admin/dashboard"), "denied");
+  assert.equal(checkRouteAccess(customUser(["PAYMENT_VIEW"]), "/admin/payments"), "denied");
+});
+
+test("Telegram-only restaurants have the online queue and the customer directory", () => {
+  const user: AuthUser = {
+    ...customUser(["ADMIN_ACCESS", "ONLINE_ORDER_VIEW", "CUSTOMER_VIEW"]),
+    tenantFeatures: ["TELEGRAM_ORDERS"],
+  };
+  const routes = resolveAdminNav(user).flatMap((group) =>
+    group.items.map((item) => item.href),
+  );
+  assert.ok(routes.includes("/admin/online-orders"));
+  assert.ok(routes.includes("/admin/customers"));
+});

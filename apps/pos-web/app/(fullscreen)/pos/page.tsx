@@ -32,7 +32,7 @@ import {
   getApiFreshnessScope,
   isApiResponseCached,
 } from "../../../lib/offline-freshness.mjs";
-import { sanitizeCashInput } from "../../../lib/cash-entry.mjs";
+import { CashChangePanel, resolveCash } from "../../../components/payment/cash-change-panel";
 import {
   canSubmitPosCheckout,
   filterOfflinePaymentMethods,
@@ -340,10 +340,8 @@ function PosTerminal() {
   }, [categoryId, catalog, query]);
   const total = cart.reduce((sum, line) => sum + lineTotal(line), 0);
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const received = Number(cashReceived || 0);
-  const validCash =
-    Number.isFinite(received) && received >= total && received >= 0;
-  const change = Number.isFinite(received) ? Math.max(0, received - total) : 0;
+  const cash = resolveCash(cashReceived, total);
+  const { received, valid: validCash } = cash;
   const availablePaymentMethods = catalog?.paymentMethods;
   const paymentMethods = filterOfflinePaymentMethods(
     availablePaymentMethods ?? fallbackPaymentMethods,
@@ -661,8 +659,6 @@ function PosTerminal() {
   function openCheckout() {
     if (!cart.length || isSubmitting) return;
     setError(null);
-    if (!deferPayment && isCashPayment && !cashReceived)
-      setCashReceived(String(total));
     setCheckoutOpen(true);
   }
 
@@ -1162,28 +1158,13 @@ function PosTerminal() {
 
             {!deferPayment && isCashPayment && (
               <div className={styles.checkoutSheetSection}>
-                <label className={styles.field}>
-                  <span>Qabul qilingan naqd pul</span>
-                  <input
-                    className={styles.input}
-                    inputMode="numeric"
-                    type="text"
-                    maxLength={12}
-                    pattern="[0-9]*"
-                    placeholder="0"
-                    disabled={isSubmitting}
-                    value={cashReceived}
-                    onChange={(event) =>
-                      setCashReceived(sanitizeCashInput(event.target.value))
-                    }
-                  />
-                </label>
-                <div className={styles.change} role="status">
-                  <span>{received < total ? "Yetishmayapti" : "Qaytim"}</span>
-                  <strong>
-                    {money(received < total ? total - received : change)}
-                  </strong>
-                </div>
+                <CashChangePanel
+                  cashDue={total}
+                  value={cashReceived}
+                  cash={cash}
+                  disabled={isSubmitting}
+                  onChange={setCashReceived}
+                />
               </div>
             )}
 
@@ -1347,7 +1328,7 @@ function PosTerminal() {
                 const quantity = selectedModifierQuantities[id] ?? 0;
 
                 return (
-                  <div className={styles.choice} key={id}>
+                  <div className={`${styles.choice} ${styles.modifierChoice}`} key={id}>
                     <span>
                       {modifier.modifier.name}
                       {modifier.isRequired ? " (majburiy)" : ""}

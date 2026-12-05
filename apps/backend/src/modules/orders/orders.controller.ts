@@ -59,6 +59,12 @@ export class OrdersController {
     return this.ordersService.listOrders(query, user);
   }
 
+  @Get("payment-queue-count")
+  @Permissions(PERMISSIONS.PAYMENT_CREATE)
+  async paymentQueueCount(@CurrentUser() user: AuthenticatedUser) {
+    return { count: await this.ordersService.countPendingPayments(user) };
+  }
+
   @Delete("bulk")
   @Permissions(PERMISSIONS.ORDER_UPDATE)
   permanentlyDeleteOrders(

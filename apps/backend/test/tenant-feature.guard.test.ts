@@ -62,3 +62,33 @@ test("TV feature gate independently follows its tenant setting", async () => {
     ForbiddenException,
   );
 });
+
+test("the shared online order queue accepts either channel within the actor tenant", async () => {
+  const channels = ["WEB_ORDERS", "TELEGRAM_ORDERS"];
+  const queries: unknown[] = [];
+  const reflector = { getAllAndOverride: () => channels };
+  let activeChannel: string | null = "TELEGRAM_ORDERS";
+  const prisma = {
+    tenantFeature: {
+      findFirst: async (query: { where: { code: { in: string[] } } }) => {
+        queries.push(query.where);
+        return activeChannel && query.where.code.in.includes(activeChannel)
+          ? { isEnabled: true }
+          : null;
+      },
+    },
+  };
+  const guard = new TenantFeatureGuard(reflector as never, prisma as never);
+  const request = context({ user: { tenantId: "tenant-a" } }) as never;
+
+  assert.equal(await guard.canActivate(request), true);
+  activeChannel = "WEB_ORDERS";
+  assert.equal(await guard.canActivate(request), true);
+  activeChannel = null;
+  await assert.rejects(guard.canActivate(request), ForbiddenException);
+  assert.deepEqual(queries, Array.from({ length: 3 }, () => ({
+    tenantId: "tenant-a",
+    code: { in: channels },
+    isEnabled: true,
+  })));
+});

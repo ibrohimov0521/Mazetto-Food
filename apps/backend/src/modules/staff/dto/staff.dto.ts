@@ -1,3 +1,4 @@
+import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   ArrayUnique,
@@ -5,11 +6,45 @@ import {
   IsBoolean,
   IsDateString,
   IsEmail,
+  IsIn,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from "class-validator";
+
+export class ListStaffDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  branchId?: string;
+
+  @IsOptional()
+  @IsIn(["ACTIVE", "BLOCKED"])
+  status?: "ACTIVE" | "BLOCKED";
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  offset?: number;
+}
 
 export class CreateStaffDto {
   @IsString()

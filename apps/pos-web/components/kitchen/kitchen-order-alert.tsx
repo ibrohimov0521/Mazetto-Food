@@ -24,7 +24,7 @@ export function KitchenOrderAlert() {
   const pathname = usePathname();
   const { isReady, session, user } = useAuth();
   const canMonitor = Boolean(
-    isReady && session && hasPermission(user, "KITCHEN_VIEW"),
+    isReady && session && user?.employeeId && hasPermission(user, "KITCHEN_VIEW"),
   );
   const shouldMonitor = canMonitor && pathname !== "/kitchen";
   const [soundOn, setSoundOn] = useState(true);

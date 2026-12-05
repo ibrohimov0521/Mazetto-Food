@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -31,6 +31,7 @@ import {
   Select,
   TextInput,
 } from "../admin-ui/form";
+import { Pagination } from "../admin-ui/pagination";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
 
@@ -131,90 +132,43 @@ export function AdminStaffPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("ALL");
   const [branchFilter, setBranchFilter] = useState("ALL");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const pageSize = 50;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const canDeleteStaff = hasPermission(user, "STAFF_DELETE");
 
-  /*
-   * `useApiResource` qo'lda yozilgan `try/catch` o'rniga: u javob TARTIBI
-   * qo'riqchisini beradi. Bu yerda filtrlar brauzerda ishlayotgani uchun
-   * poyga ehtimoli kichik, lekin "Qayta urinish" va xato matni endi bitta
-   * joyda va butun panel bilan bir xil.
-   */
-  const {
-    data,
-    isLoading,
-    error,
-    reload: load,
-  } = useApiResource<Staff[]>(
-    () => apiFetch<Staff[]>("/staff"),
-    [],
-    "Xodimlar ro'yxatini yuklab bo'lmadi.",
+  const canFilterByBranch = canSwitchBranch(user) && hasPermission(user, "BRANCH_VIEW");
+  const { data: branchOptions } = useApiResource(
+    () => canFilterByBranch ? apiFetch<Branch[]>("/branches") : Promise.resolve([]),
+    [canFilterByBranch],
+    "Filiallar yuklanmadi.",
   );
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAppliedQuery(query.trim());
+      setOffset(0);
+      setSelectedIds([]);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const { data, isLoading, error, reload: load } = useApiResource(
+    () => {
+      const params = new URLSearchParams({
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (appliedQuery) params.set("search", appliedQuery);
+      if (status !== "ALL") params.set("status", status);
+      if (branchFilter !== "ALL") params.set("branchId", branchFilter);
+      return apiFetch<Staff[]>("/staff?" + params.toString());
+    },
+    [appliedQuery, status, branchFilter, offset],
+    "Xodimlar ro'yxatini yuklab bo'lmadi.",
+  );
   const staff = data ?? [];
-
-  /*
-   * Filial filtri FAQAT global rol uchun. Branch-scoped rol baribir
-   * `/staff` dan o'z filialidagi xodimlarni oladi (serverda
-   * `resolveBranchScope`), ya'ni tanlagich bitta variantdan iborat bo'lardi.
-   *
-   * DIQQAT: `/staff` da `branchId` so'rov parametri YO'Q — u eng yangi 200
-   * yozuvni qaytaradi. Shuning uchun bu filtr ham, qidiruv ham SHU 200
-   * yozuv ichida ishlaydi va yorliq buni aytadi.
-   */
-  const canFilterByBranch = canSwitchBranch(user);
-
-  const branchOptions = useMemo(() => {
-    const map = new Map<string, string>();
-
-    for (const item of staff) {
-      const branch = item.employee?.branch;
-
-      if (branch) {
-        map.set(branch.id, branch.name);
-      }
-    }
-
-    return [...map.entries()].sort((left, right) =>
-      left[1].localeCompare(right[1], "uz"),
-    );
-  }, [staff]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    return staff.filter((item) => {
-      const identity = [
-        item.displayName,
-        item.email,
-        item.phone,
-        item.telegramUserId,
-        item.employee?.telegramUserId,
-        // Kod VA o'zbekcha lavozim bo'yicha qidiriladi: admin "kassir" deb
-        // yozganda ham topilishi kerak, faqat "CASHIER" emas.
-        item.roles
-          .map((role) => `${role.code} ${roleCodeLabel(role.code)}`)
-          .join(" "),
-        item.employee?.employeeCode,
-        item.employee?.branch?.name,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      const matchesStatus =
-        status === "ALL" ||
-        (status === "ACTIVE" && item.isActive) ||
-        (status === "BLOCKED" && !item.isActive);
-      const matchesBranch =
-        branchFilter === "ALL" ||
-        (branchFilter === "GLOBAL" && !item.employee?.branchId) ||
-        item.employee?.branchId === branchFilter;
-
-      return (
-        (!needle || identity.includes(needle)) && matchesStatus && matchesBranch
-      );
-    });
-  }, [branchFilter, query, staff, status]);
 
   const columns: DataTableColumn<Staff>[] = [
     {
@@ -352,7 +306,7 @@ export function AdminStaffPage() {
               ) : null}
             </>
           }
-          description={`${staff.length} ta yozuv yuklandi (eng yangi 200 tasi). Qidiruv va filtrlar shu yozuvlar ichida ishlaydi.`}
+          description="Xodim hisobi, filial va kirish holati"
           title="Xodimlar"
         />
 
@@ -363,6 +317,7 @@ export function AdminStaffPage() {
                 <TextInput
                   {...props}
                   onChange={(event) => setQuery(event.target.value)}
+                  maxLength={160}
                   placeholder="Ism, telefon, email, lavozim yoki kassa kodi"
                   value={query}
                 />
@@ -374,7 +329,11 @@ export function AdminStaffPage() {
               {(props) => (
                 <Select
                   {...props}
-                  onChange={(event) => setStatus(event.target.value)}
+                  onChange={(event) => {
+                    setStatus(event.target.value);
+                    setOffset(0);
+                    setSelectedIds([]);
+                  }}
                   value={status}
                 >
                   <option value="ALL">Barcha holatlar</option>
@@ -390,12 +349,16 @@ export function AdminStaffPage() {
                 {(props) => (
                   <Select
                     {...props}
-                    onChange={(event) => setBranchFilter(event.target.value)}
+                    onChange={(event) => {
+                      setBranchFilter(event.target.value);
+                      setOffset(0);
+                      setSelectedIds([]);
+                    }}
                     value={branchFilter}
                   >
                     <option value="ALL">Barcha filiallar</option>
                     <option value="GLOBAL">Global (filialsiz)</option>
-                    {branchOptions.map(([id, name]) => (
+                    {(branchOptions ?? []).map(({ id, name }) => (
                       <option key={id} value={id}>
                         {name}
                       </option>
@@ -411,6 +374,8 @@ export function AdminStaffPage() {
                 setQuery("");
                 setStatus("ALL");
                 setBranchFilter("ALL");
+                setOffset(0);
+                setSelectedIds([]);
               }}
               variant="ghost"
             >
@@ -431,11 +396,22 @@ export function AdminStaffPage() {
           emptyTitle={hasFilters ? "Mos xodim topilmadi" : "Xodim yo'q"}
           getRowKey={(item) => item.id}
           isLoading={isLoading}
-          rows={filtered}
+          rows={staff}
           selectable={canDeleteStaff}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
           selectionDisabled={(item: Staff) => item.id === user?.id}
+        />
+        <Pagination
+          count={staff.length}
+          isLoading={isLoading}
+          noun="xodim"
+          offset={offset}
+          onOffsetChange={(next) => {
+            setOffset(next);
+            setSelectedIds([]);
+          }}
+          pageSize={pageSize}
         />
       </Card>
 

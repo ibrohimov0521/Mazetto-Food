@@ -154,12 +154,14 @@ export class CustomerAuthService {
     const customer = await this.prisma.customer.upsert({
       where: { tenantId_phone: { tenantId, phone } },
       update: {
+        webVerifiedAt: now,
         ...(dto.name ? { name: dto.name } : {}),
       },
       create: {
         tenantId,
         name: dto.name ?? phone,
         phone,
+        webVerifiedAt: now,
       },
     });
 

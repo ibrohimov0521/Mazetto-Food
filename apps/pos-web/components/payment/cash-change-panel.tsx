@@ -1,10 +1,12 @@
 "use client";
 
 import styles from "../staff/staff.module.css";
+import { useId } from "react";
+import { sanitizeCashInput } from "../../lib/cash-entry.mjs";
 import { formatMoney } from "../../lib/order-display";
 
 export type CashState = {
-  /** Mijoz uzatgan naqd pul. Bo'sh maydon = aniq summa. */
+  /** Kassir kiritgan yoki «Aniq summa» bilan tanlangan naqd pul. */
   received: number;
   /** Mijozga qaytariladigan pul. */
   change: number;
@@ -12,25 +14,25 @@ export type CashState = {
   shortfall: number;
   /** Kiritilgan qiymat son va naqd ulushidan kam emas. */
   valid: boolean;
+  invalidInput?: boolean;
 };
 
 /**
  * Naqd maydonini hisoblab beradi.
  *
- * Bo'sh maydon "aniq summa" deb qaraladi — kassir hech narsa yozmasa ham
- * to'lov qabul qilinadi va qaytim 0 bo'ladi.
+ * Naqd ulushi bo'lsa kassir olgan summasini kiritadi yoki aniq summani tanlaydi.
  */
 export function resolveCash(raw: string, cashDue: number): CashState {
   const trimmed = raw.trim();
 
   if (!trimmed) {
-    return { received: cashDue, change: 0, shortfall: 0, valid: true };
+    return { received: 0, change: 0, shortfall: 0, valid: cashDue === 0 };
   }
 
   const received = Number(trimmed);
 
-  if (!Number.isFinite(received) || received < 0) {
-    return { received: 0, change: 0, shortfall: cashDue, valid: false };
+  if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(received)) {
+    return { received: 0, change: 0, shortfall: 0, valid: false, invalidInput: true };
   }
 
   return {
@@ -62,6 +64,7 @@ export function CashChangePanel({
   cash: CashState;
   disabled?: boolean;
 }) {
+  const feedbackId = useId();
   return (
     <div className={styles.payCash}>
       <label className={styles.field}>
@@ -69,14 +72,19 @@ export function CashChangePanel({
         <input
           className={styles.input}
           inputMode="numeric"
-          type="number"
-          min="0"
-          step="1"
-          placeholder={String(cashDue)}
-          aria-describedby="pay-change-figure"
+          type="text"
+          maxLength={12}
+          pattern="[0-9]*"
+          placeholder="0"
+          aria-describedby={feedbackId}
+          aria-invalid={cash.invalidInput || cash.shortfall > 0}
           disabled={disabled}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            const grouped = /^\d{1,3}([ ,\u00a0\u202f]\d{3})+$/.test(next);
+            onChange(grouped || /^\d*$/.test(next) ? sanitizeCashInput(next) : next);
+          }}
         />
       </label>
       <button
@@ -89,14 +97,22 @@ export function CashChangePanel({
       </button>
       <div
         className={styles.payChange}
-        data-tone={cash.shortfall > 0 ? "short" : "change"}
-        id="pay-change-figure"
+        data-tone={cash.invalidInput || cash.shortfall > 0 ? "short" : "change"}
+        id={feedbackId}
         role="status"
       >
-        <span>{cash.shortfall > 0 ? "Yetishmayapti" : "Qaytim"}</span>
-        <strong>
-          {formatMoney(cash.shortfall > 0 ? cash.shortfall : cash.change)}
-        </strong>
+        {cash.invalidInput ? (
+          <span>Naqd pulni butun musbat summada kiriting.</span>
+        ) : value ? (
+          <>
+            <span>{cash.shortfall > 0 ? "Yetishmayapti" : "Qaytim"}</span>
+            <strong>
+              {formatMoney(cash.shortfall > 0 ? cash.shortfall : cash.change)}
+            </strong>
+          </>
+        ) : (
+          <span>Olingan summani kiriting yoki «Aniq summa»ni bosing.</span>
+        )}
       </div>
     </div>
   );

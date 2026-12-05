@@ -29,10 +29,12 @@ function methodSource(source: string, name: string): string {
 }
 
 test("kitchen queue stays branch-scoped and history is paged without financial or customer data", () => {
-  const active = methodSource(kitchenSource, "listOrdersWithOverflow");
+  const staffQueue = methodSource(kitchenSource, "listOrdersWithOverflow");
+  const active = methodSource(kitchenSource, "listMonitorOrders");
   const history = methodSource(kitchenSource, "listHistory");
 
-  assert.match(active, /this\.requireEmployee\(user\)/);
+  assert.match(staffQueue, /this\.requireEmployee\(user\)/);
+  assert.match(staffQueue, /return this\.listMonitorOrders\(user\)/);
   assert.match(active, /resolveRestaurantScope\(this\.prisma, user\)/);
   assert.match(active, /tenantId: scope\.tenantId/);
   assert.doesNotMatch(active, /createdAt: \{ gte: day\.start, lt: day\.end \}/);

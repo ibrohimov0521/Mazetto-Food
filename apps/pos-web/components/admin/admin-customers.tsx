@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -21,27 +21,6 @@ import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import { useAuth } from "../auth/auth-provider";
 import { useToast } from "../admin-ui/toast";
 
-/*
- * Mijozlar ro'yxati.
- *
- * BU EKRAN FAQAT O'QISH — va bu backend holati, tanlov emas.
- * `apps/backend/src/modules/customers/customers.controller.ts` da admin
- * tomoni uchun faqat `GET /customers` va `GET /customers/statistics` bor.
- * Mijozni bloklash, ma'lumotini tahrirlash, izoh qo'shish yoki bonusni
- * qo'lda o'zgartirish endpoint'i YO'Q (bonus faqat buyurtma oqimida
- * hisoblanadi). Shuning uchun bu yerda hech qanday "saqlash" tugmasi yo'q —
- * ishlamaydigan tugma qo'yish yomonroq bo'lardi. Kerakli endpointlar
- * hisobotda sanab o'tilgan.
- *
- * PII. Telefon raqamlari ro'yxatda qisman yashirilgan. To'liq ko'rish uchun
- * qatordagi tugma bosiladi — ochish harakati ONGLI bo'lishi uchun.
- *
- * SAHIFALASH VA QIDIRUV. `/customers` faqat `limit`/`offset` qabul qiladi;
- * server tomonda qidiruv YO'Q. Shuning uchun qidiruv va kanal filtri
- * BRAUZERDA, faqat joriy sahifa ichida ishlaydi va yorliqlar shuni ochiq
- * aytadi — aks holda foydalanuvchi butun bazada qidiryapman deb o'ylardi.
- */
-
 const pageSize = 50;
 
 type Customer = {
@@ -51,6 +30,7 @@ type Customer = {
   email?: string | null;
   telegramUserId?: string | null;
   telegramLinkedAt?: string | null;
+  channels?: ("WEB" | "TELEGRAM")[];
   bonusBalance: string;
   createdAt: string;
   _count?: { customerOrders: number; favorites: number };
@@ -62,16 +42,33 @@ type CustomerStats = {
   bonusLiability: string;
 };
 
+function customerChannels(customer: Customer): string[] {
+  const channels = customer.channels ?? (customer.telegramUserId ? ["TELEGRAM"] : []);
+  return channels.length
+    ? channels.map((channel) => channel === "WEB" ? "Sayt" : "Telegram")
+    : ["Kanal aniqlanmagan"];
+}
+
 export function AdminCustomersPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const canDelete = hasPermission(user, "CUSTOMER_DELETE");
   const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
   const [channel, setChannel] = useState("");
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<Customer | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAppliedQuery(query.trim());
+      setOffset(0);
+      setSelectedIds([]);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const {
     data,
@@ -79,33 +76,23 @@ export function AdminCustomersPage() {
     error,
     reload: load,
   } = useApiResource(
-    () =>
-      Promise.all([
-        apiFetch<Customer[]>(`/customers?limit=${pageSize}&offset=${offset}`),
+    () => {
+      const params = new URLSearchParams({
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (appliedQuery) params.set("search", appliedQuery);
+      if (channel) params.set("channel", channel);
+      return Promise.all([
+        apiFetch<Customer[]>("/customers?" + params.toString()),
         apiFetch<CustomerStats>("/customers/statistics"),
-      ]),
-    [offset],
+      ]);
+    },
+    [offset, appliedQuery, channel],
     "Mijozlarni yuklab bo'lmadi.",
   );
   const customers = data?.[0] ?? [];
   const stats = data?.[1] ?? null;
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    return customers.filter((customer) => {
-      const identity = [customer.name, customer.phone, customer.email]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      const matchesChannel =
-        !channel ||
-        (channel === "TELEGRAM" && Boolean(customer.telegramUserId)) ||
-        (channel === "WEB" && !customer.telegramUserId);
-
-      return (!needle || identity.includes(needle)) && matchesChannel;
-    });
-  }, [channel, customers, query]);
 
   const hasFilters = Boolean(query.trim() || channel);
 
@@ -191,12 +178,14 @@ export function AdminCustomersPage() {
     {
       key: "channel",
       header: "Kanal",
-      render: (customer) =>
-        customer.telegramUserId ? (
-          <Badge tone="info">Telegram</Badge>
-        ) : (
-          <Badge tone="neutral">Sayt</Badge>
-        ),
+      render: (customer) => {
+        const labels = customerChannels(customer);
+        return (
+          <div className="flex flex-wrap gap-1">
+            {labels.map((label) => <Badge key={label} tone="info">{label}</Badge>)}
+          </div>
+        );
+      },
     },
     {
       key: "orders",
@@ -268,16 +257,6 @@ export function AdminCustomersPage() {
             tone="warning"
             value={formatMoney(stats.bonusLiability)}
           />
-          <InfoBox
-            /*
-             * Bu son FAQAT joriy sahifadan hisoblanadi — serverda kanal
-             * bo'yicha sanoq yo'q. Tavsif buni ochiq aytadi.
-             */
-            description="Faqat shu sahifadagi yozuvlar"
-            icon="send"
-            label="Telegram orqali"
-            value={`${customers.filter((customer) => customer.telegramUserId).length} ta`}
-          />
         </StatGrid>
       ) : null}
 
@@ -294,14 +273,12 @@ export function AdminCustomersPage() {
 
         <FilterBar>
           <div className="min-w-52 flex-1">
-            <FormField
-              hint="Qidiruv faqat shu sahifadagi 50 yozuv ichida ishlaydi"
-              label="Qidirish"
-            >
+            <FormField label="Qidirish">
               {(props) => (
                 <TextInput
                   {...props}
                   onChange={(event) => setQuery(event.target.value)}
+                  maxLength={160}
                   placeholder="Ism, telefon yoki email"
                   value={query}
                 />
@@ -313,12 +290,17 @@ export function AdminCustomersPage() {
               {(props) => (
                 <Select
                   {...props}
-                  onChange={(event) => setChannel(event.target.value)}
+                  onChange={(event) => {
+                    setChannel(event.target.value);
+                    setOffset(0);
+                    setSelectedIds([]);
+                  }}
                   value={channel}
                 >
                   <option value="">Barcha kanallar</option>
                   <option value="TELEGRAM">Telegram</option>
                   <option value="WEB">Sayt</option>
+                  <option value="BOTH">Sayt va Telegram</option>
                 </Select>
               )}
             </FormField>
@@ -328,6 +310,8 @@ export function AdminCustomersPage() {
               onClick={() => {
                 setQuery("");
                 setChannel("");
+                setOffset(0);
+                setSelectedIds([]);
               }}
               variant="ghost"
             >
@@ -341,7 +325,7 @@ export function AdminCustomersPage() {
           columns={columns}
           emptyDescription={
             hasFilters
-              ? "Qidiruv faqat shu sahifada ishlaydi — keyingi sahifaga o'tib ko'ring yoki filtrni tozalang."
+              ? "Boshqa ism, telefon yoki kanal bo'yicha qidiring."
               : "Bu sahifada mijoz yozuvi yo'q."
           }
           emptyIcon={hasFilters ? "search" : "users"}
@@ -361,7 +345,7 @@ export function AdminCustomersPage() {
               onClick={() => setDetail(customer)}
             />
           )}
-          rows={filtered}
+          rows={customers}
         />
 
         <Pagination
@@ -369,9 +353,12 @@ export function AdminCustomersPage() {
           isLoading={isLoading}
           noun="mijoz"
           offset={offset}
-          onOffsetChange={setOffset}
+          onOffsetChange={(next) => {
+            setOffset(next);
+            setSelectedIds([]);
+          }}
           pageSize={pageSize}
-          {...(stats ? { total: stats.customers } : {})}
+          {...(stats && !hasFilters ? { total: stats.customers } : {})}
         />
       </Card>
 
@@ -387,7 +374,7 @@ export function AdminCustomersPage() {
             <DetailRow label="Email" value={detail.email ?? "Kiritilmagan"} />
             <DetailRow
               label="Kanal"
-              value={detail.telegramUserId ? "Telegram" : "Sayt"}
+              value={customerChannels(detail).join(" · ")}
             />
             {detail.telegramLinkedAt ? (
               <DetailRow
