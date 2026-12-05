@@ -14,17 +14,17 @@ Var MAZETTO_RETRY_INSTALL_DIR
 ; installation's own volume can recover updates when those drives differ.
 Function MAZETTO_RetryFailedUninstall
   Pop $MAZETTO_RETRY_INSTALL_DIR
-  ${if} $R0 != 0
-    ${if} $MAZETTO_RETRY_INSTALL_DIR == ""
+  ${If} $R0 != 0
+    ${If} $MAZETTO_RETRY_INSTALL_DIR == ""
       MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop joylashuvi topilmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
-    ${ifNot} ${FileExists} "$PLUGINSDIR\old-uninstaller.exe"
+    ${EndIf}
+    ${IfNot} ${FileExists} "$PLUGINSDIR\old-uninstaller.exe"
       MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop o'chirgichi ishga tushmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
+    ${EndIf}
 
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Eski dastur fayllari odatdagi usulda yangilanmadi (xato $R0). Shu diskda xavfsiz qayta urinib ko'rilsinmi? Sozlamalar saqlanadi." /SD IDCANCEL IDRETRY mazetto_retry_same_volume
     SetErrorLevel 2
@@ -32,24 +32,24 @@ Function MAZETTO_RetryFailedUninstall
 
   mazetto_retry_same_volume:
     ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R7
-    ${if} $R7 == 0
+    ${If} $R7 == 0
       MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop hali ishlayapti. Uni yoping va o'rnatishni qayta boshlang."
       SetErrorLevel 2
       Quit
-    ${endif}
-    ${if} $R7 != 603
+    ${EndIf}
+    ${If} $R7 != 603
       MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop holatini tekshirib bo'lmadi. O'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
+    ${EndIf}
 
     ClearErrors
     GetFullPathName $R2 "$MAZETTO_RETRY_INSTALL_DIR\.."
-    ${if} ${Errors}
+    ${If} ${Errors}
       MessageBox MB_OK|MB_ICONEXCLAMATION "Xavfsiz yangilash yo'li tayyorlanmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
+    ${EndIf}
 
     ReadEnvStr $R3 "TEMP"
     ReadEnvStr $R4 "TMP"
@@ -57,8 +57,8 @@ Function MAZETTO_RetryFailedUninstall
     Pop $R5
     System::Call 'kernel32::SetEnvironmentVariableW(w "TMP", w "$R2") i .s'
     Pop $R6
-    ${if} $R5 == 0
-    ${orIf} $R6 == 0
+    ${If} $R5 == 0
+    ${OrIf} $R6 == 0
       System::Call 'kernel32::SetEnvironmentVariableW(w "TEMP", w "$R3") i .s'
       Pop $R5
       System::Call 'kernel32::SetEnvironmentVariableW(w "TMP", w "$R4") i .s'
@@ -66,14 +66,14 @@ Function MAZETTO_RetryFailedUninstall
       MessageBox MB_OK|MB_ICONEXCLAMATION "Xavfsiz yangilash yo'li tayyorlanmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
+    ${EndIf}
 
     DetailPrint "Retrying the previous MAZETTO Desktop uninstaller on its installation volume."
     ClearErrors
     ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$MAZETTO_RETRY_INSTALL_DIR' $R0
-    ${if} ${Errors}
+    ${If} ${Errors}
       StrCpy $R0 "launch-failed"
-    ${endif}
+    ${EndIf}
 
     System::Call 'kernel32::SetEnvironmentVariableW(w "TEMP", w "$R3") i .s'
     Pop $R5
@@ -81,14 +81,14 @@ Function MAZETTO_RetryFailedUninstall
     Pop $R6
     ClearErrors
 
-    ${if} $R0 != 0
+    ${If} $R0 != 0
       DetailPrint "Same-volume uninstall retry failed with code $R0."
       MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop fayllarini yangilab bo'lmadi (xato $R0). Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
-    ${endif}
+    ${EndIf}
     DetailPrint "Previous MAZETTO Desktop files were removed successfully on retry."
-  ${endif}
+  ${EndIf}
 FunctionEnd
 
 !macro customCheckAppRunning
@@ -151,11 +151,11 @@ FunctionEnd
 !macroend
 
 !macro customUnInstallCheck
-  ${if} $installMode == "CurrentUser"
+  ${If} $installMode == "CurrentUser"
     Push "$MAZETTO_USER_INSTALL_DIR"
-  ${else}
+  ${Else}
     Push "$MAZETTO_MACHINE_INSTALL_DIR"
-  ${endif}
+  ${EndIf}
   Call MAZETTO_RetryFailedUninstall
 !macroend
 
