@@ -1,5 +1,90 @@
 ; Older Windows packages can fail during silent uninstall after Desktop exits.
 ; Preserve affected default per-user installs and replace their program files in place.
+!ifndef BUILD_UNINSTALLER
+Var MAZETTO_PREVIOUS_INSTALL_DIR
+
+; electron-builder's normal retry uses the system TEMP drive. A second retry on the old
+; installation's own volume can recover updates when those drives differ.
+!macro retryFailedUninstall INSTALL_DIR RETRY_LABEL
+  ${If} $R0 != 0
+    StrCpy $R1 "${INSTALL_DIR}"
+    ${If} $R1 == ""
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop joylashuvi topilmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    ${IfNot} ${FileExists} "$PLUGINSDIR\old-uninstaller.exe"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop o'chirgichi ishga tushmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Eski dastur fayllari odatdagi usulda yangilanmadi (xato $R0). Shu diskda xavfsiz qayta urinib ko'rilsinmi? Sozlamalar saqlanadi." /SD IDCANCEL IDRETRY ${RETRY_LABEL}
+    SetErrorLevel 2
+    Quit
+
+  ${RETRY_LABEL}:
+    ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R7
+    ${If} $R7 == 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop hali ishlayapti. Uni yoping va o'rnatishni qayta boshlang."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    ${If} $R7 != 603
+      MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop holatini tekshirib bo'lmadi. O'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+
+    ClearErrors
+    GetFullPathName $R2 "$R1\.."
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Xavfsiz yangilash yo'li tayyorlanmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+
+    ReadEnvStr $R3 "TEMP"
+    ReadEnvStr $R4 "TMP"
+    System::Call 'kernel32::SetEnvironmentVariableW(w "TEMP", w "$R2") i .s'
+    Pop $R5
+    System::Call 'kernel32::SetEnvironmentVariableW(w "TMP", w "$R2") i .s'
+    Pop $R6
+    ${If} $R5 == 0
+    ${OrIf} $R6 == 0
+      System::Call 'kernel32::SetEnvironmentVariableW(w "TEMP", w "$R3") i .s'
+      Pop $R5
+      System::Call 'kernel32::SetEnvironmentVariableW(w "TMP", w "$R4") i .s'
+      Pop $R6
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Xavfsiz yangilash yo'li tayyorlanmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+
+    DetailPrint "Retrying the previous MAZETTO Desktop uninstaller on its installation volume."
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$R1' $R0
+    ${If} ${Errors}
+      StrCpy $R0 "launch-failed"
+    ${EndIf}
+
+    System::Call 'kernel32::SetEnvironmentVariableW(w "TEMP", w "$R3") i .s'
+    Pop $R5
+    System::Call 'kernel32::SetEnvironmentVariableW(w "TMP", w "$R4") i .s'
+    Pop $R6
+    ClearErrors
+
+    ${If} $R0 != 0
+      DetailPrint "Same-volume uninstall retry failed with code $R0."
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop fayllarini yangilab bo'lmadi (xato $R0). Sozlamalar saqlanadi, o'rnatish to'xtatildi."
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    DetailPrint "Previous MAZETTO Desktop files were removed successfully on retry."
+  ${EndIf}
+!macroend
+!endif
+
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
   ${While} $R6 == 0
@@ -15,6 +100,7 @@
   ${EndIf}
 
   !ifndef BUILD_UNINSTALLER
+    ReadRegStr $MAZETTO_PREVIOUS_INSTALL_DIR SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     ReadRegStr $R6 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     ReadRegStr $R7 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     ${If} $installMode == "CurrentUser"
@@ -58,3 +144,9 @@
     ${EndIf}
   !endif
 !macroend
+
+!ifndef BUILD_UNINSTALLER
+!macro customUnInstallCheck
+  !insertmacro retryFailedUninstall "$MAZETTO_PREVIOUS_INSTALL_DIR" mazetto_retry_same_volume
+!macroend
+!endif
