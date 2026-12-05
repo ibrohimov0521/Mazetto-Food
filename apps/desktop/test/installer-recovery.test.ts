@@ -32,9 +32,11 @@ test("retry restores TEMP and TMP and stops safely on failure", () => {
   const execPosition = retry.indexOf("ExecWait");
   const restoreTempPosition = retry.indexOf(
     'SetEnvironmentVariableW(w "TEMP", w "$R3")',
+    execPosition,
   );
   const restoreTmpPosition = retry.indexOf(
     'SetEnvironmentVariableW(w "TMP", w "$R4")',
+    execPosition,
   );
   const failedRetryPosition = retry.indexOf(
     "Same-volume uninstall retry failed",
