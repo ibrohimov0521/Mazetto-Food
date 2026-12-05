@@ -1,3 +1,4 @@
+export { CatalogCategoryIcon, type CatalogMiniCategory } from "./catalog-category-icon";
 export { Badge, type BadgeTone } from "./badge";
 export {
   Button,

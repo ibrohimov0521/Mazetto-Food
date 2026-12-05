@@ -1,3 +1,5 @@
+import type { CatalogMiniCategory } from "../../../packages/ui/src/catalog-category-icon";
+
 export type Branch = {
   id: string;
   code?: string;
@@ -24,6 +26,7 @@ export type Category = {
   name: string;
   description?: string | null;
   imageUrl?: string | null;
+  miniCategories?: CatalogMiniCategory[];
 };
 
 export type ProductVariant = {
@@ -51,6 +54,7 @@ export type Product = {
   id: string;
   code?: string;
   categoryId: string;
+  miniCategoryId?: string | null;
   name: string;
   description?: string | null;
   imageUrl?: string | null;

@@ -17,6 +17,7 @@ import {
   CreateCategoryDto,
   CreateModifierDto,
   CreateProductDto,
+  MiniCategoryDto,
   UpdateCategoryDto,
   UpdateModifierDto,
   UpdateProductDto,
@@ -58,6 +59,32 @@ export class MenuController {
   @Permissions(PERMISSIONS.MENU_DELETE)
   deleteCategory(@Param("id") id: string) {
     return this.menuService.deleteCategory(id);
+  }
+
+  @Post("categories/:categoryId/mini-categories")
+  @Permissions(PERMISSIONS.MENU_CREATE)
+  createMiniCategory(@Param("categoryId") categoryId: string, @Body() dto: MiniCategoryDto) {
+    return this.menuService.createMiniCategory(categoryId, dto);
+  }
+
+  @Patch("categories/:categoryId/mini-categories/:id")
+  @Permissions(PERMISSIONS.MENU_EDIT)
+  updateMiniCategory(
+    @Param("categoryId") categoryId: string,
+    @Param("id") id: string,
+    @Body() dto: MiniCategoryDto,
+  ) {
+    return this.menuService.updateMiniCategory(categoryId, id, dto);
+  }
+
+  @Delete("categories/:categoryId/mini-categories/:id")
+  @Permissions(PERMISSIONS.MENU_DELETE)
+  deleteMiniCategory(
+    @Param("categoryId") categoryId: string,
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.menuService.deleteMiniCategory(categoryId, id, user);
   }
 
   @Get("products")

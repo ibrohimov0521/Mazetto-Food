@@ -79,6 +79,10 @@ export class CustomersService {
         description: true,
         imageUrl: true,
         sortOrder: true,
+        miniCategories: {
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: { id: true, name: true, icon: true },
+        },
       },
     });
   }

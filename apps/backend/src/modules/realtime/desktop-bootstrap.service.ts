@@ -176,6 +176,10 @@ export class RealtimeBootstrapService {
                     description: true,
                     imageUrl: true,
                     sortOrder: true,
+                    miniCategories: {
+                      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+                      select: { id: true, name: true, icon: true },
+                    },
                   },
                 })
               : [],
@@ -192,6 +196,7 @@ export class RealtimeBootstrapService {
                     id: true,
                     branchId: true,
                     categoryId: true,
+                    miniCategoryId: true,
                     code: true,
                     name: true,
                     description: true,

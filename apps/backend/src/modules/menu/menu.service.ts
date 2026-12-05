@@ -17,6 +17,7 @@ import type {
   CreateCategoryDto,
   CreateModifierDto,
   CreateProductDto,
+  MiniCategoryDto,
   UpdateCategoryDto,
   UpdateModifierDto,
   UpdateProductDto,
@@ -112,6 +113,16 @@ export class MenuService {
         imageUrl: true,
         isActive: true,
         sortOrder: true,
+        miniCategories: {
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: {
+            id: true,
+            icon: true,
+            name: true,
+            sortOrder: true,
+            _count: { select: { products: true } },
+          },
+        },
         _count: {
           select: {
             products: true,
@@ -139,6 +150,7 @@ export class MenuService {
         id: true,
         branchId: true,
         categoryId: true,
+        miniCategoryId: true,
         code: true,
         name: true,
         description: true,
@@ -228,6 +240,7 @@ export class MenuService {
         id: true,
         branchId: true,
         categoryId: true,
+        miniCategoryId: true,
         code: true,
         name: true,
         description: true,
@@ -478,6 +491,79 @@ export class MenuService {
     return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
 
+  async createMiniCategory(categoryId: string, dto: MiniCategoryDto) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    await this.assertDrinkCategory(categoryId, tenantId);
+    return this.prisma.miniCategory.create({
+      data: { categoryId, name: this.miniCategoryName(dto.name), sortOrder: dto.sortOrder },
+    });
+  }
+
+  async updateMiniCategory(categoryId: string, id: string, dto: MiniCategoryDto) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    await this.assertDrinkCategory(categoryId, tenantId);
+    const result = await this.prisma.miniCategory.updateMany({
+      where: { id, categoryId },
+      data: { name: this.miniCategoryName(dto.name), sortOrder: dto.sortOrder },
+    });
+    if (!result.count) throw new NotFoundException("Mini kategoriya topilmadi");
+    return { updated: true };
+  }
+
+  async deleteMiniCategory(categoryId: string, id: string, user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    await this.assertDrinkCategory(categoryId, tenantId);
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.miniCategory.deleteMany({ where: { id, categoryId } });
+      if (!result.count) throw new NotFoundException("Mini kategoriya topilmadi");
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "MENU_MINI_CATEGORY_DELETED",
+        entity: "MiniCategory",
+        entityId: id,
+        metadata: { categoryId },
+      });
+      return { deleted: true };
+    });
+  }
+
+  private async assertDrinkCategory(categoryId: string, tenantId: string) {
+    const category = await this.prisma.category.findFirst({
+      where: {
+        id: categoryId,
+        code: "DRINKS",
+        OR: [{ branchId: null }, { branch: { tenantId } }],
+      },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new BadRequestException("Mini kategoriyalar ichimliklar bo'limiga qo'shiladi");
+    }
+  }
+
+  private miniCategoryName(value: string) {
+    const name = value.trim();
+    if (!name || /^(barchasi|все)$/iu.test(name)) {
+      throw new BadRequestException("Mini kategoriya uchun boshqa nom kiriting");
+    }
+    return name;
+  }
+
+  private async assertMiniCategory(
+    tx: Prisma.TransactionClient,
+    categoryId: string,
+    miniCategoryId: string,
+  ) {
+    const miniCategory = await tx.miniCategory.findFirst({
+      where: { id: miniCategoryId, categoryId },
+      select: { id: true },
+    });
+    if (!miniCategory) {
+      throw new BadRequestException("Mini kategoriya tanlangan kategoriyaga tegishli emas");
+    }
+  }
+
   async createProduct(dto: CreateProductDto) {
     await this.assertSingleTenantCatalog();
     assertUniqueProductModifiers(dto.modifiers);
@@ -491,10 +577,14 @@ export class MenuService {
     const sellingPrice = new Prisma.Decimal(defaultVariant?.price ?? 0);
 
     const product = await this.prisma.$transaction(async (tx) => {
+      if (dto.miniCategoryId) {
+        await this.assertMiniCategory(tx, dto.categoryId, dto.miniCategoryId);
+      }
       const product = await tx.product.create({
         data: {
           branchId: dto.branchId ?? null,
           categoryId: dto.categoryId,
+          miniCategoryId: dto.miniCategoryId || null,
           code: this.createCode(dto.name),
           name: dto.name,
           description: dto.description ?? null,
@@ -563,6 +653,7 @@ export class MenuService {
       select: {
         id: true,
         isCombo: true,
+        categoryId: true,
         _count: { select: { bundleItems: true } },
       },
     });
@@ -579,9 +670,23 @@ export class MenuService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (dto.miniCategoryId) {
+        await this.assertMiniCategory(
+          tx,
+          dto.categoryId ?? existingProduct.categoryId,
+          dto.miniCategoryId,
+        );
+      }
+      const categoryChanged =
+        dto.categoryId !== undefined && dto.categoryId !== existingProduct.categoryId;
       await tx.product.update({
-        where: { id },
+        where: dto.categoryId !== undefined || dto.miniCategoryId !== undefined
+          ? { id, categoryId: existingProduct.categoryId }
+          : { id },
         data: {
+          ...(dto.miniCategoryId !== undefined || categoryChanged
+            ? { miniCategoryId: dto.miniCategoryId || null }
+            : {}),
           ...(dto.categoryId !== undefined
             ? { categoryId: dto.categoryId }
             : {}),

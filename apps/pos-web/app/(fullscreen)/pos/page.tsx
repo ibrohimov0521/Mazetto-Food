@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
 import {
   ArrowRight,
   Banknote,
@@ -65,6 +66,7 @@ type Modifier = {
 type Product = {
   id: string;
   categoryId: string;
+  miniCategoryId?: string | null;
   name: string;
   imageUrl?: string | null;
   sellingPrice: string;
@@ -85,7 +87,7 @@ type PosTable = {
 };
 type Catalog = {
   branchId: string;
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; code?: string; miniCategories?: CatalogMiniCategory[] }[];
   products: Product[];
   /*
    * Server filialning sozlangan usullarini qaytaradi. Eski server
@@ -156,6 +158,16 @@ function PosTerminal() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [categoryId, setCategoryId] = useState("ALL");
+  const [miniCategoryId, setMiniCategoryId] = useState("");
+  const miniCategories = catalog?.categories.find((category) => category.id === categoryId)?.miniCategories;
+  const activeMiniCategoryId = miniCategories?.some((item) => item.id === miniCategoryId)
+    ? miniCategoryId
+    : "";
+
+  function selectCategory(id: string) {
+    setCategoryId(id);
+    setMiniCategoryId("");
+  }
   const [query, setQuery] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -335,9 +347,10 @@ function PosTerminal() {
     return (catalog?.products ?? []).filter(
       (product) =>
         (categoryId === "ALL" || product.categoryId === categoryId) &&
+        (!activeMiniCategoryId || product.miniCategoryId === activeMiniCategoryId) &&
         (!normalized || product.name.toLowerCase().includes(normalized)),
     );
-  }, [categoryId, catalog, query]);
+  }, [activeMiniCategoryId, categoryId, catalog, query]);
   const total = cart.reduce((sum, line) => sum + lineTotal(line), 0);
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const received = Number(cashReceived || 0);
@@ -886,7 +899,7 @@ function PosTerminal() {
             >
               <button
                 aria-pressed={categoryId === "ALL"}
-                onClick={() => setCategoryId("ALL")}
+                onClick={() => selectCategory("ALL")}
                 type="button"
               >
                 Barchasi
@@ -895,13 +908,28 @@ function PosTerminal() {
                 <button
                   key={category.id}
                   aria-pressed={categoryId === category.id}
-                  onClick={() => setCategoryId(category.id)}
+                  onClick={() => selectCategory(category.id)}
                   type="button"
                 >
+                  <CatalogCategoryIcon code={category.code} />
                   {category.name}
                 </button>
               ))}
             </nav>
+            {miniCategories?.length ? (
+              <nav className={styles.categoryNav} aria-label="Ichimlik turlari">
+                <button type="button" aria-pressed={!activeMiniCategoryId} onClick={() => setMiniCategoryId("")}>
+                  Barchasi
+                </button>
+                {miniCategories.map((item) => (
+                  <button type="button" key={item.id} aria-pressed={activeMiniCategoryId === item.id}
+                    onClick={() => setMiniCategoryId(item.id)}>
+                    <CatalogCategoryIcon code={item.icon} />
+                    {item.name}
+                  </button>
+                ))}
+              </nav>
+            ) : null}
             {filteredProducts.length ? (
               <div className={styles.productGrid}>
                 {filteredProducts.map((product, index) => (

@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogCategoryIcon } from "@mazetto/ui";
+import { AdminMiniCategories, type MiniCategory } from "./admin-mini-categories";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
@@ -57,6 +59,7 @@ type Category = {
   sortOrder: number;
   _count?: { products: number; children?: number };
   depth?: number;
+  miniCategories?: MiniCategory[];
 };
 
 type CategoryDraft = {
@@ -89,6 +92,7 @@ export function AdminCategoriesPage() {
   const [draft, setDraft] = useState<CategoryDraft>(emptyDraft);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [miniCategoryParentId, setMiniCategoryParentId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const canCreate = hasPermission(user, "MENU_CREATE");
@@ -147,6 +151,7 @@ export function AdminCategoriesPage() {
     }
     return rows;
   }, [categories, categoryById]);
+  const miniCategoryParent = miniCategoryParentId ? categoryById.get(miniCategoryParentId) : undefined;
   const isFormOpen = isCreating || editing !== null;
 
   // Oyna yopilganda xato belgilari qolib ketmasin.
@@ -334,7 +339,10 @@ export function AdminCategoriesPage() {
           className="min-w-0"
           style={{ paddingLeft: `${Math.min(category.depth ?? 0, 4) * 16}px` }}
         >
-          <p className="truncate font-semibold text-mz-text">{category.name}</p>
+          <p className="flex min-w-0 items-center gap-2 font-semibold text-mz-text">
+            <CatalogCategoryIcon code={category.code} className="shrink-0" />
+            <span className="truncate">{category.name}</span>
+          </p>
           <p className="truncate text-[13px] text-mz-text-muted">
             {category.depth ? "Quyi bo'lim · " : ""}
             {category.code}
@@ -391,6 +399,11 @@ export function AdminCategoriesPage() {
 
   return (
     <div className="grid gap-4">
+      {miniCategoryParent ? (
+        <AdminMiniCategories key={miniCategoryParent.id} category={miniCategoryParent}
+          canCreate={canCreate} canEdit={canEdit} canDelete={canArchive}
+          onClose={() => setMiniCategoryParentId(null)} onChange={load} />
+      ) : null}
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
       <Card>
@@ -454,6 +467,11 @@ export function AdminCategoriesPage() {
               >
                 Mahsulotlar
               </ButtonLink>
+              {category.code === "DRINKS" ? (
+                <Button size="sm" variant="ghost" onClick={() => setMiniCategoryParentId(category.id)}>
+                  Mini kategoriyalar
+                </Button>
+              ) : null}
               {canEdit || canArchive ? (
                 <>
                     {canEdit ? (
