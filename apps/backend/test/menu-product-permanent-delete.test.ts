@@ -135,7 +135,7 @@ test("custom product without business history is deleted with its cart rows and 
   });
 });
 
-test("product with order history is protected from permanent deletion", async () => {
+test("product with order history can be permanently deleted", async () => {
   const { service, calls } = makeService({
     products: [
       {
@@ -147,17 +147,14 @@ test("product with order history is protected from permanent deletion", async ()
     ],
   });
 
-  await assert.rejects(
-    service.permanentlyDeleteProducts(["custom-a"], actor),
-    (error: unknown) =>
-      error instanceof BadRequestException && /buyurtma/.test(error.message),
-  );
-  assert.equal(calls.cartDeletes.length, 0);
-  assert.equal(calls.productDeletes.length, 0);
-  assert.equal(calls.audit.length, 0);
+  const result = await service.permanentlyDeleteProducts(["custom-a"], actor);
+
+  assert.deepEqual(result, { deleted: true, count: 1, ids: ["custom-a"] });
+  assert.equal(calls.productDeletes.length, 1);
+  assert.equal(calls.audit.length, 1);
 });
 
-test("canonical products cannot be permanently deleted", async () => {
+test("standard catalog products can be permanently deleted", async () => {
   const { service, calls } = makeService({
     products: [
       {
@@ -169,16 +166,14 @@ test("canonical products cannot be permanently deleted", async () => {
     ],
   });
 
-  await assert.rejects(
-    service.permanentlyDeleteProducts(["canonical-a"], actor),
-    (error: unknown) =>
-      error instanceof BadRequestException && /standart/.test(error.message),
-  );
-  assert.equal(calls.cartDeletes.length, 0);
-  assert.equal(calls.productDeletes.length, 0);
+  const result = await service.permanentlyDeleteProducts(["canonical-a"], actor);
+
+  assert.deepEqual(result, { deleted: true, count: 1, ids: ["canonical-a"] });
+  assert.deepEqual(calls.productDeletes, [{ where: { id: "canonical-a" } }]);
+  assert.equal(calls.audit.length, 1);
 });
 
-test("bulk deletion is atomic when any selected product has protected references", async () => {
+test("bulk deletion accepts products with historical references", async () => {
   const { service, calls } = makeService({
     products: [
       {
@@ -196,17 +191,21 @@ test("bulk deletion is atomic when any selected product has protected references
     ],
   });
 
-  await assert.rejects(
-    service.permanentlyDeleteProducts(["custom-a", "custom-b"], actor),
-    (error: unknown) =>
-      error instanceof BadRequestException && /sevimlisi/.test(error.message),
+  const result = await service.permanentlyDeleteProducts(
+    ["custom-a", "custom-b"],
+    actor,
   );
-  assert.equal(calls.cartDeletes.length, 0);
-  assert.equal(calls.productDeletes.length, 0);
-  assert.equal(calls.audit.length, 0);
+
+  assert.deepEqual(result, {
+    deleted: true,
+    count: 2,
+    ids: ["custom-a", "custom-b"],
+  });
+  assert.equal(calls.productDeletes.length, 2);
+  assert.equal(calls.audit.length, 2);
 });
 
-test("variant recipe or historical order prevents product deletion", async () => {
+test("variant recipe and historical order references do not block deletion", async () => {
   const { service, calls } = makeService({
     variants: [
       {
@@ -218,12 +217,10 @@ test("variant recipe or historical order prevents product deletion", async () =>
     ],
   });
 
-  await assert.rejects(
-    service.permanentlyDeleteProducts(["custom-a"], actor),
-    (error: unknown) =>
-      error instanceof BadRequestException && /retsept/.test(error.message),
-  );
-  assert.equal(calls.productDeletes.length, 0);
+  const result = await service.permanentlyDeleteProducts(["custom-a"], actor);
+
+  assert.deepEqual(result, { deleted: true, count: 1, ids: ["custom-a"] });
+  assert.equal(calls.productDeletes.length, 1);
 });
 
 test("category deletion refuses to cascade through its products", async () => {
@@ -249,7 +246,7 @@ for (const relation of [
   "branchAvailabilities",
 ]) {
   test(
-    "product with " + relation + " is protected from permanent deletion",
+    "product with " + relation + " can be permanently deleted",
     async () => {
       const { service, calls } = makeService({
         products: [
@@ -262,20 +259,18 @@ for (const relation of [
         ],
       });
 
-      await assert.rejects(
-        service.permanentlyDeleteProducts(["custom-a"], actor),
-        (error: unknown) => error instanceof BadRequestException,
-      );
-      assert.equal(calls.cartDeletes.length, 0);
-      assert.equal(calls.productDeletes.length, 0);
-      assert.equal(calls.audit.length, 0);
+      const result = await service.permanentlyDeleteProducts(["custom-a"], actor);
+
+      assert.deepEqual(result, { deleted: true, count: 1, ids: ["custom-a"] });
+      assert.equal(calls.productDeletes.length, 1);
+      assert.equal(calls.audit.length, 1);
     },
   );
 }
 
 for (const relation of ["orderItems", "priceHistory"]) {
   test(
-    "variant with " + relation + " is protected from permanent deletion",
+    "variant with " + relation + " can be permanently deleted",
     async () => {
       const { service, calls } = makeService({
         variants: [
@@ -291,11 +286,10 @@ for (const relation of ["orderItems", "priceHistory"]) {
         ],
       });
 
-      await assert.rejects(
-        service.permanentlyDeleteProducts(["custom-a"], actor),
-        (error: unknown) => error instanceof BadRequestException,
-      );
-      assert.equal(calls.productDeletes.length, 0);
+      const result = await service.permanentlyDeleteProducts(["custom-a"], actor);
+
+      assert.deepEqual(result, { deleted: true, count: 1, ids: ["custom-a"] });
+      assert.equal(calls.productDeletes.length, 1);
     },
   );
 }
