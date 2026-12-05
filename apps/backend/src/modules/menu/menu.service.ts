@@ -811,8 +811,8 @@ export class MenuService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Bound SQL parameters plus row locks prevent references from appearing
-      // between the dependency check and permanent deletion.
+      // Lock products and variants so concurrent cart or order writes cannot
+      // race the permanent deletion.
       await tx.$queryRawUnsafe(
         "SELECT id FROM products WHERE id = ANY($1::text[]) FOR UPDATE",
         uniqueIds,
@@ -824,86 +824,14 @@ export class MenuService {
 
       const products = await tx.product.findMany({
         where: { id: { in: uniqueIds } },
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          _count: {
-            select: {
-              orderItems: true,
-              priceHistory: true,
-              favorites: true,
-              usedInBundles: true,
-              bundleItems: true,
-              heroSlides: true,
-              promotions: true,
-              branchAvailabilities: true,
-            },
-          },
-        },
+        select: { id: true, code: true, name: true },
       });
       if (products.length !== uniqueIds.length) {
         throw new NotFoundException("Tanlangan mahsulotlarning biri topilmadi");
       }
 
-      const nonCustom = products.find(
-        (product) => this.getCatalogVisibility(product.code) !== "CUSTOM",
-      );
-      if (nonCustom) {
-        throw new BadRequestException(
-          "“" +
-            nonCustom.name +
-            "” standart yoki legacy katalog mahsuloti. Uni butunlay o'chirib bo'lmaydi; menyudan yashiring.",
-        );
-      }
-
-      const variants = await tx.productVariant.findMany({
-        where: { productId: { in: uniqueIds } },
-        select: {
-          id: true,
-          productId: true,
-          _count: { select: { orderItems: true, priceHistory: true } },
-          recipe: { select: { id: true } },
-        },
-      });
-      const blockedProduct = products.find((product) => {
-        const counts = product._count;
-        return (
-          counts.orderItems ||
-          counts.priceHistory ||
-          counts.favorites ||
-          counts.usedInBundles ||
-          counts.bundleItems ||
-          counts.heroSlides ||
-          counts.promotions ||
-          counts.branchAvailabilities
-        );
-      });
-      const blockedVariant = variants.find(
-        (variant) =>
-          variant._count.orderItems ||
-          variant._count.priceHistory ||
-          variant.recipe,
-      );
-      if (blockedProduct || blockedVariant) {
-        const blockedId =
-          blockedProduct?.id ??
-          variants.find(
-            (variant) =>
-              variant._count.orderItems ||
-              variant._count.priceHistory ||
-              variant.recipe,
-          )?.productId;
-        const name =
-          products.find((product) => product.id === blockedId)?.name ??
-          "Mahsulot";
-        throw new BadRequestException(
-          "“" +
-            name +
-            "” buyurtma, narx tarixi, retsept, filial sozlamasi, mijoz sevimlisi, reklama yoki set bilan bog'langan. Ma'lumot tarixini saqlash uchun mahsulotni menyudan yashiring.",
-        );
-      }
-
+      // Database relations remove product-owned configuration and detach
+      // optional catalog links. Historical order-item snapshots stay intact.
       const deletedIds: string[] = [];
       for (const product of products) {
         const removedCartItems = await tx.cartItem.deleteMany({

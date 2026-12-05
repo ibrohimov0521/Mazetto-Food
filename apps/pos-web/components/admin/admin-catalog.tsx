@@ -393,9 +393,6 @@ export function AdminProductsPage() {
           selectable={canArchive}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
-          selectionDisabled={(product: Product) =>
-            product.catalogVisibility !== "CUSTOM"
-          }
           rowActions={(product: Product) => (
             <>
               {/*
@@ -426,7 +423,7 @@ export function AdminProductsPage() {
                   />
                 )
               ) : null}
-              {canArchive && product.catalogVisibility === "CUSTOM" ? (
+              {canArchive ? (
                 <RowAction
                   icon="trash"
                   label={`${product.name} — butunlay o'chirish`}
@@ -444,7 +441,7 @@ export function AdminProductsPage() {
           pending?.mode === "archive"
             ? "Mahsulot o'chirilmaydi — menyudan chiqadi va mijoz saytida ko'rinmay qoladi. Buyurtma tarixi saqlanadi, keyin qaytarish mumkin."
             : pending?.mode === "delete"
-              ? "Mahsulot serverdagi katalogdan butunlay o'chadi; faol savatlardagi qatori ham olinadi. Buyurtma tarixi, narx tarixi, retsept, filial sozlamasi, mijoz sevimlisi, reklama yoki boshqa setga bog'langan bo'lsa, tizim o'chirishni bloklaydi. Oddiy yashirish uchun ko'z belgisini tanlang."
+              ? "Mahsulot katalogdan butunlay o'chadi. Eski buyurtma va cheklarda nomi, varianti, miqdori va narxi saqlanadi. Variantlar, narx tarixi, retsept, filial sozlamalari va sevimli bog'lanishlar o'chadi; faol savatdagi qatorlar olib tashlanadi. Reklama va setlardagi bevosita mahsulot bog'lanishi uziladi, set tarkibidagi matn esa saqlanishi mumkin. Bu amalni paneldan qaytarib bo'lmaydi."
               : "Mahsulot menyuga qaytadi va mijoz saytida darhol ko'rinadi."
         }
         footer={
