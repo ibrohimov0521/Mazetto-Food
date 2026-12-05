@@ -5,7 +5,6 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
-import { BrandBotanical } from "./brand-botanical";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import { House, Moon, ReceiptText, ShoppingBag, Sun, UserRound, UtensilsCrossed } from "lucide-react";
@@ -52,10 +51,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <div className="mf-route-content">
-          <BrandBotanical />
-          {children}
-        </div>
+        <div className="mf-route-content">{children}</div>
         {!isCheckout ? (
           <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
             <div className="mf-bottom-nav-items">
