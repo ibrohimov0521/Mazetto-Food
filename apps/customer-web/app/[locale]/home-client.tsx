@@ -257,12 +257,12 @@ function ProductSection({ products, title, eager = false }: { products: Product[
   }
 
   return (
-    <MotionDiv {...sectionMotion} className="mf-home-products pb-7">
+    <MotionDiv {...sectionMotion} className="mf-home-products mf-catalog-inset pb-7">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="mf-section-heading">{title}</h2>
         <Link className="pressable mf-section-link inline-flex min-h-10 items-center text-sm font-semibold" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>
       </div>
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
         {products.map((product, index) => <ProductCard compact eager={eager && index < 4} key={product.id} product={product} />)}
       </div>
     </MotionDiv>
@@ -271,13 +271,13 @@ function ProductSection({ products, title, eager = false }: { products: Product[
 
 function SkeletonProductSection({ title }: { title: string }) {
   return (
-    <section className="pb-10">
+    <section className="mf-catalog-inset pb-10">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="mf-section-heading">{title}</h2>
         <div className="skeleton h-5 w-24 rounded-full" />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, index) => (
           <div className="mf-card overflow-hidden" key={index}>
             <div className="skeleton aspect-square w-full" />
             <div className="grid gap-2 p-3">
