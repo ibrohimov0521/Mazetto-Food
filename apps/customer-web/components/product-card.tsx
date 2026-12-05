@@ -20,7 +20,8 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
   const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
-  const requiresConfiguration = product.modifiers.some((link) => link.isRequired) || product.variants.length > 1 || !variant;
+  const hasAddons = product.modifiers.length > 0;
+  const requiresConfiguration = hasAddons || product.variants.length > 1 || !variant;
   const quickCartKey = useMemo(
     () =>
       cartItemKey({
@@ -45,7 +46,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
       quantity={cartLine.quantity}
     />
   ) : requiresConfiguration ? (
-    <Link aria-label={meta("chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={`/product/${product.id}`}>
+    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={`/product/${product.id}`}>
       {compact ? <Plus aria-hidden="true" size={19} /> : t("tanlash_9c8e93d8")}
     </Link>
   ) : (
