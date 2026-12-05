@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { formatMoney } from "../../lib/order-display";
 import { useApiResource } from "../../lib/use-api-resource";
+import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
 import { Badge as UiBadge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
@@ -80,18 +81,11 @@ export function AdminProductsPage() {
   const canEdit = hasPermission(user, "MENU_EDIT");
   const canArchive = hasPermission(user, "MENU_DELETE");
 
-  const [query, setQuery] = useState("");
-  const [categoryId, setCategoryId] = useState("ALL");
-  const [visibility, setVisibility] = useState("ALL");
-  const [status, setStatus] = useState("ALL");
+  const [query, setQuery] = useSavedListState<string>("products.query", "");
+  const [categoryId, setCategoryId] = useSavedListState<string>("products.categoryId", "ALL", "categoryId");
+  const [visibility, setVisibility] = useSavedListState<string>("products.visibility", "ALL");
+  const [status, setStatus] = useSavedListState<string>("products.status", "ALL");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  useEffect(() => {
-    const requestedCategory = new URLSearchParams(window.location.search).get(
-      "categoryId",
-    );
-    if (requestedCategory) setCategoryId(requestedCategory);
-  }, []);
 
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [isMutating, setIsMutating] = useState(false);

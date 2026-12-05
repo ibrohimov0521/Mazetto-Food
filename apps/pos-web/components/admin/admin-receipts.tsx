@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useApiResource } from "../../lib/use-api-resource";
 import { canSwitchBranch } from "../../lib/admin-nav";
 import {
@@ -155,12 +156,12 @@ export function AdminReceiptsPage() {
   const showBranchFilter = canSwitchBranch(user);
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [printed, setPrinted] = useState("");
-  const [branchId, setBranchId] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [printJobStatus, setPrintJobStatus] = useState("");
+  const [printed, setPrinted] = useSavedListState<string>("receipts.printed", "");
+  const [branchId, setBranchId] = useSavedListState<string>("receipts.branchId", "");
+  const [from, setFrom] = useSavedListState<string>("receipts.from", "");
+  const [to, setTo] = useSavedListState<string>("receipts.to", "");
+  const [offset, setOffset] = useSavedListState<number>("receipts.offset", 0);
+  const [printJobStatus, setPrintJobStatus] = useSavedListState<string>("receipts.printJobStatus", "");
   const [busyPrintJobId, setBusyPrintJobId] = useState<string | null>(null);
   const [selectedReceiptIds, setSelectedReceiptIds] = useState<string[]>([]);
 
