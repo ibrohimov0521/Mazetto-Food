@@ -110,13 +110,17 @@ export function CustomerMenuSections({
       return;
     }
 
-    initialCategoryHandledRef.current = true;
     const nextCategory = new URLSearchParams(window.location.search).get("category");
-
-    if (nextCategory && menuSections.some((section) => section.category.id === nextCategory)) {
-      const frame = window.requestAnimationFrame(() => scrollToCategory(nextCategory));
-      return () => window.cancelAnimationFrame(frame);
+    if (!nextCategory || !menuSections.some((section) => section.category.id === nextCategory)) {
+      initialCategoryHandledRef.current = true;
+      return;
     }
+
+    const frame = window.requestAnimationFrame(() => {
+      initialCategoryHandledRef.current = true;
+      scrollToCategory(nextCategory);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [loading, menuSections, scrollToCategory]);
 
   useLayoutEffect(() => {
