@@ -1,13 +1,7 @@
 ; Older Windows packages can fail during silent uninstall after Desktop exits.
 ; Preserve affected default per-user installs and replace their program files in place.
-Var MAZETTO_USER_INSTALL_DIR
-Var MAZETTO_MACHINE_INSTALL_DIR
-
-!macro customInit
-  ; Cache paths before an old uninstaller can remove its registry entries.
-  ReadRegStr $MAZETTO_USER_INSTALL_DIR HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-  ReadRegStr $MAZETTO_MACHINE_INSTALL_DIR HKLM "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-!macroend
+!ifndef BUILD_UNINSTALLER
+Var MAZETTO_PREVIOUS_INSTALL_DIR
 
 ; electron-builder's normal retry uses the system TEMP drive. A second retry on the old
 ; installation's own volume can recover updates when those drives differ.
@@ -89,6 +83,7 @@ Var MAZETTO_MACHINE_INSTALL_DIR
     DetailPrint "Previous MAZETTO Desktop files were removed successfully on retry."
   ${EndIf}
 !macroend
+!endif
 
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
@@ -105,6 +100,7 @@ Var MAZETTO_MACHINE_INSTALL_DIR
   ${EndIf}
 
   !ifndef BUILD_UNINSTALLER
+    ReadRegStr $MAZETTO_PREVIOUS_INSTALL_DIR SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     ReadRegStr $R6 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     ReadRegStr $R7 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     ${If} $installMode == "CurrentUser"
@@ -149,14 +145,8 @@ Var MAZETTO_MACHINE_INSTALL_DIR
   !endif
 !macroend
 
+!ifndef BUILD_UNINSTALLER
 !macro customUnInstallCheck
-  ${If} $installMode == "CurrentUser"
-    !insertmacro retryFailedUninstall "$MAZETTO_USER_INSTALL_DIR" mazetto_retry_shell_user
-  ${Else}
-    !insertmacro retryFailedUninstall "$MAZETTO_MACHINE_INSTALL_DIR" mazetto_retry_shell_machine
-  ${EndIf}
+  !insertmacro retryFailedUninstall "$MAZETTO_PREVIOUS_INSTALL_DIR" mazetto_retry_same_volume
 !macroend
-
-!macro customUnInstallCheckCurrentUser
-  !insertmacro retryFailedUninstall "$MAZETTO_USER_INSTALL_DIR" mazetto_retry_current_user
-!macroend
+!endif
