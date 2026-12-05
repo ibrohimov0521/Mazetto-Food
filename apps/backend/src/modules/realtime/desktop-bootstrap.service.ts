@@ -252,6 +252,7 @@ export class RealtimeBootstrapService {
                             code: true,
                             name: true,
                             description: true,
+                            imageUrl: true,
                             price: true,
                             sortOrder: true,
                           },

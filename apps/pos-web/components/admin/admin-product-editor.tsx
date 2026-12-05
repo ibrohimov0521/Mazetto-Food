@@ -26,6 +26,7 @@ import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { ImageDropzone } from "../admin-ui/image-dropzone";
 import { useToast } from "../admin-ui/toast";
+import { AddonIcon } from "../addon-icon";
 import { catalogVisibilityLabel } from "./people-branch-labels";
 
 /*
@@ -64,6 +65,7 @@ type Modifier = {
   code: string;
   name: string;
   price: string;
+  imageUrl?: string | null;
   isActive: boolean;
   _count?: { products: number };
 };
@@ -1339,9 +1341,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                               key={modifierId}
                             >
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold text-mz-text">
-                                  {modifier.name}
-                                </p>
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <AddonIcon src={modifier.imageUrl} />
+                                  <p className="truncate text-sm font-semibold text-mz-text">
+                                    {modifier.name}
+                                  </p>
+                                </div>
                                 <p className="text-[13px] text-mz-text-muted">
                                   {Number(modifier.price) > 0
                                     ? formatMoney(modifier.price)
@@ -1459,11 +1464,14 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                             onClick={() => toggleModifier(modifier.id)}
                             type="button"
                           >
-                            {modifier.name}
-                            {Number(modifier.price) > 0
-                              ? ` · ${formatMoney(modifier.price)}`
-                              : ""}
-                            {modifier.isActive ? "" : " (nofaol)"}
+                            <AddonIcon src={modifier.imageUrl} />
+                            <span className="ml-1">
+                              {modifier.name}
+                              {Number(modifier.price) > 0
+                                ? ` · ${formatMoney(modifier.price)}`
+                                : ""}
+                              {modifier.isActive ? "" : " (nofaol)"}
+                            </span>
                           </button>
                         );
                       })}

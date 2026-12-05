@@ -46,6 +46,7 @@ export type ModifierLink = {
     code?: string;
     name: string;
     description?: string | null;
+    imageUrl?: string | null;
     price: string;
   };
 };

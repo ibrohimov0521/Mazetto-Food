@@ -176,7 +176,7 @@ const selectProduct = {
       isRequired: true,
       minSelect: true,
       maxSelect: true,
-      modifier: { select: { name: true, price: true } },
+      modifier: { select: { name: true, price: true, imageUrl: true } },
     },
   },
 } satisfies Prisma.ProductSelect;
@@ -195,13 +195,14 @@ function menuProduct(row: ProductRow) {
       id: item.modifierId,
       name: item.modifier.name,
       price: Number(item.modifier.price),
+      imageUrl: item.modifier.imageUrl,
       min,
       max: Math.max(min, Math.min(99, item.maxSelect ?? 99)),
     };
   });
   const price = Number(row.sellingPrice);
   const revision = createHash("sha256")
-    .update(JSON.stringify([price, variants, modifiers]))
+    .update(JSON.stringify([price, variants, modifiers.map(({ id, name, price: modifierPrice, min, max }) => ({ id, name, price: modifierPrice, min, max }))]))
     .digest("hex")
     .slice(0, 12);
   return {

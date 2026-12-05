@@ -8,17 +8,10 @@ export type MenuProductSeed = {
   preparationTime: number;
   active: boolean;
   recommended?: boolean;
-  modifierCodes?: string[];
   canonical?: boolean;
   legacy?: boolean;
   ownerDecisionRequired?: boolean;
 };
-
-const lavashModifiers = ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY", "NO_ONION", "NO_CUCUMBER", "ADDITIONAL_MEAT"];
-const burgerModifiers = ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY", "NO_ONION", "ADDITIONAL_MEAT"];
-const hotDogModifiers = ["EXTRA_SAUCE", "SPICY", "NO_ONION"];
-const donerModifiers = ["EXTRA_SAUCE", "SPICY", "ADDITIONAL_MEAT"];
-const snackModifiers = ["EXTRA_SAUCE"];
 
 export const menuProducts: MenuProductSeed[] = [
   {
@@ -31,7 +24,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_LAVASH",
@@ -44,7 +36,6 @@ export const menuProducts: MenuProductSeed[] = [
     active: true,
     recommended: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "LAVASH_CHEESE",
@@ -56,7 +47,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_LAVASH_CHEESE",
@@ -68,7 +58,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "LAVASH_SPICY",
@@ -80,7 +69,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_LAVASH_SPICY",
@@ -92,7 +80,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "TANDIR_LAVASH",
@@ -104,7 +91,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 12,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "TANDIR_LAVASH_CHEESE",
@@ -116,7 +102,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 13,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "CHICKEN_LAVASH",
@@ -129,7 +114,6 @@ export const menuProducts: MenuProductSeed[] = [
     active: true,
     recommended: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_CHICKEN_LAVASH",
@@ -141,7 +125,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "CHICKEN_CHEESE_LAVASH",
@@ -153,7 +136,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_CHICKEN_LAVASH_CHEESE",
@@ -165,7 +147,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "CHICKEN_SPICY_LAVASH",
@@ -177,7 +158,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "BIG_CHICKEN_SPICY_LAVASH",
@@ -189,7 +169,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     canonical: true,
-    modifierCodes: lavashModifiers,
   },
   {
     code: "MINI_LAVASH",
@@ -201,7 +180,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY"],
   },
   {
     code: "BEEF_LAVASH",
@@ -213,7 +191,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY", "ADDITIONAL_MEAT"],
   },
   {
     code: "CLASSIC_BURGER",
@@ -225,7 +202,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "CHEESEBURGER",
@@ -237,7 +213,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "DOUBLE_BURGER",
@@ -249,7 +224,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 13,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "DOUBLE_CHEESEBURGER",
@@ -261,7 +235,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 13,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "CHICKEN_BURGER",
@@ -273,7 +246,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "CHICKEN_CHEESEBURGER",
@@ -285,7 +257,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "DOUBLE_CHICKEN_BURGER",
@@ -297,7 +268,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 12,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "DOUBLE_CHICKEN_CHEESEBURGER",
@@ -309,7 +279,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 13,
     active: true,
     canonical: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "BIG_BURGER",
@@ -321,7 +290,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 12,
     active: true,
     legacy: true,
-    modifierCodes: burgerModifiers,
   },
   {
     code: "CRISPY_CHICKEN_BURGER",
@@ -333,7 +301,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE", "JALAPENO"],
   },
   {
     code: "CHICKEN_HOT_DOG_MINI",
@@ -345,7 +312,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "CHICKEN_HOT_DOG_LARGE",
@@ -357,7 +323,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "SALAD_HOT_DOG_SMALL",
@@ -369,7 +334,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "SALAD_HOT_DOG_LARGE",
@@ -381,7 +345,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "SALAD_MEGA_HOT_DOG",
@@ -393,7 +356,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "FRESH_HOT_DOG",
@@ -405,7 +367,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "ROYAL_HOT_DOG",
@@ -417,7 +378,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "QAZILI_HOT_DOG_SMALL",
@@ -429,7 +389,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "QAZILI_HOT_DOG_MEDIUM",
@@ -441,7 +400,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "QAZILI_HOT_DOG_LARGE",
@@ -453,7 +411,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "QAZILI_HOT_DOG_ULTRA",
@@ -465,7 +422,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "SHASHLIK_HOT_DOG",
@@ -477,7 +433,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "SHASHLIK_CUTLET_HOT_DOG",
@@ -489,7 +444,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "CLASSIC_HOT_DOG",
@@ -501,7 +455,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     legacy: true,
-    modifierCodes: hotDogModifiers,
   },
   {
     code: "CHEESE_HOT_DOG",
@@ -513,7 +466,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY"],
   },
   {
     code: "DOUBLE_HOT_DOG",
@@ -525,7 +477,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE", "SPICY"],
   },
   {
     code: "XAGGI",
@@ -537,7 +488,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 11,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "DONER_WRAP",
@@ -549,7 +499,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "CHICKEN_DONER",
@@ -561,7 +510,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "CLUB_SANDWICH_NO_FRIES",
@@ -573,7 +521,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     canonical: true,
-    modifierCodes: ["EXTRA_SAUCE", "NO_ONION", "NO_CUCUMBER"],
   },
   {
     code: "CLUB_SANDWICH",
@@ -585,7 +532,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: ["EXTRA_SAUCE", "NO_ONION", "NO_CUCUMBER"],
   },
   {
     code: "SAUSAGE_HOME_STYLE",
@@ -597,7 +543,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 10,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "DONER_PLATE",
@@ -609,7 +554,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 12,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "CUTLET_HOME_STYLE",
@@ -621,7 +565,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 12,
     active: true,
     canonical: true,
-    modifierCodes: donerModifiers,
   },
   {
     code: "CHICKEN_BALLS_3",
@@ -633,7 +576,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "CHICKEN_BALLS_5",
@@ -645,7 +587,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "NUGGETS",
@@ -657,7 +598,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "ONION_RINGS_8",
@@ -669,7 +609,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "FRIES_SMALL",
@@ -681,7 +620,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "FRIES",
@@ -693,7 +631,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 6,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "COUNTRY_POTATO_120",
@@ -705,7 +642,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "COUNTRY_POTATO_150",
@@ -717,7 +653,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 8,
     active: true,
     canonical: true,
-    modifierCodes: snackModifiers,
   },
   {
     code: "CHEESE_FRIES",
@@ -729,7 +664,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 7,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_CHEESE", "EXTRA_SAUCE"],
   },
   {
     code: "CHICKEN_STRIPS",
@@ -741,7 +675,6 @@ export const menuProducts: MenuProductSeed[] = [
     preparationTime: 9,
     active: true,
     legacy: true,
-    modifierCodes: ["EXTRA_SAUCE", "SPICY"],
   },
   {
     code: "KETCHUP",

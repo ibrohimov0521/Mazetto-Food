@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { AddonIcon } from "@/components/addon-icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import type { DeliveryPoint } from "@/lib/delivery-location";
@@ -48,6 +49,7 @@ type Product = {
     price: number;
     min: number;
     max: number;
+    imageUrl?: string | null;
   }[];
 };
 type Cart = {
@@ -586,9 +588,12 @@ function ProductForm({
         )}
         {product.modifiers.map((item) => (
           <div className={styles.line} key={item.id}>
-            <span>
-              {item.name}
-              <small>{money(item.price)}</small>
+            <span className="flex items-center gap-2">
+              <AddonIcon src={item.imageUrl} />
+              <span>
+                {item.name}
+                <small>{money(item.price)}</small>
+              </span>
             </span>
             <Stepper
               label={item.name}

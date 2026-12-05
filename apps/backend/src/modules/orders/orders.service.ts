@@ -270,6 +270,7 @@ export class OrdersService {
                 id: true,
                 code: true,
                 name: true,
+                imageUrl: true,
                 price: true,
                 sortOrder: true,
               },

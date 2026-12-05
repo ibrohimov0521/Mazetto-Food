@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Heart } from "lucide-react";
 import styles from "./product-detail.module.css";
 import { CustomerMenuSections } from "@/components/customer-menu-sections";
+import { AddonIcon } from "@/components/addon-icon";
 import { MediaImage } from "@/components/media-image";
 import { hapticTap } from "@/components/motion-primitives";
 import { SiteShell } from "@/components/site-shell";
@@ -283,13 +284,16 @@ function ProductDetails({
                         className="mf-option-row flex min-w-0 items-center justify-between gap-3 px-3 py-3 text-sm"
                         key={modifier.id}
                       >
-                        <span className="min-w-0">
-                          <span className="block break-words font-semibold">
-                            {modifier.name}
-                            {link.isRequired ? t("majburiy_bb39de69") : ""}
-                          </span>
-                          <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
-                            +{formatMoney(modifier.price, locale)} / dona
+                        <span className="flex min-w-0 items-center gap-2">
+                          <AddonIcon src={modifier.imageUrl} />
+                          <span className="min-w-0">
+                            <span className="block break-words font-semibold">
+                              {modifier.name}
+                              {link.isRequired ? t("majburiy_bb39de69") : ""}
+                            </span>
+                            <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
+                              +{formatMoney(modifier.price, locale)} / dona
+                            </span>
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">

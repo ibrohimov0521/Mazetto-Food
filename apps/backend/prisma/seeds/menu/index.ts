@@ -1,7 +1,7 @@
 import { Prisma, PrismaClient, ProductPrinterRouting } from "@prisma/client";
 import { menuCategories } from "./categories";
 import { menuCombos } from "./combos";
-import { menuModifiers } from "./modifiers";
+import { menuModifiers, productAddons } from "./modifiers";
 import { menuProducts, type MenuProductSeed } from "./products";
 import { comboVariants } from "./combos";
 import { menuVariants, type MenuVariantSeed } from "./variants";
@@ -39,6 +39,7 @@ export async function seedMenu(prisma: PrismaClient): Promise<SeedResult> {
       update: {
         name: modifier.name,
         description: modifier.description,
+        imageUrl: modifier.imageUrl,
         price: new Prisma.Decimal(modifier.price),
         sortOrder: modifier.sortOrder,
         isActive: true,
@@ -47,6 +48,7 @@ export async function seedMenu(prisma: PrismaClient): Promise<SeedResult> {
         code: modifier.code,
         name: modifier.name,
         description: modifier.description,
+        imageUrl: modifier.imageUrl,
         price: new Prisma.Decimal(modifier.price),
         sortOrder: modifier.sortOrder,
         isActive: true,
@@ -85,18 +87,19 @@ export async function seedMenu(prisma: PrismaClient): Promise<SeedResult> {
 
     await prisma.productModifier.deleteMany({ where: { productId: row.id } });
 
-    for (const [index, modifierCode] of (product.modifierCodes ?? []).entries()) {
-      const modifierId = modifierByCode.get(modifierCode);
+    for (const modifier of productAddons(product.code)) {
+      const modifierId = modifierByCode.get(modifier.code);
 
       if (!modifierId) {
-        throw new Error(`Modifier ${modifierCode} was not seeded`);
+        throw new Error(`Modifier ${modifier.code} was not seeded`);
       }
 
       await prisma.productModifier.create({
         data: {
           productId: row.id,
           modifierId,
-          sortOrder: index,
+          sortOrder: modifier.sortOrder,
+          maxSelect: modifier.maxSelect,
         },
       });
     }

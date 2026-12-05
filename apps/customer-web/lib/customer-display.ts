@@ -275,6 +275,11 @@ const modifierLabels: Record<string, string> = {
   ADDITIONAL_MEAT: "Qo'shimcha go'sht",
   BBQ_SAUCE: "BBQ sous",
   JALAPENO: "Jalapeno",
+  CHILI_SAUCE: "Chili sousi",
+  MAYONNAISE: "Mayonez",
+  GARLIC_SAUCE: "Sarimsoqli sous",
+  CHEESE_SAUCE: "Pishloqli sous",
+  KETCHUP: "Ketchup",
 };
 
 const modifierLabelsRu: Record<string, string> = {
@@ -286,6 +291,11 @@ const modifierLabelsRu: Record<string, string> = {
   ADDITIONAL_MEAT: "Дополнительное мясо",
   BBQ_SAUCE: "Соус BBQ",
   JALAPENO: "Халапеньо",
+  CHILI_SAUCE: "Соус чили",
+  MAYONNAISE: "Майонез",
+  GARLIC_SAUCE: "Чесночный соус",
+  CHEESE_SAUCE: "Сырный соус",
+  KETCHUP: "Кетчуп",
 };
 
 export function displayCategory(category: Category, locale = "uz"): Category {
