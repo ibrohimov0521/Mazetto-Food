@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import type { CatalogMiniCategory } from "@mazetto/ui";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -44,7 +45,7 @@ import { catalogVisibilityLabel } from "./people-branch-labels";
  * Set tarkibi mahsulot bilan bir tranzaksiyada boshqariladi.
  */
 
-type Category = { id: string; name: string };
+type Category = { id: string; name: string; miniCategories?: CatalogMiniCategory[] };
 type Branch = { id: string; code: string; name: string };
 
 type Variant = {
@@ -93,6 +94,7 @@ type BranchAvailability = {
 type Product = {
   id: string;
   categoryId: string;
+  miniCategoryId?: string | null;
   code: string;
   name: string;
   description?: string | null;
@@ -162,6 +164,7 @@ type ProductFormState = {
   name: string;
   description: string;
   categoryId: string;
+  miniCategoryId: string;
   image: string;
   preparationTime: string;
   isActive: boolean;
@@ -218,6 +221,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     name: "",
     description: "",
     categoryId: "",
+    miniCategoryId: "",
     image: "",
     preparationTime: "10",
     isActive: true,
@@ -264,6 +268,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     "Forma ma'lumotlarini yuklab bo'lmadi.",
   );
   const categories = data?.categories ?? [];
+  const miniCategories = categories.find((category) => category.id === form.categoryId)?.miniCategories;
   const modifierCatalog = data?.modifiers ?? [];
   const productOptions = data?.products ?? [];
   const branches = data?.branches ?? [];
@@ -335,6 +340,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
       name: nextProduct.name,
       description: nextProduct.description ?? "",
       categoryId: nextProduct.categoryId,
+      miniCategoryId: nextProduct.miniCategoryId ?? "",
       image: nextProduct.imageUrl ?? "",
       preparationTime: String(nextProduct.preparationTime ?? 10),
       isActive: nextProduct.isAvailable,
@@ -642,6 +648,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
      */
     const body = {
       categoryId: form.categoryId,
+      miniCategoryId: form.miniCategoryId || null,
       name: form.name.trim(),
       description: form.description.trim() || undefined,
       image: form.image.trim() || undefined,
@@ -817,7 +824,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                         required
                         value={form.categoryId}
                         onChange={(event) =>
-                          setForm({ ...form, categoryId: event.target.value })
+                          setForm({ ...form, categoryId: event.target.value, miniCategoryId: "" })
                         }
                       >
                         {categories.map((category) => (
@@ -828,6 +835,17 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                       </Select>
                     )}
                   </FormField>
+                  {miniCategories?.length ? (
+                    <FormField label="Mini kategoriya">
+                      {(props) => (
+                        <Select {...props} value={form.miniCategoryId}
+                          onChange={(event) => setForm({ ...form, miniCategoryId: event.target.value })}>
+                          <option value="">Faqat Barchasi ro&apos;yxatida</option>
+                          {miniCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </Select>
+                      )}
+                    </FormField>
+                  ) : null}
                   <FormField label="Tayyorlash vaqti (daqiqa)">
                     {(props) => (
                       <TextInput

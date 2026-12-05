@@ -1,4 +1,5 @@
 "use client";
+import { CatalogCategoryIcon } from "../../../packages/ui/src/catalog-category-icon";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -24,11 +25,18 @@ export function CustomerMenuSections({
   const locale = useLocale();
   const t = useTranslations("Customer");
   const drag = useHorizontalDrag();
+  const miniDrag = useHorizontalDrag();
   const displayTitle =
     title === undefined ? t("menyu_e4bc6451") : localizeCustomerCopy(title, locale);
   const [categories, setCategories] = useState<Category[]>(() => sortSetsFirst((initial?.categories ?? []).map((category) => displayCategory(category, locale))));
   const [products, setProducts] = useState<Product[]>(() => displayProducts(initial?.products ?? [], locale));
   const [activeCategoryId, setActiveCategoryId] = useState<string>("");
+  const [selectedMiniId, setSelectedMiniId] = useState("");
+  const miniCategories = categories.find((category) => category.id === activeCategoryId)?.miniCategories;
+  const hasMiniCategories = Boolean(miniCategories?.length);
+  const activeMiniId = miniCategories?.some((item) => item.id === selectedMiniId)
+    ? selectedMiniId
+    : "";
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +145,7 @@ export function CustomerMenuSections({
     }
 
     return () => observer.disconnect();
-  }, [menuSections]);
+  }, [menuSections, hasMiniCategories]);
 
   useEffect(() => {
     const scroller = tabScrollerRef.current;
@@ -182,6 +190,7 @@ export function CustomerMenuSections({
     nextCategoryId: string,
     behavior: ScrollBehavior = "smooth",
   ) {
+    if (nextCategoryId !== activeCategoryId) setSelectedMiniId("");
     const target = sectionRefs.current.get(nextCategoryId);
     if (!target) {
       setActiveCategoryId(nextCategoryId);
@@ -194,6 +203,11 @@ export function CustomerMenuSections({
     const stickyOffset = nav ? (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 8 : 76;
     const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset;
     window.scrollTo({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : behavior, top: Math.max(0, top) });
+  }
+
+  function selectMiniCategory(id: string) {
+    setSelectedMiniId(id);
+    window.requestAnimationFrame(() => scrollToCategory(activeCategoryId));
   }
 
   return (
@@ -224,16 +238,34 @@ export function CustomerMenuSections({
             {menuSections.map(({ category }) => (
               <button
                 aria-pressed={activeCategoryId === category.id}
-                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold"
+                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold"
                 key={category.id}
                 onClick={() => scrollToCategory(category.id)}
                 ref={(element) => setTabRef(category.id, element)}
                 type="button"
               >
+                <CatalogCategoryIcon code={category.code} className="size-[18px] shrink-0" />
                 {category.name}
               </button>
             ))}
           </div>
+          {miniCategories?.length ? (
+            <div aria-label={locale === "ru" ? "Виды напитков" : "Ichimlik turlari"} role="group"
+              className="no-scrollbar mf-category-strip flex w-full min-w-0 gap-2 overflow-x-auto py-1" {...miniDrag}>
+              <button type="button" aria-pressed={!activeMiniId} onClick={() => selectMiniCategory("")}
+                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold">
+                {locale === "ru" ? "Все" : "Barchasi"}
+              </button>
+              {miniCategories.map((item) => (
+                <button key={item.id} type="button" aria-pressed={activeMiniId === item.id}
+                  onClick={() => selectMiniCategory(item.id)}
+                  className="mf-category-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold">
+                  <CatalogCategoryIcon code={item.icon} className="size-[18px] shrink-0" />
+                  {locale === "ru" ? (miniCategoryLabelsRu[item.name] ?? item.name) : item.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -260,25 +292,35 @@ export function CustomerMenuSections({
                 {Array.from({ length: 8 }, (_, index) => <ProductSkeleton key={index} />)}
               </div>
             )
-          : menuSections.map(({ category, products }, sectionIndex) => (
-              <section
-                className="scroll-mt-20 md:scroll-mt-32"
-                data-category-id={category.id}
-                key={category.id}
-                ref={(element) => setSectionRef(category.id, element)}
-              >
-                <div className="mb-3 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{products.length} {t("ta_mahsulot_27250bf2")}</p>
-                    <h2 className="mf-menu-section-heading text-2xl font-bold text-[color:var(--mf-text)]">{category.name}</h2>
+          : menuSections.map(({ category, products }, sectionIndex) => {
+              const visibleProducts = category.id === activeCategoryId && activeMiniId
+                ? products.filter((product) => product.miniCategoryId === activeMiniId)
+                : products;
+              return (
+                <section
+                  className="scroll-mt-20 md:scroll-mt-32"
+                  data-category-id={category.id}
+                  key={category.id}
+                  ref={(element) => setSectionRef(category.id, element)}
+                >
+                  <div className="mb-3 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{visibleProducts.length} {t("ta_mahsulot_27250bf2")}</p>
+                      <h2 className="mf-menu-section-heading text-2xl font-bold text-[color:var(--mf-text)]">{category.name}</h2>
+                    </div>
+                    {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}
                   </div>
-                  {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}
-                </div>
-                <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
-                  {products.map((product, index) => <ProductCard compact eager={intro && sectionIndex === 0 && index < 4} key={product.id} product={product} />)}
-                </div>
-              </section>
-            ))}
+                  {!visibleProducts.length && category.id === activeCategoryId && activeMiniId ? (
+                    <p className="py-4 text-sm text-[color:var(--mf-muted)]">
+                      {t("bu_tanlov_bo_yicha_mahsulot_topilmadi_758be3e7")}
+                    </p>
+                  ) : null}
+                  <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
+                    {visibleProducts.map((product, index) => <ProductCard compact eager={intro && sectionIndex === 0 && index < 4} key={product.id} product={product} />)}
+                  </div>
+                </section>
+              );
+            })}
       </div>
 
       {!loading && !error && !menuSections.length ? (
@@ -288,6 +330,16 @@ export function CustomerMenuSections({
     </div>
   );
 }
+
+const miniCategoryLabelsRu: Record<string, string> = {
+  "Issiq ichimliklar": "Горячие напитки",
+  "Oddiy suv": "Вода",
+  "Sharbatlar": "Соки",
+  "Energetiklar": "Энергетики",
+  "Sovuq choy": "Холодный чай",
+  "Boshqa gazli ichimliklar": "Другие газированные напитки",
+  "Boshqa ichimliklar": "Другие напитки",
+};
 
 function SearchBox({
   onClear,

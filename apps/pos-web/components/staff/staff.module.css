@@ -1502,6 +1502,9 @@
   scrollbar-width: thin;
 }
 .categoryNav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
   flex-shrink: 0;
   padding: 10px 14px;

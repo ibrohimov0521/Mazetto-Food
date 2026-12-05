@@ -1,5 +1,6 @@
 "use client";
 
+import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
 import { useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
@@ -44,6 +45,7 @@ type Category = {
   name: string;
   isActive?: boolean;
   sortOrder: number;
+  miniCategories?: CatalogMiniCategory[];
 };
 
 type ProductVariant = {
@@ -57,6 +59,7 @@ type ProductVariant = {
 type Product = {
   id: string;
   categoryId: string;
+  miniCategoryId?: string | null;
   code: string;
   name: string;
   imageUrl?: string | null;
@@ -83,6 +86,7 @@ export function AdminProductsPage() {
 
   const [query, setQuery] = useSavedListState<string>("products.query", "");
   const [categoryId, setCategoryId] = useSavedListState<string>("products.categoryId", "ALL", "categoryId");
+  const [miniCategoryId, setMiniCategoryId] = useSavedListState<string>("products.miniCategoryId", "");
   const [visibility, setVisibility] = useSavedListState<string>("products.visibility", "ALL");
   const [status, setStatus] = useSavedListState<string>("products.status", "ALL");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -110,6 +114,8 @@ export function AdminProductsPage() {
 
   const products = data?.products ?? [];
   const categories = data?.categories ?? [];
+  const miniCategories = categories.find((category) => category.id === categoryId)?.miniCategories;
+  const activeMiniCategoryId = miniCategories?.some((item) => item.id === miniCategoryId) ? miniCategoryId : "";
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -128,10 +134,11 @@ export function AdminProductsPage() {
         (status === "ACTIVE" ? product.isAvailable : !product.isAvailable);
 
       return (
-        matchesSearch && matchesCategory && matchesVisibility && matchesStatus
+        matchesSearch && matchesCategory && matchesVisibility && matchesStatus &&
+        (!activeMiniCategoryId || product.miniCategoryId === activeMiniCategoryId)
       );
     });
-  }, [categoryId, products, query, status, visibility]);
+  }, [activeMiniCategoryId, categoryId, products, query, status, visibility]);
 
   const isFiltered =
     query.trim() !== "" ||
@@ -142,6 +149,7 @@ export function AdminProductsPage() {
   function resetFilters(): void {
     setQuery("");
     setCategoryId("ALL");
+    setMiniCategoryId("");
     setVisibility("ALL");
     setStatus("ALL");
   }
@@ -265,7 +273,12 @@ export function AdminProductsPage() {
     {
       key: "category",
       header: "Kategoriya",
-      render: (product) => product.category.name,
+      render: (product) => (
+        <span className="inline-flex items-center gap-2">
+          <CatalogCategoryIcon code={product.category.code} className="shrink-0" />
+          {product.category.name}
+        </span>
+      ),
     },
     {
       key: "variants",
@@ -325,7 +338,7 @@ export function AdminProductsPage() {
               <Select
                 {...props}
                 value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
+                onChange={(event) => { setCategoryId(event.target.value); setMiniCategoryId(""); }}
               >
                 <option value="ALL">Barchasi</option>
                 {categories.map((category) => (
@@ -365,6 +378,22 @@ export function AdminProductsPage() {
             )}
           </FormField>
         </div>
+
+        {miniCategories?.length ? (
+          <div className="flex min-w-0 gap-2 overflow-x-auto border-b border-mz-border px-3 py-2"
+            role="group" aria-label="Ichimlik turlari">
+            <Button className="shrink-0" size="sm" variant={activeMiniCategoryId ? "ghost" : "primary"}
+              aria-pressed={!activeMiniCategoryId} onClick={() => setMiniCategoryId("")}>Barchasi</Button>
+            {miniCategories.map((item) => (
+              <Button key={item.id} className="shrink-0 whitespace-nowrap" size="sm"
+                variant={activeMiniCategoryId === item.id ? "primary" : "ghost"}
+                aria-pressed={activeMiniCategoryId === item.id} onClick={() => setMiniCategoryId(item.id)}>
+                <CatalogCategoryIcon code={item.icon} className="size-4" />
+                {item.name}
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
         <DataTable
           caption="Mahsulotlar ro'yxati"

@@ -212,6 +212,10 @@ export class OrdersService {
         name: true,
         imageUrl: true,
         sortOrder: true,
+        miniCategories: {
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: { id: true, name: true, icon: true },
+        },
       },
     });
 
@@ -226,6 +230,7 @@ export class OrdersService {
       select: {
         id: true,
         categoryId: true,
+        miniCategoryId: true,
         code: true,
         name: true,
         description: true,

@@ -1012,6 +1012,7 @@ model Category {
   branch     Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   parent     Category?   @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
   children   Category[]  @relation("CategoryTree")
+  miniCategories MiniCategory[]
   products   Product[]
   promotions Promotion[]
 
@@ -1022,10 +1023,24 @@ model Category {
   @@map("categories")
 }
 
+model MiniCategory {
+  id         String    @id @default(cuid())
+  categoryId String
+  icon       String    @default("OTHER")
+  name       String
+  sortOrder  Int       @default(0)
+  category   Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@index([categoryId, sortOrder])
+  @@map("mini_categories")
+}
+
 model Product {
   id              String                @id @default(cuid())
   branchId        String?
   categoryId      String
+  miniCategoryId  String?
   printerId       String?
   code            String
   name            String
@@ -1044,6 +1059,7 @@ model Product {
 
   branch               Branch?                     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   category             Category                    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  miniCategory          MiniCategory?               @relation(fields: [miniCategoryId], references: [id], onDelete: SetNull)
   printer              Printer?                    @relation(fields: [printerId], references: [id], onDelete: SetNull)
   branchAvailabilities ProductBranchAvailability[]
   modifiers            ProductModifier[]
@@ -1059,6 +1075,7 @@ model Product {
 
   @@unique([branchId, code])
   @@index([categoryId, isAvailable])
+  @@index([miniCategoryId])
   @@index([branchId, isAvailable])
   @@index([isRecommended])
   @@index([sortOrder])

@@ -7,6 +7,7 @@ import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
 import { HomepagePhotoRail, PromotionSlider } from "@/components/homepage-sliders";
 import { MediaImage } from "@/components/media-image";
+import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { ProductCard } from "@/components/product-card";
 import { SiteShell } from "@/components/site-shell";
@@ -186,7 +187,10 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
           sizes="80px"
           src={categoryImage(category)}
         />
-        <span>{category.name}</span>
+        <span className="inline-flex items-center justify-center gap-1.5">
+          <CatalogCategoryIcon code={category.code} className="size-4 shrink-0" />
+          {category.name}
+        </span>
       </>
     );
   }

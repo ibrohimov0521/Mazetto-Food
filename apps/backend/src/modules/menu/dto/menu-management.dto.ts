@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -74,6 +75,17 @@ export class UpdateCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+}
+
+export class MiniCategoryDto {
+  @IsString()
+  @MaxLength(80)
+  name!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  sortOrder!: number;
 }
 
 export class ProductVariantDto {
@@ -176,6 +188,11 @@ export class CreateProductDto {
   @IsString()
   categoryId!: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  miniCategoryId?: string | null;
+
   @IsString()
   @MaxLength(100)
   name!: string;
@@ -235,6 +252,11 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   categoryId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  miniCategoryId?: string | null;
 
   @IsOptional()
   @IsString()
