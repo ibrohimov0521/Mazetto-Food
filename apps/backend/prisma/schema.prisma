@@ -1171,6 +1171,7 @@ model Modifier {
   code        String   @unique
   name        String
   description String?
+  imageUrl    String?
   price       Decimal  @default(0) @db.Decimal(12, 2)
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)

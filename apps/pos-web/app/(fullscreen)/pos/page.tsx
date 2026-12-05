@@ -46,6 +46,7 @@ import {
   serializePosCheckoutDraft,
 } from "../../../lib/pos-checkout-draft.mjs";
 import { useStaffRealtime } from "../../../lib/use-staff-realtime";
+import { AddonIcon } from "../../../components/addon-icon";
 import { CatalogProductImage } from "../../../components/catalog-product-image";
 import { paymentMethodLabel } from "../../../components/payment/payment-methods";
 import { CashierWorkspaceNavigation } from "../../../components/staff/staff-panel-navigation";
@@ -61,7 +62,7 @@ type Modifier = {
   minSelect?: number;
   maxSelect?: number | null;
   quantity?: number;
-  modifier: { id: string; name: string; price: string };
+  modifier: { id: string; name: string; price: string; imageUrl?: string | null };
 };
 type Product = {
   id: string;
@@ -1376,9 +1377,12 @@ function PosTerminal() {
 
                 return (
                   <div className={styles.choice} key={id}>
-                    <span>
-                      {modifier.modifier.name}
-                      {modifier.isRequired ? " (majburiy)" : ""}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <AddonIcon src={modifier.modifier.imageUrl} />
+                      <span>
+                        {modifier.modifier.name}
+                        {modifier.isRequired ? " (majburiy)" : ""}
+                      </span>
                     </span>
                     <span className={styles.quantity}>
                       <button

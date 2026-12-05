@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AddonIcon } from "../addon-icon";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { formatMoney } from "../../lib/order-display";
@@ -52,6 +53,7 @@ type Modifier = {
   code: string;
   name: string;
   description?: string | null;
+  imageUrl?: string | null;
   price: string;
   isActive: boolean;
   sortOrder: number;
@@ -285,11 +287,14 @@ export function AdminModifiersPage() {
       header: "Nomi",
       primary: true,
       render: (modifier) => (
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-mz-text">{modifier.name}</p>
-          <p className="truncate text-[13px] text-mz-text-muted">
-            {modifier.code}
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <AddonIcon src={modifier.imageUrl} />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-mz-text">{modifier.name}</p>
+            <p className="truncate text-[13px] text-mz-text-muted">
+              {modifier.code}
+            </p>
+          </div>
         </div>
       ),
     },

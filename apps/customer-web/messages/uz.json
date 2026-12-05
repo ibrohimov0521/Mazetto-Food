@@ -263,6 +263,7 @@
     "orders": "Buyurtmalar",
     "favorites": "Sevimlilar",
     "bonus": "Bonus",
+    "chooseProductOptions": "{product}: qo‘shimchalarni tanlash",
     "chooseVariant": "{product}: turini tanlash",
     "addToCart": "{product} savatga qo'shish",
     "removeFavorite": "{product} sevimlilardan olib tashlash",

@@ -263,6 +263,7 @@
     "orders": "Заказы",
     "favorites": "Избранное",
     "bonus": "Бонус",
+    "chooseProductOptions": "{product}: выбрать добавки",
     "chooseVariant": "{product}: выбрать вариант",
     "addToCart": "Добавить в корзину: {product}",
     "removeFavorite": "Убрать из избранного: {product}",
