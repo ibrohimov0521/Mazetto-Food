@@ -8,11 +8,14 @@ const installer = readFileSync(
 );
 
 test("failed old uninstall offers a same-volume retry", () => {
-  assert.ok(installer.includes("Function MAZETTO_RetryFailedUninstall"));
-  assert.ok(installer.includes("mazetto_retry_same_volume"));
+  assert.ok(
+    installer.includes("!macro retryFailedUninstall INSTALL_DIR RETRY_LABEL"),
+  );
+  assert.ok(installer.includes("mazetto_retry_shell_user"));
+  assert.ok(installer.includes("mazetto_retry_shell_machine"));
   assert.ok(
     installer.includes(
-      'GetFullPathName $R2 "$MAZETTO_RETRY_INSTALL_DIR\\.."',
+      'GetFullPathName $R2 "$R1\.."',
     ),
   );
   assert.ok(
@@ -22,17 +25,13 @@ test("failed old uninstall offers a same-volume retry", () => {
     installer.includes('SetEnvironmentVariableW(w "TMP", w "$R2")'),
   );
   assert.ok(
-    installer.includes(
-      'old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$MAZETTO_RETRY_INSTALL_DIR',
-    ),
+    installer.includes('old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$R1'),
   );
 });
 
 test("retry restores the installer TEMP values and stops on failure", () => {
-  const retry = installer.slice(
-    installer.indexOf("Function MAZETTO_RetryFailedUninstall"),
-    installer.indexOf("FunctionEnd"),
-  );
+  const start = installer.indexOf("!macro retryFailedUninstall");
+  const retry = installer.slice(start, installer.indexOf("!macroend", start));
   const execPosition = retry.indexOf("ExecWait");
   const restorePosition = retry.indexOf(
     'SetEnvironmentVariableW(w "TEMP", w "$R3")',
@@ -48,9 +47,7 @@ test("retry restores the installer TEMP values and stops on failure", () => {
 });
 
 test("retry hooks cover selected installs and a separate current-user install", () => {
-  assert.ok(
-    installer.includes("!macro customUnInstallCheck"),
-  );
+  assert.ok(installer.includes("!macro customUnInstallCheck"));
   assert.ok(
     installer.includes("!macro customUnInstallCheckCurrentUser"),
   );

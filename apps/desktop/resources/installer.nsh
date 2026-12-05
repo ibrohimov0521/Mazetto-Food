@@ -2,7 +2,6 @@
 ; Preserve affected default per-user installs and replace their program files in place.
 Var MAZETTO_USER_INSTALL_DIR
 Var MAZETTO_MACHINE_INSTALL_DIR
-Var MAZETTO_RETRY_INSTALL_DIR
 
 !macro customInit
   ; Cache paths before an old uninstaller can remove its registry entries.
@@ -12,10 +11,10 @@ Var MAZETTO_RETRY_INSTALL_DIR
 
 ; electron-builder's normal retry uses the system TEMP drive. A second retry on the old
 ; installation's own volume can recover updates when those drives differ.
-Function MAZETTO_RetryFailedUninstall
-  Pop $MAZETTO_RETRY_INSTALL_DIR
+!macro retryFailedUninstall INSTALL_DIR RETRY_LABEL
   ${If} $R0 != 0
-    ${If} $MAZETTO_RETRY_INSTALL_DIR == ""
+    StrCpy $R1 "${INSTALL_DIR}"
+    ${If} $R1 == ""
       MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop joylashuvi topilmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
       Quit
@@ -26,11 +25,11 @@ Function MAZETTO_RetryFailedUninstall
       Quit
     ${EndIf}
 
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Eski dastur fayllari odatdagi usulda yangilanmadi (xato $R0). Shu diskda xavfsiz qayta urinib ko'rilsinmi? Sozlamalar saqlanadi." /SD IDCANCEL IDRETRY mazetto_retry_same_volume
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Eski dastur fayllari odatdagi usulda yangilanmadi (xato $R0). Shu diskda xavfsiz qayta urinib ko'rilsinmi? Sozlamalar saqlanadi." /SD IDCANCEL IDRETRY ${RETRY_LABEL}
     SetErrorLevel 2
     Quit
 
-  mazetto_retry_same_volume:
+  ${RETRY_LABEL}:
     ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R7
     ${If} $R7 == 0
       MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop hali ishlayapti. Uni yoping va o'rnatishni qayta boshlang."
@@ -44,7 +43,7 @@ Function MAZETTO_RetryFailedUninstall
     ${EndIf}
 
     ClearErrors
-    GetFullPathName $R2 "$MAZETTO_RETRY_INSTALL_DIR\.."
+    GetFullPathName $R2 "$R1\.."
     ${If} ${Errors}
       MessageBox MB_OK|MB_ICONEXCLAMATION "Xavfsiz yangilash yo'li tayyorlanmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
       SetErrorLevel 2
@@ -70,7 +69,7 @@ Function MAZETTO_RetryFailedUninstall
 
     DetailPrint "Retrying the previous MAZETTO Desktop uninstaller on its installation volume."
     ClearErrors
-    ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$MAZETTO_RETRY_INSTALL_DIR' $R0
+    ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /KEEP_APP_DATA $0 _?=$R1' $R0
     ${If} ${Errors}
       StrCpy $R0 "launch-failed"
     ${EndIf}
@@ -89,7 +88,7 @@ Function MAZETTO_RetryFailedUninstall
     ${EndIf}
     DetailPrint "Previous MAZETTO Desktop files were removed successfully on retry."
   ${EndIf}
-FunctionEnd
+!macroend
 
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
@@ -152,14 +151,12 @@ FunctionEnd
 
 !macro customUnInstallCheck
   ${If} $installMode == "CurrentUser"
-    Push "$MAZETTO_USER_INSTALL_DIR"
+    !insertmacro retryFailedUninstall "$MAZETTO_USER_INSTALL_DIR" mazetto_retry_shell_user
   ${Else}
-    Push "$MAZETTO_MACHINE_INSTALL_DIR"
+    !insertmacro retryFailedUninstall "$MAZETTO_MACHINE_INSTALL_DIR" mazetto_retry_shell_machine
   ${EndIf}
-  Call MAZETTO_RetryFailedUninstall
 !macroend
 
 !macro customUnInstallCheckCurrentUser
-  Push "$MAZETTO_USER_INSTALL_DIR"
-  Call MAZETTO_RetryFailedUninstall
+  !insertmacro retryFailedUninstall "$MAZETTO_USER_INSTALL_DIR" mazetto_retry_current_user
 !macroend
