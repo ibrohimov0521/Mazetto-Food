@@ -133,30 +133,6 @@ img {
   color: var(--mf-text);
 }
 
-.mf-botanical-frame {
-  position: absolute;
-  inset: 0;
-  overflow: clip;
-  pointer-events: none;
-}
-
-.mf-botanical-frame span {
-  position: absolute;
-  inset-block: 0;
-  width: var(--mf-page-gutter);
-  background: url("/brand/botanical-sprig.svg") center top / 3.375rem auto repeat-y;
-  opacity: 0.24;
-}
-
-.mf-botanical-frame span:first-child {
-  inset-inline-start: 0;
-}
-
-.mf-botanical-frame span:last-child {
-  inset-inline-end: 0;
-  transform: scaleX(-1);
-}
-
 .mf-page-gutter {
   padding-inline: var(--mf-page-gutter);
 }
@@ -166,7 +142,7 @@ img {
   min-inline-size: 0;
 }
 
-.mf-route-content > :not(.mf-botanical-frame) {
+.mf-route-content > * {
   position: relative;
   z-index: 1;
 }
@@ -198,25 +174,52 @@ img {
   isolation: isolate;
 }
 
-.mf-topbar::before,
-.mf-topbar::after {
-  position: absolute;
-  inset-block: 0;
-  width: 50%;
-  z-index: -1;
-  content: "";
-  background: url("/brand/botanical-sprig.svg") 0 37% / 6rem auto repeat-x;
-  opacity: 0.15;
-  pointer-events: none;
-}
+/* Offset-print details stay in the gutters and use different crops on each side. */
+@supports (mask-image: url("/brand/takeaway-ink.webp")) {
+  .mf-topbar::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: min(50%, 23rem);
+    z-index: -1;
+    content: "";
+    background-color: var(--mf-ink-accent);
+    mask: url("/brand/takeaway-ink.webp") 36% 34% / 20rem auto no-repeat;
+    opacity: 0.17;
+    pointer-events: none;
+  }
 
-.mf-topbar::before {
-  inset-inline-start: 0;
-}
+  @media (min-width: 1024px) {
+    .mf-route-content::before,
+    .mf-route-content::after {
+      position: absolute;
+      inline-size: var(--mf-page-gutter);
+      content: "";
+      mask-image: url("/brand/takeaway-ink.webp");
+      mask-repeat: no-repeat;
+      pointer-events: none;
+    }
 
-.mf-topbar::after {
-  inset-inline-end: 0;
-  transform: scaleX(-1);
+    .mf-route-content::before {
+      inset-inline-start: 0;
+      inset-block-start: 2.25rem;
+      block-size: 15rem;
+      background-color: var(--mf-ink-accent);
+      mask-position: 49% 24%;
+      mask-size: 10rem auto;
+      opacity: 0.28;
+    }
+
+    .mf-route-content::after {
+      inset-inline-end: 0;
+      inset-block-start: 22rem;
+      block-size: 10rem;
+      background-color: #b37a2a;
+      mask-position: 67% 65%;
+      mask-size: 7.5rem auto;
+      opacity: 0.32;
+    }
+  }
 }
 
 .mf-top-nav-link,
@@ -434,7 +437,6 @@ img {
 
 @media (max-width: 767px) {
   :root { --mf-page-gutter: 0px; }
-  .mf-botanical-frame { display: none; }
   .mf-header-inner { padding-inline: 0.5rem; }
   .mf-offers > h2, .mf-home-products > :first-child { padding-inline: 0.5rem; }
   .mf-hero-restored {
