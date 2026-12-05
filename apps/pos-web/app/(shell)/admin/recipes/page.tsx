@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { CatalogPickerField, type PickerCategory, type PickerItem } from "../../../../components/admin/catalog-picker";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 import { useAuth } from "../../../../components/auth/auth-provider";
 import { Badge } from "../../../../components/admin-ui/badge";
@@ -49,9 +50,7 @@ import { useApiResource } from "../../../../lib/use-api-resource";
  *     bosqich ochiladi.
  */
 
-type Product = {
-  id: string;
-  name: string;
+type Product = PickerItem & {
   variants: { id: string; name: string; sellingPrice: string }[];
 };
 
@@ -120,6 +119,7 @@ function RecipeBuilder() {
   const [rowError, setRowError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isWipeOpen, setIsWipeOpen] = useState(false);
+  const [pendingVariant, setPendingVariant] = useState<string | null>(null);
 
   const {
     data,
@@ -128,13 +128,14 @@ function RecipeBuilder() {
     reload: load,
   } = useApiResource(
     async () => {
-      const [products, recipes, ingredients] = await Promise.all([
+      const [products, recipes, ingredients, categories] = await Promise.all([
         apiFetch<Product[]>("/menu/products?includeInactive=true"),
         apiFetch<Recipe[]>("/recipes"),
         apiFetch<Ingredient[]>("/inventory/ingredients"),
+        apiFetch<PickerCategory[]>("/menu/categories?includeInactive=true"),
       ]);
 
-      return { products, recipes, ingredients };
+      return { products, recipes, ingredients, categories };
     },
     [],
     "Retsept ma'lumotlarini yuklab bo'lmadi.",
@@ -144,16 +145,9 @@ function RecipeBuilder() {
   const recipes = data?.recipes ?? [];
   const ingredients = data?.ingredients ?? [];
 
-  const variants = useMemo(
-    () =>
-      products.flatMap((product) =>
-        product.variants.map((variant) => ({
-          id: variant.id,
-          label: `${product.name} · ${variant.name}`,
-        })),
-      ),
-    [products],
-  );
+  const eligibleProducts = products.filter(product => product.variants.length > 0);
+  const currentProduct = eligibleProducts.find(product => product.variants.some(variant => variant.id === variantId));
+  const variants = currentProduct?.variants ?? [];
 
   const currentRecipe = recipes.find((recipe) => recipe.variantId === variantId);
 
@@ -168,7 +162,7 @@ function RecipeBuilder() {
       return;
     }
 
-    const nextVariantId = variantId || variants[0]?.id || "";
+    const nextVariantId = variantId || eligibleProducts[0]?.variants[0]?.id || "";
 
     if (nextVariantId !== variantId) {
       setVariantId(nextVariantId);
@@ -193,6 +187,12 @@ function RecipeBuilder() {
   }, [data, variantId]);
 
   const isDirty = JSON.stringify(items) !== baseline;
+
+  function changeVariant(nextId: string) {
+    if (!nextId || nextId === variantId || isSaving) return;
+    if (isDirty) setPendingVariant(nextId);
+    else setVariantId(nextId);
+  }
 
   function ingredientName(id: string): string {
     return ingredients.find((entry) => entry.id === id)?.name ?? id;
@@ -305,7 +305,7 @@ function RecipeBuilder() {
     <div className="grid gap-4">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      {variants.length === 0 ? (
+      {eligibleProducts.length === 0 ? (
         <Card>
           <EmptyState
             description="Retsept mahsulot variantiga bog'lanadi. Avval katalogda variantli mahsulot yarating."
@@ -325,24 +325,34 @@ function RecipeBuilder() {
               title="Retsept tarkibi"
             />
             <CardBody className="grid gap-4">
-              <FormField
-                hint="Retsept aynan variantga bog'lanadi (masalan Katta / Kichik)"
-                label="Mahsulot varianti"
-              >
-                {(props) => (
-                  <Select
-                    {...props}
-                    onChange={(event) => setVariantId(event.target.value)}
-                    value={variantId}
-                  >
-                    {variants.map((variant) => (
-                      <option key={variant.id} value={variant.id}>
-                        {variant.label}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </FormField>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <CatalogPickerField
+                  categories={data?.categories ?? []}
+                  disabled={isSaving}
+                  items={eligibleProducts}
+                  onChange={productId => {
+                    if (productId !== currentProduct?.id) {
+                      const nextId = eligibleProducts.find(product => product.id === productId)?.variants[0]?.id;
+                      if (nextId) changeVariant(nextId);
+                    }
+                  }}
+                  value={currentProduct?.id ?? ""}
+                />
+                <FormField label="Retsept varianti">
+                  {props => (
+                    <Select
+                      {...props}
+                      disabled={isSaving}
+                      onChange={event => changeVariant(event.target.value)}
+                      value={variantId}
+                    >
+                      {variants.map(variant => (
+                        <option key={variant.id} value={variant.id}>{variant.name}</option>
+                      ))}
+                    </Select>
+                  )}
+                </FormField>
+              </div>
 
               {ingredients.length === 0 ? (
                 <div className="rounded-mz-control border border-mz-border bg-mz-surface-sunken p-3 text-[13px] text-mz-text-muted">
@@ -550,7 +560,8 @@ function RecipeBuilder() {
                         : "border-mz-border bg-mz-surface hover:border-mz-accent"
                     }`}
                     key={recipe.id}
-                    onClick={() => setVariantId(recipe.variantId)}
+                    disabled={isSaving}
+                    onClick={() => changeVariant(recipe.variantId)}
                     type="button"
                   >
                     <span className="flex flex-wrap items-center gap-2">
@@ -569,6 +580,22 @@ function RecipeBuilder() {
           </Card>
         </div>
       )}
+
+      <Modal
+        description="Boshqa variantga o‘tsangiz, joriy retseptga kiritilgan o‘zgarishlar bekor qilinadi."
+        footer={
+          <>
+            <Button onClick={() => setPendingVariant(null)} variant="ghost">Tahrirda qolish</Button>
+            <Button onClick={() => {
+              if (pendingVariant) setVariantId(pendingVariant);
+              setPendingVariant(null);
+            }}>Variantni almashtirish</Button>
+          </>
+        }
+        isOpen={pendingVariant !== null}
+        onClose={() => setPendingVariant(null)}
+        title="Saqlanmagan o‘zgarishlar"
+      />
 
       <Modal
         description="Bu variantning barcha ingredientlari o'chiriladi. Retsept bo'sh qoladi va tannarx hisobi ishlamaydi."

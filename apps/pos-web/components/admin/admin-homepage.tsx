@@ -14,12 +14,13 @@ import {
   type DataTableColumn,
 } from "../admin-ui/data-table";
 import { ErrorState, Skeleton } from "../admin-ui/feedback";
-import { Checkbox, FormField, Select, TextInput, Textarea } from "../admin-ui/form";
+import { Checkbox, FormField, TextInput, Textarea } from "../admin-ui/form";
 import { ImageDropzone } from "../admin-ui/image-dropzone";
 import { Modal } from "../admin-ui/modal";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 
+import { CatalogPickerField } from "./catalog-picker";
 import { AdminHomepageSections, type HomepageSectionsData } from "./admin-homepage-sections";
 
 type HomepageItem = {
@@ -607,15 +608,15 @@ export function AdminHomepagePage() {
             )}
           </FormField>
 
-          <FormField label="Bog‘langan mahsulot">
-            {(props) => (
-              <Select {...props} value={form.productId} onChange={(event) => setForm({ ...form, productId: event.target.value })}>
-                <option value="">Mahsulotsiz</option>
-                {form.productId && !selectedProduct ? <option value={form.productId}>Avval bog‘langan mahsulot</option> : null}
-                {sectionData?.products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-              </Select>
-            )}
-          </FormField>
+          <CatalogPickerField
+            categories={sectionData?.categories ?? []}
+            clearLabel="Bog‘lanishni olish"
+            disabled={editorBusy}
+            items={sectionData?.products ?? []}
+            label="Bog‘langan mahsulot"
+            onChange={productId => setForm(current => ({ ...current, productId }))}
+            value={form.productId}
+          />
 
           {editorKind === "promotion" ? (
             <FormField label="Tavsif">
@@ -637,15 +638,16 @@ export function AdminHomepagePage() {
               <h3 className="font-semibold text-mz-text" id="homepage-preview-heading">Saytdagi ko‘rinish</h3>
               <div aria-label="Qurilma" className="flex gap-1" role="group">
                 {artworkSlots.map(({ field, label }) => (
-                  <button
+                  <Button
                     aria-pressed={previewSlot === field}
-                    className="min-h-11 rounded-md border border-mz-border px-3 text-sm font-semibold text-mz-text focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-[#003c40] aria-pressed:bg-[#003c40] aria-pressed:text-white"
+                    size="lg"
+                    variant={previewSlot === field ? "secondary" : "ghost"}
                     key={field}
                     onClick={() => setPreviewSlot(field)}
                     type="button"
                   >
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>

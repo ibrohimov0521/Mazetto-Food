@@ -57,13 +57,30 @@ export class HomepageService {
       this.readSections(tenantId),
       this.prisma.product.findMany({
         where: this.sectionProductWhere(tenantId),
-        select: { id: true, name: true, imageUrl: true },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          imageUrl: true,
+          categoryId: true,
+          miniCategoryId: true,
+          sellingPrice: true,
+        },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
       this.prisma.category.findMany({
         where: this.sectionCategoryWhere(tenantId),
-        select: { id: true, name: true },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          imageUrl: true,
+          miniCategories: {
+            select: { id: true, name: true, icon: true },
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          },
+        },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
       }),
     ]);
 

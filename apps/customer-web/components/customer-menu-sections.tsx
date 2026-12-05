@@ -2,7 +2,7 @@
 import { CatalogCategoryIcon } from "../../../packages/ui/src/catalog-category-icon";
 import { useLocale, useTranslations } from "next-intl";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHorizontalDrag } from "@/lib/use-horizontal-drag";
 import { ProductCard } from "./product-card";
 import { MotionDiv, pageMotion } from "./motion-primitives";
@@ -31,12 +31,10 @@ export function CustomerMenuSections({
   const [categories, setCategories] = useState<Category[]>(() => sortSetsFirst((initial?.categories ?? []).map((category) => displayCategory(category, locale))));
   const [products, setProducts] = useState<Product[]>(() => displayProducts(initial?.products ?? [], locale));
   const [activeCategoryId, setActiveCategoryId] = useState<string>("");
-  const [selectedMiniId, setSelectedMiniId] = useState("");
+  const [miniFilter, setMiniFilter] = useState<{ categoryId: string; id: string } | null>(null);
+  const [scrollRequest, setScrollRequest] = useState<{ id: string } | null>(null);
   const miniCategories = categories.find((category) => category.id === activeCategoryId)?.miniCategories;
-  const hasMiniCategories = Boolean(miniCategories?.length);
-  const activeMiniId = miniCategories?.some((item) => item.id === selectedMiniId)
-    ? selectedMiniId
-    : "";
+  const activeMiniId = miniFilter?.categoryId === activeCategoryId ? miniFilter.id : "";
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +42,9 @@ export function CustomerMenuSections({
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const tabScrollerRef = useRef<HTMLDivElement | null>(null);
   const categoryNavRef = useRef<HTMLDivElement | null>(null);
+  const miniNavRef = useRef<HTMLDivElement | null>(null);
+  const catalogRef = useRef<HTMLDivElement | null>(null);
   const initialCategoryHandledRef = useRef(false);
-  const manualScrollRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
@@ -100,52 +99,77 @@ export function CustomerMenuSections({
     }
   }, [activeCategoryId, menuSections]);
 
+  const scrollToCategory = useCallback((id: string) => {
+    setMiniFilter((filter) => filter?.categoryId === id ? filter : null);
+    setActiveCategoryId(id);
+    setScrollRequest({ id });
+  }, []);
+
   useEffect(() => {
     if (initialCategoryHandledRef.current || loading || !menuSections.length) {
       return;
     }
 
-    initialCategoryHandledRef.current = true;
     const nextCategory = new URLSearchParams(window.location.search).get("category");
-
-    if (nextCategory && menuSections.some((section) => section.category.id === nextCategory)) {
-      window.requestAnimationFrame(() => scrollToCategory(nextCategory, "auto"));
-    }
-  }, [loading, menuSections]);
-
-  useEffect(() => {
-    if (!menuSections.length) {
+    if (!nextCategory || !menuSections.some((section) => section.category.id === nextCategory)) {
+      initialCategoryHandledRef.current = true;
       return;
     }
 
+    const frame = window.requestAnimationFrame(() => {
+      initialCategoryHandledRef.current = true;
+      scrollToCategory(nextCategory);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, menuSections, scrollToCategory]);
+
+  useLayoutEffect(() => {
+    if (!scrollRequest) return;
+    const target = sectionRefs.current.get(scrollRequest.id);
     const nav = categoryNavRef.current;
-    const stickyOffset = nav ? (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 8 : 84;
-    const visibleSections = new Set<Element>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => entry.isIntersecting ? visibleSections.add(entry.target) : visibleSections.delete(entry.target));
-        if (manualScrollRef.current && Date.now() < manualScrollRef.current) {
-          return;
-        }
+    if (!target || !nav) return;
 
-        const visible = [...visibleSections].sort((a, b) => Math.abs(a.getBoundingClientRect().top - stickyOffset) - Math.abs(b.getBoundingClientRect().top - stickyOffset));
-        const nextId = visible[0]?.getAttribute("data-category-id");
-        if (nextId) {
-          setActiveCategoryId(nextId);
-        }
-      },
-      { rootMargin: `-${stickyOffset}px 0px -50% 0px`, threshold: [0, 0.01] },
-    );
+    const miniNav = miniNavRef.current;
+    const miniOffset = miniNav?.getAttribute("aria-hidden") === "false" ? miniNav.offsetHeight : 0;
+    const offset = menuNavOffset(nav) + miniOffset;
+    const top = target.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ behavior: "instant", top: Math.max(0, top) });
+  }, [scrollRequest]);
 
-    for (const section of menuSections) {
-      const element = sectionRefs.current.get(section.category.id);
-      if (element) {
-        observer.observe(element);
-      }
-    }
+  useEffect(() => {
+    const nav = categoryNavRef.current;
+    if (!nav || !menuSections.length) return;
 
-    return () => observer.disconnect();
-  }, [menuSections, hasMiniCategories]);
+    let frame = 0;
+    const scheduleHighlight = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        // The mini row keeps its height while hidden, so the boundary stays fixed.
+        const boundary = menuNavOffset(nav) + (miniNavRef.current?.offsetHeight ?? 0);
+        const pageBottom = window.scrollY + window.innerHeight;
+        const atEnd = window.scrollY > 0 && pageBottom >= document.documentElement.scrollHeight - 2;
+        const current = (atEnd ? undefined : menuSections.find(({ category }) => {
+          const section = sectionRefs.current.get(category.id);
+          return section && section.getBoundingClientRect().bottom > boundary;
+        })) ?? menuSections[menuSections.length - 1];
+        if (current) setActiveCategoryId(current.category.id);
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleHighlight);
+    resizeObserver.observe(nav);
+    if (catalogRef.current) resizeObserver.observe(catalogRef.current);
+    window.addEventListener("scroll", scheduleHighlight, { passive: true });
+    window.addEventListener("resize", scheduleHighlight);
+    scheduleHighlight();
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("scroll", scheduleHighlight);
+      window.removeEventListener("resize", scheduleHighlight);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [menuSections]);
 
   useEffect(() => {
     const scroller = tabScrollerRef.current;
@@ -186,28 +210,9 @@ export function CustomerMenuSections({
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
   }
 
-  function scrollToCategory(
-    nextCategoryId: string,
-    behavior: ScrollBehavior = "smooth",
-  ) {
-    if (nextCategoryId !== activeCategoryId) setSelectedMiniId("");
-    const target = sectionRefs.current.get(nextCategoryId);
-    if (!target) {
-      setActiveCategoryId(nextCategoryId);
-      return;
-    }
-
-    manualScrollRef.current = Date.now() + 650;
-    setActiveCategoryId(nextCategoryId);
-    const nav = categoryNavRef.current;
-    const stickyOffset = nav ? (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 8 : 76;
-    const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset;
-    window.scrollTo({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : behavior, top: Math.max(0, top) });
-  }
-
   function selectMiniCategory(id: string) {
-    setSelectedMiniId(id);
-    window.requestAnimationFrame(() => scrollToCategory(activeCategoryId));
+    setMiniFilter(id ? { categoryId: activeCategoryId, id } : null);
+    setScrollRequest({ id: activeCategoryId });
   }
 
   return (
@@ -249,14 +254,19 @@ export function CustomerMenuSections({
               </button>
             ))}
           </div>
-          {miniCategories?.length ? (
+          <div aria-hidden={!miniCategories?.length}
+            className={`absolute inset-x-0 top-full bg-[var(--mf-page)] px-4 pb-2 ${miniCategories?.length ? "" : "invisible"}`}
+            ref={miniNavRef}>
             <div aria-label={locale === "ru" ? "Виды напитков" : "Ichimlik turlari"} role="group"
-              className="no-scrollbar mf-category-strip flex w-full min-w-0 gap-2 overflow-x-auto py-1" {...miniDrag}>
-              <button type="button" aria-pressed={!activeMiniId} onClick={() => selectMiniCategory("")}
-                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold">
-                {locale === "ru" ? "Все" : "Barchasi"}
-              </button>
-              {miniCategories.map((item) => (
+              className="no-scrollbar mf-category-strip flex min-h-12 w-full min-w-0 gap-2 overflow-x-auto py-1"
+              {...miniDrag}>
+              {miniCategories?.length ? (
+                <button type="button" aria-pressed={!activeMiniId} onClick={() => selectMiniCategory("")}
+                  className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold">
+                  {locale === "ru" ? "Все" : "Barchasi"}
+                </button>
+              ) : null}
+              {miniCategories?.map((item) => (
                 <button key={item.id} type="button" aria-pressed={activeMiniId === item.id}
                   onClick={() => selectMiniCategory(item.id)}
                   className="mf-category-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold">
@@ -265,7 +275,7 @@ export function CustomerMenuSections({
                 </button>
               ))}
             </div>
-          ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -285,7 +295,7 @@ export function CustomerMenuSections({
         </div>
       ) : null}
 
-      <div className="mf-catalog-inset mt-4 grid min-w-0 gap-5">
+      <div className="mf-catalog-inset mt-4 grid min-w-0 gap-5 [overflow-anchor:none]" ref={catalogRef}>
         {loading
           ? (
               <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -293,8 +303,12 @@ export function CustomerMenuSections({
               </div>
             )
           : menuSections.map(({ category, products }, sectionIndex) => {
-              const visibleProducts = category.id === activeCategoryId && activeMiniId
-                ? products.filter((product) => product.miniCategoryId === activeMiniId)
+              const filterId = miniFilter?.categoryId === category.id
+                && category.miniCategories?.some((item) => item.id === miniFilter.id)
+                ? miniFilter.id
+                : "";
+              const visibleProducts = filterId
+                ? products.filter((product) => product.miniCategoryId === filterId)
                 : products;
               return (
                 <section
@@ -310,7 +324,7 @@ export function CustomerMenuSections({
                     </div>
                     {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}
                   </div>
-                  {!visibleProducts.length && category.id === activeCategoryId && activeMiniId ? (
+                  {!visibleProducts.length && filterId ? (
                     <p className="py-4 text-sm text-[color:var(--mf-muted)]">
                       {t("bu_tanlov_bo_yicha_mahsulot_topilmadi_758be3e7")}
                     </p>
@@ -329,6 +343,10 @@ export function CustomerMenuSections({
       ) : null}
     </div>
   );
+}
+
+function menuNavOffset(nav: HTMLDivElement) {
+  return (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 8;
 }
 
 const miniCategoryLabelsRu: Record<string, string> = {

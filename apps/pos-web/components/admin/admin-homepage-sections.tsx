@@ -1,10 +1,12 @@
 "use client";
 
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { Button } from "../admin-ui/button";
 import { Select } from "../admin-ui/form";
 import { useToast } from "../admin-ui/toast";
+import { CatalogPicker, type PickerCategory, type PickerItem } from "./catalog-picker";
 
 const sectionLabels = {
   categories: "Kategoriyalar karuseli",
@@ -16,8 +18,8 @@ const sectionLabels = {
 type Section = keyof typeof sectionLabels;
 export type HomepageSectionsData = {
   sections: Partial<Record<Section, string[]>>;
-  categories: { id: string; name: string }[];
-  products: { id: string; name: string; imageUrl: string | null }[];
+  categories: (PickerCategory & PickerItem)[];
+  products: PickerItem[];
 };
 
 export function AdminHomepageSections({
@@ -32,7 +34,7 @@ export function AdminHomepageSections({
   const [drafts, setDrafts] = useState<
     Partial<Record<Section, string[] | null>>
   >({});
-  const [choice, setChoice] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const stored = data.sections[section] ?? null;
   const draft = drafts[section];
@@ -96,7 +98,6 @@ export function AdminHomepageSections({
             value={section}
             onChange={(event) => {
               setSection(event.target.value as Section);
-              setChoice("");
             }}
           >
             {Object.entries(sectionLabels).map(([key, label]) => (
@@ -114,7 +115,6 @@ export function AdminHomepageSections({
             value={ids === null ? "auto" : "manual"}
             onChange={(event) => {
               edit(event.target.value === "auto" ? null : (stored ?? []));
-              setChoice("");
             }}
           >
             <option value="auto">Avtomatik</option>
@@ -128,64 +128,63 @@ export function AdminHomepageSections({
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="grid min-w-0 flex-1 gap-1 text-sm font-semibold">
-              <label htmlFor="homepage-section-item">
-                {section === "categories" ? "Kategoriya" : "Mahsulot"}
-              </label>
-              <Select
-                id="homepage-section-item"
-                disabled={saving || ids.length >= 100}
-                value={choice}
-                onChange={(event) => setChoice(event.target.value)}
-              >
-                <option value="">Tanlang</option>
-                {options.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-mz-text-muted">{ids.length} ta tanlangan</span>
             <Button
-              disabled={saving || !choice || ids.length >= 100}
-              onClick={() => {
-                edit([...ids, choice]);
-                setChoice("");
-              }}
+              aria-haspopup="dialog"
+              disabled={saving || !options.length || ids.length >= 100}
+              onClick={() => setPickerOpen(true)}
+              size="lg"
               variant="secondary"
             >
-              Qo‘shish
+              <Plus aria-hidden="true" size={16} />
+              {section === "categories" ? "Kategoriya qo‘shish" : "Mahsulot qo‘shish"}
             </Button>
           </div>
+          {pickerOpen ? (
+            <CatalogPicker
+              categories={section === "categories" ? [] : data.categories}
+              categoryCards={section === "categories"}
+              items={options}
+              maxSelection={100 - ids.length}
+              onApply={selected => {
+                edit([...ids, ...selected]);
+                setPickerOpen(false);
+              }}
+              onClose={() => setPickerOpen(false)}
+              title={section === "categories" ? "Kategoriyalarni tanlash" : "Mahsulotlarni tanlash"}
+            />
+          ) : null}
           {ids.length ? (
             <ol className="divide-y divide-mz-border rounded-mz-control border border-mz-border">
               {ids.map((id, index) => {
                 const label = byId.get(id) ?? "Katalogda mavjud emas";
                 return (
                   <li
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"
                     key={id}
                   >
                     <span className="min-w-0 break-words text-sm font-medium">
-                      {index + 1}. {label}
+                      <span className="mr-2 tabular-nums text-mz-text-muted">{index + 1}.</span>{label}
                     </span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1.5">
                       <Button
                         aria-label={label + " — yuqoriga"}
                         disabled={saving || index === 0}
                         onClick={() => move(index, -1)}
-                        variant="secondary"
+                        className="size-10 p-0"
+                        variant="ghost"
                       >
-                        ↑
+                        <ArrowUp aria-hidden="true" size={16} />
                       </Button>
                       <Button
                         aria-label={label + " — pastga"}
                         disabled={saving || index === ids.length - 1}
                         onClick={() => move(index, 1)}
-                        variant="secondary"
+                        className="size-10 p-0"
+                        variant="ghost"
                       >
-                        ↓
+                        <ArrowDown aria-hidden="true" size={16} />
                       </Button>
                       <Button
                         aria-label={label + " — ro‘yxatdan olish"}
@@ -193,9 +192,10 @@ export function AdminHomepageSections({
                         onClick={() =>
                           edit(ids.filter((_, position) => position !== index))
                         }
+                        className="size-10 p-0"
                         variant="ghost"
                       >
-                        Olib tashlash
+                        <X aria-hidden="true" size={16} />
                       </Button>
                     </div>
                   </li>

@@ -87,6 +87,19 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
 
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
+  !ifndef BUILD_UNINSTALLER
+    ; Desktop opens the installer after draining its runtime, just before exiting.
+    ; Give Windows a moment to release the executable before offering Retry.
+    StrCpy $R5 0
+    ${While} $R6 == 0
+      ${If} $R5 >= 20
+        ${Break}
+      ${EndIf}
+      Sleep 250
+      IntOp $R5 $R5 + 1
+      ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
+    ${EndWhile}
+  !endif
   ${While} $R6 == 0
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +3
     SetErrorLevel 2
