@@ -1,5 +1,5 @@
-; The old Windows package can fail during its silent uninstall after Desktop
-; has already quit. Preserve the known per-user package and install in its place.
+; Older Windows packages can fail during silent uninstall after Desktop exits.
+; Preserve affected default per-user installs and replace their program files in place.
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
   ${While} $R6 == 0
@@ -20,7 +20,11 @@
     ${If} $installMode == "CurrentUser"
     ${AndIf} $R6 == "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
     ${AndIf} $INSTDIR == $R6
-      ${If} $R7 == "0.1.119"
+      ${If} $R7 == "0.1.115"
+      ${OrIf} $R7 == "0.1.116"
+      ${OrIf} $R7 == "0.1.117"
+      ${OrIf} $R7 == "0.1.118"
+      ${OrIf} $R7 == "0.1.119"
       ${OrIf} $R7 == "0.1.120"
       ${OrIf} $R7 == "0.1.121"
         ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
