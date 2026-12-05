@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import type { CatalogMiniCategory } from "@mazetto/ui";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -27,6 +26,7 @@ import { Modal } from "../admin-ui/modal";
 import { ImageDropzone } from "../admin-ui/image-dropzone";
 import { useToast } from "../admin-ui/toast";
 import { AddonIcon } from "../addon-icon";
+import { CatalogPicker, CatalogPickerField, type PickerCategory, type PickerItem } from "./catalog-picker";
 import { catalogVisibilityLabel } from "./people-branch-labels";
 
 /*
@@ -46,7 +46,7 @@ import { catalogVisibilityLabel } from "./people-branch-labels";
  * Set tarkibi mahsulot bilan bir tranzaksiyada boshqariladi.
  */
 
-type Category = { id: string; name: string; miniCategories?: CatalogMiniCategory[] };
+type Category = PickerCategory;
 type Branch = { id: string; code: string; name: string };
 
 type Variant = {
@@ -80,7 +80,7 @@ type BundleItem = {
   sortOrder?: number;
 };
 
-type ProductOption = { id: string; code: string; name: string };
+type ProductOption = PickerItem & { code: string };
 
 type AvailabilityStatus = "AVAILABLE" | "OUT_OF_STOCK" | "UNAVAILABLE";
 type ProductPrinterRouting = "KITCHEN" | "BAR" | "RECEIPT" | "NONE";
@@ -206,6 +206,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [bundleItems, setBundleItems] = useState<BundleItem[]>([]);
+  const [bundlePickerOpen, setBundlePickerOpen] = useState(false);
   const [selectedModifierIds, setSelectedModifierIds] = useState<string[]>([]);
   const [modifierRules, setModifierRules] = useState<
     Record<string, ModifierRule>
@@ -272,7 +273,13 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const categories = data?.categories ?? [];
   const miniCategories = categories.find((category) => category.id === form.categoryId)?.miniCategories;
   const modifierCatalog = data?.modifiers ?? [];
-  const productOptions = data?.products ?? [];
+  const productOptions = (data?.products ?? []).filter(option => option.id !== effectiveId);
+  const usedBundleCodes = new Set(bundleItems.map(item => item.componentCode.trim().toUpperCase()));
+  const bundleChoices = productOptions.filter(option =>
+    !usedBundleCodes.has(option.code.trim().toUpperCase()) &&
+    !bundleItems.some(item => item.componentProductId === option.id),
+  );
+  const bundleChoicesById = new Map(bundleChoices.map(option => [option.id, option]));
   const branches = data?.branches ?? [];
   const product = data?.product ?? null;
 
@@ -501,17 +508,18 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     );
   }
 
-  function addBundleItem(): void {
-    setBundleItems((current) => [
+  function addBundleItems(selected: ProductOption[] = []): void {
+    const additions = selected.length ? selected : [null];
+    setBundleItems(current => [
       ...current,
-      {
-        componentCode: "",
-        componentName: "",
-        componentProductId: null,
+      ...additions.slice(0, 50 - current.length).map((option, index) => ({
+        componentCode: option?.code ?? "",
+        componentName: option?.name ?? "",
+        componentProductId: option?.id ?? null,
         quantity: "1",
         unitLabel: "dona",
-        sortOrder: current.length,
-      },
+        sortOrder: current.length + index,
+      })),
     ]);
   }
 
@@ -985,20 +993,57 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
               <Card>
                 <CardHeader
                   actions={
-                    <Button
-                      disabled={!form.isCombo || bundleItems.length >= 50}
-                      onClick={addBundleItem}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      <Plus size={16} aria-hidden="true" />
-                      Mahsulot qo'shish
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={!form.isCombo || isSaving || bundleItems.length >= 50}
+                        onClick={() => addBundleItems()}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        Qo‘lda kiritish
+                      </Button>
+                      <Button
+                        aria-haspopup="dialog"
+                        disabled={!form.isCombo || isSaving || bundleItems.length >= 50 || !bundleChoices.length}
+                        onClick={() => setBundlePickerOpen(true)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                        Mahsulot qo‘shish
+                      </Button>
+                    </div>
                   }
                   description="Tarkibiy mahsulot, miqdor va o'lchov birligini kiriting."
                   title="Set tarkibi"
                 />
                 <CardBody className="grid gap-4">
+                  {bundlePickerOpen ? (
+                    <CatalogPicker
+                      categories={categories}
+                      items={bundleChoices}
+                      maxSelection={50 - bundleItems.length}
+                      onApply={ids => {
+                        const selected: ProductOption[] = [];
+                        const codes = new Set<string>();
+                        for (const id of ids) {
+                          const option = bundleChoicesById.get(id);
+                          if (!option) continue;
+                          const code = option.code.trim().toUpperCase();
+                          if (codes.has(code)) {
+                            showToast("Tarkib kodlari bir xil. Har kod uchun bitta mahsulot tanlang.", "danger");
+                            return;
+                          }
+                          codes.add(code);
+                          selected.push(option);
+                        }
+                        if (selected.length) addBundleItems(selected);
+                        setBundlePickerOpen(false);
+                      }}
+                      onClose={() => setBundlePickerOpen(false)}
+                      title="Setga mahsulot qo‘shish"
+                    />
+                  ) : null}
                   {!form.isCombo ? (
                     <p className="text-[13px] text-mz-text-muted">
                       Set belgisi olib tashlansa, saqlashda tarkib ham
@@ -1018,37 +1063,24 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                       className="grid gap-3 border-b border-mz-border pb-4 last:border-b-0 last:pb-0 md:grid-cols-2"
                       key={item.id ?? `bundle-${index}`}
                     >
-                      <FormField label="Katalog mahsuloti (ixtiyoriy)">
-                        {(props) => (
-                          <Select
-                            {...props}
-                            value={item.componentProductId ?? ""}
-                            onChange={(event) => {
-                              const selected = productOptions.find(
-                                (option) => option.id === event.target.value,
-                              );
-                              updateBundleItem(index, {
-                                componentProductId: selected?.id ?? null,
-                                ...(selected
-                                  ? {
-                                      componentCode: selected.code,
-                                      componentName: selected.name,
-                                    }
-                                  : {}),
-                              });
-                            }}
-                          >
-                            <option value="">Qo'lda kiritish</option>
-                            {productOptions
-                              .filter((option) => option.id !== product?.id)
-                              .map((option) => (
-                                <option key={option.id} value={option.id}>
-                                  {option.code} · {option.name}
-                                </option>
-                              ))}
-                          </Select>
-                        )}
-                      </FormField>
+                      <CatalogPickerField
+                        categories={categories}
+                        clearLabel="Qo‘lda kiritish"
+                        disabled={isSaving}
+                        items={productOptions}
+                        label="Katalog mahsuloti"
+                        onChange={id => {
+                          const selected = productOptions.find(option => option.id === id);
+                          updateBundleItem(index, {
+                            componentProductId: selected?.id ?? null,
+                            ...(selected ? {
+                              componentCode: selected.code,
+                              componentName: selected.name,
+                            } : {}),
+                          });
+                        }}
+                        value={item.componentProductId ?? ""}
+                      />
                       <FormField
                         label="Tarkib kodi"
                         required
