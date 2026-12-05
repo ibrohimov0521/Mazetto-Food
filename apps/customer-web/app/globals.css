@@ -137,6 +137,12 @@ img {
   padding-inline: var(--mf-page-gutter);
 }
 
+@media (min-width: 1280px) {
+  .mf-catalog-inset {
+    padding-inline: clamp(0.75rem, 1.2vw, 1.5rem);
+  }
+}
+
 .mf-route-content {
   position: relative;
   min-inline-size: 0;
@@ -2133,7 +2139,7 @@ html { scroll-padding-block: 72px 88px; }
 body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
 .mf-menu-intro::after, .mf-button-primary::before, .mf-checkout-heading::after { display: none; }
 .mf-header-inner { min-height: var(--mf-header-height); }
-.mf-header-logo { flex: 0 1 174px; min-width: 76px; height: 42px; }
+.mf-header-logo { flex: 0 1 174px; min-width: 76px; height: 50px; }
 .mf-header-logo img { object-fit: contain; object-position: left center; }
 .mf-theme-toggle { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; }
 .mf-topbar :is(a, button):focus-visible { outline: 2px solid var(--mf-focus); outline-offset: 2px; }

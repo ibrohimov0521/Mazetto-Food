@@ -253,10 +253,10 @@ export function CustomerMenuSections({
         </div>
       ) : null}
 
-      <div className="mt-4 grid min-w-0 gap-5">
+      <div className="mf-catalog-inset mt-4 grid min-w-0 gap-5">
         {loading
           ? (
-              <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
+              <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
                 {Array.from({ length: 8 }, (_, index) => <ProductSkeleton key={index} />)}
               </div>
             )
@@ -274,7 +274,7 @@ export function CustomerMenuSections({
                   </div>
                   {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}
                 </div>
-                <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
+                <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
                   {products.map((product, index) => <ProductCard compact eager={intro && sectionIndex === 0 && index < 4} key={product.id} product={product} />)}
                 </div>
               </section>
