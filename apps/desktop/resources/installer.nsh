@@ -92,7 +92,9 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
     ; Give Windows a moment to release the executable before offering Retry.
     StrCpy $R5 0
     ${While} $R6 == 0
-    ${AndWhile} $R5 < 20
+      ${If} $R5 >= 20
+        ${Break}
+      ${EndIf}
       Sleep 250
       IntOp $R5 $R5 + 1
       ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
