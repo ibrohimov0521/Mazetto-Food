@@ -56,7 +56,8 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 844 }, acceptDownloads: true });
     await context.route("**/*", (route) => {
       const address = new URL(route.request().url());
-      if (!localHosts.includes(address.hostname)) return route.abort("blockedbyclient");
+      if (!localHosts.includes(address.hostname) ||
+          address.pathname.startsWith("/_next/image")) return route.abort("blockedbyclient");
       if (address.origin === api.origin && address.pathname.startsWith("/api/v1/")) {
         const method = route.request().method();
         if (method !== "GET" && method !== "OPTIONS" &&
