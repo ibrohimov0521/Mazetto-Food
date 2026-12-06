@@ -125,8 +125,13 @@ export class CustomerCourierService {
       user,
       query.branchId,
     );
-    const day = todayTashkentRange();
     const status = toOrderStatus(query.status);
+    // Unfinished deliveries survive a Tashkent date change. Retain the
+    // existing same-day scope only for explicitly requested terminal rows.
+    const terminalDay =
+      status === OrderStatus.COMPLETED || status === OrderStatus.CANCELLED
+        ? todayTashkentRange()
+        : undefined;
     const search = query.search?.trim();
 
     const orderFilters: Prisma.OrderWhereInput[] = [
@@ -144,7 +149,9 @@ export class CustomerCourierService {
           ...(scope.branchId ? { id: scope.branchId } : {}),
         },
         order: {
-          createdAt: { gte: day.start, lt: day.end },
+          ...(terminalDay
+            ? { createdAt: { gte: terminalDay.start, lt: terminalDay.end } }
+            : {}),
           status: status ?? {
             notIn: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
           },
@@ -249,9 +256,9 @@ export class CustomerCourierService {
         },
         order: {
           servedById: employeeId,
-          createdAt: { gte: day.start, lt: day.end },
           ...(status ? { status } : {}),
           ...(search ? buildOrderSearchWhere(search) : {}),
+          // An order started yesterday can have a courier transition today.
           statusHistory: {
             some: {
               changedByEmployeeId: employeeId,
