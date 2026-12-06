@@ -34,7 +34,9 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
   ]) {
@@ -91,6 +93,12 @@ try {
     await page.getByRole("heading", { name: "#301" }).waitFor();
     assert.equal(await page.getByText(/Naqd:.*45.*000/).count(), 1);
     assert.equal(await page.getByText("To'langan", { exact: true }).count(), 1);
+    const gpsDetails = page.getByText("GPS tafsilotlari", { exact: true });
+    const gpsDisclosure = page.getByText(/faqat sizga biriktirilgan yo‘ldagi buyurtmalar/);
+    assert.equal(await gpsDisclosure.isVisible(), false);
+    await gpsDetails.click();
+    assert.equal(await gpsDisclosure.isVisible(), true);
+    await gpsDetails.click();
     const metrics = await page.evaluate(() => ({
       viewport: innerWidth,
       scrollWidth: document.documentElement.scrollWidth,

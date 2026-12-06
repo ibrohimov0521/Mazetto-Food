@@ -51,9 +51,9 @@ export function AdminPageHeader({
   const effectiveBreadcrumbs = navigationBreadcrumbs ?? breadcrumbs;
 
   return (
-    <header className="mb-4 border-b border-mz-border pb-3">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div className="flex min-w-0 items-start gap-2.5">
+    <header className="mb-2 border-b border-mz-border pb-2 sm:mb-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-[1_1_10rem] items-start gap-1.5">
           {backHref ? (
             <ButtonLink
               aria-label={backLabel}
@@ -70,8 +70,8 @@ export function AdminPageHeader({
 
           <div className="min-w-0">
             {effectiveBreadcrumbs && effectiveBreadcrumbs.length > 0 ? (
-              <nav aria-label="Sahifa yo‘li" className="mb-1">
-                <ol className="flex flex-wrap items-center gap-1 text-xs font-medium text-mz-text-muted">
+              <nav aria-label="Sahifa yo‘li" className="mb-0.5">
+                <ol className="flex flex-wrap items-center gap-0.5 text-[13px] leading-snug font-medium text-mz-text-muted">
                   {effectiveBreadcrumbs.map((crumb, index) => {
                     const isLast = index === effectiveBreadcrumbs.length - 1;
 
@@ -121,7 +121,7 @@ export function AdminPageHeader({
         </div>
 
         {actions ? (
-          <div className="flex flex-wrap justify-start gap-2 md:max-w-[55%] md:justify-end">
+          <div className="flex min-w-0 max-w-full flex-wrap justify-start gap-1.5 md:max-w-[55%] md:justify-end">
             {actions}
           </div>
         ) : null}

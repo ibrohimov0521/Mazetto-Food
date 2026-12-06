@@ -14,6 +14,7 @@ import { useAuth } from "../../../components/auth/auth-provider";
 import {
   StaffDialog,
   StaffShell,
+  StaffNotice,
   StaffSync,
 } from "../../../components/staff/staff-shell";
 import { useStaffRealtime } from "../../../lib/use-staff-realtime";
@@ -842,7 +843,7 @@ function WaiterFloor() {
 
   return (
     <div className={`${styles.content} ${styles.waiterWorkspace}`}>
-      <div className={styles.overview}>
+      <div className={`${styles.overview} ${styles.opsOverview}`}>
         <h1 className={styles.pageHeading}>Zal va buyurtmalar</h1>
         <StaffSync
           error={Boolean(loadError)}
@@ -853,19 +854,9 @@ function WaiterFloor() {
         />
       </div>
 
-      {loadError && tables.length > 0 && (
-        <div className={styles.error} role="alert">
-          {loadError}
-          <button
-            className={styles.button}
-            disabled={isRefreshing}
-            onClick={() => void loadFloor()}
-            type="button"
-          >
-            Qayta urinish
-          </button>
-        </div>
-      )}
+      {loadError && tables.length > 0 ? (
+        <StaffNotice label="Zal yangilanmadi" detail={loadError} busy={isRefreshing} onRetry={() => void loadFloor()} />
+      ) : null}
 
       {isLoading ? (
         <div className={styles.waiterLoading} aria-busy="true">

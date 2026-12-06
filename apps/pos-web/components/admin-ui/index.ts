@@ -18,7 +18,7 @@ export {
 } from "./data-table";
 export { Icon, iconNames, type IconName } from "@mazetto/ui";
 export { ImageDropzone } from "./image-dropzone";
-export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "@mazetto/ui";
+export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "./feedback";
 export {
   Checkbox,
   CheckboxGroup,
@@ -28,10 +28,10 @@ export {
   Select,
   Textarea,
   TextInput,
-} from "@mazetto/ui";
+} from "./form";
 export { Modal } from "@mazetto/ui";
-export { Pagination } from "@mazetto/ui";
-export { ChipGroup, Tabs, type TabItem } from "@mazetto/ui";
+export { Pagination } from "./pagination";
+export { ChipGroup, Tabs, type TabItem } from "./tabs";
 export { Toggle } from "@mazetto/ui";
 export {
   InfoBox,

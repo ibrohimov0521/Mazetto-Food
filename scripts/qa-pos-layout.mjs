@@ -43,10 +43,12 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
-  ]) {
+  ].filter(({ width }) => !process.env.QA_POS_WIDTH || width === Number(process.env.QA_POS_WIDTH))) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
     await page.addInitScript(() => {
       window.localStorage.setItem(
@@ -85,6 +87,12 @@ try {
         body: JSON.stringify({ success: true, data: catalog }),
       }),
     );
+    // Keep this geometry fixture hermetic; never invoke the production image optimizer.
+    await page.route("**/_next/image?*", (route) => route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 80"><rect width="40" height="80" fill="#004f55"/></svg>',
+    }));
     let failQueue = true;
     await page.route("**/api/v1/kitchen/orders", (route) =>
       route.fulfill({
@@ -105,6 +113,8 @@ try {
     failQueue = false;
     await warning.getByRole("button", { name: "Qayta tekshirish" }).click();
     await warning.waitFor({ state: "hidden" });
+    const productBox = await product.boundingBox();
+    assert.ok(productBox && productBox.y + productBox.height <= viewport.height, "First catalog product must fit above the fold");
     await product.click();
     if (viewport.width < 768) {
       await page.screenshot({
@@ -190,6 +200,39 @@ try {
         fullPage: false,
       });
     }
+    // Open the separate payment queue and verify the sticky confirm affordance
+    // without submitting a payment. The order, shift and tenders are fixtures.
+    let processPaymentCalls = 0;
+    await page.route("**/api/v1/orders?*", (route) => route.fulfill({
+      json: { success: true, data: [{
+        id: "qa-pay-order", orderNumber: "451", status: "SERVED", paymentStatus: "PENDING",
+        total: "24000", source: "POS", type: "DINE_IN", table: { name: "1-stol" },
+        items: [{ id: "qa-pay-line", productName: "Tandir lavash", quantity: "1", totalPrice: "24000" }],
+        payments: [],
+      }] },
+    }));
+    await page.route("**/api/v1/payments/methods", (route) => route.fulfill({
+      json: { success: true, data: [{ code: "CASH", name: "Naqd" }] },
+    }));
+    await page.route("**/api/v1/payments/process", (route) => {
+      processPaymentCalls++;
+      return route.abort();
+    });
+    await page.goto(`${baseUrl}/pos/payment`, { waitUntil: "domcontentloaded" });
+    const confirmPayment = page.getByRole("button", { name: "Tasdiqlashga o‘tish", exact: true });
+    await confirmPayment.waitFor({ timeout: 12_000 }).catch(async (error) => {
+      throw new Error(`Payment confirmation missing at ${viewport.width}: ${await page.locator("main").first().innerText()}`, { cause: error });
+    });
+    const paymentBox = await confirmPayment.boundingBox();
+    assert.ok(paymentBox && paymentBox.y + paymentBox.height <= viewport.height,
+      `POS payment button must fit above the fold: ${JSON.stringify(paymentBox)} / ${viewport.height}`);
+    await confirmPayment.click();
+    const paymentDialog = page.getByRole("dialog", { name: "To'lovni tasdiqlaysizmi?" });
+    await paymentDialog.waitFor();
+    await page.keyboard.press("Escape");
+    await paymentDialog.waitFor({ state: "hidden" });
+    assert.equal(processPaymentCalls, 0);
+    metrics.paymentPrimaryBottom = paymentBox.y + paymentBox.height;
     process.stdout.write(`${viewport.width} ${JSON.stringify(metrics)}\n`);
     await page.close();
   }

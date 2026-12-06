@@ -406,7 +406,7 @@ export function AdminCategoriesPage() {
       ) : null}
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      <Card>
+      <Card className="[&>ul]:p-2 [&>ul>li]:p-2 [&>ul>li>div:last-child]:mt-2 [&>ul>li>div:last-child]:flex-wrap [&_td]:py-2" id="admin-category-list">
         <CardHeader
           description={
             isLoading
@@ -420,12 +420,12 @@ export function AdminCategoriesPage() {
           actions={
             <div className="flex flex-wrap gap-2">
               {canArchive && selectedIds.length ? (
-                <Button onClick={() => void permanentlyDeleteSelected()} size="lg" variant="danger">
+                <Button onClick={() => void permanentlyDeleteSelected()} size="sm" variant="danger">
                   {selectedIds.length} ta o&apos;chirish
                 </Button>
               ) : null}
               {canCreate ? (
-                <Button onClick={openCreate} size="lg">
+                <Button className="min-h-11 md:min-h-9" onClick={openCreate} size="sm">
                   <Icon className="h-4 w-4" name="plus" />
                   Yangi kategoriya
                 </Button>
@@ -462,13 +462,13 @@ export function AdminCategoriesPage() {
             <>
               <ButtonLink
                 href={`/admin/products?categoryId=${encodeURIComponent(category.id)}`}
-                size="sm"
+                className="min-h-11 md:min-h-9" size="sm"
                 variant="ghost"
               >
                 Mahsulotlar
               </ButtonLink>
               {category.code === "DRINKS" ? (
-                <Button size="sm" variant="ghost" onClick={() => setMiniCategoryParentId(category.id)}>
+                <Button className="min-h-11 md:min-h-9" size="sm" variant="ghost" onClick={() => setMiniCategoryParentId(category.id)}>
                   Mini kategoriyalar
                 </Button>
               ) : null}

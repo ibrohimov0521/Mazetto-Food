@@ -295,13 +295,9 @@ export function OrderPanel({
               >
                 <TriangleAlert size={15} aria-hidden="true" /> {blockReason}
               </p>
-            ) : (
-              <p className={styles.waiterHint}>
-                Stolni ochib, mehmonlar sonini kiriting.
-              </p>
-            )}
+            ) : null}
 
-            <div className={styles.field}>
+            <div className={`${styles.field} ${styles.waiterGuests}`}>
               <span id="waiter-guest-count-label">Mehmonlar soni</span>
               <div
                 className={styles.waiterQty}

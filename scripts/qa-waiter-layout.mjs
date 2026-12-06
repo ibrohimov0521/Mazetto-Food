@@ -26,7 +26,9 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
   ]) {
@@ -125,7 +127,9 @@ try {
     const openTable = page.getByRole("button", { name: "Stolni ochish" });
     await openTable.waitFor();
     const noteToggle = page.locator("summary", { hasText: "Buyurtma izohi (ixtiyoriy)" });
-    assert.ok((await openTable.boundingBox()).y < (await noteToggle.boundingBox()).y);
+    const openTableBox = await openTable.boundingBox();
+    assert.ok(openTableBox.y < (await noteToggle.boundingBox()).y);
+    assert.ok(openTableBox.y + openTableBox.height <= viewport.height, "Open-table action must fit above the fold");
     assert.equal(await page.getByRole("textbox", { name: "Buyurtma izohi" }).isVisible(), false);
     await noteToggle.click();
     await page.getByRole("textbox", { name: "Buyurtma izohi" }).fill("QA mehmonlar izohi");

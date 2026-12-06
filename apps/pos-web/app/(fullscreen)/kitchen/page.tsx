@@ -25,6 +25,7 @@ import { KitchenWorkspaceNavigation } from "../../../components/staff/staff-pane
 import {
   StaffDialog,
   StaffEmpty,
+  StaffNotice,
   StaffShell,
   StaffSync,
 } from "../../../components/staff/staff-shell";
@@ -401,10 +402,17 @@ function KitchenDisplay() {
   return (
     <StaffShell title="Oshxona" actions={<KitchenWorkspaceNavigation />}>
       <div className={`${styles.content} ${styles.kitchenContent} ${tvMode ? styles.tvMode : ""}`}>
-        <div className={styles.overview}>
+        <div className={`${styles.overview} ${styles.opsOverview}`}>
           <h2 className={styles.pageHeading}>
             Buyurtmalar navbati · {isLoading ? "..." : tickets.length}
           </h2>
+          <StaffSync
+            updatedAt={lastUpdatedAt}
+            connectionState={realtimeState}
+            error={!!error}
+            refreshing={refreshing || busyTicketIds.size > 0}
+            onRefresh={() => void loadTickets()}
+          />
         </div>
         <div className={styles.toolbar}>
           <label className={`${styles.search} ${styles.deliverySearch}`}>
@@ -430,13 +438,6 @@ function KitchenDisplay() {
                 <span className={styles.kitchenToolLabel}>{tvMode ? "Oddiy ko‘rinish" : "TV rejimi"}</span>
               </button>
             )}
-            <StaffSync
-              updatedAt={lastUpdatedAt}
-              connectionState={realtimeState}
-              error={!!error}
-              refreshing={refreshing || busyTicketIds.size > 0}
-              onRefresh={() => void loadTickets()}
-            />
             <button
               className={styles.button}
               aria-label={soundLabel}
@@ -468,17 +469,12 @@ function KitchenDisplay() {
             </Link>
           </div>
         </div>
-        {error && (
-          <div className={styles.error} role="alert">
-            {error}
-          </div>
-        )}
+        {error ? <StaffNotice label="Oshxona navbati yangilanmadi" detail={error} busy={refreshing} onRetry={() => void loadTickets()} /> : null}
         {queueHasMore ? (
-          <div className={styles.error} role="alert">
-            Faol navbat {queueLimit} ta buyurtmadan oshdi. Hozir birinchi{" "}
-            {queueLimit} tasi ko'rsatilmoqda; navbatdagi buyurtmalarni ko'rish
-            uchun faol buyurtmalarni yakunlang.
-          </div>
+          <StaffNotice
+            label={`Navbat to‘liq emas · birinchi ${queueLimit} ta`}
+            detail={`Faol navbat ${queueLimit} ta buyurtmadan oshdi. Qolgan buyurtmalarni ko‘rish uchun faol buyurtmalarni yakunlang.`}
+          />
         ) : null}
         <p className={styles.srOnly} aria-live="polite">
           {unacknowledgedCount > 0

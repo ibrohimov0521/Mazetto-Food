@@ -201,6 +201,7 @@ export function StaffSync({
   return (
     <div
       className={styles.sync}
+      data-attention={isOffline || usesCachedData || undefined}
       title={
         usesCachedData
           ? `${cachedResources} ta javob keshdan o'qilmoqda. ${freshnessState === "stale" ? "Kesh 15 daqiqadan eski yoki vaqti noma'lum." : "Kesh javoblari 15 daqiqadan yangi."}${isOffline ? " Internet aloqasi uzilgan." : ""}`
@@ -257,6 +258,35 @@ export function StaffSync({
           className={refreshing ? styles.spinning : undefined}
         />
       </button>
+    </div>
+  );
+}
+
+/* Keep failure summaries actionable without pushing the working queue off
+ * a small screen. The complete diagnostic remains available using a native
+ * keyboard/touch disclosure; it is never discarded. */
+export function StaffNotice({
+  label,
+  detail,
+  onRetry,
+  busy,
+}: {
+  label: string;
+  detail: string;
+  onRetry?: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <div className={styles.opsNotice}>
+      <details className={styles.opsNoticeDetails}>
+        <summary><span role="alert">{label}</span></summary>
+        <p>{detail}</p>
+      </details>
+      {onRetry ? (
+        <button className={styles.button} disabled={busy} onClick={onRetry} type="button">
+          Qayta urinish
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -41,8 +41,10 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 1280, height: 800 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
   ]) {
@@ -96,6 +98,7 @@ try {
         shellRight: shellRect?.right,
         headerRight: header?.getBoundingClientRect().right,
         ticketWidth: ticketRect?.width,
+        firstActionBottom: actionRect?.bottom,
         actionInside:
           Boolean(ticketRect && actionRect) &&
           actionRect.left >= ticketRect.left &&
@@ -123,6 +126,7 @@ try {
       "Header does not fill viewport",
     );
     assert.ok(metrics.actionInside, "Order action leaves its card");
+    assert.ok(metrics.firstActionBottom <= viewport.height, "The first kitchen action must fit above the fold");
     assert.equal(metrics.brandVisible, viewport.width < 768);
     assert.equal(metrics.logoVisible, viewport.width >= 768);
 
@@ -176,13 +180,15 @@ try {
   }
 
   for (const route of [
-    { path: "/courier", title: "Yetkazib berishlar" },
+    { path: "/courier", title: "Yetkazib berishlar", alert: "Yetkazish navbatida xato" },
     { path: "/waiter", title: "Zal va buyurtmalar" },
-    { path: "/shift", title: "Kassa" },
+    { path: "/shift", title: "Kassa", alert: "Kassa ma’lumotida xato" },
   ]) {
     for (const viewport of [
-      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
       { width: 360, height: 780 },
+      { width: 320, height: 700 },
     ]) {
       const page = await browser.newPage({ viewport });
       await page.addInitScript(() => {
@@ -222,6 +228,16 @@ try {
         .getByRole("heading", { name: route.title, exact: true })
         .first()
         .waitFor();
+      if (route.alert) {
+        const alert = page.getByRole("alert").filter({ hasText: route.alert });
+        await alert.waitFor();
+        const summary = alert.locator("xpath=ancestor::summary");
+        const detail = summary.locator("xpath=..").getByText("QA API unavailable");
+        assert.equal(await detail.isVisible(), false);
+        await summary.click();
+        await detail.waitFor();
+        await summary.click();
+      }
       const metrics = await page.evaluate(() => {
         const shell = document.querySelector("main");
         return {

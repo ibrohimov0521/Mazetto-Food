@@ -27,7 +27,7 @@ import {
   type OrderStatus,
 } from "../../lib/order-display";
 import { useAuth } from "../auth/auth-provider";
-import { StaffDialog, StaffEmpty, StaffSync } from "../staff/staff-shell";
+import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CourierLocationSharing } from "./courier-location-sharing";
 
@@ -495,7 +495,7 @@ export function CourierOrdersPage() {
     <div
       className={`${styles.content} ${styles.narrowContent} ${styles.courierContent}`}
     >
-      <div className={`${styles.overview} ${styles.courierOverview}`}>
+      <div className={`${styles.overview} ${styles.opsOverview} ${styles.courierOverview}`}>
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
         <div className={styles.inlineActions}>
           <button
@@ -520,7 +520,7 @@ export function CourierOrdersPage() {
         </div>
       </div>
       <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
-      <div className={styles.toolbar}>
+      <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
         <div className={styles.segments} aria-label="Yetkazish holati">
           {([
             ["all", "Barchasi"],
@@ -566,11 +566,7 @@ export function CourierOrdersPage() {
         </label>
       </div>
       {statusCheck && <p className={styles.muted} role="status">Natija tekshirilmoqda…</p>}
-      {error && (
-        <div className={styles.error} role="alert">
-          {error}
-        </div>
-      )}
+      {error ? <StaffNotice label="Yetkazish navbatida xato" detail={error} busy={refreshing || !!busyOrderId} onRetry={() => void load()} /> : null}
       {isLoading ? (
         <div
           className={styles.deliveryGrid}

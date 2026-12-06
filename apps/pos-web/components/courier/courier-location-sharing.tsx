@@ -357,23 +357,31 @@ export function CourierLocationSharing({
 
   if (!scope) return null;
   const lastUpdate = updatedAt ? Date.parse(updatedAt) : NaN;
+  const compactLabel =
+    phase === "denied" ? "GPS ruxsati yo‘q"
+      : phase === "unsupported" ? "GPS bu oynada ishlamaydi"
+        : labels[phase];
   return (
     <section className={styles.share} aria-label="Jonli joylashuv">
-      <div className={styles.summary}>
+      <div className={styles.summary} role="status">
         <span className={styles.statusIcon} data-live={phase === "live"}>
           {phase === "live" ? <LocateFixed size={17} aria-hidden="true" /> : <MapPinOff size={17} aria-hidden="true" />}
         </span>
-        <div className={styles.copy} role="status">
-          <strong>{labels[phase]}</strong>
-          {phase === "live" && count > 0 ? <span>Yo‘ldagi buyurtmalar: {count}</span> : null}
-          {phase === "live" && Number.isFinite(lastUpdate) && (
-            <span>Oxirgi yangilanish: {new Date(lastUpdate).toLocaleTimeString("uz-UZ", {
-              hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Tashkent",
-            })}</span>
-          )}
-        </div>
+        <strong>{compactLabel}</strong>
+        {phase === "live" && count > 0 ? <span className={styles.count}>{count} ta</span> : null}
       </div>
-      <p>Ruxsat bersangiz, oyna ochiq bo‘lganda GPS faqat sizga biriktirilgan yo‘ldagi buyurtmalar egalariga ko‘rinadi. Ruxsatni telefon yoki brauzer sozlamasidan o‘zgartirasiz.</p>
+      <details className={styles.details}>
+        <summary>GPS tafsilotlari</summary>
+        <div className={styles.explanation}>
+          {compactLabel !== labels[phase] ? <p>{labels[phase]}</p> : null}
+          {phase === "live" && Number.isFinite(lastUpdate) && (
+            <p>Oxirgi yangilanish: {new Date(lastUpdate).toLocaleTimeString("uz-UZ", {
+              hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Tashkent",
+            })}</p>
+          )}
+          <p>Ruxsat bersangiz, oyna ochiq bo‘lganda GPS faqat sizga biriktirilgan yo‘ldagi buyurtmalar egalariga ko‘rinadi. Ruxsatni telefon yoki brauzer sozlamasidan o‘zgartirasiz.</p>
+        </div>
+      </details>
     </section>
   );
 }

@@ -501,8 +501,8 @@ function PaymentTerminal() {
       sidebar
       actions={<CashierWorkspaceNavigation user={user} />}
     >
-      <div className={`${styles.content} ${styles.narrowContent}`}>
-        <div className={styles.overview}>
+      <div className={`${styles.content} ${styles.narrowContent} ${styles.paymentContent}`}>
+        <div className={`${styles.overview} ${styles.opsOverview}`}>
           <h2 className={styles.pageHeading}>To'lovni qabul qilish</h2>
           <StaffSync
             updatedAt={updatedAt}

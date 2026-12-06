@@ -30,13 +30,15 @@ export function CardHeader({
   title,
   description,
   actions,
+  className = "",
 }: {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-mz-border px-4 py-3">
+    <div className={`flex flex-wrap items-start justify-between gap-3 border-b border-mz-border px-4 py-3 ${className}`}>
       <div className="min-w-0">
         <h2 className="break-words text-base font-semibold text-mz-text">
           {title}
@@ -62,9 +64,9 @@ export function CardBody({
   return <div className={`p-4 ${className}`}>{children}</div>;
 }
 
-export function CardFooter({ children }: { children: React.ReactNode }) {
+export function CardFooter({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-mz-border bg-mz-surface-sunken px-4 py-3">
+    <div className={`flex flex-wrap items-center justify-end gap-2 border-t border-mz-border bg-mz-surface-sunken px-4 py-3 ${className}`}>
       {children}
     </div>
   );

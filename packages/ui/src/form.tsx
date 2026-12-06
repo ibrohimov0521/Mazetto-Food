@@ -30,12 +30,14 @@ export function FormField({
   error,
   hint,
   required = false,
+  className = "",
   children,
 }: {
   label: string;
   error?: string;
   hint?: string;
   required?: boolean;
+  className?: string;
   children: (props: {
     id: string;
     "aria-describedby"?: string | undefined;
@@ -49,7 +51,7 @@ export function FormField({
       .join(" ") || undefined;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={`flex flex-col gap-1 ${className}`}>
       <label className="text-[13px] font-semibold text-mz-text" htmlFor={id}>
         {label}
         {required ? (
@@ -247,9 +249,9 @@ export function CheckboxGroup({
 /**
  * Filtr paneli — jadval ustidagi ixcham boshqaruv qatori.
  */
-export function FilterBar({ children }: { children: React.ReactNode }) {
+export function FilterBar({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="flex flex-wrap items-end gap-3 border-b border-mz-border bg-mz-surface-sunken px-4 py-3">
+    <div className={`flex flex-wrap items-end gap-3 border-b border-mz-border bg-mz-surface-sunken px-4 py-3 ${className}`}>
       {children}
     </div>
   );

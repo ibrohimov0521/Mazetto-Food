@@ -18,7 +18,6 @@ import {
 import { ErrorState } from "../admin-ui/feedback";
 import {
   Checkbox,
-  FilterBar,
   focusFirstInvalidField,
   FormField,
   Select,
@@ -349,7 +348,7 @@ export function AdminModifiersPage() {
     <div className="grid gap-4">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      <Card>
+      <Card className="[&>ul]:p-2 [&>ul>li]:p-2 [&>ul>li>div:last-child]:mt-2 [&>ul>li>div:last-child]:flex-wrap [&_td]:py-2" id="admin-modifier-list">
         <CardHeader
           description={
             isLoading || busyId
@@ -362,15 +361,15 @@ export function AdminModifiersPage() {
                 actions: (
                   <div className="flex flex-wrap gap-2">
                     {canDelete && selectedIds.length ? <Button onClick={() => void permanentlyDeleteSelected()} variant="danger">{selectedIds.length} ta o'chirish</Button> : null}
-                    <Button onClick={openCreate} size="lg">Yangi qo&apos;shimcha</Button>
+                    {canCreate ? <Button className="min-h-11 md:min-h-9" onClick={openCreate} size="sm">Yangi qo&apos;shimcha</Button> : null}
                   </div>
                 ),
               }
             : {})}
         />
 
-        <FilterBar>
-          <div className="min-w-52 flex-1">
+        <div className="grid min-w-0 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-end gap-2 border-b border-mz-border p-2 md:grid-cols-[minmax(0,24rem)_minmax(0,11rem)_auto] md:justify-start">
+          <div className="min-w-0">
             <FormField label="Qidiruv">
               {(props) => (
                 <TextInput
@@ -382,7 +381,7 @@ export function AdminModifiersPage() {
               )}
             </FormField>
           </div>
-          <div className="w-full sm:w-44">
+          <div className="min-w-0">
             <FormField label="Holat">
               {(props) => (
                 <Select
@@ -403,12 +402,12 @@ export function AdminModifiersPage() {
                 setQuery("");
                 setStatus("ALL");
               }}
-              variant="ghost"
+              className="col-span-2 justify-self-start md:col-span-1" size="sm" variant="ghost"
             >
               Tozalash
             </Button>
           ) : null}
-        </FilterBar>
+        </div>
 
         <DataTable
           caption="Modifier katalogi"

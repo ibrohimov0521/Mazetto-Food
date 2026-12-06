@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectoryDisclosure } from "./directory-disclosure";
+
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -13,7 +15,7 @@ import { useAuth } from "../auth/auth-provider";
 import { Badge as UiBadge } from "../admin-ui/badge";
 import { Button, ButtonLink, GuardedButton } from "../admin-ui/button";
 import { Card, CardHeader } from "../admin-ui/card";
-import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
+import { DataTable, RowAction, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, Skeleton, SkeletonRows } from "../admin-ui/feedback";
 import { Icon } from "../admin-ui/icon";
 import { hasPermission } from "../../lib/auth";
@@ -223,10 +225,23 @@ export function AdminStaffPage() {
       primary: true,
       render: (item) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold text-mz-text">
-            {item.displayName ?? item.email ?? item.phone ?? "Xodim"}
+          <div className="flex min-w-0 items-center justify-between gap-2 md:block">
+            <p className="min-w-0 truncate font-semibold text-mz-text">
+              {item.displayName ?? item.email ?? item.phone ?? "Xodim"}
+            </p>
+            <span className="shrink-0 md:hidden">
+              <UiBadge tone={item.isActive ? "success" : "danger"} withDot>
+                {item.isActive ? "Faol" : "Bloklangan"}
+              </UiBadge>
+            </span>
+          </div>
+          <p className="truncate text-xs text-mz-text-muted md:hidden">
+            {item.employee?.branch?.name ?? "Global"}
+            {" · "}
+            {item.roles[0] ? roleCodeLabel(item.roles[0].code) : "Rolsiz"}
+            {item.roles.length > 1 ? ` +${item.roles.length - 1}` : ""}
           </p>
-          <p className="truncate text-[13px] text-mz-text-muted">
+          <p className="hidden truncate text-[13px] text-mz-text-muted md:block">
             {[item.email, item.phone].filter(Boolean).join(" · ") ||
               "Login kiritilmagan"}
           </p>
@@ -236,6 +251,7 @@ export function AdminStaffPage() {
     {
       key: "roles",
       header: "Rollar",
+      hideOnMobile: true,
       render: (item) => (
         /*
          * Lavozim nomi, KOD EMAS. Ilgari bu yerda `SUPER_ADMIN`,
@@ -262,6 +278,7 @@ export function AdminStaffPage() {
     {
       key: "branch",
       header: "Filial va kassa",
+      hideOnMobile: true,
       render: (item) => (
         <div className="min-w-0">
           <p className="truncate text-mz-text">
@@ -279,6 +296,7 @@ export function AdminStaffPage() {
     {
       key: "status",
       header: "Holat",
+      hideOnMobile: true,
       render: (item) => (
         <UiBadge tone={item.isActive ? "success" : "danger"} withDot>
           {item.isActive ? "Faol" : "Bloklangan"}
@@ -293,16 +311,6 @@ export function AdminStaffPage() {
         <span className="text-[13px] text-mz-text-muted">
           {formatDate(item.createdAt)}
         </span>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      align: "right",
-      render: (item) => (
-        <ButtonLink href={`/admin/staff/${item.id}`} size="sm" variant="ghost">
-          Ochish
-        </ButtonLink>
       ),
     },
   ];
@@ -352,12 +360,12 @@ export function AdminStaffPage() {
               ) : null}
             </>
           }
-          description={`${staff.length} ta yozuv yuklandi (eng yangi 200 tasi). Qidiruv va filtrlar shu yozuvlar ichida ishlaydi.`}
+          description={`${staff.length} ta yozuv · qidiruv oxirgi 200 yozuv bilan cheklangan`}
           title="Xodimlar"
         />
 
         <FilterBar>
-          <div className="min-w-52 flex-1">
+          <div className="min-w-0 flex-1 basis-full md:basis-auto">
             <FormField label="Qidirish">
               {(props) => (
                 <TextInput
@@ -369,54 +377,61 @@ export function AdminStaffPage() {
               )}
             </FormField>
           </div>
-          <div className="w-full sm:w-44">
-            <FormField label="Holat">
-              {(props) => (
-                <Select
-                  {...props}
-                  onChange={(event) => setStatus(event.target.value)}
-                  value={status}
+          <DirectoryDisclosure
+            className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
+            title={status !== "ALL" || branchFilter !== "ALL" ? "Filtrlar · faol" : "Filtrlar"}
+          >
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+              <div className="min-w-0">
+                <FormField label="Holat">
+                  {(props) => (
+                    <Select
+                      {...props}
+                      onChange={(event) => setStatus(event.target.value)}
+                      value={status}
+                    >
+                      <option value="ALL">Barcha holatlar</option>
+                      <option value="ACTIVE">Faol</option>
+                      <option value="BLOCKED">Bloklangan</option>
+                    </Select>
+                  )}
+                </FormField>
+              </div>
+              {canFilterByBranch ? (
+                <div className="min-w-0">
+                  <FormField label="Filial">
+                    {(props) => (
+                      <Select
+                        {...props}
+                        onChange={(event) => setBranchFilter(event.target.value)}
+                        value={branchFilter}
+                      >
+                        <option value="ALL">Barcha filiallar</option>
+                        <option value="GLOBAL">Global (filialsiz)</option>
+                        {branchOptions.map(([id, name]) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </FormField>
+                </div>
+              ) : null}
+              {hasFilters ? (
+                <Button
+                  onClick={() => {
+                    setQuery("");
+                    setStatus("ALL");
+                    setBranchFilter("ALL");
+                  }}
+                  variant="ghost"
                 >
-                  <option value="ALL">Barcha holatlar</option>
-                  <option value="ACTIVE">Faol</option>
-                  <option value="BLOCKED">Bloklangan</option>
-                </Select>
-              )}
-            </FormField>
-          </div>
-          {canFilterByBranch ? (
-            <div className="w-full sm:w-52">
-              <FormField label="Filial">
-                {(props) => (
-                  <Select
-                    {...props}
-                    onChange={(event) => setBranchFilter(event.target.value)}
-                    value={branchFilter}
-                  >
-                    <option value="ALL">Barcha filiallar</option>
-                    <option value="GLOBAL">Global (filialsiz)</option>
-                    {branchOptions.map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </FormField>
+                  Tozalash
+                </Button>
+              ) : null}
             </div>
-          ) : null}
-          {hasFilters ? (
-            <Button
-              onClick={() => {
-                setQuery("");
-                setStatus("ALL");
-                setBranchFilter("ALL");
-              }}
-              variant="ghost"
-            >
-              Tozalash
-            </Button>
-          ) : null}
+          </DirectoryDisclosure>
         </FilterBar>
 
         <DataTable
@@ -432,6 +447,9 @@ export function AdminStaffPage() {
           getRowKey={(item) => item.id}
           isLoading={isLoading}
           rows={filtered}
+          rowActions={(item) => (
+            <RowAction href={`/admin/staff/${item.id}`} icon="eye" label={`${item.displayName ?? item.email ?? "Xodim"} yozuvini ochish`} />
+          )}
           selectable={canDeleteStaff}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}

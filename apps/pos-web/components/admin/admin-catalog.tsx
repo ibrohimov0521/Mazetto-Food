@@ -1,13 +1,16 @@
 "use client";
 
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
-import { useMemo, useState } from "react";
+import { Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { formatMoney } from "../../lib/order-display";
 import { useApiResource } from "../../lib/use-api-resource";
 import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
+import { CatalogProductImage } from "../catalog-product-image";
 import { Badge as UiBadge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
 import { Card } from "../admin-ui/card";
@@ -16,8 +19,9 @@ import {
   RowAction,
   type DataTableColumn,
 } from "../admin-ui/data-table";
-import { ErrorState } from "../admin-ui/feedback";
+import { EmptyState, ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import { FormField, Select, TextInput } from "../admin-ui/form";
+import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
 import { catalogVisibilityLabel } from "./people-branch-labels";
@@ -78,10 +82,24 @@ type PendingAction = {
   mode: "archive" | "restore" | "delete";
 };
 
+const desktopCatalogQuery = "(min-width: 48rem)";
+
+function subscribeCatalogWidth(callback: () => void) {
+  const media = window.matchMedia(desktopCatalogQuery);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+function isDesktopCatalog() {
+  return window.matchMedia(desktopCatalogQuery).matches;
+}
+
 export function AdminProductsPage() {
+  const desktop = useSyncExternalStore(subscribeCatalogWidth, isDesktopCatalog, () => true);
   const { user } = useAuth();
   const { showToast } = useToast();
   const canEdit = hasPermission(user, "MENU_EDIT");
+  const canCreate = hasPermission(user, "MENU_CREATE");
   const canArchive = hasPermission(user, "MENU_DELETE");
 
   const [query, setQuery] = useSavedListState<string>("products.query", "");
@@ -90,6 +108,8 @@ export function AdminProductsPage() {
   const [visibility, setVisibility] = useSavedListState<string>("products.visibility", "ALL");
   const [status, setStatus] = useSavedListState<string>("products.status", "ALL");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showFilters, setShowFilters] = useState(false);
+  const [mobilePage, setMobilePage] = useState({ key: "", limit: 24 });
 
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [isMutating, setIsMutating] = useState(false);
@@ -298,12 +318,23 @@ export function AdminProductsPage() {
     },
   ];
 
+  const mobileFilterKey = JSON.stringify([query, categoryId, visibility, status, activeMiniCategoryId]);
+  const mobileLimit = mobilePage.key === mobileFilterKey ? mobilePage.limit : 24;
+  const secondaryFilterCount = Number(visibility !== "ALL") + Number(status !== "ALL");
+  const emptyAction = isFiltered ? (
+    <Button onClick={resetFilters} variant="ghost">Filtrni tozalash</Button>
+  ) : canCreate ? (
+    <ButtonLink href="/admin/products/new" variant="ghost">Yangi mahsulot qo&apos;shish</ButtonLink>
+  ) : undefined;
+  const emptyDescription = isFiltered ? "Qidiruv yoki filtrni o'zgartirib ko'ring." : "Katalog hozircha bo'sh.";
+  const emptyTitle = isFiltered ? "Mos mahsulot topilmadi" : "Mahsulot yo'q";
+
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-3" data-admin-catalog="true">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-sm text-mz-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-sm text-mz-text-muted">
           <p aria-live="polite">
             {isLoading ? "Yuklanmoqda…" : filtered.length + " / " + products.length + " ta mahsulot"}
           </p>
@@ -322,7 +353,7 @@ export function AdminProductsPage() {
           ) : null}
         </div>
 
-        <div className="mz-catalog-filters grid grid-cols-2 items-end gap-3 border-y border-mz-border bg-mz-surface-sunken p-3">
+        <div className="grid grid-cols-2 items-end gap-2 border-y border-mz-border bg-mz-surface-sunken p-2 md:grid-cols-4">
           <FormField label="Qidiruv">
             {(props) => (
               <TextInput
@@ -349,6 +380,16 @@ export function AdminProductsPage() {
               </Select>
             )}
           </FormField>
+          <Button
+            aria-controls="catalog-extra-filters" aria-expanded={showFilters}
+            className="col-span-2 min-h-11 justify-self-start md:hidden"
+            onClick={() => setShowFilters((current) => !current)} size="sm" variant="ghost"
+          >
+            <Icon name="filter" className="size-4" />
+            {showFilters ? "Qo‘shimcha filtrlarni yopish" : "Qo‘shimcha filtrlar"}
+            {secondaryFilterCount ? ` (${secondaryFilterCount})` : ""}
+          </Button>
+          <div id="catalog-extra-filters" className={`${showFilters ? "contents" : "hidden md:contents"}`}>
           <FormField label="Katalog ko'rinishi">
             {(props) => (
               <Select
@@ -377,6 +418,7 @@ export function AdminProductsPage() {
               </Select>
             )}
           </FormField>
+          </div>
         </div>
 
         {miniCategories?.length ? (
@@ -395,27 +437,73 @@ export function AdminProductsPage() {
           </div>
         ) : null}
 
+        {!desktop ? <section aria-label="Mahsulotlar ro‘yxati" className="p-2 md:hidden">
+          {isLoading && !data ? <SkeletonRows rows={4} /> : filtered.length === 0 ? (
+            <EmptyState title={emptyTitle} description={emptyDescription} icon={isFiltered ? "search" : "inbox"}
+              {...(emptyAction ? { action: emptyAction } : {})} />
+          ) : (
+            <>
+              <ul className="grid grid-cols-2 gap-2" data-admin-catalog-grid="true">
+                {filtered.slice(0, mobileLimit).map((product) => (
+                  <li className="flex min-w-0 flex-col overflow-hidden rounded-mz-control border border-mz-border bg-mz-surface" data-admin-product-tile="true" key={product.id}>
+                    <Link
+                      aria-label={`${product.name} — ${canEdit ? "tahrirlash" : "ko‘rish"}`}
+                      className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
+                      href={`/admin/products/${encodeURIComponent(product.id)}`}
+                      prefetch={false}
+                    >
+                      <span className="relative grid h-14 w-full place-items-center overflow-hidden rounded-mz-control bg-mz-surface-sunken [&_img]:h-full [&_img]:w-full [&_img]:object-contain">
+                        {product.imageUrl ? <CatalogProductImage src={product.imageUrl} /> : (
+                          <><ImageIcon aria-hidden="true" className="size-5 text-mz-text-muted" /><span className="sr-only">Rasmsiz</span></>
+                        )}
+                      </span>
+                      <span className="line-clamp-2 break-words text-sm font-semibold text-mz-text" title={product.name}>{product.name}</span>
+                      <span className="mt-auto min-w-0 break-words text-sm font-bold tabular-nums text-mz-text">{formatMoney(product.sellingPrice)}</span>
+                      <span className="truncate text-xs text-mz-text-muted" title={`${product.category.name} · ${product.code}`}>{product.category.name} · {product.code}</span>
+                    </Link>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1 px-2 pb-2">
+                      <UiBadge tone={product.isAvailable ? "success" : "neutral"}>{product.isAvailable ? "Menyuda" : "Arxivda"}</UiBadge>
+                      {product.isCombo ? <UiBadge tone="info">SET</UiBadge> : null}
+                      {product.catalogVisibility !== "CANONICAL" ? <UiBadge tone="neutral">{catalogVisibilityLabel(product.catalogVisibility)}</UiBadge> : null}
+                      {product.isRecommended ? <UiBadge tone="warning">Tavsiya</UiBadge> : null}
+                    </div>
+                    {canArchive ? (
+                      <div className="grid grid-cols-3 items-center border-t border-mz-border text-mz-text-muted">
+                        <label className="grid min-h-11 min-w-0 place-items-center hover:bg-mz-surface-sunken">
+                          <input aria-label={`${product.name} — tanlash`} type="checkbox"
+                            checked={selectedIds.includes(product.id)}
+                            onChange={() => setSelectedIds((current) => current.includes(product.id) ? current.filter((id) => id !== product.id) : [...current, product.id])}
+                          />
+                        </label>
+                        <button aria-label={`${product.name} — ${product.isAvailable ? "menyudan vaqtincha olib qo‘yish" : "menyuga qaytarish"}`} type="button"
+                          className="grid min-h-11 min-w-0 place-items-center border-x border-mz-border hover:bg-mz-surface-sunken"
+                          onClick={() => setPending({ product, mode: product.isAvailable ? "archive" : "restore" })}
+                        ><Icon name={product.isAvailable ? "eye" : "check"} className="size-4" /></button>
+                        <button aria-label={`${product.name} — butunlay o‘chirish`} type="button"
+                          className="grid min-h-11 min-w-0 place-items-center text-mz-danger hover:bg-mz-danger-bg"
+                          onClick={() => setPending({ product, mode: "delete" })}
+                        ><Icon name="trash" className="size-4" /></button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              {filtered.length > mobileLimit ? (
+                <Button className="mt-2 w-full" variant="secondary" onClick={() => setMobilePage({ key: mobileFilterKey, limit: mobileLimit + 24 })}>
+                  Yana ko‘rsatish ({Math.min(filtered.length - mobileLimit, 24)} ta)
+                </Button>
+              ) : null}
+            </>
+          )}
+        </section> :
+        <div className="hidden md:block [&_td]:py-2 [&_th]:py-2" data-admin-catalog-table="true">
         <DataTable
           caption="Mahsulotlar ro'yxati"
           columns={columns}
-          emptyAction={
-            isFiltered ? (
-              <Button onClick={resetFilters} variant="ghost">
-                Filtrni tozalash
-              </Button>
-            ) : (
-              <ButtonLink href="/admin/products/new" variant="ghost">
-                Yangi mahsulot qo&apos;shish
-              </ButtonLink>
-            )
-          }
-          emptyDescription={
-            isFiltered
-              ? "Qidiruv yoki filtrni o'zgartirib ko'ring."
-              : "Katalog hozircha bo'sh."
-          }
+          {...(emptyAction ? { emptyAction } : {})}
+          emptyDescription={emptyDescription}
           emptyIcon={isFiltered ? "search" : "inbox"}
-          emptyTitle={isFiltered ? "Mos mahsulot topilmadi" : "Mahsulot yo'q"}
+          emptyTitle={emptyTitle}
           getRowKey={(product) => product.id}
           isLoading={isLoading && !data}
           rows={filtered}
@@ -463,6 +551,7 @@ export function AdminProductsPage() {
             </>
           )}
         />
+        </div>}
       </Card>
 
       <Modal

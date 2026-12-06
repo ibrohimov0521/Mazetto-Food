@@ -24,6 +24,7 @@ import type { KitchenQueueResponse } from "../../../components/kitchen/kitchen-t
 import {
   StaffDialog,
   StaffEmpty,
+  StaffNotice,
   StaffShell,
   StaffSync,
 } from "../../../components/staff/staff-shell";
@@ -788,7 +789,7 @@ function PosTerminal() {
       sidebar
       actions={<CashierWorkspaceNavigation user={user} />}
     >
-      <div className={styles.overview}>
+      <div className={`${styles.overview} ${styles.posOverview} ${styles.opsOverview}`}>
         <h2 className={styles.pageHeading}>Buyurtma qabul qilish</h2>
         <StaffSync
           updatedAt={lastUpdatedAt}
@@ -798,6 +799,14 @@ function PosTerminal() {
           onRefresh={() => void loadTerminal()}
         />
       </div>
+      {catalog && error && !checkoutOpen ? (
+        <StaffNotice
+          label="Kassa ma’lumoti tekshirilmadi"
+          detail={error}
+          busy={isCheckingShift}
+          onRetry={() => void loadTerminal()}
+        />
+      ) : null}
       {hasPermission(user, "KITCHEN_VIEW") &&
       (newOnlineOrders > 0 || onlineOrdersError) ? (
         <div className={styles.posOnlineAlert} role="status">

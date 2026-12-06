@@ -302,7 +302,7 @@ function RecipeBuilder() {
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-3" data-admin-recipes>
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
       {eligibleProducts.length === 0 ? (
@@ -314,7 +314,7 @@ function RecipeBuilder() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]">
           <Card>
             <CardHeader
               description={
@@ -324,7 +324,7 @@ function RecipeBuilder() {
               }
               title="Retsept tarkibi"
             />
-            <CardBody className="grid gap-4">
+            <CardBody className="grid min-w-0 gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <CatalogPickerField
                   categories={data?.categories ?? []}
@@ -360,7 +360,7 @@ function RecipeBuilder() {
                   bo&apos;limida yaratiladi.
                 </div>
               ) : canManage ? (
-                <fieldset className="grid gap-3 rounded-mz-control bg-mz-info-bg/60 p-3">
+                <fieldset className="grid min-w-0 gap-2 rounded-mz-control bg-mz-info-bg/60 p-2">
                   <legend className="px-1 text-[13px] font-semibold text-mz-text">
                     Ingredient qo&apos;shish
                   </legend>
@@ -370,8 +370,8 @@ function RecipeBuilder() {
                     to'rt ustun. Ilgari `md` da to'rt ustun majburlanardi va
                     1024px da kartochkadan chiqib ketardi.
                   */}
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_120px_130px_auto]">
-                    <div className="sm:col-span-2 lg:col-span-1">
+                  <div className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(4rem,7rem)_minmax(5rem,7rem)_auto]">
+                    <div className="col-span-2 min-w-0 lg:col-span-1">
                       <FormField label="Ingredient">
                         {(props) => (
                           <Select
@@ -430,7 +430,7 @@ function RecipeBuilder() {
                         </Select>
                       )}
                     </FormField>
-                    <div className="flex items-end sm:col-span-2 lg:col-span-1">
+                    <div className="col-span-2 flex items-end lg:col-span-1">
                       <Button
                         className="w-full lg:w-auto"
                         onClick={addItem}
@@ -466,7 +466,7 @@ function RecipeBuilder() {
                 ) : (
                   items.map((item, index) => (
                     <div
-                      className="grid gap-2 rounded-mz-control border border-mz-border p-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-center"
+                      className="grid min-w-0 gap-2 rounded-mz-control border border-mz-border p-2 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-center"
                       key={item.ingredientId}
                     >
                       <p className="min-w-0 truncate text-sm font-semibold text-mz-text">

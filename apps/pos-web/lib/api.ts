@@ -85,24 +85,7 @@ export async function apiFetch<T>(
     typeof window === "undefined" ? null : window.location.pathname;
   const session = readSession();
   const freshnessScope = getApiFreshnessScope(session?.user ?? null);
-  let response = await requestWithSession(path, init, session);
-
-  if (response.status === 401 && session) {
-    const refreshed = await refreshSession(session);
-
-    if (!refreshed) {
-      throw new SessionExpiredError();
-    }
-
-    response = await requestWithSession(path, init, refreshed);
-
-    if (response.status === 401) {
-      // Yangi token ham rad etildi — sessiya haqiqatan tugagan
-      // (rol o'zgargan, bloklangan yoki parol reset qilingan).
-      writeSession(null);
-      throw new SessionExpiredError();
-    }
-  }
+  const response = await requestWithRefreshedSession(path, init, session);
 
   if ((init?.method ?? "GET").toUpperCase() === "GET") {
     recordApiResponseFreshness(
@@ -130,10 +113,52 @@ export async function apiFetch<T>(
   return payload.data;
 }
 
+/** Binary downloads are never served through the Desktop JSON bridge. */
+export async function downloadAndroidPreview(): Promise<Blob> {
+  const session = readSession();
+  if (!session) throw new SessionExpiredError();
+  const response = await requestWithRefreshedSession(
+    "/staff-apps/android/preview.apk",
+    { cache: "no-store", signal: AbortSignal.timeout(15000) },
+    session,
+    false,
+  );
+  if (response.status === 403) throw new ApiRequestError("APK olish uchun admin ruxsati kerak.", 403);
+  if (response.status !== 200 ||
+      response.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !==
+        "application/vnd.android.package-archive") {
+    throw new ApiRequestError("Android sinov APK’ni yuklab bo‘lmadi. Qayta urining.", response.status);
+  }
+
+  const bytes = await response.blob();
+  if (!bytes.size) throw new ApiRequestError("Yuklamada APK topilmadi. Qayta urining.", 200);
+  return bytes;
+}
+
+async function requestWithRefreshedSession(
+  path: string,
+  init: RequestInit | undefined,
+  session: AuthSession | null,
+  allowDesktopJsonFallback = true,
+): Promise<Response> {
+  let response = await requestWithSession(path, init, session, allowDesktopJsonFallback);
+  if (response.status === 401 && session) {
+    const refreshed = await refreshSession(session);
+    if (!refreshed) throw new SessionExpiredError();
+    response = await requestWithSession(path, init, refreshed, allowDesktopJsonFallback);
+    if (response.status === 401) {
+      writeSession(null);
+      throw new SessionExpiredError();
+    }
+  }
+  return response;
+}
+
 async function requestWithSession(
   path: string,
   init: RequestInit | undefined,
   session: AuthSession | null,
+  allowDesktopJsonFallback = true,
 ): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
@@ -153,7 +178,7 @@ async function requestWithSession(
     return await fetch(`${getApiBaseUrl()}${path}`, request);
   } catch (error) {
     const desktopApi = window.mazettoDesktop?.api;
-    if (!desktopApi) throw error;
+    if (!desktopApi || !allowDesktopJsonFallback) throw error;
     const body = typeof init?.body === "string" ? init.body : undefined;
     const nativeResponse = await desktopApi.request({
       path,

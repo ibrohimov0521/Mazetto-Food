@@ -15,6 +15,7 @@ import { useAuth } from "../../../components/auth/auth-provider";
 import {
   StaffDialog,
   StaffEmpty,
+  StaffNotice,
   StaffShell,
 } from "../../../components/staff/staff-shell";
 import styles from "../../../components/staff/staff.module.css";
@@ -377,7 +378,7 @@ function ShiftConsole() {
   return (
     <StaffShell title="Kassa" actions={<CashierWorkspaceNavigation user={user} />}>
       <div className={`${styles.content} ${styles.shiftContent}`}>
-        <div className={styles.overview}>
+        <div className={`${styles.overview} ${styles.opsOverview} ${styles.shiftOverview}`}>
           <div>
             <h2 className={styles.pageHeading}>
               {shift ? `Smena #${shift.shiftNumber}` : "Kassa"}
@@ -414,11 +415,7 @@ function ShiftConsole() {
             )}
           </div>
         </div>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
+        {error ? <StaffNotice label="Kassa ma’lumotida xato" detail={error} busy={isLoading || isSaving} onRetry={() => void loadShift()} /> : null}
         {isLoading ? (
           <StaffEmpty title="Smena yuklanmoqda..." />
         ) : shift ? (

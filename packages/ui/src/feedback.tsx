@@ -19,9 +19,9 @@ export function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 
-export function SkeletonRows({ rows = 5 }: { rows?: number }) {
+export function SkeletonRows({ rows = 5, className = "" }: { rows?: number; className?: string }) {
   return (
-    <div className="space-y-2" role="status" aria-label="Yuklanmoqda">
+    <div aria-label="Yuklanmoqda" className={`space-y-2 ${className}`} role="status">
       {Array.from({ length: rows }, (_, index) => (
         <Skeleton className="h-11 w-full" key={index} />
       ))}
@@ -42,14 +42,16 @@ export function EmptyState({
   description,
   action,
   icon = "inbox",
+  className = "",
 }: {
   title: string;
   description?: string;
   action?: React.ReactNode;
   icon?: IconName;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+    <div className={`flex flex-col items-center justify-center gap-2 px-4 py-12 text-center ${className}`}>
       <span
         aria-hidden="true"
         className="mb-1 grid h-12 w-12 place-items-center rounded-mz-card bg-mz-surface-sunken text-mz-accent"
@@ -75,13 +77,15 @@ export function EmptyState({
 export function ErrorState({
   message,
   onRetry,
+  className = "",
 }: {
   message: string;
   onRetry?: () => void;
+  className?: string;
 }) {
   return (
     <div
-      className="flex flex-wrap items-center gap-3 rounded-mz-card border border-mz-border border-l-4 border-l-mz-danger bg-mz-surface px-4 py-3"
+      className={`flex flex-wrap items-center gap-3 rounded-mz-card border border-mz-border border-l-4 border-l-mz-danger bg-mz-surface px-4 py-3 ${className}`}
       role="alert"
     >
       <span aria-hidden="true" className="shrink-0 text-mz-danger">
