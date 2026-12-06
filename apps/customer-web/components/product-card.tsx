@@ -10,12 +10,22 @@ import { cartItemKey, formatMoney, useCart } from "../lib/cart";
 import type { Product } from "../lib/types";
 import { localizeMenuName } from "../lib/customer-display";
 
-export function ProductCard({ compact = false, eager = false, product }: { compact?: boolean; eager?: boolean; product: Product }) {
+export function ProductCard({ anchorId, compact = false, eager = false, menuContext, product }: {
+  anchorId?: string;
+  compact?: boolean;
+  eager?: boolean;
+  menuContext?: string;
+  product: Product;
+}) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
   const description = product.description?.trim();
+  const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
+  const preserveMenuHistory = menuContext ? () => {
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
+  } : undefined;
   const imageRef = useRef<HTMLDivElement | null>(null);
   const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
@@ -46,7 +56,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
       quantity={cartLine.quantity}
     />
   ) : requiresConfiguration ? (
-    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={`/product/${product.id}`}>
+    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
       {compact ? <Plus aria-hidden="true" size={19} /> : t("tanlash_9c8e93d8")}
     </Link>
   ) : (
@@ -79,10 +89,11 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
     <article
       // Lift without scaling/tilting the text and image's rasterized layer.
       data-product-card="true"
+      id={anchorId}
       className={`mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
-        <Link aria-hidden="true" tabIndex={-1} href={`/product/${product.id}`}>
+        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
           <MediaImage
             alt={displayName}
             aspectClassName={compact ? "aspect-[1.22/1]" : "aspect-[4/3]"}
@@ -113,7 +124,7 @@ export function ProductCard({ compact = false, eager = false, product }: { compa
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
-          <Link className={`${compact ? "line-clamp-2 text-[13px] sm:text-sm" : "text-lg"} mf-product-title min-w-0 break-words font-black leading-tight text-white transition hover:text-[#F5CF00]`} href={`/product/${product.id}`}>
+          <Link className={`${compact ? "line-clamp-2 text-[13px] sm:text-sm" : "text-lg"} mf-product-title min-w-0 break-words font-black leading-tight text-white transition hover:text-[#F5CF00]`} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
             {displayName}
           </Link>
           <span className={`${compact ? "hidden" : "inline-flex mt-1"} mf-product-badge shrink-0 rounded-full bg-white/12 px-2 py-1 text-[11px] font-black text-[#DDFCF3] sm:px-3 sm:text-xs`}>

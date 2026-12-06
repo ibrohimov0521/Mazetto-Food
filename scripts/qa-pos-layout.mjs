@@ -30,6 +30,7 @@ const catalog = {
     name,
     sellingPrice: String((index + 2) * 12000),
     isCombo: false,
+    imageUrl: index === 0 ? "/brand/mazetto-icon-192.png" : null,
     variants: [],
     modifiers: [],
   })),
@@ -82,11 +83,27 @@ try {
         body: JSON.stringify({ success: true, data: catalog }),
       }),
     );
+    let failQueue = true;
+    await page.route("**/api/v1/kitchen/orders", (route) =>
+      route.fulfill({
+        status: failQueue ? 503 : 200,
+        contentType: "application/json",
+        body: JSON.stringify(failQueue ? { success: false } : { success: true, data: { items: [] } }),
+      }),
+    );
     await page.goto(`${baseUrl}/pos`, { waitUntil: "domcontentloaded" });
     await page
       .getByRole("button", { name: /Tandir lavash.*qo'shish/ })
       .waitFor();
-    await page.getByRole("button", { name: /Tandir lavash.*qo'shish/ }).click();
+    const product = page.getByRole("button", { name: /Tandir lavash.*qo'shish/ });
+    assert.equal(await product.locator("img").evaluate((img) => getComputedStyle(img).objectFit), "contain");
+    const warning = page.getByRole("status").filter({ hasText: "Onlayn navbat tekshirilmadi" });
+    await warning.waitFor();
+    assert.ok((await warning.boundingBox()).height <= 86, "Online queue warning displaces the catalog");
+    failQueue = false;
+    await warning.getByRole("button", { name: "Qayta tekshirish" }).click();
+    await warning.waitFor({ state: "hidden" });
+    await product.click();
     if (viewport.width < 768) {
       await page.screenshot({
         path: path.join(outputDir, `pos-menu-${viewport.width}.png`),
@@ -125,7 +142,7 @@ try {
         shellRight: shell?.getBoundingClientRect().right,
         receiptRight: receipt?.getBoundingClientRect().right,
         bottomRight: bottom?.getBoundingClientRect().right,
-        bottomVisible: bottom && getComputedStyle(bottom).display !== "none",
+        bottomVisible: Boolean(bottom && getComputedStyle(bottom).display !== "none"),
       };
     });
     assert.ok(metrics.scrollWidth <= viewport.width + 1, "Horizontal overflow");

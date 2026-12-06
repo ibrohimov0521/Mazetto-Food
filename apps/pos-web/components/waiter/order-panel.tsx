@@ -330,23 +330,40 @@ export function OrderPanel({
               </div>
             </div>
 
-            <label className={styles.field}>
-              <span>Buyurtma izohi (ixtiyoriy)</span>
-              <textarea
-                className={styles.waiterTextarea}
-                maxLength={1000}
-                disabled={busy}
-                placeholder="Masalan: tug'ilgan kun dasturxoni"
-                value={openNote}
-                onChange={(event) => onOpenNoteChange(event.target.value)}
-              />
-            </label>
+            {actionError && (
+              <p className={styles.error} role="alert">
+                {actionError}
+              </p>
+            )}
+            <button
+              className={`${styles.primary} ${styles.tall} ${styles.full}`}
+              disabled={busy || blockReason !== null}
+              onClick={onOpenTable}
+              type="button"
+            >
+              <ClipboardList size={18} aria-hidden="true" />
+              {pendingAction === "open" ? "Ochilmoqda..." : "Stolni ochish"}
+            </button>
+            <details className={styles.waiterOptionalNote}>
+              <summary>Buyurtma izohi (ixtiyoriy)</summary>
+              <label className={styles.field}>
+                <span className={styles.srOnly}>Buyurtma izohi</span>
+                <textarea
+                  className={styles.waiterTextarea}
+                  maxLength={1000}
+                  disabled={busy}
+                  placeholder="Masalan: tug'ilgan kun dasturxoni"
+                  value={openNote}
+                  onChange={(event) => onOpenNoteChange(event.target.value)}
+                />
+              </label>
+            </details>
           </div>
         )}
       </div>
 
       <div className={styles.waiterFooter}>
-        {actionError && (
+        {order && actionError && (
           <p className={styles.error} role="alert">
             {actionError}
           </p>
@@ -405,17 +422,7 @@ export function OrderPanel({
 
             <p className={styles.waiterHint}>{orderHint(order)}</p>
           </>
-        ) : (
-          <button
-            className={`${styles.primary} ${styles.tall} ${styles.full}`}
-            disabled={busy || blockReason !== null}
-            onClick={onOpenTable}
-            type="button"
-          >
-            <ClipboardList size={18} aria-hidden="true" />
-            {pendingAction === "open" ? "Ochilmoqda..." : "Stolni ochish"}
-          </button>
-        )}
+        ) : null}
       </div>
     </>
   );

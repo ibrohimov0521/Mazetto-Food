@@ -52,6 +52,7 @@ test("foreign tenant order details are hidden as not found", async () => {
   });
 
   await assert.rejects(service.getOrder("order-b", owner), /Order not found/);
+  await assert.rejects(service.getOrder("order-b", owner, true), /Order not found/);
   assert.deepEqual(where, {
     id: "order-b",
     branch: { tenantId: "tenant-a" },
@@ -281,4 +282,62 @@ test("bulk-delete audit uses the resolved tenant for a legacy global owner", asy
   await service.permanentlyDeleteOrders(["order-a"], owner);
 
   assert.equal(audits[0]?.tenantId, "tenant-a");
+});
+
+test("order operations read only permitted, enabled facts from the selected order and scoped branch", async () => {
+  const queries: Record<string, unknown> = {};
+  const actor: AuthenticatedUser = {
+    id: "operator-a", branchId: "branch-a", tenantId: "tenant-a", membershipId: "member-a",
+    roles: ["MANAGER"], permissions: ["ORDER_VIEW", "KITCHEN_VIEW", "COURIER_MANAGE"],
+  };
+  const order = { id: "order-a", type: "DELIVERY", branchId: "branch-a", servedById: "courier-a" };
+  const kitchenTickets = [{ id: "ticket-a", ticketNumber: "KT-14", status: "COOKING" }];
+  const courier = { firstName: "Demo", lastName: "Kuryer" };
+  const service = createService({
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+    order: { findFirst: async ({ where }: { where: unknown }) => { queries.order = where; return order; } },
+    tenantFeature: { findMany: async ({ where }: { where: unknown }) => {
+      queries.features = where;
+      return [{ code: "DELIVERY" }, { code: "KITCHEN_DISPLAY" }];
+    } },
+    kitchenTicket: { findMany: async ({ where }: { where: unknown }) => { queries.kitchen = where; return kitchenTickets; } },
+    employee: { findFirst: async ({ where, select }: { where: unknown; select: unknown }) => {
+      queries.courier = where;
+      queries.courierFields = select;
+      return courier;
+    } },
+  });
+
+  assert.deepEqual(await service.getOrder("order-a", actor), order);
+  assert.deepEqual(Object.keys(queries), ["order"]);
+  assert.deepEqual(await service.getOrder("order-a", { ...actor, permissions: ["ORDER_VIEW"] }, true), {
+    ...order, operations: {},
+  });
+  assert.deepEqual(Object.keys(queries), ["order"]);
+  assert.deepEqual(await service.getOrder("order-a", actor, true), {
+    ...order, operations: { kitchenTickets, courier },
+  });
+  assert.deepEqual(queries, {
+    order: { id: "order-a", branchId: "branch-a", branch: { tenantId: "tenant-a" } },
+    features: { tenantId: "tenant-a", code: { in: ["KITCHEN_DISPLAY", "DELIVERY"] }, isEnabled: true },
+    kitchen: { orderId: "order-a" },
+    courier: { id: "courier-a", branch: { id: "branch-a", tenantId: "tenant-a" } },
+    courierFields: { firstName: true, lastName: true },
+  });
+});
+
+test("order operations do not read a disabled feature and distinguish no tickets from unknown", async () => {
+  const order = { id: "order-a", type: "DELIVERY", branchId: "branch-a", servedById: "courier-a" };
+  const service = createService({
+    ...activeTenant(),
+    order: { findFirst: async () => order },
+    tenantFeature: { findMany: async () => [{ code: "KITCHEN_DISPLAY" }] },
+    kitchenTicket: { findMany: async () => [] },
+    employee: { findFirst: async () => assert.fail("Disabled delivery feature must not disclose courier details") },
+  });
+
+  assert.deepEqual(await service.getOrder("order-a", owner, true), {
+    ...order, operations: { kitchenTickets: [] },
+  });
 });

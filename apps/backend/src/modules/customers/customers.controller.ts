@@ -18,6 +18,7 @@ import { PERMISSIONS } from "../../common/auth/permissions";
 import {
   ListCustomerOrdersDto,
   ListCustomersDto,
+  ListCourierOrdersDto,
   ListOnlineOrdersDto,
   AssignCourierDto,
   UpdateCourierOrderStatusDto,
@@ -311,7 +312,7 @@ export class CustomersAdminController {
   @RequiresTenantFeature("DELIVERY")
   @Permissions(PERMISSIONS.COURIER_DELIVERY_VIEW)
   listCourierOrders(
-    @Query() query: ListOnlineOrdersDto,
+    @Query() query: ListCourierOrdersDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.courierService.listCourierDeliveryOrders(query, user);

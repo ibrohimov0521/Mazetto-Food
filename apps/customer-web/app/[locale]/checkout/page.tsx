@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { deliveryAddressText } from "@/lib/delivery-location";
+import { customerOrderItemsPayload } from "@/lib/cart-review.mjs";
 
 import "leaflet/dist/leaflet.css";
 import "./checkout.css";
@@ -202,20 +203,7 @@ function CheckoutFlow() {
   const selectedPayment =
     paymentOptions.find((option) => option.value === paymentMethod) ??
     paymentOptions[0]!;
-  const orderItemsPayload = useMemo(
-    () =>
-      items.map((item) => ({
-        productId: item.productId,
-        variantId: item.variantId,
-        quantity: item.quantity,
-        notes: item.notes,
-        modifiers: item.modifiers.map((modifier) => ({
-          modifierId: modifier.modifierId,
-          quantity: modifier.quantity ?? 1,
-        })),
-      })),
-    [items],
-  );
+  const orderItemsPayload = useMemo(() => customerOrderItemsPayload(items), [items]);
 
   const loadBranches = useCallback(async () => {
     const version = ++branchRequest.current;

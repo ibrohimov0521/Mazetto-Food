@@ -538,38 +538,34 @@ function KitchenDisplay() {
                   />
                 ) : column.tickets.length ? (
                   <div className={styles.ticketLanes}>
-                    {splitTicketLanes(column.tickets).map((lane, laneIndex) => (
-                      <div className={styles.ticketLane} key={laneIndex}>
-                        {lane.map((ticket) => (
-                          <KitchenTicketCard
-                            key={ticket.id}
-                            ticket={ticket}
-                            now={now}
-                            busy={busyTicketIds.has(ticket.id)}
-                            error={actionErrors[ticket.id]}
-                            showBranch={showBranch}
-                            isCompact={compactTicketIds.has(ticket.id)}
-                            onToggleCompact={() =>
-                              toggleCompactTicket(ticket.id)
-                            }
-                            onAction={(action) => {
-                              if (action === "cancel") {
-                                setCancelReason("");
-                                setCancelTicket(ticket);
-                              } else if (
-                                action === "complete" &&
-                                ticket.order.type === "TAKEAWAY"
-                              ) {
-                                setHandoffRecipient(
-                                  ticket.order.customerOrder?.customer?.name ??
-                                    "",
-                                );
-                                setHandoffTicket(ticket);
-                              } else void runAction(ticket, action);
-                            }}
-                          />
-                        ))}
-                      </div>
+                    {column.tickets.map((ticket) => (
+                      <KitchenTicketCard
+                        key={ticket.id}
+                        ticket={ticket}
+                        now={now}
+                        busy={busyTicketIds.has(ticket.id)}
+                        error={actionErrors[ticket.id]}
+                        showBranch={showBranch}
+                        isCompact={compactTicketIds.has(ticket.id)}
+                        onToggleCompact={() =>
+                          toggleCompactTicket(ticket.id)
+                        }
+                        onAction={(action) => {
+                          if (action === "cancel") {
+                            setCancelReason("");
+                            setCancelTicket(ticket);
+                          } else if (
+                            action === "complete" &&
+                            ticket.order.type === "TAKEAWAY"
+                          ) {
+                            setHandoffRecipient(
+                              ticket.order.customerOrder?.customer?.name ??
+                                "",
+                            );
+                            setHandoffTicket(ticket);
+                          } else void runAction(ticket, action);
+                        }}
+                      />
                     ))}
                   </div>
                 ) : (
@@ -717,19 +713,4 @@ function KitchenDisplay() {
       )}
     </StaffShell>
   );
-}
-
-function splitTicketLanes(tickets: KitchenTicket[]): KitchenTicket[][] {
-  const left: KitchenTicket[] = [];
-  const right: KitchenTicket[] = [];
-
-  tickets.forEach((ticket, index) => {
-    if (index % 2 === 0) {
-      left.push(ticket);
-    } else {
-      right.push(ticket);
-    }
-  });
-
-  return [left, right];
 }

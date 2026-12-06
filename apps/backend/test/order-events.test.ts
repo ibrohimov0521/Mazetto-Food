@@ -338,8 +338,9 @@ test("paid order cannot be cancelled until its remaining payment is refunded", a
 
 test("order detail uses action endpoints, timeline and a stable mutation version", () => {
   const source = readFileSync(join(root, "apps/pos-web/components/admin/admin-orders.tsx"), "utf8");
-  assert.match(source, /\/orders\/\$\{orderId\}\/timeline/);
-  assert.match(source, /\/orders\/\$\{orderId\}\/allowed-actions/);
+  assert.match(source, /const target = `\/orders\/\$\{encodeURIComponent\(orderId\)\}`/);
+  assert.match(source, /\$\{target\}\/timeline/);
+  assert.match(source, /\$\{target\}\/allowed-actions/);
   assert.match(source, /"Idempotency-Key": pendingActionKey\.current!\.key/);
   assert.match(source, /pendingActionKey\.current = \{ fingerprint, key: crypto\.randomUUID\(\) \}/);
   assert.match(source, /expectedVersion: actionVersion/);

@@ -124,34 +124,13 @@ try {
     assert.equal(metrics.brandVisible, viewport.width < 768);
     assert.equal(metrics.logoVisible, viewport.width >= 768);
 
-    if (viewport.width >= 1200) {
-      const cardPositions = await page
-        .locator('section[aria-label="Yangi"] article')
-        .evaluateAll((cards) =>
-          cards.slice(0, 2).map((card) => card.getBoundingClientRect().left),
-        );
-      if (viewport.width >= 1500) {
-        const lanePositions = await page
-          .locator('section[aria-label="Yangi"] article')
-          .evaluateAll((cards) => [
-            ...new Set(
-              cards.map((card) => card.parentElement?.getBoundingClientRect().left).filter(Number.isFinite),
-            ),
-          ]);
-        assert.equal(lanePositions.length, 2, "Expected two visible lanes");
-        assert.notEqual(
-          lanePositions[0],
-          lanePositions[1],
-          "Orders are not in two columns",
-        );
-      } else {
-        assert.equal(
-          cardPositions[0],
-          cardPositions[1],
-          "Orders are too narrow",
-        );
-      }
-    }
+    assert.ok(metrics.ticketWidth >= 248, `Ticket is too narrow at ${viewport.width}: ${JSON.stringify(metrics)}`);
+    const firstTickets = await page
+      .locator('section[aria-label="Yangi"] article')
+      .evaluateAll((cards) =>
+        cards.slice(0, 3).map((card) => card.querySelector("h3")?.textContent.trim()),
+      );
+    assert.deepEqual(firstTickets, ["#301", "#302", "#303"]);
 
     if (viewport.width === 1600) {
       await page.getByRole("button", { name: "Menyuni yig'ish" }).click();

@@ -188,3 +188,55 @@ test("courier keeps unfinished deliveries across midnight without mixing branche
   const history = await service.listCourierDeliveryOrderHistory(new ListOnlineOrdersDto(), user);
   assert.deepEqual(history.map((item) => item.id), ["completed-after-midnight"]);
 });
+
+test("courier queue can search past the first 100 and apply readiness on the server", async () => {
+  const fixtures = Array.from({ length: 101 }, (_, index) => ({
+    id: `delivery-${index + 1}`,
+    orderNumber: `NO-${index + 1}`,
+    status: index === 100 ? "READY" : "PREPARING",
+  }));
+  type Query = {
+    where: { order: { AND: Prisma.OrderWhereInput[] } };
+    orderBy: unknown;
+    skip: number;
+    take: number;
+  };
+  const prisma = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-1" }) },
+    customerOrder: {
+      findMany: async ({ where, orderBy, skip, take }: Query) => {
+        assert.deepEqual(orderBy, [{ createdAt: "asc" }, { id: "asc" }]);
+        const [, ...filters] = where.order.AND; // courier ownership filter
+        return fixtures.filter((row) => filters.every((filter) => {
+          const number = filter.OR?.find((f) => f.orderNumber)?.orderNumber;
+          if (number && typeof number !== "string" && typeof number.contains === "string") {
+            return row.orderNumber.toLowerCase().includes(number.contains.toLowerCase());
+          }
+          if (filter.status && typeof filter.status !== "string") {
+            return (!Array.isArray(filter.status.in) || filter.status.in.includes(row.status as never)) &&
+              (!Array.isArray(filter.status.notIn) || !filter.status.notIn.includes(row.status as never));
+          }
+          return true;
+        })).slice(skip, skip + take).map((row) => ({
+          id: row.id,
+          type: "DELIVERY",
+          branch: null,
+          order: { status: row.status, total: new Prisma.Decimal(1), payments: [] },
+        }));
+      },
+    },
+  } as unknown as PrismaService;
+  const user: AuthenticatedUser = {
+    id: "courier-user", tenantId: "tenant-a", membershipId: "membership-a",
+    employeeId: "courier-employee", branchId: "branch-1",
+    roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW"],
+  };
+  const service = new CustomerCourierService(prisma, {} as never, {} as never);
+  const list = (query: Partial<Parameters<typeof service.listCourierDeliveryOrders>[0]>) =>
+    service.listCourierDeliveryOrders(Object.assign(new ListOnlineOrdersDto(), query), user);
+  assert.equal((await list({ limit: 100 })).length, 100);
+  assert.deepEqual((await list({ offset: 100 })).map((row) => row.id), ["delivery-101"]);
+  assert.deepEqual((await list({ search: "no-101", queue: "ready" })).map((row) => row.id), ["delivery-101"]);
+  assert.deepEqual(await list({ search: "no-101", queue: "waiting" }), []);
+});

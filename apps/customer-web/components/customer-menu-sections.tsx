@@ -10,17 +10,22 @@ import { apiFetch } from "../lib/api";
 import { displayCategory, displayProducts } from "../lib/customer-display";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import type { Category, Product } from "../lib/types";
+import { matchesMenuSearch, menuLocationParams, menuSearchIndex, normalizeMenuSearch, readMenuLocation } from "../lib/menu-discovery.mjs";
+
+const PRODUCT_BATCH_SIZE = 10;
 
 export function CustomerMenuSections({
   compactTop = false,
   intro = true,
   title,
   initial,
+  initialLocation,
 }: {
   compactTop?: boolean;
   intro?: boolean;
   title?: string;
   initial?: { categories: Category[]; products: Product[] };
+  initialLocation?: ReturnType<typeof readMenuLocation>;
 }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
@@ -32,10 +37,12 @@ export function CustomerMenuSections({
   const [products, setProducts] = useState<Product[]>(() => displayProducts(initial?.products ?? [], locale));
   const [activeCategoryId, setActiveCategoryId] = useState<string>("");
   const [miniFilter, setMiniFilter] = useState<{ categoryId: string; id: string } | null>(null);
-  const [scrollRequest, setScrollRequest] = useState<{ id: string } | null>(null);
+  const [scrollRequest, setScrollRequest] = useState<{ id: string; productId?: string } | null>(null);
   const miniCategories = categories.find((category) => category.id === activeCategoryId)?.miniCategories;
   const activeMiniId = miniFilter?.categoryId === activeCategoryId ? miniFilter.id : "";
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialLocation?.query ?? "");
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  const [startLocation, setStartLocation] = useState<ReturnType<typeof readMenuLocation> | null>(initialLocation ?? null);
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
@@ -46,6 +53,13 @@ export function CustomerMenuSections({
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const initialCategoryHandledRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!intro) return;
+    const location = readMenuLocation(new URLSearchParams(window.location.search));
+    setStartLocation(location);
+    setQuery(location.query);
+  }, [intro]);
 
   const load = useCallback(async () => {
     if (!initial) setLoading(true);
@@ -76,18 +90,23 @@ export function CustomerMenuSections({
     return () => window.clearTimeout(timeout);
   }, [initial, load]);
 
+  const normalizedQuery = normalizeMenuSearch(query);
+  const indexedProducts = useMemo(
+    () => products.map((product) => ({ product, index: menuSearchIndex(product) })),
+    [products],
+  );
   const menuSections = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const grouped = new Map<string, Product[]>();
+    for (const { product, index } of indexedProducts) {
+      if (!matchesMenuSearch(index, normalizedQuery)) continue;
+      let bucket = grouped.get(product.categoryId);
+      if (!bucket) grouped.set(product.categoryId, bucket = []);
+      bucket.push(product);
+    }
     return categories
-      .map((category) => ({
-        category,
-        products: products.filter((product) => {
-          const searchMatch = !normalized || `${product.name} ${product.description ?? ""}`.toLowerCase().includes(normalized);
-          return product.categoryId === category.id && searchMatch;
-        }),
-      }))
-      .filter((section) => !normalized || section.products.length);
-  }, [categories, products, query]);
+      .map((category) => ({ category, products: grouped.get(category.id) ?? [] }))
+      .filter((section) => !normalizedQuery || section.products.length);
+  }, [categories, indexedProducts, normalizedQuery]);
 
   useEffect(() => {
     if (!menuSections.length) {
@@ -106,26 +125,45 @@ export function CustomerMenuSections({
   }, []);
 
   useEffect(() => {
-    if (initialCategoryHandledRef.current || loading || !menuSections.length) {
+    if (!intro || !startLocation || initialCategoryHandledRef.current || loading || !menuSections.length) {
       return;
     }
 
-    const nextCategory = new URLSearchParams(window.location.search).get("category");
-    if (!nextCategory || !menuSections.some((section) => section.category.id === nextCategory)) {
+    const { categoryId, productId, miniCategoryId } = startLocation;
+    const section = menuSections.find((item) => item.category.id === categoryId);
+    if (!section) {
       initialCategoryHandledRef.current = true;
       return;
     }
 
+    const miniId = section.category.miniCategories?.some((item) => item.id === miniCategoryId)
+      ? miniCategoryId
+      : "";
+    const visible = miniId
+      ? section.products.filter((product) => product.miniCategoryId === miniId)
+      : section.products;
+    const index = visible.findIndex((product) => product.id === productId);
     const frame = window.requestAnimationFrame(() => {
       initialCategoryHandledRef.current = true;
-      scrollToCategory(nextCategory);
+      if (miniId) setMiniFilter({ categoryId, id: miniId });
+      if (intro && index >= PRODUCT_BATCH_SIZE) {
+        setLimits((current) => ({
+          ...current,
+          [categoryId]: Math.ceil((index + 1) / PRODUCT_BATCH_SIZE) * PRODUCT_BATCH_SIZE,
+        }));
+      }
+      setActiveCategoryId(categoryId);
+      setScrollRequest(index >= 0 ? { id: categoryId, productId } : { id: categoryId });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [loading, menuSections, scrollToCategory]);
+  }, [intro, loading, menuSections, startLocation]);
 
   useLayoutEffect(() => {
     if (!scrollRequest) return;
-    const target = sectionRefs.current.get(scrollRequest.id);
+    const section = sectionRefs.current.get(scrollRequest.id);
+    const target = (scrollRequest.productId
+      ? document.getElementById(`menu-product-${scrollRequest.productId}`)
+      : null) ?? section;
     const nav = categoryNavRef.current;
     if (!target || !nav) return;
 
@@ -205,8 +243,21 @@ export function CustomerMenuSections({
     }
   }, []);
 
+  function changeSearch(value: string) {
+    setQuery(value);
+    if (!intro) return;
+    const previous = new URLSearchParams(window.location.search);
+    if (!previous.has("q") && !previous.has("product")) return;
+    previous.delete("product");
+    previous.delete("mini");
+    if (value.trim()) previous.set("q", value.trim().slice(0, 100));
+    else previous.delete("q");
+    const search = previous.toString();
+    window.history.replaceState(window.history.state, "", window.location.pathname + (search ? `?${search}` : ""));
+  }
+
   function clearSearch() {
-    setQuery("");
+    changeSearch("");
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
   }
 
@@ -224,7 +275,7 @@ export function CustomerMenuSections({
               <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{t("mazetto_food_menyusi_74b998f5")}</p>
               <h1 className="mt-1 text-[1.65rem] font-black leading-[1.02] text-white sm:text-4xl">{displayTitle}</h1>
             </div>
-            <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={setQuery} />
+            <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={changeSearch} />
           </div>
         </MotionDiv>
       ) : (
@@ -233,7 +284,7 @@ export function CustomerMenuSections({
             <p className="text-xs font-black uppercase text-[#F5CF00]">{t("to_liq_menyu_91432d5c")}</p>
             <h2 className="mt-1 text-2xl font-black text-white">{displayTitle}</h2>
           </div>
-          <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={setQuery} />
+          <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={changeSearch} />
         </div>
       )}
 
@@ -289,7 +340,7 @@ export function CustomerMenuSections({
       ) : null}
 
       {error && products.length > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-white/20 py-3 text-sm text-white" role="status">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 border-y border-white/20 py-1 text-xs text-[color:var(--mf-text)]" role="status">
           <span>{t("menyu_yangilanmadi_oxirgi_yuklangan_ma_cb4f7af2")}</span>
           <button className="pressable mf-button-primary px-4 py-2 font-bold" onClick={() => void load()} type="button">{t("qayta_urinish_422d2790")}</button>
         </div>
@@ -310,6 +361,8 @@ export function CustomerMenuSections({
               const visibleProducts = filterId
                 ? products.filter((product) => product.miniCategoryId === filterId)
                 : products;
+              const displayedProducts = visibleProducts.slice(0, limits[category.id] ?? PRODUCT_BATCH_SIZE);
+              const hiddenCount = visibleProducts.length - displayedProducts.length;
               return (
                 <section
                   className="scroll-mt-20 md:scroll-mt-32"
@@ -330,8 +383,36 @@ export function CustomerMenuSections({
                     </p>
                   ) : null}
                   <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
-                    {visibleProducts.map((product, index) => <ProductCard compact eager={intro && sectionIndex === 0 && index < 4} key={product.id} product={product} />)}
+                    {displayedProducts.map((product, index) => {
+                      const context = intro ? menuLocationParams({
+                        categoryId: category.id,
+                        productId: product.id,
+                        miniCategoryId: filterId,
+                        query,
+                      }).toString() : undefined;
+                      return <ProductCard
+                        {...(intro ? { anchorId: `menu-product-${product.id}` } : {})}
+                        compact
+                        eager={intro && sectionIndex === 0 && index < 4}
+                        key={product.id}
+                        {...(context ? { menuContext: context } : {})}
+                        product={product}
+                      />;
+                    })}
                   </div>
+                  {hiddenCount > 0 ? (
+                    <button
+                      type="button"
+                      className="pressable mf-button-primary mt-3 min-h-11 rounded-xl px-4 text-sm font-bold"
+                      onClick={() => setLimits((current) => ({
+                        ...current,
+                        [category.id]: (current[category.id] ?? PRODUCT_BATCH_SIZE) + PRODUCT_BATCH_SIZE,
+                      }))}
+                    >
+                      {locale === "ru" ? "Показать ещё" : "Yana ko‘rsatish"} (+{Math.min(PRODUCT_BATCH_SIZE, hiddenCount)})
+                      <span className="sr-only">: {category.name}</span>
+                    </button>
+                  ) : null}
                 </section>
               );
             })}
@@ -339,7 +420,9 @@ export function CustomerMenuSections({
 
       {!loading && !error && !menuSections.length ? (
         <div className="mf-card mt-5 p-6 text-center text-sm font-bold text-white/60">
-          {t("bu_tanlov_bo_yicha_mahsulot_topilmadi_758be3e7")}</div>
+          <p>{t("bu_tanlov_bo_yicha_mahsulot_topilmadi_758be3e7")}</p>
+          {query.trim() ? <button className="pressable mf-button-primary mt-3 min-h-11 px-4" type="button" onClick={clearSearch}>{t("qidiruvni_tozalash_03215a8f")}</button> : null}
+        </div>
       ) : null}
     </div>
   );
@@ -377,6 +460,7 @@ function SearchBox({
         aria-label={t("menyudan_qidirish_6a70cb6e")}
         type="search"
         autoComplete="off"
+        maxLength={100}
         className="mf-input w-full px-12 py-3.5 font-semibold"
         placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
         ref={inputRef}

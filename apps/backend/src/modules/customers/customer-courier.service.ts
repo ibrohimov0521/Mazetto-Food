@@ -38,6 +38,7 @@ import {
   withDerivedCustomerOrderStatus,
 } from "./customer-shared";
 import type {
+  ListCourierOrdersDto,
   ListOnlineOrdersDto,
   UpdateCourierOrderStatusDto,
 } from "./dto/list-customers.dto";
@@ -116,7 +117,7 @@ export class CustomerCourierService {
   ) {}
 
   async listCourierDeliveryOrders(
-    query: ListOnlineOrdersDto,
+    query: ListCourierOrdersDto,
     user: AuthenticatedUser,
   ) {
     const employeeId = requireEmployee(user);
@@ -140,6 +141,12 @@ export class CustomerCourierService {
     if (search) {
       orderFilters.push(buildOrderSearchWhere(search));
     }
+    if (query.queue) {
+      const readyStatuses = [OrderStatus.READY, OrderStatus.SERVED];
+      orderFilters.push({
+        status: query.queue === "ready" ? { in: readyStatuses } : { notIn: readyStatuses },
+      });
+    }
 
     const customerOrders = await this.prisma.customerOrder.findMany({
       where: {
@@ -158,7 +165,7 @@ export class CustomerCourierService {
           AND: orderFilters,
         },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       skip: query.offset,
       take: query.limit,
       include: {

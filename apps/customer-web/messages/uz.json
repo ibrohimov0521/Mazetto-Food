@@ -14,6 +14,14 @@
     "ariaLabel": "Sayt tili"
   },
   "Customer": {
+    "cart_subtotal": "Mahsulotlar summasi",
+    "cart_choose_address": "Manzilni tanlash",
+    "cart_change_branch": "Filialni o‘zgartirish",
+    "cart_fee_after_address": "Manzil tanlangandan keyin",
+    "cart_fee_after_verification": "Telefon tasdiqlangandan keyin",
+    "cart_quote_unavailable": "Hozircha hisoblab bo‘lmadi",
+    "cart_decrease_quantity": "{product}: miqdorni kamaytirish",
+    "cart_increase_quantity": "{product}: miqdorni oshirish",
     "savatcha_7a2af186": "Savatcha",
     "ta_mahsulot_27250bf2": "ta mahsulot",
     "oddiy_fcb3a5e4": "Oddiy",

@@ -894,6 +894,7 @@
 .ticketList {
   min-height: 0;
   min-width: 0;
+  container-type: inline-size;
 }
 .ticketList > .empty,
 .ticketList > .skeleton {
@@ -909,16 +910,16 @@
 }
 .ticketLanes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 8px;
   min-width: 0;
 }
-.ticketLane {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
+/* Two tickets only when both can remain at least 248px wide. */
+@container (min-width: 504px) {
+  .ticketLanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .ticket {
   min-width: 0;
@@ -1244,6 +1245,7 @@
   border-radius: 8px;
 }
 .kitchenContent {
+  container: kitchen-workspace / inline-size;
   max-width: none;
   display: flex;
   flex-direction: column;
@@ -1300,9 +1302,13 @@
     padding: 2px;
   }
 }
-@media (min-width: 1200px) and (max-width: 1499px) {
-  .ticketLanes {
-    grid-template-columns: minmax(0, 1fr);
+/* Desktop sidebars reduce usable width independently of the viewport. */
+@media (min-width: 1200px) {
+  @container kitchen-workspace (max-width: 1060px) {
+    .kitchenContent:not(.tvMode) .board {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(0, 1fr);
+    }
   }
 }
 /* Delivery addresses stay readable without loading an embedded map. */
@@ -1405,7 +1411,7 @@
   margin-top: 8px;
 }
 .deliveryFooter .primary {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   font-size: 12px;
 }
@@ -1572,7 +1578,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .productAdd {
   position: absolute;
@@ -1755,14 +1761,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
+  column-gap: 8px;
+  row-gap: 4px;
+  padding: 4px 10px;
   border-bottom: 1px solid #d7ac35;
   background: #fff4ce;
   color: #213333;
+  font-size: 12px;
+}
+.posOnlineAlert > svg {
+  flex: none;
 }
 .posOnlineAlert strong {
-  flex: 1 1 220px;
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.posOnlineAlert .button {
+  min-height: 36px;
+  padding: 4px 8px;
+  white-space: nowrap;
 }
 .shiftContent {
   max-width: 1200px;
@@ -1773,9 +1790,10 @@
   gap: 28px;
 }
 .courierCashPanel {
-  margin-bottom: 12px;
+  margin-top: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  scroll-margin-block-start: calc(var(--mz-header-h) + 12px);
 }
 .courierCashSummary {
   display: flex;
@@ -1847,9 +1865,6 @@
   .board {
     grid-template-columns: 1fr;
   }
-  .ticketLanes {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .column[data-hidden="true"] {
     display: none;
   }
@@ -1908,9 +1923,6 @@
     font-size: 12px;
     gap: 5px;
   }
-  .ticketLanes {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .ticket {
     padding: 8px;
   }
@@ -1946,9 +1958,6 @@
   .courierContent .toolbar {
     gap: 8px;
     margin-bottom: 10px;
-  }
-  .courierCashPanel {
-    margin-bottom: 8px;
   }
   .customerRow {
     align-items: flex-start;
@@ -3017,6 +3026,16 @@
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+.waiterOptionalNote > summary {
+  display: list-item;
+  padding: 8px 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 700;
+}
+.waiterOptionalNote[open] > summary {
+  margin-bottom: 6px;
 }
 .waiterTextarea {
   width: 100%;

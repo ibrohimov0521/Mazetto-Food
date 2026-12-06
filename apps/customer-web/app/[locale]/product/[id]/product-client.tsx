@@ -15,6 +15,7 @@ import { displayProduct } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { formatMoney, useCart } from "@/lib/cart";
 import type { Product } from "@/lib/types";
+import { menuLocationParams, readMenuLocation } from "@/lib/menu-discovery.mjs";
 
 export default function ProductPage({
   id,
@@ -65,6 +66,13 @@ function ProductDetails({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [menuHref, setMenuHref] = useState("/menu");
+
+  useEffect(() => {
+    const location = readMenuLocation(new URLSearchParams(window.location.search));
+    const context = location.productId === id ? menuLocationParams(location).toString() : "";
+    setMenuHref(context ? `/menu?${context}` : "/menu");
+  }, [id]);
 
   useEffect(() => {
     let active = true;
@@ -135,7 +143,7 @@ function ProductDetails({
           >
             {t("qayta_urinish_422d2790")}
           </button>
-          <Link className="mt-4 block font-bold" href="/menu">
+          <Link className="mt-4 block font-bold" href={menuHref}>
             {t("menyuga_qaytish_1bc4a9f0")}
           </Link>
         </div>
@@ -172,7 +180,7 @@ function ProductDetails({
             <Link
               aria-label={t("menyuga_qaytish_1bc4a9f0")}
               className={styles.backButton}
-              href="/menu"
+              href={menuHref}
             >
               <ArrowLeft aria-hidden="true" size={20} />
               <span>{t("menyu_e4bc6451")}</span>

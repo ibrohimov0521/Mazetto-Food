@@ -801,12 +801,17 @@ function PosTerminal() {
       {hasPermission(user, "KITCHEN_VIEW") &&
       (newOnlineOrders > 0 || onlineOrdersError) ? (
         <div className={styles.posOnlineAlert} role="status">
-          <BellRing size={20} aria-hidden="true" />
+          <BellRing size={16} aria-hidden="true" />
           <strong>
             {onlineOrdersError
-              ? "Onlayn buyurtmalar navbatini tekshirib bo'lmadi"
+              ? "Onlayn navbat tekshirilmadi"
               : `${newOnlineOrders} ta yangi onlayn buyurtma`}
           </strong>
+          {onlineOrdersError && (
+            <button className={styles.button} onClick={() => void loadOnlineOrders()} type="button">
+              Qayta tekshirish
+            </button>
+          )}
           {newOnlineOrders > 0 && !onlineChime.unlocked ? (
             <button
               className={styles.button}

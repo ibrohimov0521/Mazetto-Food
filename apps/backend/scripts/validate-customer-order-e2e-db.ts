@@ -14,6 +14,8 @@ import {
 import * as assert from "node:assert/strict";
 import { BranchesService } from "../src/modules/branches/branches.service";
 import { CustomerOrderEngineService } from "../src/modules/customers/customer-order-engine.service";
+import { CustomerCourierService } from "../src/modules/customers/customer-courier.service";
+import { todayTashkentRange } from "../src/modules/customers/customer-shared";
 import { CustomersService } from "../src/modules/customers/customers.service";
 import {
   OnlineOrderTypeDto,
@@ -193,6 +195,30 @@ async function main(): Promise<void> {
       expectedTotal: deliveryOrder.serverTotal,
       expectedModifierName: fixture.modifier.name,
     });
+    const deliveryId = deliveryOrder.customerOrder.orderId;
+    const beforeMidnight = new Date(todayTashkentRange().start.getTime() - 60_000);
+    const overnight = await prisma.order.update({
+      where: { id: deliveryId },
+      data: { createdAt: beforeMidnight, servedById: fixture.employee.id },
+      select: { orderNumber: true },
+    });
+    const courier = new CustomerCourierService(
+      prisma, services.kitchenService, services.paymentsService,
+    );
+    const overnightQueue = await courier.listCourierDeliveryOrders(
+      { limit: 51, offset: 0, search: overnight.orderNumber, queue: "waiting" },
+      {
+        id: fixture.employee.id,
+        employeeId: fixture.employee.id,
+        branchId: fixture.branch.id,
+        roles: ["COURIER"],
+        permissions: ["COURIER_DELIVERY_VIEW"],
+      },
+    );
+    assert.ok(
+      overnightQueue.some((record) => record.id === deliveryOrder.customerOrder.id),
+      "the database-backed courier search must return an active order from before midnight",
+    );
     await proveUnsupportedCustomerPayments(
       services.orderEngine,
       prisma,

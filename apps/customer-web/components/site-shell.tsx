@@ -72,7 +72,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                       <Icon aria-hidden="true" size={20} />
                       {cart && itemCount > 0 ? <span aria-hidden="true" className="mf-mobile-nav-count">{formatCartCount(itemCount)}</span> : null}
                     </span>
-                    {active ? <span className="mf-mobile-nav-label">{item.shortLabel}</span> : null}
+                    <span className="mf-mobile-nav-label">{item.shortLabel}</span>
                   </Link>
                 );
               })}
