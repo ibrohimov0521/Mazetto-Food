@@ -175,3 +175,39 @@ test("GPS request validation rejects invalid coordinates, accuracy and session I
     assert.equal((await check(values))[0]?.property, attribute);
   }
 });
+
+test("eligibility polling exposes only IDs for the active employee in their assigned branch", async () => {
+  let reads = 0;
+  const db = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+    customerOrder: {
+      findMany: async (query: {
+        where: { branch: unknown; order: { servedById: string; servedBy: unknown; status: string } };
+        select: unknown;
+      }) => {
+        reads++;
+        assert.deepEqual(query.where.branch, { id: "branch-a", tenantId: "tenant-a" });
+        assert.equal(query.where.order.servedById, "courier-a");
+        assert.deepEqual(query.where.order.servedBy, { branchId: "branch-a", status: "ACTIVE" });
+        assert.equal(query.where.order.status, "SERVED");
+        assert.deepEqual(query.select, { id: true });
+        return [{ id: "own-delivery" }];
+      },
+    },
+  } as unknown as PrismaService;
+  const service = new CourierTrackingService(db);
+  const actor: AuthenticatedUser = {
+    id: "user-a", employeeId: "courier-a", branchId: "branch-a", tenantId: "tenant-a",
+    membershipId: "member-a", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const branchless = { ...actor };
+  delete branchless.branchId;
+  const noEmployee = { ...actor };
+  delete noEmployee.employeeId;
+  assert.deepEqual(await service.eligibleOrders(branchless), { orderIds: [] });
+  assert.deepEqual(await service.eligibleOrders(noEmployee), { orderIds: [] });
+  assert.equal(reads, 0);
+  assert.deepEqual(await service.eligibleOrders(actor), { orderIds: ["own-delivery"] });
+  assert.equal(reads, 1);
+});

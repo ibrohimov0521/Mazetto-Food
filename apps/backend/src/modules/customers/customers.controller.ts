@@ -373,6 +373,14 @@ export class CustomersAdminController {
     return this.courierService.assignCourier(id, dto.employeeId, user);
   }
 
+  @Get("courier/tracking/eligible")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  eligibleTrackingOrders(@CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.eligibleOrders(user);
+  }
+
   @Post("courier/orders/:id/location")
   @HttpCode(200)
   @RequiresTenantFeature("DELIVERY")

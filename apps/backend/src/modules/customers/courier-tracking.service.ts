@@ -100,6 +100,30 @@ export class CourierTrackingService {
     return CourierTrackingService.read(this.prisma, id, customerId, tenantId);
   }
 
+  async eligibleOrders(user: AuthenticatedUser): Promise<{ orderIds: string[] }> {
+    // An otherwise global role cannot discover tracking jobs without an
+    // actual, active employee assignment at the same branch.
+    if (!user.employeeId || !user.branchId) return { orderIds: [] };
+    const scope = await resolveRestaurantScope(this.prisma, user, user.branchId);
+    const rows = await this.prisma.customerOrder.findMany({
+      where: {
+        type: "DELIVERY",
+        branch: { id: user.branchId, tenantId: scope.tenantId },
+        order: {
+          type: "DELIVERY",
+          status: OrderStatus.SERVED,
+          branchId: user.branchId,
+          tenantId: scope.tenantId,
+          servedById: user.employeeId,
+          servedBy: { branchId: user.branchId, status: "ACTIVE" },
+        },
+      },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+    return { orderIds: rows.map(({ id }) => id) };
+  }
+
   start(id: string, user: AuthenticatedUser) {
     return this.withAssignedDelivery(id, user, async (tx, courierId) => {
       const sessionId = randomUUID();

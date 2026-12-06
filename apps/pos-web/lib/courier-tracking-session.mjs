@@ -89,3 +89,63 @@ export function createCourierTrackingSession({
     },
   };
 }
+
+/**
+ * Tracks every eligible order without binding sharing to its visible list row.
+ * A lost/expired session does not restart until the order leaves eligibility
+ * or the dashboard is entered again, avoiding a fight between two devices.
+ * @template {{publish: (position: GeolocationPosition) => Promise<void>, stop: () => Promise<void>}} Session
+ * @param {(orderId: string) => Session} open
+ */
+export function createCourierTrackingGroup(open) {
+  /** @type {Set<string>} */
+  let eligible = new Set();
+  /** @type {Set<string>} */
+  const rejected = new Set();
+  /** @type {Map<string, Session>} */
+  const sessions = new Map();
+  /** @type {Map<string, Promise<void>>} */
+  const clearing = new Map();
+  /** @param {string} orderId */
+  function close(orderId) {
+    const session = sessions.get(orderId);
+    if (!session) return;
+    sessions.delete(orderId);
+    const pending = session.stop().catch(() => {}).finally(() => {
+      if (clearing.get(orderId) === pending) clearing.delete(orderId);
+    });
+    clearing.set(orderId, pending);
+  }
+  return {
+    /** @param {string[]} orderIds */
+    setEligible(orderIds) {
+      const next = new Set(orderIds);
+      for (const id of eligible) if (!next.has(id)) close(id);
+      for (const id of rejected) if (!next.has(id)) rejected.delete(id);
+      eligible = next;
+    },
+    /** @param {string} id */
+    eligible(id) { return eligible.has(id) && !rejected.has(id); },
+    /** @param {string} id */
+    reject(id) { rejected.add(id); close(id); },
+    /** @param {GeolocationPosition} position */
+    publish(position) {
+      for (const id of eligible) {
+        if (rejected.has(id) || clearing.has(id)) continue;
+        let session = sessions.get(id);
+        if (!session) {
+          session = open(id);
+          sessions.set(id, session);
+        }
+        void session.publish(position);
+      }
+    },
+    stop() {
+      // Background suspension does not authorize restarting rejected orders.
+      for (const id of sessions.keys()) close(id);
+    },
+    count() {
+      return eligible.size - rejected.size;
+    },
+  };
+}

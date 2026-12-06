@@ -1068,7 +1068,7 @@ function ShiftDetailModal({
 
           <Link
             className="inline-flex min-h-10 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-semibold text-mz-text hover:bg-mz-surface-sunken"
-            href={`/pos/history?shiftId=${encodeURIComponent(shift.id)}`}
+            href={`/admin/shifts/history?shiftId=${encodeURIComponent(shift.id)}`}
           >
             Smena buyurtmalarini ko'rish
           </Link>

@@ -149,6 +149,7 @@ export function CourierOrdersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [statusCheck, setStatusCheck] = useState(false);
+  const [eligibilityRevision, setEligibilityRevision] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [filter, setFilter] = useState<"all" | "ready" | "waiting">("all");
   const [page, setPage] = useState(0);
@@ -419,6 +420,7 @@ export function CourierOrdersPage() {
         ? "Natija tasdiqlanmadi. Buyurtma holatini tekshiring yoki shu amalni qayta urinib ko'ring."
         : caught instanceof Error ? caught.message : "Holatni o'zgartirib bo'lmadi.");
     } finally {
+      setEligibilityRevision((revision) => revision + 1);
       setStatusCheck(false);
       actionLock.current = false;
       setBusyOrderId(null);
@@ -517,6 +519,7 @@ export function CourierOrdersPage() {
           />
         </div>
       </div>
+      <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
       <div className={styles.toolbar}>
         <div className={styles.segments} aria-label="Yetkazish holati">
           {([
@@ -587,7 +590,6 @@ export function CourierOrdersPage() {
               order={order}
               busy={!!busyOrderId}
               canUpdate={canUpdate}
-              canShareLocation={Boolean(canUpdate && user?.employeeId && order.order?.servedById === user.employeeId)}
               onStatus={(status) => {
                 setError("");
                 setConfirmation({ order, status });
@@ -915,13 +917,11 @@ function CourierOrderCard({
   order,
   busy,
   canUpdate,
-  canShareLocation,
   onStatus,
 }: {
   order: CourierOrder;
   busy: boolean;
   canUpdate: boolean;
-  canShareLocation: boolean;
   onStatus: (status: DeliveryAction) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -1049,9 +1049,6 @@ function CourierOrderCard({
               <X size={18} />
             </button>
           </div>
-        )}
-        {canShareLocation && status === "SERVED" && (
-          <CourierLocationSharing orderId={order.id} disabled={busy} />
         )}
         <button
           className={styles.detailsButton}

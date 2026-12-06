@@ -33,7 +33,6 @@ import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import {
   Checkbox,
-  FilterBar,
   FormField,
   Select,
   Textarea,
@@ -135,8 +134,7 @@ type AllowedOrderActions = {
 /*
  * Chek ishoratlari. `orderInclude()` (backend) `receipts` ni MAZMUNSIZ
  * qaytaradi — faqat id, raqam va chop etilgani. Shuning uchun bu yerda
- * chekni ko'rsatib bo'lmaydi, unga HAVOLA qo'yiladi: `/pos/receipt/:id`
- * sahifasi allaqachon bor va `GET /receipts/:id` ni o'qiydi.
+ * chekni ko‘rsatib bo‘lmaydi, unga admin ichidagi ko‘rish havolasi qo‘yiladi.
  */
 type OrderReceipt = {
   id: string;
@@ -277,6 +275,7 @@ export function AdminOrdersPage() {
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState(() =>
     queryOrderStatus(searchParams.get("status")),
@@ -609,6 +608,18 @@ export function AdminOrdersPage() {
   }
 
   const statusFilterValue = statusGroup ? `group:${statusGroup}` : status;
+  const activeFilters = [statusFilterValue, type, paymentStatus, branchId, from, to]
+    .filter(Boolean).length;
+  function clearFilters() {
+    setStatusGroup("");
+    setStatus("");
+    setType("");
+    setPaymentStatus("");
+    setBranchId("");
+    setFrom("");
+    setTo("");
+    setOffset(0);
+  }
 
   const detailsHref = (id: string) => {
     const base = `/admin/orders/${encodeURIComponent(id)}`;
@@ -718,48 +729,55 @@ export function AdminOrdersPage() {
   ];
 
   return (
-    <div className="grid gap-5">
-      <div className="flex justify-end">
-        <StaffSync
-          updatedAt={realtimeUpdatedAt}
-          connectionState={realtimeState}
-          error={Boolean(loadError)}
-          refreshing={isLoading}
-          onRefresh={() => void load()}
-        />
-      </div>
+    <div className="grid min-w-0 gap-3 sm:gap-5">
       {error ? (
         <ErrorState message={error} onRetry={() => void load()} />
       ) : null}
 
       <Card>
-        {/*
-         * Filtrlarda KO'RINADIGAN yorliq bor.
-         *
-         * Ilgari bu yerda faqat `aria-label` va `placeholder` turardi:
-         * matn terilgach placeholder yo'qoladi va maydonning nima ekani
-         * bilinmasdi, ikkita sana maydoni esa bir-biridan farq qilmasdi.
-         */}
-        <FilterBar>
-          <div className="min-w-56 flex-1">
-            <FormField label="Buyurtmani topish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Buyurtma raqami, ism yoki telefon"
-                  type="search"
-                  value={search}
-                />
-              )}
-            </FormField>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2 px-3 py-2 sm:px-4 md:grid-cols-[minmax(0,1fr)_auto]">
+          <FormField label="Buyurtmani topish">
+            {(props) => (
+              <TextInput
+                {...props}
+                className="min-h-11"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Raqam yoki ism"
+                type="search"
+                value={search}
+              />
+            )}
+          </FormField>
+          <Button
+            aria-controls="admin-order-filters"
+            aria-expanded={filtersOpen}
+            className="min-h-11 md:hidden"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            variant="ghost"
+          >
+            Filtr{activeFilters ? ` (${activeFilters})` : ""}
+          </Button>
+          <div className="flex justify-end [&_button]:min-h-11! [&_button]:min-w-11!">
+            <StaffSync
+              updatedAt={realtimeUpdatedAt}
+              connectionState={realtimeState}
+              error={Boolean(loadError)}
+              refreshing={isLoading}
+              onRefresh={() => void load()}
+            />
           </div>
+        </div>
 
-          <div className="w-40">
+        <div
+          className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 items-end gap-2 border-t border-mz-border px-3 py-2 sm:grid-cols-3 sm:px-4 md:grid lg:grid-cols-4 xl:grid-cols-6`}
+          id="admin-order-filters"
+        >
+          <div className="min-w-0">
             <FormField label="Sanadan">
               {(props) => (
                 <TextInput
                   {...props}
+                  className="min-h-11 min-w-0"
                   max={to || undefined}
                   onChange={(event) =>
                     changeFilter(() => setFrom(event.target.value))
@@ -771,11 +789,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-40">
+          <div className="min-w-0">
             <FormField label="Sanagacha">
               {(props) => (
                 <TextInput
                   {...props}
+                  className="min-h-11 min-w-0"
                   min={from || undefined}
                   onChange={(event) =>
                     changeFilter(() => setTo(event.target.value))
@@ -787,11 +806,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-44">
+          <div className="min-w-0">
             <FormField label="Holat">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() => {
                       const value = event.target.value;
@@ -824,11 +844,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-40">
+          <div className="min-w-0">
             <FormField label="Tur">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() =>
                       setType(queryOrderType(event.target.value)),
@@ -847,11 +868,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-44">
+          <div className="min-w-0">
             <FormField label="To'lov holati">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() =>
                       setPaymentStatus(queryPaymentStatus(event.target.value)),
@@ -875,11 +897,12 @@ export function AdminOrdersPage() {
            * Branch-scoped rol boshqa filialga o'ta olmaydi (RBAC core_rules).
            */}
           {showBranchFilter ? (
-            <div className="w-56">
+            <div className="min-w-0">
               <FormField label="Filial">
                 {(props) => (
                   <Select
                     {...props}
+                    className="min-h-11 min-w-0"
                     onChange={(event) =>
                       changeFilter(() => setBranchId(event.target.value))
                     }
@@ -896,13 +919,18 @@ export function AdminOrdersPage() {
               </FormField>
             </div>
           ) : null}
-        </FilterBar>
+          {activeFilters > 0 ? (
+            <Button className="min-h-11 justify-self-start" onClick={clearFilters} size="sm" variant="ghost">
+              Filtrni tozalash
+            </Button>
+          ) : null}
+        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mz-border px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-mz-border px-2 sm:px-4">
           <Checkbox
             checked={allSelectableChecked}
             disabled={!selectableOrders.length || isLoading}
-            label="Joriy sahifadagi barcha buyurtmalar"
+            label="Sahifadagilarni tanlash"
             onChange={(checked) => toggleCurrentPage(checked)}
           />
           {bulkResult ? (
@@ -970,15 +998,55 @@ export function AdminOrdersPage() {
           </div>
         ) : null}
 
-        <DataTable
-          caption="Buyurtmalar ro'yxati"
-          columns={columns}
-          emptyDescription="Filtrni o'zgartirib ko'ring yoki boshqa sahifaga o'ting."
-          emptyTitle="Buyurtma topilmadi"
-          getRowKey={(order) => order.id}
-          isLoading={isLoading}
-          rows={orders}
-        />
+        <div className="border-t border-mz-border md:hidden">
+          {isLoading ? <SkeletonRows rows={3} /> : orders.length === 0 ? (
+            <p className="px-3 py-5 text-sm text-mz-text-muted">Buyurtma topilmadi. Filtrlarni tekshiring.</p>
+          ) : (
+            <ul aria-label="Buyurtmalar ro‘yxati" className="divide-y divide-mz-border">
+              {orders.map((order) => (
+                <li className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center pr-3" key={order.id}>
+                  <SelectRowCheckbox
+                    checked={selectedOrderIds.has(order.id)}
+                    label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
+                    onChange={(checked) => toggleSelected(order.id, checked)}
+                  />
+                  <Link
+                    aria-labelledby={`mobile-order-number-${order.id}`}
+                    className="grid min-h-11 min-w-0 gap-1 rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-mz-accent"
+                    href={detailsHref(order.id)}
+                    prefetch={false}
+                  >
+                    <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="min-w-0 break-words font-bold text-mz-info" id={`mobile-order-number-${order.id}`}>
+                        {order.displayOrderNumber ?? order.orderNumber}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums text-mz-text">{formatMoney(order.total)}</span>
+                    </span>
+                    <span className="min-w-0 break-words text-[13px] leading-tight text-mz-text-muted">
+                      {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"} · {formatDateTime(order.createdAt)}
+                      {order.customerName ? ` · ${order.customerName}` : ""}
+                    </span>
+                    <span className="flex flex-wrap gap-1">
+                      <Badge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status, order.type)}</Badge>
+                      <Badge tone={paymentStatusTone(order.paymentStatus)}>{paymentStatusLabels[order.paymentStatus]}</Badge>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="hidden md:block">
+          <DataTable
+            caption="Buyurtmalar ro'yxati"
+            columns={columns}
+            emptyDescription="Filtrni o'zgartirib ko'ring yoki boshqa sahifaga o'ting."
+            emptyTitle="Buyurtma topilmadi"
+            getRowKey={(order) => order.id}
+            isLoading={isLoading}
+            rows={orders}
+          />
+        </div>
 
         {/*
          * Backend jami sonni qaytarmaydi, shuning uchun sahifa raqamlari emas,
@@ -1752,7 +1820,7 @@ function OrderOperationsSummary({ order, canSeeReceipt }: {
                     <Badge tone={print.tone}>{print.label}</Badge>
                     {print.note ? <span className="text-xs text-mz-text-muted">{print.note}</span> : null}
                     {canSeeReceipt ? (
-                      <ButtonLink aria-label={`Chekni ochish: ${receipt.receiptNumber}`} className="ml-auto" href={`/pos/receipt/${receipt.id}`} size="sm" variant="ghost">
+                      <ButtonLink aria-label={`Chekni ochish: ${receipt.receiptNumber}`} className="ml-auto" href={`/admin/receipts/${encodeURIComponent(receipt.id)}/preview`} size="sm" variant="ghost">
                         Ochish
                       </ButtonLink>
                     ) : null}

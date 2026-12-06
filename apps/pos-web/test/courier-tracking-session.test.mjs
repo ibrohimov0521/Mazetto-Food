@@ -115,3 +115,46 @@ test("stop clears the old session while a previously authorized request is in fl
   sending.resolve({ updatedAt: "ignored" });
   await send;
 });
+
+test("automatic GPS only opens sessions for eligible orders and revokes removed ones", async () => {
+  const { createCourierTrackingGroup } = await import("../lib/courier-tracking-session.mjs");
+  const events = [];
+  const group = createCourierTrackingGroup((id) => {
+    events.push(`open:${id}`);
+    return {
+      publish: async () => { events.push(`publish:${id}`); },
+      stop: async () => { events.push(`revoke:${id}`); },
+    };
+  });
+  group.publish(fix(30_000));
+  assert.deepEqual(events, []);
+  group.setEligible(["one", "two"]);
+  group.publish(fix(30_000));
+  group.setEligible(["two"]);
+  group.publish(fix(40_000));
+  group.stop();
+  assert.deepEqual(events, [
+    "open:one", "publish:one", "open:two", "publish:two",
+    "revoke:one", "publish:two", "revoke:two",
+  ]);
+});
+
+test("automatic GPS does not reopen a denied session and waits for cleanup before resuming", async () => {
+  const { createCourierTrackingGroup } = await import("../lib/courier-tracking-session.mjs");
+  const events = [];
+  const clearing = deferred();
+  const group = createCourierTrackingGroup((id) => {
+    events.push(`open:${id}`);
+    return { publish: async () => {}, stop: () => clearing.promise };
+  });
+  group.setEligible(["one", "two"]);
+  group.publish(fix(30_000));
+  group.reject("one");
+  group.stop();
+  group.publish(fix(40_000));
+  assert.deepEqual(events, ["open:one", "open:two"]);
+  clearing.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  group.publish(fix(50_000));
+  assert.deepEqual(events, ["open:one", "open:two", "open:two"]);
+});

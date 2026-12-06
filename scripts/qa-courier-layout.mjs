@@ -46,7 +46,7 @@ try {
     let paginationFixtures = false;
     await page.addInitScript(() => {
       window.localStorage.setItem("mazetto.auth.session", JSON.stringify({
-        user: { id: "qa-admin", email: "qa@local.preview", roles: ["SUPER_ADMIN"], permissions: ["*"] },
+        user: { id: "qa-admin", branchId: "qa-branch", employeeId: "qa-employee", email: "qa@local.preview", roles: ["SUPER_ADMIN"], permissions: ["*"] },
         tokens: { accessToken: "qa", refreshToken: "qa", tokenType: "Bearer" },
       }));
     });

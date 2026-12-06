@@ -53,6 +53,8 @@ try {
         JSON.stringify({
           user: {
             id: "qa-admin",
+            branchId: "qa-branch",
+            employeeId: "qa-employee",
             email: "qa@local.preview",
             roles: ["SUPER_ADMIN"],
             permissions: ["*"],
@@ -189,6 +191,8 @@ try {
           JSON.stringify({
             user: {
               id: "qa-admin",
+              branchId: "qa-branch",
+              employeeId: "qa-employee",
               email: "qa@local.preview",
               roles: ["SUPER_ADMIN"],
               permissions: ["*"],

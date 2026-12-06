@@ -24,7 +24,7 @@ try {
   const operations = [];
   await page.addInitScript(() => {
     window.localStorage.setItem("mazetto.auth.session", JSON.stringify({
-      user: { id: "courier-test", employeeId: "employee-test", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW", "COURIER_DELIVERY_UPDATE"] },
+      user: { id: "courier-test", employeeId: "employee-test", branchId: "qa-branch", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW", "COURIER_DELIVERY_UPDATE"] },
       tokens: { accessToken: "test", refreshToken: "test", tokenType: "Bearer" },
     }));
     window.qaGps = { deny: false, watches: 0, clears: 0 };

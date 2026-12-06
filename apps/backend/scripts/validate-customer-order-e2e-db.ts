@@ -492,7 +492,11 @@ async function proveCourierTracking(
   try {
     assert.deepEqual(await read(), { status: "waiting", location: null });
     await assert.rejects(tracker.start(customerOrderId, actor)); // not on the way
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [] });
     await prisma.order.update({ where: { id: orderId }, data: { status: OrderStatus.SERVED } });
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [customerOrderId] });
+    const { branchId: _branchId, ...branchlessActor } = actor;
+    assert.deepEqual(await tracker.eligibleOrders(branchlessActor), { orderIds: [] });
     const first = await tracker.start(customerOrderId, actor);
     assert.deepEqual(await read(), { status: "waiting", location: null });
     await tracker.update(customerOrderId, actor, { ...first, ...point });
@@ -514,6 +518,7 @@ async function proveCourierTracking(
     await tracker.update(customerOrderId, actor, { ...next, ...point });
     await prisma.order.update({ where: { id: orderId }, data: { servedById: null } });
     assert.equal(await prisma.courierTracking.count({ where: { customerOrderId } }), 0);
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [] });
     assert.deepEqual(await read(), { status: "waiting", location: null });
     await assert.rejects(tracker.update(customerOrderId, actor, { ...next, ...point }));
     await prisma.order.update({
