@@ -522,19 +522,21 @@
   min-height: 46px;
   min-width: 0;
 }
-.search:focus-within {
-  border-color: #128780;
-  box-shadow: 0 0 0 2px #12878022;
+.search:has(> input:focus) {
+  outline: 2px solid #128780;
+  outline-offset: -2px;
 }
-.search input {
+.search > input {
   border: 0;
-  outline: none;
   background: transparent;
   color: var(--ink);
   width: 100%;
   min-width: 0;
   padding: 11px 0;
   font-size: 14px;
+}
+.search > input:focus {
+  outline: none;
 }
 .search svg {
   flex-shrink: 0;
