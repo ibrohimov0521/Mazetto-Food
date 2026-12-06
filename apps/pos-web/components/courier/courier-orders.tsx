@@ -29,6 +29,7 @@ import {
 import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
+import { CourierLocationSharing } from "./courier-location-sharing";
 
 type DeliveryPoint = {
   lat?: number;
@@ -74,6 +75,7 @@ type CourierOrder = {
     displayOrderNumber?: string | null;
     status: OrderStatus;
     version?: number;
+    servedById?: string | null;
     total: string;
     /*
      * Buyurtma allaqachon to'langanmi. Server buni har doim qaytaradi
@@ -585,6 +587,7 @@ export function CourierOrdersPage() {
               order={order}
               busy={!!busyOrderId}
               canUpdate={canUpdate}
+              canShareLocation={Boolean(canUpdate && user?.employeeId && order.order?.servedById === user.employeeId)}
               onStatus={(status) => {
                 setError("");
                 setConfirmation({ order, status });
@@ -912,11 +915,13 @@ function CourierOrderCard({
   order,
   busy,
   canUpdate,
+  canShareLocation,
   onStatus,
 }: {
   order: CourierOrder;
   busy: boolean;
   canUpdate: boolean;
+  canShareLocation: boolean;
   onStatus: (status: DeliveryAction) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -1044,6 +1049,9 @@ function CourierOrderCard({
               <X size={18} />
             </button>
           </div>
+        )}
+        {canShareLocation && status === "SERVED" && (
+          <CourierLocationSharing orderId={order.id} disabled={busy} />
         )}
         <button
           className={styles.detailsButton}

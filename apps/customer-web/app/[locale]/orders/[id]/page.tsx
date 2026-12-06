@@ -18,6 +18,7 @@ import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primit
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
 import { OrderProgress } from "@/components/order-progress";
+import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import {
   orderTypeLabel,
   paymentMethodLabel,
@@ -149,6 +150,13 @@ function OrderDetail() {
   }, [load]);
 
   useOrderUpdates(customer?.accessToken, load, order?.order.id ?? null);
+  const loadCourierTracking = useCallback(
+    (signal: AbortSignal) => apiFetch(
+      `/customer/me/orders/${encodeURIComponent(params.id)}/tracking`,
+      { ...(customer?.accessToken ? { accessToken: customer.accessToken } : {}), signal, cache: "no-store" },
+    ),
+    [customer?.accessToken, params.id],
+  );
 
   const itemCount = useMemo(
     () => order?.order.items.reduce((total, item) => total + Number(item.quantity), 0) ?? 0,
@@ -348,6 +356,9 @@ function OrderDetail() {
           ) : null}
         </section>
 
+        {customer?.accessToken && order.id === params.id && order.type === "DELIVERY" && trackingStatus(order) === "SERVED" ? (
+          <LiveCourierTracking key={`${customer.id}:${order.id}`} scope={`${customer.id}:${order.id}`} locale={locale} load={loadCourierTracking} />
+        ) : null}
         <StatusHistory entries={order.order.statusHistory ?? []} type={order.type} />
 
         <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">

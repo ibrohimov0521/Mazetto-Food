@@ -1856,10 +1856,25 @@ model CustomerOrder {
   customer Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
   order    Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
   attempt  CustomerOrderAttempt?
+  courierTracking CourierTracking?
 
   @@index([customerId, createdAt])
   @@index([branchId, createdAt])
   @@map("customer_orders")
+}
+
+model CourierTracking {
+  customerOrderId String        @id
+  courierId       String
+  sessionId       String
+  latitude        Float?
+  longitude       Float?
+  accuracyMeters  Float?
+  updatedAt       DateTime
+  customerOrder   CustomerOrder @relation(fields: [customerOrderId], references: [id], onDelete: Cascade)
+
+  @@index([updatedAt])
+  @@map("courier_tracking")
 }
 
 model CustomerOrderAttempt {

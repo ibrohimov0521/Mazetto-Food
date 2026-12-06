@@ -136,13 +136,16 @@ export class TelegramInteractiveCheckout {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
       select: {
+        id: true,
         type: true,
         order: {
           select: { orderNumber: true, displayOrderNumber: true, status: true },
         },
       },
     });
-    return rows.map(({ type, order }) => ({
+    return rows.map(({ id, type, order }) => ({
+      id,
+      type,
       number: order.displayOrderNumber ?? order.orderNumber,
       status: orderStatusLabel(order.status, type),
     }));

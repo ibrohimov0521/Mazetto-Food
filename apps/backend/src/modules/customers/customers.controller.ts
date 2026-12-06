@@ -4,6 +4,8 @@ import {
   Delete,
   Put,
   Get,
+  Header,
+  HttpCode,
   Headers,
   Param,
   Patch,
@@ -44,6 +46,8 @@ import {
 } from "./dto/customer.dto";
 import { CustomerAuthService } from "./customer-auth.service";
 import { CustomerCourierService } from "./customer-courier.service";
+import { CourierTrackingService } from "./courier-tracking.service";
+import { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
 import { CustomersService } from "./customers.service";
 import { CustomerAddressesService } from "./customer-addresses.service";
 import { SaveCustomerAddressDto } from "./dto/delivery-location.dto";
@@ -58,6 +62,7 @@ export class CustomerPublicController {
     private readonly customersService: CustomersService,
     private readonly customerAuth: CustomerAuthService,
     private readonly addressesService: CustomerAddressesService,
+    private readonly tracking: CourierTrackingService,
   ) {}
 
   @CustomerAuth()
@@ -244,6 +249,16 @@ export class CustomerPublicController {
     return this.customersService.getCustomerOrder(customer.id, id);
   }
 
+  @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Get("me/orders/:id/tracking")
+  getTracking(
+    @CurrentCustomer() customer: AuthenticatedCustomer,
+    @Param("id") id: string,
+  ) {
+    return this.tracking.read(id, customer.id, customer.tenantId);
+  }
+
   /*
    * Mijoz buyurtmani O'ZI bekor qiladi — faqat oshxona tayyorlashni
    * boshlamagan bo'lsa. Qoidalar va rad etish xabarlari
@@ -265,6 +280,7 @@ export class CustomersAdminController {
   constructor(
     private readonly customersService: CustomersService,
     private readonly courierService: CustomerCourierService,
+    private readonly tracking: CourierTrackingService,
   ) {}
 
   @Get("customers")
@@ -355,6 +371,36 @@ export class CustomersAdminController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.courierService.assignCourier(id, dto.employeeId, user);
+  }
+
+  @Post("courier/orders/:id/location")
+  @HttpCode(200)
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  startTracking(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.start(id, user);
+  }
+
+  @Patch("courier/orders/:id/location")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  updateTracking(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateCourierLocationDto,
+  ) {
+    return this.tracking.update(id, user, dto);
+  }
+
+  @Delete("courier/orders/:id/location")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  stopTracking(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers("x-tracking-session") sessionId?: string,
+  ) {
+    return this.tracking.stop(id, user, sessionId);
   }
 
   @Patch("courier/orders/:id/status")

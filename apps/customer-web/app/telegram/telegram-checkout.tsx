@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
 import {
   deliveryFieldErrors,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 
-type CheckoutRequest = <T>(action: string, body?: object) => Promise<T>;
+type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
   branches: { id: string; name: string; pickup: boolean; delivery: boolean }[];
   addresses: { id: string; label: string }[];
@@ -23,7 +24,7 @@ type Quote = {
   address: string | null;
 };
 type CheckoutField = "branch" | keyof typeof deliveryFieldErrors;
-export type TrackedOrder = { number: string; status: string };
+export type TrackedOrder = { id?: string; number: string; status: string; type?: "DELIVERY" | "PICKUP" };
 const money = (value: string) =>
   new Intl.NumberFormat("uz-UZ").format(Number(value)) + " so‘m";
 
@@ -398,6 +399,7 @@ export function TelegramOrders({
   newest: TrackedOrder | null;
 }) {
   const [orders, setOrders] = useState<TrackedOrder[] | null>(null);
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     setError("");
@@ -413,6 +415,11 @@ export function TelegramOrders({
     void load();
   }, [load]);
   const visible = orders ?? (newest ? [newest] : []);
+  const current = visible.find((order) => order.id && order.id === trackingOrderId);
+  const loadCourierTracking = useCallback(
+    (signal: AbortSignal) => request("tracking", { orderId: trackingOrderId }, signal),
+    [request, trackingOrderId],
+  );
   return (
     <section className={styles.panel}>
       <h1>Buyurtmalar</h1>
@@ -422,12 +429,20 @@ export function TelegramOrders({
       {orders?.length === 0 && <p>Hali buyurtma yo‘q.</p>}
       <ul className={styles.cartList}>
         {visible.map((order) => (
-          <li key={order.number}>
+          <li key={order.id ?? order.number}>
             <strong>{order.number}</strong>
             <span>{order.status}</span>
+            {order.type === "DELIVERY" && order.id ? (
+              <button className={styles.secondary} type="button"
+                aria-expanded={trackingOrderId === order.id}
+                onClick={() => setTrackingOrderId(trackingOrderId === order.id ? null : order.id ?? null)}>
+                {trackingOrderId === order.id ? "Xaritani yopish" : "Kuryerni kuzatish"}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>
+      {current?.id ? <LiveCourierTracking key={current.id} scope={current.id} locale="uz" load={loadCourierTracking} /> : null}
       <button className={styles.secondary} type="button" onClick={load}>
         Holatini yangilash
       </button>

@@ -13,6 +13,7 @@ import {
   CustomersAdminController,
 } from "./customers.controller";
 import { CustomerAuthService } from "./customer-auth.service";
+import { CourierTrackingService } from "./courier-tracking.service";
 import { CustomerCourierService } from "./customer-courier.service";
 import { CustomersService } from "./customers.service";
 import { CustomerAddressesService } from "./customer-addresses.service";
@@ -33,6 +34,7 @@ import { CustomerAddressesService } from "./customer-addresses.service";
     CustomersService,
     CustomerAuthService,
     CustomerCourierService,
+    CourierTrackingService,
     CustomerOrderEngineService,
     CustomerAddressesService,
   ],

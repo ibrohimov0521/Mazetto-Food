@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ConflictException, NotFoundException } from "@nestjs/common";
+import { validate } from "class-validator";
+import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
+import { CourierTrackingService } from "../src/modules/customers/courier-tracking.service";
+import { UpdateCourierLocationDto } from "../src/modules/customers/dto/courier-tracking.dto";
+import type { PrismaService } from "../src/prisma/prisma.service";
+
+test("customer only gets fresh coordinates on their own active assigned delivery", async (t) => {
+  const now = new Date("2026-12-06T20:00:00Z");
+  t.mock.method(Date, "now", () => now.getTime());
+  let row = {
+    order: { status: "SERVED", servedById: "courier-a" },
+    courierTracking: {
+      courierId: "courier-a",
+      latitude: 41.3,
+      longitude: 69.2,
+      accuracyMeters: 20,
+      updatedAt: new Date(now.getTime() - 10_000),
+    },
+  };
+  const db = {
+    customerOrder: {
+      findFirst: async ({
+        where,
+      }: {
+        where: {
+          id: string;
+          customerId: string;
+          branch: { tenantId: string };
+          customer: { tenantId: string };
+          order: { tenantId: string };
+        };
+      }) =>
+        where.id === "order-a" &&
+        where.customerId === "customer-a" &&
+        where.branch.tenantId === "tenant-a" &&
+        where.customer.tenantId === "tenant-a" &&
+        where.order.tenantId === "tenant-a"
+          ? row
+          : null,
+    },
+  } as unknown as PrismaService;
+  const current = () =>
+    CourierTrackingService.read(db, "order-a", "customer-a", "tenant-a");
+  await assert.rejects(
+    CourierTrackingService.read(db, "order-a", "customer-b", "tenant-a"),
+    NotFoundException,
+  );
+  await assert.rejects(
+    CourierTrackingService.read(db, "order-a", "customer-a", "tenant-b"),
+    NotFoundException,
+  );
+  assert.deepEqual(await current(), {
+    status: "active",
+    location: {
+      latitude: 41.3,
+      longitude: 69.2,
+      accuracyMeters: 20,
+      updatedAt: "2026-12-06T19:59:50.000Z",
+    },
+  });
+  row.courierTracking.updatedAt = new Date(now.getTime() - 60_000);
+  assert.deepEqual(await current(), { status: "stale", location: null });
+  row = { ...row, order: { ...row.order, servedById: "courier-b" } };
+  assert.deepEqual(await current(), { status: "waiting", location: null });
+  for (const status of ["COMPLETED", "CANCELLED"]) {
+    row.order.status = status;
+    assert.deepEqual(await current(), { status: "ended", location: null });
+  }
+});
+
+test("an old or stopped session cannot overwrite or stop the current sharing session", async () => {
+  let session: string | null = null;
+  let approved = true;
+  let writes = 0;
+  const tx = {
+    $queryRaw: async (sql: TemplateStringsArray, ...values: string[]) => {
+      assert.match(sql.join("?"), /FOR UPDATE OF o/);
+      assert.match(sql.join("?"), /o\.status = 'SERVED'/);
+      assert.deepEqual(values, [
+        "delivery-a",
+        "tenant-a",
+        "tenant-a",
+        "branch-a",
+        "branch-a",
+        "courier-a",
+      ]);
+      return approved ? [{ id: "order-a" }] : [];
+    },
+    courierTracking: {
+      upsert: async ({
+        create,
+      }: {
+        create: { sessionId: string; latitude: null; longitude: null };
+      }) => {
+        assert.equal(create.latitude, null);
+        assert.equal(create.longitude, null);
+        session = create.sessionId;
+      },
+      updateMany: async ({
+        where,
+      }: {
+        where: { sessionId: string; courierId: string };
+      }) => {
+        assert.equal(where.courierId, "courier-a");
+        if (session !== where.sessionId) return { count: 0 };
+        writes++;
+        return { count: 1 };
+      },
+      deleteMany: async ({ where }: { where: { sessionId: string } }) => {
+        if (where.sessionId !== session) return { count: 0 };
+        session = null;
+        return { count: 1 };
+      },
+    },
+  };
+  const db = {
+    $transaction: async (cb: (client: typeof tx) => unknown) => cb(tx),
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+  } as unknown as PrismaService;
+  const user: AuthenticatedUser = {
+    id: "user-a",
+    employeeId: "courier-a",
+    branchId: "branch-a",
+    tenantId: "tenant-a",
+    membershipId: "member-a",
+    roles: ["COURIER"],
+    permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const service = new CourierTrackingService(db);
+  const id = "delivery-a";
+  const first = await service.start(id, user);
+  const second = await service.start(id, user);
+  const update = (sessionId: string) =>
+    service.update(id, user, { sessionId, latitude: 41, longitude: 69 });
+  assert.deepEqual(await service.stop(id, user, first.sessionId), {
+    stopped: false,
+  });
+  await assert.rejects(update(first.sessionId), ConflictException);
+  assert.equal((await update(second.sessionId)).updatedAt.length, 24);
+  assert.deepEqual(await service.stop(id, user, second.sessionId), {
+    stopped: true,
+  });
+  await assert.rejects(update(second.sessionId), ConflictException);
+  approved = false;
+  await assert.rejects(service.start(id, user), NotFoundException);
+  await assert.rejects(update(second.sessionId), NotFoundException);
+  assert.equal(writes, 1);
+});
+
+test("GPS request validation rejects invalid coordinates, accuracy and session IDs", async () => {
+  const check = (values: Partial<UpdateCourierLocationDto>) =>
+    validate(
+      Object.assign(
+        new UpdateCourierLocationDto(),
+        {
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          latitude: 41,
+          longitude: 69,
+          accuracyMeters: 5,
+        },
+        values,
+      ),
+    );
+  assert.deepEqual(await check({}), []);
+  for (const [values, attribute] of [
+    [{ latitude: Number.NaN }, "latitude"],
+    [{ longitude: 181 }, "longitude"],
+    [{ accuracyMeters: -1 }, "accuracyMeters"],
+    [{ sessionId: "stale" }, "sessionId"],
+  ] as const) {
+    assert.equal((await check(values))[0]?.property, attribute);
+  }
+});
