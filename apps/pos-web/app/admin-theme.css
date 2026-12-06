@@ -484,3 +484,79 @@
     transition: none;
   }
 }
+
+/* Compact shell is limited to the Windows Electron renderer. */
+html:has(.mz-panel-header[data-desktop="true"]) {
+  --mz-header-h: 46px;
+}
+.mz-panel-header[data-desktop="true"] {
+  gap: 8px;
+}
+.mz-panel-header[data-desktop="true"] .mz-panel-logo {
+  display: none;
+}
+.mz-panel-header[data-desktop="true"] .mz-panel-brand {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.mz-desktop-workspace-picker {
+  position: relative;
+  flex-shrink: 0;
+}
+.mz-desktop-workspace-picker > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: var(--radius-mz-control);
+  background: var(--color-mz-shell-raised);
+  color: var(--color-mz-shell-fg);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.mz-desktop-workspace-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.mz-desktop-workspace-picker > summary:focus-visible,
+.mz-desktop-workspace-link:focus-visible {
+  outline: 2px solid var(--color-mz-primary);
+  outline-offset: 2px;
+}
+.mz-desktop-workspaces {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  display: grid;
+  gap: 2px;
+  min-inline-size: 13rem;
+  padding: 5px;
+  border: 1px solid var(--color-mz-border);
+  border-radius: var(--radius-mz-card);
+  box-shadow: var(--shadow-mz-overlay);
+  background: var(--color-mz-surface);
+  color: var(--color-mz-text);
+}
+.mz-desktop-workspace-link {
+  display: flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-mz-control);
+  font-size: 13px;
+  font-weight: 650;
+}
+.mz-desktop-workspace-link:hover {
+  background: var(--color-mz-surface-sunken);
+}
+.mz-desktop-workspace-link[aria-current="page"] {
+  background: var(--color-mz-primary);
+  color: var(--color-mz-primary-fg);
+}
+html:has(.mz-panel-header[data-desktop="true"]) [data-desktop-subnav] a {
+  min-height: 36px;
+  padding-block: 5px;
+}

@@ -108,3 +108,11 @@ test("waiter order status and accept queue offline, while cancel stays online-on
     assert.equal(classifyOfflineMutation("POST", path), "online-only");
   }
 });
+
+test("courier location writes stay online-only and are never queued", () => {
+  const pathname = "/api/v1/courier/orders/delivery-1/location";
+  for (const method of ["POST", "PATCH", "DELETE"]) {
+    assert.equal(classifyOfflineMutation(method, pathname), "online-only");
+    assert.equal(resolveOfflineCommand(method, pathname), null);
+  }
+});

@@ -42,7 +42,7 @@ export function CashierWorkspaceNavigation({
   if (!entries.length) return null;
 
   return (
-    <nav aria-label="Kassa bo'limlari" className={styles.panelNavigation}>
+    <nav aria-label="Kassa bo'limlari" className={styles.panelNavigation} data-desktop-subnav>
       <section className={styles.panelGroup}>
         <p className={styles.panelGroupLabel}>Kassa</p>
         <div className={styles.panelGroupItems}>
@@ -84,7 +84,7 @@ export function KitchenWorkspaceNavigation({
   ];
 
   return (
-    <nav aria-label="Oshxona bo'limlari" className={styles.panelNavigation}>
+    <nav aria-label="Oshxona bo'limlari" className={styles.panelNavigation} data-desktop-subnav>
       <section className={styles.panelGroup}>
         <p className={styles.panelGroupLabel}>Oshxona</p>
         <div className={styles.panelGroupItems}>

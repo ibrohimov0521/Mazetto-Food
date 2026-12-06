@@ -8,13 +8,15 @@ type UpdateStatus = NonNullable<Window["mazettoDesktop"]>["updates"] extends inf
 
 const DESKTOP_RELEASE_URL = "https://github.com/ibrohimov0521/Mazetto-Food/releases/latest";
 
-export function DesktopUpdateBadge() {
+export function DesktopUpdateBadge({ compact = false }: { compact?: boolean }) {
   const [isDesktop, setIsDesktop] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const bridge = window.mazettoDesktop?.updates;
+    setMounted(true);
     setIsDesktop(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
     if (!bridge) return;
     void bridge.getStatus().then(setStatus).catch(() => undefined);
@@ -22,9 +24,12 @@ export function DesktopUpdateBadge() {
   }, []);
 
   const bridge = typeof window !== "undefined" ? window.mazettoDesktop?.updates : undefined;
-  if (!isDesktop && !bridge) return null;
+  if (!mounted || (!isDesktop && !bridge)) return null;
 
   const currentState = status?.state ?? "idle";
+  // Routine update checks already live in Qurilma. Keep actionable updates
+  // and the legacy external-download fallback visible in the header.
+  if (compact && bridge && ["idle", "up-to-date", "disabled"].includes(currentState)) return null;
   const isReady = currentState === "downloaded";
   const isDownloading = currentState === "downloading";
   const isChecking = currentState === "checking";
@@ -55,7 +60,7 @@ export function DesktopUpdateBadge() {
 
   return (
     <button
-      aria-label={isReady ? "Yangilanishni o'rnatish" : "Yangilanishlarni tekshirish"}
+      aria-label={isReady ? "Yangilanishni o'rnatish" : label}
       className={`flex h-7 shrink-0 items-center gap-1 rounded-mz-pill border px-2 text-[10px] font-bold transition hover:bg-white/10 disabled:opacity-60 ${isReady ? "border-emerald-300/60 bg-emerald-300/15 text-emerald-100" : currentState === "error" ? "border-rose-300/60 bg-rose-300/10 text-rose-100" : "border-sky-300/50 bg-sky-300/10 text-sky-100"}`}
       disabled={busy || isDownloading || isChecking}
       onClick={() => void handleClick()}

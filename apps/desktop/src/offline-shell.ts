@@ -1,0 +1,43 @@
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+}
+
+/** A self-contained recovery screen: no IPC, file URLs, or inline scripts. */
+export function offlineShellUrl(uiUrl: string, statusUrl: string): string {
+  let reloadLink = "";
+  try {
+    const target = new URL(uiUrl);
+    if (target.protocol === "http:" || target.protocol === "https:") {
+      reloadLink = `<a class="primary" href="${escapeHtml(target.href)}">Qayta urinish</a>`;
+    }
+  } catch {
+    // Keep restart guidance when no usable panel URL was configured.
+  }
+  const html = `<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MAZETTO Desktop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f6f4;color:#073739;font:15px/1.5 system-ui,sans-serif;padding:18px}
+main{width:min(100%,500px);padding:24px;background:#fff;border:1px solid #d6e2e0;border-radius:14px}
+.brand{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:800;letter-spacing:.04em}
+.brand-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#004f55;color:white}
+h1{margin:14px 0 5px;font-size:23px;line-height:1.25}p{margin:0;color:#415d59}
+.actions{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 12px;border-radius:7px;background:#004f55;color:#fff;text-decoration:none;font-weight:700}
+details{margin-top:14px;border-top:1px solid #d6e2e0;padding-top:10px;color:#415d59}
+summary{cursor:pointer;font-weight:650}code{display:block;margin-top:7px;overflow-wrap:anywhere;font-size:12px}
+a:focus-visible,summary:focus-visible{outline:2px solid #126962;outline-offset:3px}
+</style></head><body>
+<main aria-labelledby="offline-heading">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">M</span>MAZETTO DESKTOP</div>
+  <h1 id="offline-heading">Mahalliy panel ochilmadi</h1>
+  <p>Qayta urinib ko‘ring. Agar panel ochilmasa, ilovani yopib, qayta ishga tushiring.</p>
+  ${reloadLink ? `<div class="actions">${reloadLink}</div>` : ""}
+  <details><summary>Diagnostika</summary><p>Mahalliy holat manzili:</p><code>${escapeHtml(statusUrl)}</code></details>
+</main></body></html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}

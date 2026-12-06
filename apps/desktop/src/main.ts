@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, isAbsolute, join } from "node:path";
 import { DesktopGateway } from "./gateway.js";
+import { offlineShellUrl } from "./offline-shell.js";
 import { DesktopStore } from "./store.js";
 import {
   DesktopPrintWorker,
@@ -350,7 +351,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
   try {
     await mainWindow.loadURL(targetUiUrl);
   } catch {
-    await mainWindow.loadURL(offlineShellUrl(targetUiUrl));
+    await mainWindow.loadURL(offlineShellUrl(targetUiUrl, `http://127.0.0.1:${GATEWAY_PORT}/desktop/status`));
     mainWindow.show();
   }
 }
@@ -581,12 +582,6 @@ async function waitForUi(healthUrl: string, timeoutMs: number): Promise<void> {
   }
 
   throw new Error("Bundled UI did not start within 30 seconds");
-}
-
-function offlineShellUrl(uiUrl: string): string {
-  const statusUrl = `http://127.0.0.1:${GATEWAY_PORT}/desktop/status`;
-  const html = `<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MAZETTO Desktop</title><style>body{margin:0;background:#f3f8f6;color:#062f31;font:16px system-ui,sans-serif}main{max-width:680px;margin:12vh auto;padding:32px}img{width:64px;height:64px;border-radius:12px}h1{font-size:28px;margin:18px 0 8px}p{line-height:1.55;color:#46615f}button{border:1px solid #00605d;background:#00605d;color:#fff;padding:10px 16px;border-radius:6px;font-weight:700;cursor:pointer}code{display:block;margin-top:20px;padding:12px;background:#fff;border:1px solid #cfddda;border-radius:6px}</style><main><img src="file://${join(app.getAppPath(), "..", "pos-web", "public", "brand", "mazetto-m-icon-192-v2.png").replace(/\\/g, "/")}" alt=""><h1>Mahalliy panel ishga tushmadi</h1><p>Desktop runtime va lokal baza ishlayapti, lekin POS interfeysi topilmadi. Ilovani qayta ishga tushiring yoki diagnostika manzilini tekshiring.</p><button onclick="location.href='${uiUrl}'">Qayta urinish</button><code>${statusUrl}</code></main></html>`;
-  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
 function setupDeviceEnrollment(): void {
