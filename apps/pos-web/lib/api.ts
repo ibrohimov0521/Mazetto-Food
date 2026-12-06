@@ -5,6 +5,7 @@ import {
   getApiFreshnessScope,
   recordApiResponseFreshness,
 } from "./offline-freshness.mjs";
+import { staffErrorMessage } from "./staff-error-message.mjs";
 import { withApiErrorReference } from "./api-error-reference.mjs";
 import { readSession, writeSession } from "./session";
 
@@ -39,6 +40,7 @@ export class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly requestId?: string,
+    readonly apiMessage?: string,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -87,7 +89,7 @@ export async function apiFetch<T>(
   const freshnessScope = getApiFreshnessScope(session?.user ?? null);
   let response = await requestWithSession(path, init, session);
 
-  if (response.status === 401 && session) {
+  if (response.status === 401 && session && path !== "/auth/login") {
     const refreshed = await refreshSession(session);
 
     if (!refreshed) {
@@ -117,13 +119,14 @@ export async function apiFetch<T>(
   const payload = await parseEnvelope<T>(response);
 
   if (!response.ok || !payload.success || payload.data === undefined) {
-    const message =
-      readEnvelopeMessage(payload.error?.message) ?? "Request failed";
+    const apiMessage = readEnvelopeMessage(payload.error?.message);
+    const message = staffErrorMessage(payload.error?.message, { status: response.status, login: path === "/auth/login" });
     const requestId = payload.error?.requestId;
     throw new ApiRequestError(
       withApiErrorReference(message, response.status, requestId),
       response.status,
       requestId,
+      apiMessage,
     );
   }
 
@@ -153,13 +156,18 @@ async function requestWithSession(
     return await fetch(`${getApiBaseUrl()}${path}`, request);
   } catch (error) {
     const desktopApi = window.mazettoDesktop?.api;
-    if (!desktopApi) throw error;
+    if (!desktopApi || init?.signal?.aborted) {
+      const message = error instanceof TypeError && !init?.signal?.aborted ? "Failed to fetch" : error;
+      throw new ApiRequestError(staffErrorMessage(message), 0);
+    }
     const body = typeof init?.body === "string" ? init.body : undefined;
     const nativeResponse = await desktopApi.request({
       path,
       method: init?.method ?? "GET",
       ...(body ? { body } : {}),
       headers: Object.fromEntries(headers.entries()),
+    }).catch((nativeError: unknown) => {
+      throw new ApiRequestError(staffErrorMessage(nativeError), 0);
     });
     const responseHeaders = new Headers({
       "Content-Type": nativeResponse.contentType,
@@ -240,7 +248,9 @@ async function performRefresh(
 
 async function parseEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
   try {
-    return (await response.json()) as ApiEnvelope<T>;
+    const payload: unknown = await response.json();
+    if (payload && typeof payload === "object" && "success" in payload) return payload as ApiEnvelope<T>;
+    throw new Error("Invalid API envelope");
   } catch {
     return {
       success: false,

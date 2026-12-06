@@ -1,7 +1,7 @@
 "use client";
 import {
   getMazettoFoodApiBaseUrl,
-  isMazettoFoodHost,
+  resolveStaffRestBase,
 } from "./mazetto-food-host.mjs";
 
 export type MazettoRole =
@@ -102,28 +102,19 @@ const adminWorkspacePermissions = customAdminRedirects.map(
 );
 
 export function getApiBaseUrl(): string {
-  const hostname = typeof window === "undefined" ? "" : window.location.hostname;
+  return resolveStaffRestBase({
+    hostname: typeof window === "undefined" ? "" : window.location.hostname,
+    production: process.env.NODE_ENV === "production",
+    desktop: typeof window !== "undefined" && window.navigator.userAgent.includes("MAZETTO-Desktop/"),
+    configuredUrl: process.env.NEXT_PUBLIC_API_BASE_URL,
+  });
+}
 
-  // Use the restaurant's verified API hostname in production. This gives the
-  // backend an unambiguous tenant Host instead of relying on an internal
-  // Next.js rewrite to preserve the browser-facing hostname.
-  const tenantApiBaseUrl = getMazettoFoodApiBaseUrl(hostname);
-  if (tenantApiBaseUrl && process.env.NODE_ENV === "production") {
-    return tenantApiBaseUrl;
-  }
-
-  if (isMazettoFoodHost(hostname)) {
-    return "/api/v1";
-  }
-
-  if (
-    typeof window !== "undefined" &&
-    window.navigator.userAgent.includes("MAZETTO-Desktop/")
-  ) {
-    return "http://127.0.0.1:7359/api/v1";
-  }
-
-  return process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+export function getStaffRealtimeOrigin(): string {
+  const external = typeof window !== "undefined" && process.env.NODE_ENV === "production"
+    ? getMazettoFoodApiBaseUrl(window.location.hostname)
+    : null;
+  return (external ?? getApiBaseUrl()).replace(/\/api\/v1\/?$/, "");
 }
 
 export function getPrimaryRedirect(user: AuthUser): string {

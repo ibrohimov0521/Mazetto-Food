@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { staffErrorMessage } from "../../lib/staff-error-message.mjs";
 import { getApiBaseUrl } from "../../lib/auth";
 import { readSession } from "../../lib/session";
 
@@ -166,15 +167,13 @@ export function ImageDropzone({
         if (!response.ok || !payload.success || !payload.data) {
           const message = payload.error?.message;
           throw new Error(
-            Array.isArray(message)
-              ? message.join(", ")
-              : (message ?? "Yuklab bo'lmadi"),
+            staffErrorMessage(message, { status: response.status }),
           );
         }
 
         onUploaded(payload.data.url);
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Yuklab bo'lmadi");
+        setError(staffErrorMessage(caught));
       } finally {
         uploadInProgress.current = false;
         setUploading(false);

@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "../../lib/api";
+import { staffErrorMessage } from "../../lib/staff-error-message.mjs";
 import {
   getApiBaseUrl,
   getPrimaryRedirect,
@@ -92,19 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             useSavedCredential,
           })) as AuthSession;
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          if (message.toLowerCase().includes("invalid credentials")) {
-            throw new Error(
-              "Login yoki parol noto'g'ri. Saqlangan hisobni tanlang yoki ma'lumotlarni qayta kiriting.",
-            );
-          }
-          throw new Error(
-            message.replace(
-              /^Error invoking remote method '[^']+': Error:\s*/i,
-              "",
-            ),
-          );
+          throw new Error(staffErrorMessage(error, { login: true }));
         }
 
         writeSession(session);
@@ -112,24 +102,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const response = await fetch(`${getApiBaseUrl()}/auth/login`, {
+      const session = await apiFetch<AuthSession>("/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier, password }),
-        credentials: "include",
+        signal: AbortSignal.timeout(15000),
       });
-      const payload = (await response.json()) as {
-        success: boolean;
-        data?: AuthSession;
-        error?: { message: string };
-      };
 
-      if (!response.ok || !payload.success || !payload.data) {
-        throw new Error(payload.error?.message ?? "Login failed");
-      }
-
-      writeSession(payload.data);
-      router.replace(await getLoginRedirect(payload.data));
+      writeSession(session);
+      router.replace(await getLoginRedirect(session));
     },
     [router],
   );
