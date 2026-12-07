@@ -15,6 +15,7 @@ function main(): void {
   const posPage = read("../pos-web/app/(fullscreen)/pos/page.tsx");
   const paymentPage = read("../pos-web/app/(fullscreen)/pos/payment/page.tsx");
   const historyPage = read("../pos-web/app/(fullscreen)/pos/history/page.tsx");
+  const history = read("../pos-web/components/staff/cashier-history.tsx");
   const navigation = read(
     "../pos-web/components/staff/staff-panel-navigation.tsx",
   );
@@ -29,8 +30,14 @@ function main(): void {
   assert.match(ordersService, /tx\.revenueRecord\.create/);
   assert.match(ordersService, /tx\.cashTransaction\.create/);
   assert.match(ordersService, /CashTransactionType\.SALE/);
-  assert.match(historyPage, /shiftId:\s*shift\.id/);
-  assert.doesNotMatch(historyPage, /orderDetail\?\.shiftId === shift\.id/);
+  assert.match(historyPage, /from "\.\.\/\.\.\/\.\.\/\.\.\/components\/staff\/cashier-history"/);
+  assert.match(historyPage, /return <CashierHistory\s*\/>/);
+  const cancelItem = history.match(/async function cancelItem\(\)\s*\{([\s\S]*?)^ {2}\}/m)?.[1];
+  assert.ok(cancelItem, "CashierHistory must define item cancellation");
+  assert.match(cancelItem, /shift\?\.status !== "OPEN"/);
+  assert.match(cancelItem, /\/actions\/cancel/);
+  assert.match(cancelItem, /body:\s*JSON\.stringify\(\{[^}]*\bshiftId:\s*shift\.id\b/);
+  assert.doesNotMatch(history, /orderDetail\?\.shiftId === shift\.id/);
   assert.match(
     ordersService,
     /const cancellationShiftId = order\.shiftId \?\? context\?\.shiftId/,
@@ -44,7 +51,7 @@ function main(): void {
   assert.match(posPage, /router\.replace\("\/shift"\)/);
   assert.match(posPage, /CashierWorkspaceNavigation user=\{user\}/);
   assert.match(paymentPage, /CashierWorkspaceNavigation user=\{user\}/);
-  assert.match(historyPage, /CashierWorkspaceNavigation user=\{user\}/);
+  assert.match(history, /CashierWorkspaceNavigation user=\{user\}/);
   assert.match(shiftPage, /CashierWorkspaceNavigation user=\{user\}/);
   assert.match(navigation, /href: "\/pos", label: "Kassa"/);
   assert.match(
