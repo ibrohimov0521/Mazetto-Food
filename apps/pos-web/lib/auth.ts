@@ -38,6 +38,7 @@ export type AuthTokens = {
 export type AuthSession = {
   user: AuthUser;
   tokens: AuthTokens;
+  staffAuthSameOrigin?: true;
 };
 
 /**
@@ -124,6 +125,20 @@ export function getApiBaseUrl(): string {
   }
 
   return process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+}
+
+export function getStaffLoginApiBaseUrl(): string {
+  const hostname = typeof window === "undefined" ? "" : window.location.hostname;
+  // Keep sign-in and its refresh cookie on the staff panel's own origin.
+  // WebSocket and other API traffic retain their existing routing.
+  if (getMazettoFoodApiBaseUrl(hostname)) return "/api/v1";
+  return getApiBaseUrl();
+}
+
+export function getStaffSessionApiBaseUrl(session: AuthSession): string {
+  // Legacy browser sessions keep using the host that issued their HttpOnly
+  // refresh cookie. Changing that host would force users to reauthenticate.
+  return session.staffAuthSameOrigin === true ? getStaffLoginApiBaseUrl() : getApiBaseUrl();
 }
 
 export function getPrimaryRedirect(user: AuthUser): string {

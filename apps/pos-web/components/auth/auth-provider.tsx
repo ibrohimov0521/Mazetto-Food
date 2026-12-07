@@ -12,10 +12,13 @@ import { useRouter } from "next/navigation";
 import {
   canAccessStaffWorkspace,
   getApiBaseUrl,
+  getStaffLoginApiBaseUrl,
+  getStaffSessionApiBaseUrl,
   getPrimaryRedirect,
   type AuthSession,
   type AuthUser,
 } from "../../lib/auth";
+import { isStaffEmail, normalizeStaffEmail, submitStaffPasswordLogin } from "../../lib/staff-password-login.mjs";
 import {
   hydrateSession,
   subscribeToSession,
@@ -82,6 +85,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string,
       useSavedCredential = false,
     ) => {
+      identifier = normalizeStaffEmail(identifier);
+      if (!isStaffEmail(identifier)) throw new Error("Ish emailingizni kiriting.");
       const desktopAuth = window.mazettoDesktop?.auth;
       const desktopLogin = desktopAuth?.login;
       if (desktopLogin) {
@@ -113,24 +118,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const response = await fetch(`${getApiBaseUrl()}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
-        credentials: "include",
-      });
-      const payload = (await response.json()) as {
-        success: boolean;
-        data?: AuthSession;
-        error?: { message: string };
+      const baseUrl = getStaffLoginApiBaseUrl();
+      const authenticated = await submitStaffPasswordLogin(baseUrl, identifier, password) as AuthSession;
+      const session: AuthSession = {
+        ...authenticated,
+        ...(baseUrl === "/api/v1" ? { staffAuthSameOrigin: true } : {}),
       };
-
-      if (!response.ok || !payload.success || !payload.data) {
-        throw new Error(payload.error?.message ?? "Login failed");
-      }
-
-      writeSession(payload.data);
-      router.replace(await getLoginRedirect(payload.data));
+      writeSession(session);
+      router.replace(await getLoginRedirect(session));
     },
     [router],
   );
@@ -139,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refreshToken = session?.tokens.refreshToken;
 
     if (session) {
-      await fetch(`${getApiBaseUrl()}/auth/logout`, {
+      await fetch(`${getStaffSessionApiBaseUrl(session)}/auth/logout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(refreshToken ? { refreshToken } : {}),
