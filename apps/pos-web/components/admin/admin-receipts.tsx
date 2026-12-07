@@ -601,7 +601,7 @@ export function AdminReceiptsPage() {
              */}
             {canMarkPrinted && detail ? (
               <ButtonLink
-                href={`/pos/receipt/${detail.id}`}
+                href={`/admin/receipts/${encodeURIComponent(detail.id)}/preview`}
                 target="_blank"
                 variant="secondary"
               >

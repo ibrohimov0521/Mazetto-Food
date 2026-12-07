@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  canAccessStaffWorkspace,
   getApiBaseUrl,
   getPrimaryRedirect,
   type AuthSession,
@@ -201,7 +202,7 @@ async function getLoginRedirect(session: AuthSession): Promise<string> {
     }
   }
 
-  if (fallbackRedirect !== "/shift") {
+  if (fallbackRedirect !== "/shift" || !canAccessStaffWorkspace(session.user, "/pos")) {
     return fallbackRedirect;
   }
 

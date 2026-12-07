@@ -1,6 +1,7 @@
 import { Type } from "class-transformer";
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -49,6 +50,12 @@ export class ListOnlineOrdersDto extends ListCustomersDto {
   @IsOptional()
   @IsString()
   search?: string;
+}
+
+export class ListCourierOrdersDto extends ListOnlineOrdersDto {
+  @IsOptional()
+  @IsIn(["ready", "waiting"])
+  queue?: "ready" | "waiting";
 }
 
 export enum CourierOrderStatus {

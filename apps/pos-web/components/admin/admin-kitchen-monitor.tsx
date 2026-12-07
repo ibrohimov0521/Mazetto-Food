@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
 import { hasPermission } from "../../lib/auth";
 import {
   formatDateTime,
@@ -314,21 +315,27 @@ export function AdminKitchenMonitor() {
     }
 
     setIsCancelling(true);
-    const fingerprint = `${orderId}:${orderVersion}:cancel`;
+    const body = JSON.stringify({
+      expectedVersion: orderVersion,
+      reasonCode: "MANAGER_KITCHEN_CANCELLED",
+      ...(reason ? { reason } : {}),
+    });
+    const fingerprint = JSON.stringify([orderId, "cancel", body]);
     const idempotencyKey =
       actionKeys.current.get(fingerprint) ?? crypto.randomUUID();
     actionKeys.current.set(fingerprint, idempotencyKey);
 
     try {
-      await apiFetch(`/orders/${orderId}/actions/cancel`, {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({
-          expectedVersion: orderVersion,
-          reasonCode: "MANAGER_KITCHEN_CANCELLED",
-          ...(reason ? { reason } : {}),
+      await reconcileMutation(
+        () => apiFetch(`/orders/${orderId}/actions/cancel`, {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          signal: AbortSignal.timeout(12000),
         }),
-      });
+        mutationOutcomeUnknown,
+        () => showToast("Bekor qilish natijasi tekshirilmoqda.", "info"),
+      );
       actionKeys.current.delete(fingerprint);
       showToast("Buyurtma bekor qilindi.", "success");
       setCancelTarget(null);
@@ -339,10 +346,11 @@ export function AdminKitchenMonitor() {
         return;
       }
 
+      await load({ silent: true });
       showToast(
-        caught instanceof Error
-          ? caught.message
-          : "Buyurtmani bekor qilib bo'lmadi.",
+        mutationOutcomeUnknown(caught)
+          ? "Bekor qilish natijasi tasdiqlanmadi. Buyurtma holatini tekshiring."
+          : caught instanceof Error ? caught.message : "Buyurtmani bekor qilib bo'lmadi.",
         "danger",
       );
     } finally {

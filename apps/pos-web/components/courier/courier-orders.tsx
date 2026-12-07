@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
+import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
 import { useStaffRealtime } from "../../lib/use-staff-realtime";
 import { hasPermission } from "../../lib/auth";
 import {
@@ -26,8 +27,9 @@ import {
   type OrderStatus,
 } from "../../lib/order-display";
 import { useAuth } from "../auth/auth-provider";
-import { StaffDialog, StaffEmpty, StaffSync } from "../staff/staff-shell";
+import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
+import { CourierLocationSharing } from "./courier-location-sharing";
 
 type DeliveryPoint = {
   lat?: number;
@@ -73,6 +75,7 @@ type CourierOrder = {
     displayOrderNumber?: string | null;
     status: OrderStatus;
     version?: number;
+    servedById?: string | null;
     total: string;
     /*
      * Buyurtma allaqachon to'langanmi. Server buni har doim qaytaradi
@@ -135,6 +138,7 @@ function historyActor(entry: CourierStatusHistoryEntry): string {
 
 const readyForDelivery = (order: CourierOrder) =>
   ["READY", "SERVED"].includes(order.order?.status ?? order.status);
+const courierPageSize = 50;
 const courierHistoryStatuses = ["SERVED", "COMPLETED", "CANCELLED"] as const;
 
 export function CourierOrdersPage() {
@@ -144,8 +148,12 @@ export function CourierOrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [statusCheck, setStatusCheck] = useState(false);
+  const [eligibilityRevision, setEligibilityRevision] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<"all" | "ready" | "waiting">("all");
+  const [page, setPage] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
   const [query, setQuery] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOrders, setHistoryOrders] = useState<CourierOrder[]>([]);
@@ -169,6 +177,7 @@ export function CourierOrdersPage() {
   const request = useRef<AbortController | null>(null);
   const version = useRef(0);
   const actionLock = useRef(false);
+  const statusIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
   const transferIdempotency = useRef<{
     fingerprint: string;
     key: string;
@@ -231,8 +240,14 @@ export function CourierOrdersPage() {
     const current = ++version.current;
     setRefreshing(true);
     try {
+      const params = new URLSearchParams({
+        limit: String(courierPageSize + 1),
+        offset: String(page * courierPageSize),
+      });
+      if (filter !== "all") params.set("queue", filter);
+      if (query.trim()) params.set("search", query.trim());
       const data = await apiFetch<CourierOrder[]>(
-        "/courier/orders?limit=100&offset=0",
+        `/courier/orders?${params.toString()}`,
         {
           cache: "no-store",
           signal: AbortSignal.any([
@@ -242,7 +257,8 @@ export function CourierOrdersPage() {
         },
       );
       if (current !== version.current) return false;
-      setOrders(data);
+      setOrders(data.slice(0, courierPageSize));
+      setHasNextPage(data.length > courierPageSize);
       setUpdatedAt(new Date());
       setError("");
       return true;
@@ -260,7 +276,7 @@ export function CourierOrdersPage() {
         setRefreshing(false);
       }
     }
-  }, []);
+  }, [filter, page, query]);
 
   const realtimeState = useStaffRealtime({
     accessToken: session?.tokens.accessToken,
@@ -297,40 +313,26 @@ export function CourierOrdersPage() {
     if (historyOpen) void loadHistory();
   }, [historyOpen, loadHistory]);
 
+  useEffect(() => { void loadCourierShift(); }, [loadCourierShift]);
+
   useEffect(() => {
-    void load();
-    void loadCourierShift();
+    const initial = window.setTimeout(() => void load(), 220);
     const refresh = () => {
       if (document.visibilityState === "visible") void load();
     };
     const timer = window.setInterval(refresh, 12000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.clearTimeout(initial);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       version.current++;
       request.current?.abort();
       request.current = null;
     };
-  }, [load, loadCourierShift]);
+  }, [load]);
 
-  const readyCount = orders.filter(readyForDelivery).length;
   const visible = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
-    const filtered = orders.filter((order) => {
-      if (filter === "ready" && !readyForDelivery(order)) return false;
-      if (filter === "waiting" && readyForDelivery(order)) return false;
-      return (
-        !term ||
-        [
-          order.deliveryAddress,
-          order.customer?.name,
-          order.customer?.phone,
-          order.order?.displayOrderNumber,
-          order.order?.orderNumber,
-        ].some((value) => value?.toLocaleLowerCase().includes(term))
-      );
-    });
     /*
      * Tartib: qo'lda olingan buyurtma tepada, keyin olishga tayyorlari,
      * keyin yaqinlari, oxirida oshxonada kutayotganlari.
@@ -345,7 +347,7 @@ export function CourierOrdersPage() {
       if (readyForDelivery(order)) return 1;
       return 2;
     };
-    return filtered.sort((left, right) => {
+    return [...orders].sort((left, right) => {
       const byRank = rank(left) - rank(right);
       if (byRank !== 0) return byRank;
       const leftDistance = left.distanceKm ?? Number.POSITIVE_INFINITY;
@@ -353,7 +355,7 @@ export function CourierOrdersPage() {
       if (leftDistance !== rightDistance) return leftDistance - rightDistance;
       return left.createdAt.localeCompare(right.createdAt);
     });
-  }, [orders, filter, query]);
+  }, [orders]);
 
   const historyVisible = useMemo(() => {
     const term = historySearch.trim().toLocaleLowerCase();
@@ -381,29 +383,30 @@ export function CourierOrdersPage() {
     const { order, status } = confirmation;
     setBusyOrderId(order.id);
     setError("");
+    const body = JSON.stringify({
+      status,
+      ...(order.order?.version !== undefined
+        ? { expectedVersion: order.order.version }
+        : {}),
+      ...(status === "COMPLETED" && needsCashCollection(order)
+        ? { shiftId: courierShift?.id, paymentMethodCode: "CASH" }
+        : {}),
+    });
+    const path = `/courier/orders/${order.id}/status`;
+    const intent = getIdempotencyIntent(statusIdempotency.current, JSON.stringify([path, body]), "courier-status");
+    statusIdempotency.current = intent;
     try {
-      await apiFetch(`/courier/orders/${order.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status,
-          ...(order.order?.version !== undefined
-            ? { expectedVersion: order.order.version }
-            : {}),
-          /*
-           * To'lov usuli FAQAT haqiqatan pul yig'ilganda yuboriladi.
-           *
-           * Ilgari har bir yakunlashda `paymentMethodCode: "CASH"` ketardi —
-           * onlayn to'langan buyurtmada ham. Server uni e'tiborsiz
-           * qoldirardi (qoldiq 0 bo'lsa to'lov yozmaydi), lekin so'rov
-           * "naqd oldim" deb da'vo qilardi va bu audit izidan noto'g'ri
-           * o'qilardi. Endi da'vo faqat rost bo'lganda yuboriladi.
-           */
-          ...(status === "COMPLETED" && needsCashCollection(order)
-            ? { shiftId: courierShift?.id, paymentMethodCode: "CASH" }
-            : {}),
+      await reconcileMutation(
+        () => apiFetch(path, {
+          method: "PATCH",
+          headers: { "Idempotency-Key": intent.key },
+          body,
+          signal: AbortSignal.timeout(12000),
         }),
-        signal: AbortSignal.timeout(12000),
-      });
+        mutationOutcomeUnknown,
+        () => setStatusCheck(true),
+      );
+      statusIdempotency.current = null;
       if (status !== "SERVED") {
         setOrders((current) => current.filter((item) => item.id !== order.id));
       }
@@ -412,12 +415,13 @@ export function CourierOrdersPage() {
       await loadCourierShift();
     } catch (caught) {
       await load(true);
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Holat o'zgarmadi. Qayta urinib ko'ring.",
-      );
+      if (caught instanceof SessionExpiredError) return;
+      setError(mutationOutcomeUnknown(caught)
+        ? "Natija tasdiqlanmadi. Buyurtma holatini tekshiring yoki shu amalni qayta urinib ko'ring."
+        : caught instanceof Error ? caught.message : "Holatni o'zgartirib bo'lmadi.");
     } finally {
+      setEligibilityRevision((revision) => revision + 1);
+      setStatusCheck(false);
       actionLock.current = false;
       setBusyOrderId(null);
     }
@@ -491,7 +495,7 @@ export function CourierOrdersPage() {
     <div
       className={`${styles.content} ${styles.narrowContent} ${styles.courierContent}`}
     >
-      <div className={`${styles.overview} ${styles.courierOverview}`}>
+      <div className={`${styles.overview} ${styles.opsOverview} ${styles.courierOverview}`}>
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
         <div className={styles.inlineActions}>
           <button
@@ -502,6 +506,10 @@ export function CourierOrdersPage() {
             <History size={17} />
             Tarix
           </button>
+          <a className={styles.button} href="#courier-cash">
+            <Banknote size={17} aria-hidden="true" />
+            Kassa
+          </a>
           <StaffSync
             updatedAt={updatedAt}
             connectionState={realtimeState}
@@ -511,7 +519,101 @@ export function CourierOrdersPage() {
           />
         </div>
       </div>
-      <section className={styles.courierCashPanel} aria-label="Xodim kassasi">
+      <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
+      <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
+        <div className={styles.segments} aria-label="Yetkazish holati">
+          {([
+            ["all", "Barchasi"],
+            ["ready", "Tayyor"],
+            ["waiting", "Oshxonada"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              className={styles.segment}
+              aria-pressed={filter === id}
+              disabled={!!busyOrderId}
+              onClick={() => {
+                if (id === filter) return;
+                setIsLoading(true);
+                setOrders([]);
+                setHasNextPage(false);
+                setFilter(id);
+                setPage(0);
+              }}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className={`${styles.search} ${styles.deliverySearch}`}>
+          <Search size={18} />
+          <input
+            aria-label="Buyurtma, mijoz yoki manzil qidirish"
+            placeholder="Buyurtma, mijoz yoki manzil"
+            value={query}
+            disabled={!!busyOrderId}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next === query) return;
+              setIsLoading(true);
+              setOrders([]);
+              setHasNextPage(false);
+              setQuery(next);
+              setPage(0);
+            }}
+          />
+        </label>
+      </div>
+      {statusCheck && <p className={styles.muted} role="status">Natija tekshirilmoqda…</p>}
+      {error ? <StaffNotice label="Yetkazish navbatida xato" detail={error} busy={refreshing || !!busyOrderId} onRetry={() => void load()} /> : null}
+      {isLoading ? (
+        <div
+          className={styles.deliveryGrid}
+          aria-label="Buyurtmalar yuklanmoqda"
+        >
+          <div className={styles.skeleton} />
+          <div className={styles.skeleton} />
+        </div>
+      ) : visible.length ? (
+        <section
+          className={styles.deliveryGrid}
+          aria-label="Yetkazish buyurtmalari"
+        >
+          {visible.map((order) => (
+            <CourierOrderCard
+              key={order.id}
+              order={order}
+              busy={!!busyOrderId}
+              canUpdate={canUpdate}
+              onStatus={(status) => {
+                setError("");
+                setConfirmation({ order, status });
+              }}
+            />
+          ))}
+        </section>
+      ) : (
+        <StaffEmpty
+          title={
+            query.trim() || filter !== "all" ? "Mos buyurtma topilmadi" : "Hozircha yetkazish yo'q"
+          }
+        >
+          {query.trim() || filter !== "all"
+            ? "Boshqa manzil, holat yoki buyurtma raqamini tekshiring."
+            : "Yangi buyurtmalar shu yerda ko'rinadi."}
+        </StaffEmpty>
+      )}
+      {(page > 0 || hasNextPage) && (
+        <nav className={styles.toolbar} aria-label="Buyurtmalar sahifalari">
+          <button type="button" className={styles.button} disabled={page === 0 || isLoading || !!busyOrderId}
+            onClick={() => { setIsLoading(true); setOrders([]); setPage((current) => current - 1); }}>Oldingi</button>
+          <span className={styles.muted}>Sahifa {page + 1}</span>
+          <button type="button" className={styles.button} disabled={!hasNextPage || isLoading || !!busyOrderId}
+            onClick={() => { setIsLoading(true); setOrders([]); setPage((current) => current + 1); }}>Keyingi</button>
+        </nav>
+      )}
+      <section className={styles.courierCashPanel} id="courier-cash" aria-label="Xodim kassasi">
         <div className={styles.courierCashSummary}>
           <div>
             <span>Xodim kassasi</span>
@@ -607,77 +709,6 @@ export function CourierOrdersPage() {
           </p>
         )}
       </section>
-      <div className={styles.toolbar}>
-        <div className={styles.segments} aria-label="Yetkazish holati">
-          {[
-            ["all", "Barchasi", orders.length],
-            ["ready", "Tayyor", readyCount],
-            ["waiting", "Oshxonada", orders.length - readyCount],
-          ].map(([id, label, count]) => (
-            <button
-              key={id}
-              className={styles.segment}
-              aria-pressed={filter === id}
-              onClick={() => setFilter(String(id))}
-              type="button"
-            >
-              {label}
-              <span>{count}</span>
-            </button>
-          ))}
-        </div>
-        <label className={`${styles.search} ${styles.deliverySearch}`}>
-          <Search size={18} />
-          <input
-            aria-label="Buyurtma, mijoz yoki manzil qidirish"
-            placeholder="Buyurtma, mijoz yoki manzil"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      </div>
-      {error && (
-        <div className={styles.error} role="alert">
-          {error}
-        </div>
-      )}
-      {isLoading ? (
-        <div
-          className={styles.deliveryGrid}
-          aria-label="Buyurtmalar yuklanmoqda"
-        >
-          <div className={styles.skeleton} />
-          <div className={styles.skeleton} />
-        </div>
-      ) : visible.length ? (
-        <section
-          className={styles.deliveryGrid}
-          aria-label="Yetkazish buyurtmalari"
-        >
-          {visible.map((order) => (
-            <CourierOrderCard
-              key={order.id}
-              order={order}
-              busy={!!busyOrderId}
-              canUpdate={canUpdate}
-              onStatus={(status) => {
-                setError("");
-                setConfirmation({ order, status });
-              }}
-            />
-          ))}
-        </section>
-      ) : (
-        <StaffEmpty
-          title={
-            orders.length ? "Mos buyurtma topilmadi" : "Hozircha yetkazish yo'q"
-          }
-        >
-          {orders.length
-            ? "Boshqa manzil yoki buyurtma raqamini tekshiring."
-            : "Yangi buyurtmalar shu yerda ko'rinadi."}
-        </StaffEmpty>
-      )}
       {historyOpen && (
         <StaffDialog
           title="Smenadagi yetkazish tarixi"
@@ -986,6 +1017,35 @@ function CourierOrderCard({
             </a>
           )}
         </div>
+        {canUpdate && (
+          <div className={styles.deliveryFooter}>
+            <button
+              className={styles.primary}
+              disabled={busy || !isReady}
+              onClick={() =>
+                onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")
+              }
+              type="button"
+            >
+              {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
+              {status === "SERVED"
+                ? "Yetkazildi"
+                : isReady
+                  ? "Yo'lga chiqdim"
+                  : "Oshxonada tayyorlanmoqda"}
+            </button>
+            <button
+              className={styles.iconButton}
+              disabled={busy}
+              aria-label={`#${title} buyurtmani bekor qilish`}
+              title="Buyurtmani bekor qilish"
+              onClick={() => onStatus("CANCELLED")}
+              type="button"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )}
         <button
           className={styles.detailsButton}
           aria-expanded={expanded}
@@ -1039,35 +1099,6 @@ function CourierOrderCard({
               </ul>
             </details>
           </>
-        )}
-        {canUpdate && (
-          <div className={styles.deliveryFooter}>
-            <button
-              className={styles.primary}
-              disabled={busy || !isReady}
-              onClick={() =>
-                onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")
-              }
-              type="button"
-            >
-              {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
-              {status === "SERVED"
-                ? "Yetkazildi"
-                : isReady
-                  ? "Yo'lga chiqdim"
-                  : "Oshxonada tayyorlanmoqda"}
-            </button>
-            <button
-              className={styles.iconButton}
-              disabled={busy}
-              aria-label={`#${title} buyurtmani bekor qilish`}
-              title="Buyurtmani bekor qilish"
-              onClick={() => onStatus("CANCELLED")}
-              type="button"
-            >
-              <X size={18} />
-            </button>
-          </div>
         )}
       </div>
     </article>

@@ -82,6 +82,10 @@ export function PanelNavbar({
   inert?: boolean;
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isDesktopShell, setIsDesktopShell] = useState(false);
+  useEffect(() => {
+    setIsDesktopShell(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
+  }, []);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -115,6 +119,7 @@ export function PanelNavbar({
   return (
     <header
       inert={inert}
+      data-desktop={isDesktopShell || undefined}
       className={`mz-shell-surface mz-panel-header sticky top-0 flex shrink-0 items-center gap-2 border-b border-mz-shell-border bg-mz-shell px-2 text-mz-shell-fg sm:px-3 ${className}`}
       style={{ height: "var(--mz-header-h)", zIndex: "var(--mz-z-header)" }}
     >
@@ -168,17 +173,20 @@ export function PanelNavbar({
           <h1>{title ?? "Boshqaruv"}</h1>
       </div>
 
-      <PanelSwitcher
-        className="hidden min-w-0 flex-1 xl:flex"
-        user={user}
-        variant="dark"
-        staffMode={Boolean(title)}
-      />
-
-      <div className="min-w-0 flex-1 xl:hidden" />
+      {isDesktopShell ? (
+        <>
+          <PanelSwitcher compact user={user} staffMode={Boolean(title)} />
+          <div className="min-w-0 flex-1" />
+        </>
+      ) : (
+        <>
+          <PanelSwitcher className="hidden min-w-0 flex-1 xl:flex" user={user} variant="dark" staffMode={Boolean(title)} />
+          <div className="min-w-0 flex-1 xl:hidden" />
+        </>
+      )}
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
-        <DesktopUpdateBadge />
+        <DesktopUpdateBadge compact={isDesktopShell} />
       </div>
       <BranchScopeBadge user={user} />
 
@@ -198,7 +206,7 @@ export function PanelNavbar({
           >
             {initialsOf(user)}
           </span>
-          <span className="hidden min-w-0 flex-col items-start leading-tight md:flex">
+          <span className={isDesktopShell ? "sr-only" : "hidden min-w-0 flex-col items-start leading-tight md:flex"}>
             <span className="max-w-[13rem] truncate text-xs font-semibold">
               {user?.email ?? user?.phone ?? "MAZETTO xodimi"}
             </span>
@@ -223,12 +231,9 @@ export function PanelNavbar({
                 {primaryRoleLabel(user)}
               </p>
             </div>
-            <PanelSwitcher
-              className="border-b border-mz-border px-3 py-2 xl:hidden"
-              user={user}
-              variant="light"
-              staffMode={Boolean(title)}
-            />
+            {!isDesktopShell && (
+              <PanelSwitcher className="border-b border-mz-border px-3 py-2 xl:hidden" user={user} variant="light" staffMode={Boolean(title)} />
+            )}
             <button
               className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm font-semibold text-mz-text transition hover:bg-mz-surface-sunken"
               onClick={() => {

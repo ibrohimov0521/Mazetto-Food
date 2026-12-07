@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CartUpsell } from "@/components/cart-upsell";
 import { OrderActionBar } from "@/components/order-action-bar";
-import { MapPin, Pencil, ShoppingBag } from "lucide-react";
+import { MapPin, ShoppingBag } from "lucide-react";
 import "../checkout/checkout.css";
 import {
   AnimatedMoney,
@@ -18,6 +18,7 @@ import { MediaImage } from "@/components/media-image";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
 import { cartItemTotal } from "@/lib/cart-item-total.mjs";
+import { cartReviewPricing, customerOrderItemsPayload } from "@/lib/cart-review.mjs";
 import {
   displayCategory,
   displayProducts,
@@ -26,6 +27,12 @@ import {
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { useCart } from "@/lib/cart";
 import type { Category, Product } from "@/lib/types";
+
+type CartQuote = { subtotal: string; deliveryFee: string; total: string };
+type QuoteRequest = { body: string; accessToken: string };
+type QuoteResult =
+  | { request: QuoteRequest; quote: CartQuote; error: false }
+  | { request: QuoteRequest; quote: null; error: true };
 
 export default function CartPage() {
   return (
@@ -47,12 +54,67 @@ function CartReview() {
     subtotal,
     updateQuantity,
     fulfillment,
+    fulfillmentConfirmed,
     openFulfillment,
   } = useCart();
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [catalogCategories, setCatalogCategories] = useState<Category[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
-  const total = subtotal;
+  const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
+  const [quoteRetry, setQuoteRetry] = useState(0);
+  const accessToken = customer?.accessToken;
+  const pickup = fulfillment?.type === "PICKUP";
+  const destinationReady = Boolean(
+    fulfillmentConfirmed && fulfillment?.branchId && (pickup || fulfillment.location),
+  );
+  const body = destinationReady && items.length && fulfillment
+    ? JSON.stringify({
+        branchId: fulfillment.branchId,
+        type: fulfillment.type,
+        deliveryLocation: pickup ? undefined : fulfillment.location,
+        items: customerOrderItemsPayload(items),
+      })
+    : null;
+  const quoteRequest = useMemo(
+    () => body && accessToken ? { body, accessToken, retry: quoteRetry } : null,
+    [accessToken, body, quoteRetry],
+  );
+  const currentQuote = quoteRequest && quoteResult?.request === quoteRequest ? quoteResult : null;
+  const quotePending = Boolean(quoteRequest && !currentQuote);
+  const pricing = cartReviewPricing(subtotal, currentQuote?.quote);
+  const destinationAction = destinationReady
+    ? t(pickup ? "cart_change_branch" : "manzilni_o_zgartirish_928ae6cc")
+    : t(pickup ? "filial_tanlash_0ab2f13f" : "cart_choose_address");
+
+  useEffect(() => {
+    if (!quoteRequest) return;
+    const { body, accessToken } = quoteRequest;
+    const controller = new AbortController();
+    // Batch rapid quantity taps into one request. Checkout verifies again.
+    const timer = window.setTimeout(async () => {
+      try {
+        const quote = await apiFetch<CartQuote>("/customer/checkout/quote", {
+          accessToken,
+          body,
+          method: "POST",
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setQuoteResult(cartReviewPricing(0, quote).quoted
+            ? { request: quoteRequest, quote, error: false }
+            : { request: quoteRequest, quote: null, error: true });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setQuoteResult({ request: quoteRequest, quote: null, error: true });
+        }
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [quoteRequest]);
   const cartProductKey = useMemo(
     () =>
       items
@@ -191,8 +253,8 @@ function CartReview() {
                   <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
                     <div className="flex shrink-0 items-center gap-2">
                       <button
-                        aria-label={`${item.productName} kamaytirish`}
-                        className="pressable mf-quantity-button h-9 w-9 rounded-full font-bold"
+                        aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
+                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity - 1);
@@ -208,8 +270,8 @@ function CartReview() {
                         {item.quantity}
                       </span>
                       <button
-                        aria-label={`${item.productName} qo'shish`}
-                        className="pressable mf-quantity-button h-9 w-9 rounded-full font-bold"
+                        aria-label={t("cart_increase_quantity", { product: localizeMenuName(item.productName, locale) })}
+                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity + 1);
@@ -254,56 +316,65 @@ function CartReview() {
                 {t("buyurtma_berish_uchun_telefon_raqaming_9bc83fb6")}
               </div>
             ) : null}
-            <div className="mt-5 grid gap-3 py-4">
-              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
-                <span>{t("mahsulotlar_66e73a67")}</span>
-                <span className="min-w-0 break-words text-right">
-                  <AnimatedMoney value={subtotal} />
-                </span>
-              </div>
-              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
-                <span>{t("yetkazib_berish_199c427a")}</span>
-                <span className="min-w-0 break-words text-right">
-                  {t("rasmiylashtirishda_9ad46ffa")}
-                </span>
-              </div>
-              <div className="h-px bg-[#0A7168]/12" />
-              <div className="flex min-w-0 justify-between gap-3 text-lg font-black text-[color:var(--mf-text)]">
-                <span>{t("jami_52cea6a5")}</span>
-                <span className="min-w-0 break-words text-right">
-                  <AnimatedMoney value={total} />
-                </span>
+            <div className="mf-cart-destination mt-4">
+              {pickup ? <ShoppingBag size={22} aria-hidden="true" /> : <MapPin size={22} aria-hidden="true" />}
+              <div className="min-w-0">
+                <strong>{t(pickup ? "olib_ketish_903d19bf" : "yetkazish_manzili_1de1c8d6")}</strong>
+                <p>
+                  {destinationReady && fulfillment
+                    ? pickup
+                      ? fulfillment.branchAddress
+                      : [fulfillment.location?.address, fulfillment.location?.house].filter(Boolean).join(", ")
+                    : t(pickup ? "filial_tanlang_5c7edf5a" : "manzil_hali_tanlanmagan_f53fd2a0")}
+                </p>
+                <button
+                  className="mf-location-button mt-2 min-h-11"
+                  type="button"
+                  onClick={openFulfillment}
+                >
+                  {destinationAction}
+                </button>
               </div>
             </div>
-            <div className="mf-cart-destination">
-              {fulfillment?.type === "PICKUP" ? (
-                <ShoppingBag size={22} />
-              ) : (
-                <MapPin size={22} />
-              )}
-              <div>
-                <strong>
-                  {fulfillment?.type === "PICKUP"
-                    ? t("olib_ketish_903d19bf")
-                    : t("yetkazish_manzili_1de1c8d6")}
-                </strong>
-                <p>
-                  {fulfillment?.type === "PICKUP"
-                    ? fulfillment.branchAddress
-                    : fulfillment?.location
-                      ? `${fulfillment.location.address}, ${fulfillment.location.house}`
-                      : t("manzil_hali_tanlanmagan_f53fd2a0")}
-                </p>
+            <div className="grid gap-3 pb-4" aria-live="polite">
+              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
+                <span>{t("cart_subtotal")}</span>
+                <span className="min-w-0 break-words text-right">
+                  <AnimatedMoney value={pricing.subtotal} />
+                </span>
               </div>
-              <button
-                className="mf-icon-control"
-                type="button"
-                onClick={openFulfillment}
-                title={t("manzilni_o_zgartirish_928ae6cc")}
-                aria-label={t("manzilni_o_zgartirish_928ae6cc")}
-              >
-                <Pencil size={18} />
-              </button>
+              {!pickup ? (
+                <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
+                  <span>{t("yetkazib_berish_199c427a")}</span>
+                  <span className="min-w-0 break-words text-right">
+                    {pricing.deliveryFee !== null
+                      ? pricing.deliveryFee > 0
+                        ? <AnimatedMoney value={pricing.deliveryFee} />
+                        : t("bepul_e462cc49")
+                      : t(quotePending ? "hisoblanmoqda_82915ab1" : !destinationReady ? "cart_fee_after_address" : !accessToken ? "cart_fee_after_verification" : "cart_quote_unavailable")}
+                  </span>
+                </div>
+              ) : null}
+              {pickup && (quotePending || currentQuote?.error) ? (
+                <p className="text-sm font-bold text-[color:var(--mf-muted)]">
+                  {t(quotePending ? "hisoblanmoqda_82915ab1" : "cart_quote_unavailable")}
+                </p>
+              ) : null}
+              {currentQuote?.error ? (
+                <button
+                  className="mf-location-button min-h-11 justify-self-end"
+                  type="button"
+                  onClick={() => setQuoteRetry((count) => count + 1)}
+                >
+                  {t("qayta_urinish_422d2790")}
+                </button>
+              ) : null}
+              {pricing.quoted ? (
+                <div className="flex min-w-0 justify-between gap-3 border-t border-[color:var(--mf-divider)] pt-3 text-lg font-black text-[color:var(--mf-text)]">
+                  <span>{t("jami_52cea6a5")}</span>
+                  <span className="min-w-0 break-words text-right"><AnimatedMoney value={pricing.total} /></span>
+                </div>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -324,9 +395,14 @@ function CartReview() {
 
       {items.length ? (
         <OrderActionBar
-          total={total}
-          label={meta("checkout")}
-          href={customer?.accessToken ? "/checkout" : "/checkout?auth=1"}
+          total={pricing.total}
+          totalLabel={t(pricing.quoted ? "jami_52cea6a5" : "cart_subtotal")}
+          label={destinationReady
+            ? accessToken ? meta("checkout") : t("telefonni_tasdiqlang_517d50f6")
+            : destinationAction}
+          {...(destinationReady
+            ? { href: accessToken ? "/checkout" : "/checkout?auth=1" }
+            : { onConfirm: openFulfillment })}
         />
       ) : null}
     </MotionDiv>

@@ -35,7 +35,6 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
 
   return (
     <>
-      <h1 className="sr-only">Mazetto Food</h1>
       {loading || photos.length ? (
         <ScrollCarousel
           controls={false}
@@ -45,7 +44,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
         >
           {loading && !photos.length ? (
             <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
-          ) : photos.map((slide, index) => (
+          ) : photos.map((slide) => (
             <button
               aria-label={t("openPhoto", { title: slide.title })}
               aria-haspopup="dialog"
@@ -58,7 +57,6 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
                 alt=""
                 aspectClassName="h-full"
                 fallbackLabel={slide.title}
-                priority={index === 0}
                 src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
                 mobileSrc={slide.mobileImageUrl}
                 mobileSizes="44vw"

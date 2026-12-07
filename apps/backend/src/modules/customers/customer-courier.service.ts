@@ -38,6 +38,7 @@ import {
   withDerivedCustomerOrderStatus,
 } from "./customer-shared";
 import type {
+  ListCourierOrdersDto,
   ListOnlineOrdersDto,
   UpdateCourierOrderStatusDto,
 } from "./dto/list-customers.dto";
@@ -116,7 +117,7 @@ export class CustomerCourierService {
   ) {}
 
   async listCourierDeliveryOrders(
-    query: ListOnlineOrdersDto,
+    query: ListCourierOrdersDto,
     user: AuthenticatedUser,
   ) {
     const employeeId = requireEmployee(user);
@@ -125,8 +126,13 @@ export class CustomerCourierService {
       user,
       query.branchId,
     );
-    const day = todayTashkentRange();
     const status = toOrderStatus(query.status);
+    // Unfinished deliveries survive a Tashkent date change. Retain the
+    // existing same-day scope only for explicitly requested terminal rows.
+    const terminalDay =
+      status === OrderStatus.COMPLETED || status === OrderStatus.CANCELLED
+        ? todayTashkentRange()
+        : undefined;
     const search = query.search?.trim();
 
     const orderFilters: Prisma.OrderWhereInput[] = [
@@ -134,6 +140,12 @@ export class CustomerCourierService {
     ];
     if (search) {
       orderFilters.push(buildOrderSearchWhere(search));
+    }
+    if (query.queue) {
+      const readyStatuses = [OrderStatus.READY, OrderStatus.SERVED];
+      orderFilters.push({
+        status: query.queue === "ready" ? { in: readyStatuses } : { notIn: readyStatuses },
+      });
     }
 
     const customerOrders = await this.prisma.customerOrder.findMany({
@@ -144,14 +156,16 @@ export class CustomerCourierService {
           ...(scope.branchId ? { id: scope.branchId } : {}),
         },
         order: {
-          createdAt: { gte: day.start, lt: day.end },
+          ...(terminalDay
+            ? { createdAt: { gte: terminalDay.start, lt: terminalDay.end } }
+            : {}),
           status: status ?? {
             notIn: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
           },
           AND: orderFilters,
         },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       skip: query.offset,
       take: query.limit,
       include: {
@@ -249,9 +263,9 @@ export class CustomerCourierService {
         },
         order: {
           servedById: employeeId,
-          createdAt: { gte: day.start, lt: day.end },
           ...(status ? { status } : {}),
           ...(search ? buildOrderSearchWhere(search) : {}),
+          // An order started yesterday can have a courier transition today.
           statusHistory: {
             some: {
               changedByEmployeeId: employeeId,

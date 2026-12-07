@@ -3,6 +3,7 @@ import { ContactFooter } from "@/components/contact-footer";
 import { SiteShell } from "@/components/site-shell";
 import { getPublicMenu } from "@/lib/public-catalog";
 import { pageMetadata } from "@/lib/seo";
+import { readMenuLocation } from "@/lib/menu-discovery.mjs";
 
 export const revalidate = 300;
 export async function generateMetadata({ params }: { params: Promise<{ locale: "uz" | "ru" }> }) {
@@ -18,11 +19,23 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: "
     locale,
   );
 }
-export default async function MenuPage() {
-  const initial = await getPublicMenu().catch(() => undefined);
+export default async function MenuPage({
+  searchParams,
+}: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [initial, values] = await Promise.all([
+    getPublicMenu().catch(() => undefined),
+    searchParams,
+  ]);
+  const params = new URLSearchParams();
+  for (const key of ["category", "product", "mini", "q"]) {
+    const raw = values[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (value) params.set(key, value);
+  }
+  const location = readMenuLocation(params);
   return (
     <SiteShell>
-      <CustomerMenuSections {...(initial ? { initial } : {})} />
+      <CustomerMenuSections initialLocation={location} {...(initial ? { initial } : {})} />
       <div className="mf-page-gutter pb-4">
         <ContactFooter showProfile />
       </div>

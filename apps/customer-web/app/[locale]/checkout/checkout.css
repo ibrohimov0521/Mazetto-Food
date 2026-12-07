@@ -887,7 +887,7 @@
 }
 .mf-cart-destination {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 44px;
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: start;
   gap: 10px;
   padding-block: 20px;

@@ -88,8 +88,8 @@ export function AdminHomepageSections({
   }
 
   return (
-    <div className="grid gap-4 p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-3 p-2.5 md:p-3">
+      <div className="grid min-w-0 grid-cols-2 gap-2">
         <div className="grid gap-1 text-sm font-semibold">
           <label htmlFor="homepage-section-name">Bo‘lim</label>
           <Select

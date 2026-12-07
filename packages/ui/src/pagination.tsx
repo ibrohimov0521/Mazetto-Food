@@ -24,6 +24,7 @@ export function Pagination({
   isLoading = false,
   onOffsetChange,
   noun = "yozuv",
+  className = "",
 }: {
   offset: number;
   pageSize: number;
@@ -35,6 +36,7 @@ export function Pagination({
   onOffsetChange: (offset: number) => void;
   /** "21–40-buyurtma" dagi so'z. */
   noun?: string;
+  className?: string;
 }) {
   const from = count === 0 ? 0 : offset + 1;
   const to = offset + count;
@@ -43,7 +45,7 @@ export function Pagination({
     total === undefined ? count < pageSize : offset + count >= total;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mz-border px-4 py-3">
+    <div className={`flex flex-wrap items-center justify-between gap-3 border-t border-mz-border px-4 py-3 ${className}`}>
       <p className="text-[13px] text-mz-text-muted" role="status">
         {count === 0
           ? `${noun} yo'q`

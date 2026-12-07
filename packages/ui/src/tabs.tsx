@@ -24,6 +24,7 @@ export function Tabs({
   onChange,
   label,
   panelId,
+  className = "",
 }: {
   items: TabItem[];
   active: string;
@@ -39,11 +40,12 @@ export function Tabs({
    * qo'yadi. Berilmasa — bog'lanish e'lon qilinmaydi.
    */
   panelId?: string;
+  className?: string;
 }) {
   return (
     <div
       aria-label={label}
-      className="mz-thin-scrollbar flex w-fit max-w-full gap-1 overflow-x-auto rounded-mz-control bg-mz-surface-sunken p-1"
+      className={`mz-thin-scrollbar flex w-fit max-w-full gap-1 overflow-x-auto rounded-mz-control bg-mz-surface-sunken p-1 ${className}`}
       role="tablist"
     >
       {items.map((item) => {
@@ -84,14 +86,16 @@ export function ChipGroup({
   active,
   onChange,
   label,
+  className = "",
 }: {
   items: TabItem[];
   active: string;
   onChange: (key: string) => void;
   label: string;
+  className?: string;
 }) {
   return (
-    <div aria-label={label} className="flex flex-wrap gap-2" role="group">
+    <div aria-label={label} className={`flex flex-wrap gap-2 ${className}`} role="group">
       {items.map((item) => {
         const isActive = item.key === active;
 

@@ -124,6 +124,8 @@ const onlineOnlyMutationPatterns = [
   /^\/api\/v1\/orders\/[^/]+\/actions\/(?:cancel|[^/]+)$/,
   /^\/api\/v1\/orders\/[^/]+\/items\/[^/]+(?:\/actions\/cancel)?$/,
   /^\/api\/v1\/courier\/orders\/[^/]+\/assign$/,
+  // Never persist or replay courier GPS points or location-sharing sessions.
+  /^\/api\/v1\/courier\/orders\/[^/]+\/location$/,
   /^\/api\/v1\/shifts\/[^/]+\/force-close$/,
   /^\/api\/v1\/shifts\/[^/]+\/force-handover$/,
   /^\/api\/v1\/receipts\/(?:print-jobs(?:\/|$)|[^/]+\/reprint$)/,

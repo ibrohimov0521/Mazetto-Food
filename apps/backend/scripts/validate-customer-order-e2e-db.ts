@@ -14,6 +14,9 @@ import {
 import * as assert from "node:assert/strict";
 import { BranchesService } from "../src/modules/branches/branches.service";
 import { CustomerOrderEngineService } from "../src/modules/customers/customer-order-engine.service";
+import { CustomerCourierService } from "../src/modules/customers/customer-courier.service";
+import { CourierTrackingService } from "../src/modules/customers/courier-tracking.service";
+import { todayTashkentRange } from "../src/modules/customers/customer-shared";
 import { CustomersService } from "../src/modules/customers/customers.service";
 import {
   OnlineOrderTypeDto,
@@ -193,6 +196,31 @@ async function main(): Promise<void> {
       expectedTotal: deliveryOrder.serverTotal,
       expectedModifierName: fixture.modifier.name,
     });
+    const deliveryId = deliveryOrder.customerOrder.orderId;
+    const beforeMidnight = new Date(todayTashkentRange().start.getTime() - 60_000);
+    const overnight = await prisma.order.update({
+      where: { id: deliveryId },
+      data: { createdAt: beforeMidnight, servedById: fixture.employee.id },
+      select: { orderNumber: true },
+    });
+    const courier = new CustomerCourierService(
+      prisma, services.kitchenService, services.paymentsService,
+    );
+    const overnightQueue = await courier.listCourierDeliveryOrders(
+      { limit: 51, offset: 0, search: overnight.orderNumber, queue: "waiting" },
+      {
+        id: fixture.employee.id,
+        employeeId: fixture.employee.id,
+        branchId: fixture.branch.id,
+        roles: ["COURIER"],
+        permissions: ["COURIER_DELIVERY_VIEW"],
+      },
+    );
+    assert.ok(
+      overnightQueue.some((record) => record.id === deliveryOrder.customerOrder.id),
+      "the database-backed courier search must return an active order from before midnight",
+    );
+    await proveCourierTracking(prisma, fixture, deliveryOrder.customerOrder.id, deliveryId);
     await proveUnsupportedCustomerPayments(
       services.orderEngine,
       prisma,
@@ -440,6 +468,73 @@ function createServices(prisma: PrismaService) {
     paymentsService,
     telegramOrdering,
   };
+}
+
+async function proveCourierTracking(
+  prisma: PrismaService,
+  fixture: Awaited<ReturnType<typeof createFixture>>,
+  customerOrderId: string,
+  orderId: string,
+) {
+  const tracker = new CourierTrackingService(prisma);
+  const branchlessActor = {
+    id: fixture.employee.userId ?? fixture.employee.id,
+    employeeId: fixture.employee.id,
+    roles: ["COURIER"],
+    permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const actor = { ...branchlessActor, branchId: fixture.branch.id };
+  const owner = fixture.webCustomer.id;
+  const tenantId = fixture.branch.tenantId;
+  const before = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+  const read = () => tracker.read(customerOrderId, owner, tenantId);
+  const point = { latitude: 41.31, longitude: 69.26, accuracyMeters: 12 };
+  try {
+    assert.deepEqual(await read(), { status: "waiting", location: null });
+    await assert.rejects(tracker.start(customerOrderId, actor)); // not on the way
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [] });
+    await prisma.order.update({ where: { id: orderId }, data: { status: OrderStatus.SERVED } });
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [customerOrderId] });
+    assert.deepEqual(await tracker.eligibleOrders(branchlessActor), { orderIds: [] });
+    const first = await tracker.start(customerOrderId, actor);
+    assert.deepEqual(await read(), { status: "waiting", location: null });
+    await tracker.update(customerOrderId, actor, { ...first, ...point });
+    const active = await read();
+    assert.equal(active.status, "active");
+    assert.equal(active.location?.latitude, point.latitude);
+    await assert.rejects(tracker.read(customerOrderId, fixture.telegramCustomer.id, tenantId));
+    await prisma.courierTracking.update({
+      where: { customerOrderId }, data: { updatedAt: new Date(Date.now() - 61_000) },
+    });
+    assert.deepEqual(await read(), { status: "stale", location: null });
+    await tracker.discardExpiredTracking();
+    const scrubbed = await prisma.courierTracking.findUniqueOrThrow({ where: { customerOrderId } });
+    assert.equal(scrubbed.latitude, null);
+    assert.equal(scrubbed.longitude, null);
+    assert.equal((await tracker.stop(customerOrderId, actor, first.sessionId)).stopped, true);
+    await assert.rejects(tracker.update(customerOrderId, actor, { ...first, ...point }));
+    const next = await tracker.start(customerOrderId, actor);
+    await tracker.update(customerOrderId, actor, { ...next, ...point });
+    await prisma.order.update({ where: { id: orderId }, data: { servedById: null } });
+    assert.equal(await prisma.courierTracking.count({ where: { customerOrderId } }), 0);
+    assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [] });
+    assert.deepEqual(await read(), { status: "waiting", location: null });
+    await assert.rejects(tracker.update(customerOrderId, actor, { ...next, ...point }));
+    await prisma.order.update({
+      where: { id: orderId }, data: { servedById: fixture.employee.id },
+    });
+    const last = await tracker.start(customerOrderId, actor);
+    await tracker.update(customerOrderId, actor, { ...last, ...point });
+    await prisma.order.update({ where: { id: orderId }, data: { status: OrderStatus.COMPLETED } });
+    assert.deepEqual(await read(), { status: "ended", location: null });
+    assert.equal(await prisma.courierTracking.count({ where: { customerOrderId } }), 0);
+  } finally {
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { status: before.status, servedById: before.servedById },
+    });
+  }
+  console.log("Courier location database lifecycle and owner isolation validated.");
 }
 
 async function createFixture(prisma: PrismaService) {

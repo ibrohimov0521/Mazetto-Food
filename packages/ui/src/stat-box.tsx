@@ -44,6 +44,7 @@ export type StatBoxProps = {
   tone?: StatTone;
   href?: string;
   LinkComponent?: UiLinkComponent;
+  className?: string;
 };
 
 export function StatBox({
@@ -54,12 +55,13 @@ export function StatBox({
   tone = "neutral",
   href,
   LinkComponent,
+  className: customClassName = "",
 }: StatBoxProps) {
   const className = `rounded-mz-card p-4 shadow-mz-card ${statTones[tone]} ${
     href
       ? "block transition hover:-translate-y-0.5 hover:shadow-mz-overlay focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mz-accent"
       : ""
-  }`;
+  } ${customClassName}`;
   const content = (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -109,15 +111,17 @@ export function InfoBox({
   icon,
   tone = "neutral",
   description,
+  className = "",
 }: {
   label: string;
   value: string;
   icon: IconName;
   tone?: StatTone;
   description?: string;
+  className?: string;
 }) {
   return (
-    <div className="flex min-h-20 items-center gap-3 rounded-mz-card border border-mz-border bg-mz-surface p-2 shadow-mz-card">
+    <div className={`flex min-h-20 items-center gap-3 rounded-mz-card border border-mz-border bg-mz-surface p-2 shadow-mz-card ${className}`}>
       <span
         aria-hidden="true"
         className={`grid h-16 w-16 shrink-0 place-items-center rounded-mz-card ${statTones[tone]}`}
@@ -145,9 +149,9 @@ export function InfoBox({
  * KPI qatori uchun grid. `sm` da 2 ustun, `lg` da 4 —
  * DESIGN_RULES: kichik ekranda gorizontal overflow bo'lmasligi kerak.
  */
-export function StatGrid({ children }: { children: React.ReactNode }) {
+export function StatGrid({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 ${className}`}>
       {children}
     </div>
   );

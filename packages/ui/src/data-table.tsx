@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import { EmptyState, SkeletonRows } from "./feedback";
 import { Icon, type IconName } from "./icon";
 
@@ -51,6 +52,7 @@ export function RowAction({
   onClick,
   href,
   tone = "neutral",
+  className: customClassName = "",
 }: {
   icon: IconName;
   /** Ekran o'quvchi uchun — ikonka yolg'iz ma'no tashimaydi. */
@@ -58,12 +60,13 @@ export function RowAction({
   onClick?: () => void;
   href?: string;
   tone?: "neutral" | "danger";
+  className?: string;
 }) {
   const className = `grid h-9 w-9 place-items-center rounded-mz-control transition ${
     tone === "danger"
       ? "text-mz-text-muted hover:bg-mz-danger-bg hover:text-mz-danger"
       : "text-mz-text-muted hover:bg-mz-surface-sunken hover:text-mz-info"
-  }`;
+  } ${customClassName}`;
 
   if (href) {
     return (
@@ -105,6 +108,7 @@ export function DataTable<T>({
   selectionDisabled,
   selectionLabel = "Tanlash",
   scrollHeightClass = "max-h-[70vh]",
+  compact = false,
 }: {
   columns: DataTableColumn<T>[];
   rows: T[];
@@ -134,10 +138,11 @@ export function DataTable<T>({
    * birinchi ekrandan keyin ustun ma'nosi yo'qolardi.
    */
   scrollHeightClass?: string;
+  compact?: boolean;
 }) {
   if (isLoading) {
     return (
-      <div className="p-4">
+      <div className={compact ? "mz-density-table-loading" : "p-4"}>
         <SkeletonRows />
       </div>
     );
@@ -148,6 +153,7 @@ export function DataTable<T>({
   if (rows.length === 0 || !primaryColumn) {
     return (
       <EmptyState
+        {...(compact ? { className: "mz-density-empty" } : {})}
         title={emptyTitle}
         {...(emptyDescription ? { description: emptyDescription } : {})}
         {...(emptyAction ? { action: emptyAction } : {})}
@@ -181,6 +187,15 @@ export function DataTable<T>({
         : [...new Set([...selectedKeys, ...selectableRows])],
     );
   };
+
+  const mobileActions = compact
+    ? columns.filter((column) => column !== primaryColumn && /^(actions?|select)$/.test(column.key))
+    : [];
+  const ordinaryMobileColumns = secondaryColumns.filter((column) => !mobileActions.includes(column));
+  const mobilePreview = ordinaryMobileColumns.slice(0, 2);
+  const mobileDetails = columns.filter((column) =>
+    column !== primaryColumn && !mobilePreview.includes(column) && !mobileActions.includes(column));
+  const mobileSort = compact && onSort ? columns.filter((column) => column.sortable) : [];
 
   return (
     <>
@@ -260,7 +275,50 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Mobil — qatorlar kartochkaga aylanadi */}
+      {compact ? (
+        <>
+          {onSort && mobileSort.length ? (
+            <details className="mz-density-mobile-sort md:hidden">
+              <summary>Saralash</summary>
+              <div className="flex flex-wrap gap-1 pb-1">
+                {mobileSort.map((column) => (
+                  <button
+                    aria-pressed={sort?.key === column.key}
+                    className="min-h-11 rounded-mz-control border border-mz-border px-2 text-sm"
+                    key={column.key}
+                    onClick={() => onSort(column.key)}
+                    type="button"
+                  >
+                    {column.header}{sort?.key === column.key ? sort.direction === "asc" ? " ↑" : " ↓" : ""}
+                  </button>
+                ))}
+              </div>
+            </details>
+          ) : null}
+          <ul aria-label={caption} className="mz-density-mobile-table md:hidden">
+            {rows.map((row) => {
+              const key = getRowKey(row);
+              return (
+                <CompactMobileRow
+                  actions={mobileActions}
+                  details={mobileDetails}
+                  key={key}
+                  primary={primaryColumn}
+                  preview={mobilePreview}
+                  row={row}
+                  {...(rowActions ? { rowActions } : {})}
+                  {...(selectable ? { selection: {
+                    checked: selectedKeys.includes(key),
+                    disabled: selectionDisabled?.(row) ?? false,
+                    label: `${selectionLabel}: ${key}`,
+                    onChange: () => toggleRow(key),
+                  } } : {})}
+                />
+              );
+            })}
+          </ul>
+        </>
+      ) : (
       <ul className="space-y-2 p-3 md:hidden">
         {rows.map((row) => (
           <li
@@ -304,7 +362,96 @@ export function DataTable<T>({
           </li>
         ))}
       </ul>
+      )}
     </>
+  );
+}
+
+function CompactMobileRow<T>({
+  row,
+  primary,
+  preview,
+  details,
+  actions,
+  rowActions,
+  selection,
+}: {
+  row: T;
+  primary: DataTableColumn<T>;
+  preview: DataTableColumn<T>[];
+  details: DataTableColumn<T>[];
+  actions: DataTableColumn<T>[];
+  rowActions?: (row: T) => React.ReactNode;
+  selection?: { checked: boolean; disabled: boolean; label: string; onChange: () => void };
+}) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const actionElements = rowActions?.(row);
+  return (
+    <li className="mz-density-mobile-row">
+      <div className="mz-density-mobile-row-head">
+        {selection ? (
+          <label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-mz-control">
+            <input
+              aria-label={selection.label}
+              checked={selection.checked}
+              className="size-5 accent-mz-info"
+              disabled={selection.disabled}
+              onChange={selection.onChange}
+              type="checkbox"
+            />
+          </label>
+        ) : null}
+        <div className="min-w-0 flex-1 break-words text-sm font-semibold" id={`${id}-label`}>
+          {primary.render(row)}
+        </div>
+        {details.length ? (
+          <button
+            aria-controls={id}
+            aria-describedby={`${id}-label`}
+            aria-expanded={expanded}
+            className="mz-density-row-detail-button"
+            onClick={() => setExpanded(!expanded)}
+            type="button"
+          >
+            {expanded ? "Yig‘ish" : "Tafsilot"}
+          </button>
+        ) : null}
+      </div>
+
+      {preview.length ? (
+        <dl className="mz-density-mobile-preview">
+          {preview.map((column) => (
+            <div className="min-w-0" key={column.key}>
+              <dt>{column.header}</dt>
+              <dd>{column.render(row)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {details.length ? (
+        <div hidden={!expanded} id={id}>
+          {expanded ? (
+            <dl className="mz-density-mobile-details">
+              {details.map((column) => (
+                <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2" key={column.key}>
+                  <dt>{column.header}</dt>
+                  <dd>{column.render(row)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </div>
+      ) : null}
+
+      {actions.length || actionElements ? (
+        <div className="mz-density-mobile-actions">
+          {actions.map((column) => <div key={column.key}>{column.render(row)}</div>)}
+          {actionElements}
+        </div>
+      ) : null}
+    </li>
   );
 }
 

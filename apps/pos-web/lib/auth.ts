@@ -137,7 +137,11 @@ export function getPrimaryRedirect(user: AuthUser): string {
     "COURIER",
     "ACCOUNTANT",
   ];
-  const role = orderedRoles.find((candidate) => user.roles.includes(candidate));
+  const role = orderedRoles.find((candidate) => {
+    if (!user.roles.includes(candidate)) return false;
+    const target = roleRedirects[candidate];
+    return !isStaffWorkspacePath(target) || canAccessStaffWorkspace(user, target);
+  });
 
   if (role) {
     return roleRedirects[role];
@@ -167,6 +171,53 @@ export function hasPermission(
 
 export function hasRole(user: AuthUser | null, roles: string[]): boolean {
   return Boolean(user && roles.some((role) => user.roles.includes(role)));
+}
+
+// Tenant auth supplies employeeId only for an active employee matching the
+// membership's branch. Never use a device, selected filter, wildcard role,
+// or account-wide scope as proof of a branch staff assignment.
+export function hasAssignedStaffBranch(user: AuthUser | null): boolean {
+  return Boolean(
+    typeof user?.branchId === "string" && user.branchId.trim() &&
+    typeof user.employeeId === "string" && user.employeeId.trim(),
+  );
+}
+
+const staffWorkspaceRoots = ["/shift", "/pos", "/kitchen", "/waiter", "/courier"] as const;
+
+export function isStaffWorkspacePath(pathname: string): boolean {
+  const path = pathname.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return staffWorkspaceRoots.some((root) =>
+    path === root || path.startsWith(`${root}/`),
+  );
+}
+
+// Mirrors direct-entry page permissions (including non-launcher subroutes).
+// Only these UI routes are mounted; API authorization remains on the server.
+export function canAccessStaffWorkspace(user: AuthUser | null, pathname: string): boolean {
+  if (!hasAssignedStaffBranch(user)) return false;
+  const path = pathname.replace(/[?#].*$/, "").replace(/\/+$/, "");
+
+  switch (path) {
+    case "/shift":
+    case "/pos/shifts":
+      return hasPermission(user, "SHIFT_VIEW_OWN");
+    case "/pos":
+      return hasPermission(user, "POS_USE");
+    case "/pos/payment":
+      return hasPermission(user, "PAYMENT_CREATE");
+    case "/pos/history":
+      return hasPermission(user, "SHIFT_VIEW_OWN") || hasPermission(user, "SHIFT_VIEW_BRANCH");
+    case "/kitchen":
+    case "/kitchen/history":
+      return hasPermission(user, "KITCHEN_VIEW");
+    case "/waiter":
+      return hasPermission(user, "TABLE_VIEW");
+    case "/courier":
+      return hasPermission(user, "COURIER_DELIVERY_VIEW");
+    default:
+      return /^\/pos\/receipt\/[^/]+$/.test(path) && hasPermission(user, "RECEIPT_VIEW");
+  }
 }
 
 export type WorkspacePanel = {
@@ -240,7 +291,11 @@ export function getAccessiblePanels(user: AuthUser | null): WorkspacePanel[] {
           hasPermission(user, permission),
         ));
 
-    if (!allowed || seen.has(panel.href)) {
+    if (
+      !allowed ||
+      seen.has(panel.href) ||
+      (isStaffWorkspacePath(panel.href) && !canAccessStaffWorkspace(user, panel.href))
+    ) {
       return false;
     }
 

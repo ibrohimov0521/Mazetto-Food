@@ -26,16 +26,19 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
   ]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
     const tables = structuredClone(templateTables);
     let openedOrder = null;
+    let firstOpenPayload;
     await page.addInitScript(() => {
       window.localStorage.setItem("mazetto.auth.session", JSON.stringify({
-        user: { id: "qa-admin", email: "qa@local.preview", roles: ["SUPER_ADMIN"], permissions: ["*"], branchId: "qa-branch" },
+        user: { id: "qa-admin", branchId: "qa-branch", employeeId: "qa-employee", email: "qa@local.preview", roles: ["SUPER_ADMIN"], permissions: ["*"] },
         tokens: { accessToken: "qa", refreshToken: "qa", tokenType: "Bearer" },
       }));
     });
@@ -50,6 +53,7 @@ try {
       if (url.pathname.endsWith("/tables/qa-table-1/orders") && route.request().method() === "POST") {
         const payload = route.request().postDataJSON();
         const sequence = tables[0].orders.length + 1;
+        if (sequence === 1) firstOpenPayload = payload;
         openedOrder = {
           id: sequence === 1 ? "qa-order" : `qa-order-${sequence}`,
           orderNumber: String(300 + sequence),
@@ -120,7 +124,15 @@ try {
     if (viewport.width < 768) assert.equal(floorMetrics.columns, 2);
     await page.screenshot({ path: path.join(outputDir, `waiter-floor-${viewport.width}.png`), fullPage: false });
     await page.getByRole("button", { name: /^1-stol / }).click();
-    await page.getByRole("button", { name: "Stolni ochish" }).waitFor();
+    const openTable = page.getByRole("button", { name: "Stolni ochish" });
+    await openTable.waitFor();
+    const noteToggle = page.locator("summary", { hasText: "Buyurtma izohi (ixtiyoriy)" });
+    const openTableBox = await openTable.boundingBox();
+    assert.ok(openTableBox.y < (await noteToggle.boundingBox()).y);
+    assert.ok(openTableBox.y + openTableBox.height <= viewport.height, "Open-table action must fit above the fold");
+    assert.equal(await page.getByRole("textbox", { name: "Buyurtma izohi" }).isVisible(), false);
+    await noteToggle.click();
+    await page.getByRole("textbox", { name: "Buyurtma izohi" }).fill("QA mehmonlar izohi");
     await page.screenshot({ path: path.join(outputDir, `waiter-selected-${viewport.width}.png`), fullPage: false });
     const metrics = await page.evaluate(() => ({
       viewport: innerWidth,
@@ -129,8 +141,9 @@ try {
       orderPanelTop: document.querySelector('aside[aria-label="Joriy buyurtma"]')?.getBoundingClientRect().top,
     }));
     assert.ok(metrics.scrollWidth <= metrics.viewport + 1, JSON.stringify(metrics));
-    await page.getByRole("button", { name: "Stolni ochish" }).click();
+    await openTable.click();
     await page.getByRole("button", { name: /Tandir lavash,.*buyurtmaga qo'shish/ }).waitFor();
+    assert.equal(firstOpenPayload.notes, "QA mehmonlar izohi");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.screenshot({ path: path.join(outputDir, `waiter-menu-${viewport.width}.png`), fullPage: false });
     await page.getByRole("button", { name: /Tandir lavash,.*buyurtmaga qo'shish/ }).click();

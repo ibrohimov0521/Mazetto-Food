@@ -14,6 +14,14 @@
     "ariaLabel": "Язык сайта"
   },
   "Customer": {
+    "cart_subtotal": "Сумма товаров",
+    "cart_choose_address": "Выбрать адрес",
+    "cart_change_branch": "Изменить филиал",
+    "cart_fee_after_address": "После выбора адреса",
+    "cart_fee_after_verification": "После подтверждения телефона",
+    "cart_quote_unavailable": "Пока не удалось рассчитать",
+    "cart_decrease_quantity": "{product}: уменьшить количество",
+    "cart_increase_quantity": "{product}: увеличить количество",
     "savatcha_7a2af186": "Корзина",
     "ta_mahsulot_27250bf2": "товаров",
     "oddiy_fcb3a5e4": "Обычный",

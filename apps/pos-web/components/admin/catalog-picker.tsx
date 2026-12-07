@@ -98,14 +98,14 @@ export function CatalogPicker({
       }}
     >
       <div className="flex h-[min(92dvh,48rem)] flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-mz-border px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-2 border-b border-mz-border px-2.5 py-2 sm:px-4">
           <h2 className="text-lg font-semibold" id={labelId}>{title}</h2>
           <button className="grid size-11 shrink-0 place-items-center rounded-mz-control border border-mz-border bg-mz-surface" type="button" onClick={onClose} aria-label="Yopish">
             <X aria-hidden="true" size={18} />
           </button>
         </div>
 
-        <div className="grid gap-2 border-b border-mz-border px-4 py-3 sm:px-5">
+        <div className="grid gap-1.5 border-b border-mz-border px-2.5 py-2 sm:px-4">
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mz-text-muted" size={18} />
             <TextInput
@@ -144,7 +144,7 @@ export function CatalogPicker({
           ) : null}
         </div>
 
-        <div className="mz-thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-mz-surface-sunken p-4 sm:px-5" ref={resultRef}>
+        <div className="mz-thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-mz-surface-sunken p-2.5 sm:px-4" ref={resultRef}>
           <p aria-live="polite" className="mb-3 text-sm text-mz-text-muted">
             {filtered.length} ta {categoryCards ? "kategoriya" : "mahsulot"}
           </p>
@@ -153,7 +153,7 @@ export function CatalogPicker({
               {categoryCards ? "Kategoriya topilmadi" : "Mahsulot topilmadi"}. Qidiruvni yoki filtrni o‘zgartiring.
             </p>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {filtered.slice(0, limit).map(item => {
                 const selected = chosen.includes(item.id);
                 const category = item.categoryId ? categoryNames.get(item.categoryId) : null;
@@ -167,7 +167,7 @@ export function CatalogPicker({
                       onClick={() => select(item.id)}
                       type="button"
                     >
-                      <span className="relative grid aspect-[3/2] w-full place-items-center overflow-hidden border-b border-mz-border bg-mz-surface-sunken [&_img]:h-full [&_img]:w-full [&_img]:object-contain">
+                      <span className="relative grid aspect-[2/1] w-full place-items-center sm:aspect-[3/2] overflow-hidden border-b border-mz-border bg-mz-surface-sunken [&_img]:h-full [&_img]:w-full [&_img]:object-contain">
                         {categoryCards && !item.imageUrl
                           ? <CatalogCategoryIcon code={item.code} className="size-12" />
                           : <CatalogProductImage src={item.imageUrl} />}
@@ -200,7 +200,7 @@ export function CatalogPicker({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mz-border px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mz-border px-2.5 py-2 sm:px-4">
           <span aria-live="polite" className="min-w-0 break-words text-sm font-medium text-mz-text-muted">
             {multi ? chosen.length + " ta tanlandi" : items.find(item => item.id === chosen[0])?.name ?? "Hali tanlanmagan"}
           </span>

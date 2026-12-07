@@ -777,19 +777,19 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
   return (
     <form className="space-y-5 pb-2" onSubmit={save} ref={formRef}>
-      <nav aria-label="Mahsulot formasi bo‘limlari" className="flex flex-wrap gap-2">
+      <nav aria-label="Mahsulot formasi bo‘limlari" className="flex min-w-0 gap-2 overflow-x-auto pb-1 md:flex-wrap" data-admin-product-section-nav>
         {[
           ["product-details", "Asosiy ma’lumot"],
           ["product-prices", "Narx va variantlar"],
           ["product-addons", "Qo‘shimchalar"],
           ["product-visibility", "Ko‘rinish"],
         ].map(([id, label]) => (
-          <a key={id} href={"#" + id} className="inline-flex min-h-10 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
+          <a key={id} href={"#" + id} className="inline-flex min-h-11 shrink-0 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 md:min-h-9 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
         ))}
       </nav>
       <fieldset className="contents" disabled={!canEdit}>
-        <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-          <div className="grid gap-5">
+        <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)]">
+          <div className="grid min-w-0 gap-3">
             <Card id="product-details" className="scroll-mt-20">
               <CardHeader title="Asosiy ma'lumot" />
               <CardBody className="grid gap-3">
@@ -1060,7 +1060,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   ) : null}
                   {bundleItems.map((item, index) => (
                     <div
-                      className="grid gap-3 border-b border-mz-border pb-4 last:border-b-0 last:pb-0 md:grid-cols-2"
+                      className="grid min-w-0 gap-2 border-b border-mz-border pb-3 last:border-b-0 last:pb-0 md:grid-cols-2"
                       key={item.id ?? `bundle-${index}`}
                     >
                       <CatalogPickerField
@@ -1121,7 +1121,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                           />
                         )}
                       </FormField>
-                      <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
                         <FormField
                           label="Miqdor"
                           required
@@ -1214,7 +1214,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   alohida qatorga tushadi.
                 */
                   <div
-                    className="grid gap-3 rounded-mz-control border border-mz-border p-3 md:grid-cols-2 xl:grid-cols-[1fr_150px_150px_auto]"
+                    className="grid min-w-0 grid-cols-2 gap-2 rounded-mz-control border border-mz-border p-2 xl:grid-cols-[minmax(0,1fr)_minmax(5rem,9rem)_minmax(5rem,9rem)_auto] [&>:first-child]:col-span-2 xl:[&>:first-child]:col-span-1"
                     key={variant.id ?? `new-${index}`}
                   >
                     <FormField
@@ -1274,7 +1274,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                         />
                       )}
                     </FormField>
-                    <div className="flex flex-wrap items-end gap-2 md:col-span-2 xl:col-span-1 xl:pb-0.5">
+                    <div className="col-span-2 flex flex-wrap items-end gap-2 xl:col-span-1 xl:pb-0.5">
                       <Button
                         disabled={variant.isDefault}
                         onClick={() => makeDefault(index)}
@@ -1369,10 +1369,10 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
                           return (
                             <div
-                              className="grid gap-3 rounded-mz-control border border-mz-border bg-mz-surface-sunken p-3 lg:grid-cols-[minmax(0,1fr)_9rem_9rem_auto]"
+                              className="grid min-w-0 grid-cols-2 gap-2 rounded-mz-control border border-mz-border bg-mz-surface-sunken p-2 xl:grid-cols-[minmax(0,1fr)_minmax(5rem,8rem)_minmax(5rem,8rem)_auto]"
                               key={modifierId}
                             >
-                              <div className="min-w-0">
+                              <div className="col-span-2 min-w-0 xl:col-span-1">
                                 <div className="flex min-w-0 items-center gap-2">
                                   <AddonIcon src={modifier.imageUrl} />
                                   <p className="truncate text-sm font-semibold text-mz-text">
@@ -1450,7 +1450,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                               </FormField>
                               <button
                                 aria-label={`${modifier.name} qo'shimchasini mahsulotdan ajratish`}
-                                className="inline-flex min-h-10 items-center justify-center gap-1.5 self-start rounded-mz-control border border-mz-danger/30 px-3 text-[13px] font-semibold text-mz-danger transition hover:border-mz-danger hover:bg-mz-danger-bg lg:self-center"
+                                className="col-span-2 inline-flex min-h-11 items-center justify-center justify-self-start gap-1.5 self-start rounded-mz-control border border-mz-danger/30 px-3 text-[13px] font-semibold text-mz-danger transition hover:border-mz-danger hover:bg-mz-danger-bg xl:col-span-1 xl:self-center"
                                 onClick={() => toggleModifier(modifierId)}
                                 type="button"
                               >
@@ -1525,7 +1525,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
             </Card>
           </div>
 
-          <aside className="grid content-start gap-5">
+          <aside className="grid min-w-0 content-start gap-3">
             <Card id="product-visibility" className="scroll-mt-20">
               <CardHeader title="Katalog holati" />
               <CardBody className="grid gap-3">
@@ -1636,7 +1636,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         sahifaning eng tubida qolardi va sahifada "saqlanmagan" ko'rsatkichi
         umuman yo'q edi.
       */}
-      <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 rounded-mz-card border border-mz-border bg-mz-surface px-4 py-3 shadow-mz-overlay">
+      <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 rounded-mz-card border border-mz-border bg-mz-surface px-2 py-2 md:px-3 shadow-mz-overlay">
         <p
           aria-live="polite"
           className="mr-auto flex items-center gap-2 text-[13px] font-medium text-mz-text-muted"

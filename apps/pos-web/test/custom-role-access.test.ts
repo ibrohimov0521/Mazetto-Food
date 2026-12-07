@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canAccessStaffWorkspace,
   getAccessiblePanels,
   getPrimaryRedirect,
   type AuthUser,
@@ -16,7 +17,7 @@ const customUser = (permissions: string[]): AuthUser => ({
 });
 
 test("maxsus rol ochilmaydigan admin sahifasiga yo'naltirilmaydi", () => {
-  const user = customUser(["ADMIN_ACCESS", "TABLE_VIEW"]);
+  const user = { ...customUser(["ADMIN_ACCESS", "TABLE_VIEW"]), branchId: "branch", employeeId: "employee" };
 
   assert.equal(getPrimaryRedirect(user), "/waiter");
   assert.equal(checkRouteAccess(user, "/admin/branches"), "denied");
@@ -37,7 +38,7 @@ test("maxsus rol ochilmaydigan admin sahifasiga yo'naltirilmaydi", () => {
 });
 
 test("maxsus operatsion rol nomiga emas permissioniga ko'ra panel oladi", () => {
-  const user = customUser(["KITCHEN_VIEW"]);
+  const user = { ...customUser(["KITCHEN_VIEW"]), branchId: "branch", employeeId: "employee" };
 
   assert.equal(getPrimaryRedirect(user), "/kitchen");
   assert.deepEqual(
@@ -100,4 +101,45 @@ test("o‘chirilgan restoran modullari sidebar'dan yashiriladi", () => {
   assert.equal(nav.some((item) => item.href === "/admin/online-orders"), false);
   assert.equal(nav.some((item) => item.href === "/admin/kitchen-monitor"), false);
   assert.equal(nav.some((item) => item.href === "/admin/inventory"), true);
+});
+
+test("global owner without employee branch sees only admin and accounting", () => {
+  const owner: AuthUser = { id: "owner", roles: ["SUPER_ADMIN"], permissions: ["*"], isGlobalScope: true };
+  assert.equal(getPrimaryRedirect(owner), "/admin/dashboard");
+  assert.deepEqual(getAccessiblePanels(owner).map(({ href }) => href), ["/admin/dashboard", "/accounting"]);
+  for (const path of ["/shift", "/pos", "/pos/history?shiftId=x", "/pos/payment", "/pos/shifts", "/pos/receipt/abc", "/kitchen", "/kitchen/history", "/waiter", "/courier"]) {
+    assert.equal(canAccessStaffWorkspace(owner, path), false, path);
+  }
+  assert.equal(checkRouteAccess(owner, "/admin/dashboard"), "allowed");
+  assert.equal(checkRouteAccess(owner, "/accounting"), "allowed");
+  assert.equal(checkRouteAccess(owner, "/admin/kitchen-monitor"), "allowed");
+});
+
+test("operational routing requires the actual branch employee and existing permission", () => {
+  const cashier: AuthUser = {
+    id: "cashier", roles: ["CASHIER"], permissions: ["POS_USE", "SHIFT_VIEW_OWN", "PAYMENT_CREATE", "RECEIPT_VIEW"],
+    branchId: "branch", employeeId: "employee",
+  };
+  assert.equal(getPrimaryRedirect(cashier), "/shift");
+  for (const path of ["/shift", "/pos", "/pos/shifts", "/pos/history", "/pos/payment", "/pos/receipt/abc"]) {
+    assert.equal(canAccessStaffWorkspace(cashier, path), true, path);
+  }
+  for (const path of ["/kitchen", "/waiter", "/courier", "/pos/unknown"]) {
+    assert.equal(canAccessStaffWorkspace(cashier, path), false, path);
+  }
+  const withoutBranch = { ...cashier };
+  delete withoutBranch.branchId;
+  const withoutEmployee = { ...cashier };
+  delete withoutEmployee.employeeId;
+  for (const unassigned of [withoutBranch, withoutEmployee, { ...cashier, branchId: " " }]) {
+    assert.equal(getPrimaryRedirect(unassigned), "/access-denied");
+    assert.equal(canAccessStaffWorkspace(unassigned, "/pos"), false);
+  }
+  const kitchen: AuthUser = { ...cashier, roles: ["KITCHEN"], permissions: ["KITCHEN_VIEW"] };
+  assert.equal(getPrimaryRedirect(kitchen), "/kitchen");
+  assert.equal(canAccessStaffWorkspace(kitchen, "/kitchen/history/"), true);
+  const courier: AuthUser = { ...cashier, roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW"] };
+  assert.equal(getPrimaryRedirect(courier), "/courier");
+  assert.equal(canAccessStaffWorkspace(courier, "/courier"), true);
+  assert.equal(canAccessStaffWorkspace(courier, "/shift"), false);
 });

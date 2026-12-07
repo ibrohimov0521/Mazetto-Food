@@ -1,10 +1,12 @@
 "use client";
 
+import { compactAdmin } from "./density";
+import { RowAction as SharedRowAction } from "@mazetto/ui";
+
 import type { ComponentProps } from "react";
 import { DataTable as SharedDataTable } from "@mazetto/ui";
 
 export {
-  RowAction,
   type DataTableColumn,
   type DataTableSort,
   type SortDirection,
@@ -17,7 +19,10 @@ export function DataTable<T>({
   return (
     <SharedDataTable
       {...props}
+      compact
       scrollHeightClass={"mz-workspace-table " + scrollHeightClass}
     />
   );
 }
+
+export const RowAction = compactAdmin(SharedRowAction, "mz-density-row-action");

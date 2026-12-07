@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../auth/auth-provider";
-import { hasPermission } from "../../lib/auth";
+import { canAccessStaffWorkspace } from "../../lib/auth";
 import { apiFetch } from "../../lib/api";
 import {
   getApiFreshnessScope,
@@ -24,7 +24,7 @@ export function KitchenOrderAlert() {
   const pathname = usePathname();
   const { isReady, session, user } = useAuth();
   const canMonitor = Boolean(
-    isReady && session && hasPermission(user, "KITCHEN_VIEW"),
+    isReady && session && canAccessStaffWorkspace(user, "/kitchen"),
   );
   const shouldMonitor = canMonitor && pathname !== "/kitchen";
   const [soundOn, setSoundOn] = useState(true);

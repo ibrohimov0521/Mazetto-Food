@@ -462,7 +462,7 @@ export function AdminHomepagePage() {
 
   if (isLoading && !data) {
     return (
-      <div aria-busy="true" className="grid gap-5">
+      <div aria-busy="true" className="grid min-w-0 gap-3">
         <span className="sr-only">Yuklanmoqda</span>
         <Skeleton className="h-12 w-72" />
         <Skeleton className="h-96 w-full" />
@@ -471,7 +471,7 @@ export function AdminHomepagePage() {
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 gap-3">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
 
       <Card>
@@ -589,7 +589,7 @@ export function AdminHomepagePage() {
               : "Yangi aksiya"
         }
       >
-        <form className="grid gap-3" id="homepage-form" onSubmit={save}>
+        <form className="grid min-w-0 gap-2.5" id="homepage-form" onSubmit={save}>
           <FormField
             {...(isPhotoEditor ? { hint: "Slaydni ro‘yxatda topish va rasmni ovozli o‘qishda ishlatiladi." } : {})}
             label={isPhotoEditor ? "Slayd nomi" : "Sarlavha"}
@@ -669,7 +669,7 @@ export function AdminHomepagePage() {
             </p>
             {errors.artwork ? <p className="text-sm font-medium text-mz-danger" role="alert">{errors.artwork}</p> : null}
             {artworkSlots.map(({ field, label, promotionProfile, photoProfile }) => (
-              <div className="grid min-w-0 gap-2 rounded-mz-card border border-mz-border p-3" key={field}>
+              <div className="grid min-w-0 gap-2 rounded-mz-card border border-mz-border p-2" key={field}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-[13px] font-semibold text-mz-text">{label} rasmi</h4>
                   {form[field] ? (

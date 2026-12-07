@@ -113,3 +113,130 @@ test("courier orders expose the net unpaid balance after partial payments and re
   });
   assert.ok(orders.every((item) => !("payments" in item.order)));
 });
+
+test("courier keeps unfinished deliveries across midnight without mixing branches, couriers, or terminal orders", async (t) => {
+  // 00:01 on December 7 in Tashkent. The first orders were created at 23:58.
+  t.mock.method(Date, "now", () => Date.parse("2026-12-06T19:01:00.000Z"));
+  const beforeMidnight = new Date("2026-12-06T18:58:00.000Z");
+  const afterMidnight = new Date("2026-12-06T19:00:30.000Z");
+  const courierId = "courier-employee";
+  const fixtures = [
+    { id: "carried-over", createdAt: beforeMidnight, servedById: courierId, status: "SERVED" },
+    { id: "unassigned", createdAt: beforeMidnight, servedById: null, status: "READY" },
+    { id: "other-courier", createdAt: beforeMidnight, servedById: "other", status: "READY" },
+    { id: "other-branch", createdAt: beforeMidnight, servedById: courierId, status: "SERVED", branchId: "branch-2" },
+    { id: "other-tenant", createdAt: beforeMidnight, servedById: courierId, status: "SERVED", tenantId: "tenant-b" },
+    { id: "cancelled", createdAt: beforeMidnight, servedById: courierId, status: "CANCELLED" },
+    { id: "completed-after-midnight", createdAt: beforeMidnight, servedById: courierId, status: "COMPLETED", eventAt: afterMidnight },
+    { id: "completed-yesterday", createdAt: beforeMidnight, servedById: courierId, status: "COMPLETED", eventAt: beforeMidnight },
+    { id: "new-today", createdAt: afterMidnight, servedById: null, status: "NEW" },
+  ];
+  type Where = {
+    type: string;
+    branch: { id: string; tenantId: string };
+    order: {
+      createdAt?: { gte: Date; lt: Date };
+      status?: string | { notIn: string[] };
+      AND?: { OR: { servedById: string | null }[] }[];
+      servedById?: string;
+      statusHistory?: { some: { changedByEmployeeId: string; createdAt: { gte: Date; lt: Date } } };
+    };
+  };
+  const inRange = (date: Date, range: { gte: Date; lt: Date }) =>
+    date >= range.gte && date < range.lt;
+  const prisma = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-1" }) },
+    customerOrder: {
+      findMany: async ({ where }: { where: Where }) => {
+        const { order, branch } = where;
+        assert.equal(where.type, "DELIVERY");
+        return fixtures.filter((fixture) =>
+          (fixture.branchId ?? "branch-1") === branch.id &&
+          (fixture.tenantId ?? "tenant-a") === branch.tenantId &&
+          (!order.createdAt || inRange(fixture.createdAt, order.createdAt)) &&
+          (typeof order.status === "string"
+            ? fixture.status === order.status
+            : !order.status?.notIn.includes(fixture.status)) &&
+          (!order.AND || order.AND.every((group) =>
+            group.OR.some((owner) => owner.servedById === fixture.servedById))) &&
+          (!order.servedById || fixture.servedById === order.servedById) &&
+          (!order.statusHistory || (fixture.eventAt &&
+            fixture.servedById === order.statusHistory.some.changedByEmployeeId &&
+            inRange(fixture.eventAt, order.statusHistory.some.createdAt)))
+        ).map(({ id, status }) => ({
+          id,
+          type: "DELIVERY",
+          branch: null,
+          order: { status, total: new Prisma.Decimal(1), payments: [] },
+        }));
+      },
+    },
+  } as unknown as PrismaService;
+  const user: AuthenticatedUser = {
+    id: "courier-user", tenantId: "tenant-a", membershipId: "membership-a",
+    employeeId: courierId, branchId: "branch-1",
+    roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW"],
+  };
+  const service = new CustomerCourierService(prisma, {} as never, {} as never);
+  const active = await service.listCourierDeliveryOrders(new ListOnlineOrdersDto(), user);
+  assert.deepEqual(active.map((item) => item.id), ["carried-over", "unassigned", "new-today"]);
+  const served = await service.listCourierDeliveryOrders(
+    Object.assign(new ListOnlineOrdersDto(), { status: "SERVED" }), user,
+  );
+  assert.deepEqual(served.map((item) => item.id), ["carried-over"]);
+  const history = await service.listCourierDeliveryOrderHistory(new ListOnlineOrdersDto(), user);
+  assert.deepEqual(history.map((item) => item.id), ["completed-after-midnight"]);
+});
+
+test("courier queue can search past the first 100 and apply readiness on the server", async () => {
+  const fixtures = Array.from({ length: 101 }, (_, index) => ({
+    id: `delivery-${index + 1}`,
+    orderNumber: `NO-${index + 1}`,
+    status: index === 100 ? "READY" : "PREPARING",
+  }));
+  type Query = {
+    where: { order: { AND: Prisma.OrderWhereInput[] } };
+    orderBy: unknown;
+    skip: number;
+    take: number;
+  };
+  const prisma = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-1" }) },
+    customerOrder: {
+      findMany: async ({ where, orderBy, skip, take }: Query) => {
+        assert.deepEqual(orderBy, [{ createdAt: "asc" }, { id: "asc" }]);
+        const [, ...filters] = where.order.AND; // courier ownership filter
+        return fixtures.filter((row) => filters.every((filter) => {
+          const number = filter.OR?.find((f) => f.orderNumber)?.orderNumber;
+          if (number && typeof number !== "string" && typeof number.contains === "string") {
+            return row.orderNumber.toLowerCase().includes(number.contains.toLowerCase());
+          }
+          if (filter.status && typeof filter.status !== "string") {
+            return (!Array.isArray(filter.status.in) || filter.status.in.includes(row.status as never)) &&
+              (!Array.isArray(filter.status.notIn) || !filter.status.notIn.includes(row.status as never));
+          }
+          return true;
+        })).slice(skip, skip + take).map((row) => ({
+          id: row.id,
+          type: "DELIVERY",
+          branch: null,
+          order: { status: row.status, total: new Prisma.Decimal(1), payments: [] },
+        }));
+      },
+    },
+  } as unknown as PrismaService;
+  const user: AuthenticatedUser = {
+    id: "courier-user", tenantId: "tenant-a", membershipId: "membership-a",
+    employeeId: "courier-employee", branchId: "branch-1",
+    roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW"],
+  };
+  const service = new CustomerCourierService(prisma, {} as never, {} as never);
+  const list = (query: Partial<Parameters<typeof service.listCourierDeliveryOrders>[0]>) =>
+    service.listCourierDeliveryOrders(Object.assign(new ListOnlineOrdersDto(), query), user);
+  assert.equal((await list({ limit: 100 })).length, 100);
+  assert.deepEqual((await list({ offset: 100 })).map((row) => row.id), ["delivery-101"]);
+  assert.deepEqual((await list({ search: "no-101", queue: "ready" })).map((row) => row.id), ["delivery-101"]);
+  assert.deepEqual(await list({ search: "no-101", queue: "waiting" }), []);
+});

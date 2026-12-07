@@ -125,8 +125,12 @@ export class OrdersController {
 
   @Get(":id")
   @Permissions(PERMISSIONS.ORDER_VIEW)
-  getOrder(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.ordersService.getOrder(id, user);
+  getOrder(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("view") view?: string,
+  ) {
+    return this.ordersService.getOrder(id, user, view === "operations");
   }
 
   @Post(":id/items")

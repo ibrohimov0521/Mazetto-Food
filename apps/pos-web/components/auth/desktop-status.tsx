@@ -96,6 +96,7 @@ export function DesktopStatusBadge() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [status, setStatus] = useState<DesktopStatus | null>(null);
   const [outboxOpen, setOutboxOpen] = useState(false);
+  const [section, setSection] = useState<"queue" | "print" | "device">("queue");
   const [outbox, setOutbox] = useState<OutboxPayload | null>(null);
   const [outboxError, setOutboxError] = useState("");
   const [busyCommandId, setBusyCommandId] = useState<string | null>(null);
@@ -193,6 +194,8 @@ export function DesktopStatusBadge() {
     (status?.conflictCommands ?? 0) + (status?.deadLetterCommands ?? 0);
   const failedPrintJobs =
     outbox?.printJobs?.filter((job) => job.state === "dead_letter") ?? [];
+  const failedPrintCount = status?.deadLetterPrintJobs ?? failedPrintJobs.length;
+  const alerts = pending + sending + blocked + failedPrintCount;
   const uncertainPrintJobs = failedPrintJobs.filter(isUncertainPrintJob);
   const Icon =
     mode === "online" ? Cloud : mode === "offline" ? CloudOff : RefreshCw;
@@ -300,9 +303,13 @@ export function DesktopStatusBadge() {
               : "border-white/20 bg-white/5 text-mz-shell-fg-muted"
         }`}
         onClick={() => {
+          setSection(failedPrintCount > 0 && blocked === 0 ? "print" : "queue");
+          setComparison(null);
           setOutboxOpen(true);
           void loadOutbox();
         }}
+        aria-label={`Desktop holati: ${label}${alerts ? `, ${alerts} ta navbat yoki xato` : ""}`}
+        aria-haspopup="dialog"
         title={title}
         type="button"
       >
@@ -312,15 +319,15 @@ export function DesktopStatusBadge() {
           size={13}
         />
         <span className="hidden sm:inline">{label}</span>
-        {pending + sending + blocked > 0 ? (
+        {alerts > 0 ? (
           <span className="rounded-mz-pill bg-white/15 px-1.5 py-0.5 text-[9px]">
-            {pending + sending + blocked}
+            {alerts}
           </span>
         ) : null}
       </button>
 
       <Modal
-        description="Internet uzilganda saqlangan amallar. Ulanish qaytsa navbat avtomatik yuboriladi."
+        description="Navbat, chop etish va qurilma sozlamalari."
         footer={
           <>
             <Button onClick={() => void loadOutbox()} size="sm" variant="ghost">
@@ -333,7 +340,7 @@ export function DesktopStatusBadge() {
         }
         isOpen={outboxOpen}
         onClose={() => setOutboxOpen(false)}
-        title="Desktop navbati"
+        title="Desktop holati"
       >
         <div className="grid gap-3">
           {outboxError ? (
@@ -343,6 +350,21 @@ export function DesktopStatusBadge() {
             </div>
           ) : null}
 
+          <div role="group" aria-label="Desktop bo‘limlari" className="flex flex-wrap gap-1 rounded-mz-control bg-mz-surface-sunken p-1">
+            {([
+              ["queue", "Navbat"],
+              ["print", failedPrintCount ? `Cheklar · ${failedPrintCount} xato` : "Cheklar"],
+              ["device", "Qurilma"],
+            ] as const).map(([key, name]) => (
+              <button type="button" aria-pressed={section === key} key={key}
+                className={`min-h-9 rounded-mz-control px-3 text-sm font-semibold ${section === key ? "bg-mz-surface text-mz-text shadow-sm" : "text-mz-text-muted hover:bg-mz-surface"}`}
+                onClick={() => setSection(key)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {section === "device" ? (
+            <section aria-label="Qurilma" className="grid gap-2">
           <div className="rounded-mz-card border border-mz-border bg-mz-surface-sunken p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-mz-text">
@@ -389,7 +411,12 @@ export function DesktopStatusBadge() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
+            </section>
+          ) : null}
+
+          {section === "queue" ? (
+            <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <QueueStat label="Kutmoqda" value={status?.pendingCommands ?? 0} />
             <QueueStat
               label="Yuborilyapti"
@@ -399,85 +426,6 @@ export function DesktopStatusBadge() {
             <QueueStat label="Cheklar" value={status?.pendingPrintJobs ?? 0} />
           </div>
 
-          {failedPrintJobs.length ? (
-            <div className="grid gap-2 rounded-mz-card border border-mz-danger-accent bg-mz-danger-bg p-3">
-              {uncertainPrintJobs.length ? (
-                <p className="text-xs text-mz-danger" role="note">
-                  {uncertainPrintJobs.length} ta chek natijasi noaniq. Qayta
-                  yuborishdan oldin printerdan qog'oz chiqqanini tekshiring;
-                  avtomatik dublikat chiqarilmaydi.
-                </p>
-              ) : null}
-              <p className="text-sm font-semibold text-mz-danger">
-                Qayta chop etish kerak
-              </p>
-              {failedPrintJobs.map((job) => (
-                <div
-                  className="grid gap-3 rounded-mz-control border border-mz-border bg-mz-surface p-3"
-                  key={job.id}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-mz-text">
-                        {job.documentType === "KITCHEN"
-                          ? "Oshxona nusxasi"
-                          : job.documentType === "RECEIPT"
-                            ? "Mijoz cheki"
-                            : job.documentType}
-                      </p>
-                      <p className="mt-1 text-[12px] text-mz-danger">
-                        {job.lastError || "Printer javob bermadi."}
-                      </p>
-                    </div>
-                    <Button
-                      disabled={busyPrintId === job.id}
-                      isLoading={busyPrintId === job.id}
-                      onClick={() => void retryPrintJob(job)}
-                      size="sm"
-                    >
-                      Qayta chop etish
-                    </Button>
-                  </div>
-                  {job.attemptHistory?.length ? (
-                    <div className="rounded-mz-control bg-mz-surface-sunken p-3">
-                      <p className="text-xs font-semibold text-mz-text">
-                        Chop etish tarixi
-                      </p>
-                      <ol className="mt-2 grid gap-2 text-xs text-mz-text-muted">
-                        {job.attemptHistory
-                          .slice(-3)
-                          .reverse()
-                          .map((attempt) => (
-                            <li
-                              className="grid gap-1 sm:grid-cols-[1fr_auto]"
-                              key={attempt.attemptNumber}
-                            >
-                              <span>
-                                {getPrintAttemptLabel(attempt)} -{" "}
-                                {new Date(attempt.startedAt).toLocaleString(
-                                  "uz-UZ",
-                                )}
-                              </span>
-                              {attempt.errorMessage ? (
-                                <span
-                                  className={
-                                    attempt.errorCode === "operator_action"
-                                      ? "text-mz-text-muted"
-                                      : "text-mz-danger"
-                                  }
-                                >
-                                  {attempt.errorMessage}
-                                </span>
-                              ) : null}
-                            </li>
-                          ))}
-                      </ol>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ) : null}
           {outbox?.commands.length ? (
             <div className="grid max-h-80 gap-2 overflow-y-auto pr-1">
               {outbox.commands.map((command) => (
@@ -561,7 +509,7 @@ export function DesktopStatusBadge() {
             </div>
           ) : (
             <div className="rounded-mz-card border border-dashed border-mz-border bg-mz-surface-sunken p-5 text-center text-sm text-mz-text-muted">
-              Navbat bo'sh.
+              {outbox ? "Navbat bo‘sh." : "Navbat yuklanmoqda…"}
             </div>
           )}
 
@@ -652,6 +600,97 @@ export function DesktopStatusBadge() {
                 ) : null}
               </div>
             </div>
+          ) : null}
+            </>
+          ) : null}
+          {section === "print" ? (
+            <section aria-label="Cheklar" className="grid gap-2">
+              <QueueStat label="Chop etish navbatida" value={status?.pendingPrintJobs ?? 0} />
+          {failedPrintJobs.length ? (
+            <div className="grid gap-2 rounded-mz-card border border-mz-danger-accent bg-mz-danger-bg p-3">
+              {uncertainPrintJobs.length ? (
+                <p className="text-xs text-mz-danger" role="note">
+                  {uncertainPrintJobs.length} ta chek natijasi noaniq. Qayta
+                  yuborishdan oldin printerdan qog'oz chiqqanini tekshiring;
+                  avtomatik dublikat chiqarilmaydi.
+                </p>
+              ) : null}
+              <p className="text-sm font-semibold text-mz-danger">
+                Qayta chop etish kerak
+              </p>
+              {failedPrintJobs.map((job) => (
+                <div
+                  className="grid gap-3 rounded-mz-control border border-mz-border bg-mz-surface p-3"
+                  key={job.id}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-mz-text">
+                        {job.documentType === "KITCHEN"
+                          ? "Oshxona nusxasi"
+                          : job.documentType === "RECEIPT"
+                            ? "Mijoz cheki"
+                            : job.documentType}
+                      </p>
+                      <p className="mt-1 text-[12px] text-mz-danger">
+                        {job.lastError || "Printer javob bermadi."}
+                      </p>
+                    </div>
+                    <Button
+                      disabled={busyPrintId === job.id}
+                      isLoading={busyPrintId === job.id}
+                      onClick={() => void retryPrintJob(job)}
+                      size="sm"
+                    >
+                      Qayta chop etish
+                    </Button>
+                  </div>
+                  {job.attemptHistory?.length ? (
+                    <div className="rounded-mz-control bg-mz-surface-sunken p-3">
+                      <p className="text-xs font-semibold text-mz-text">
+                        Chop etish tarixi
+                      </p>
+                      <ol className="mt-2 grid gap-2 text-xs text-mz-text-muted">
+                        {job.attemptHistory
+                          .slice(-3)
+                          .reverse()
+                          .map((attempt) => (
+                            <li
+                              className="grid gap-1 sm:grid-cols-[1fr_auto]"
+                              key={attempt.attemptNumber}
+                            >
+                              <span>
+                                {getPrintAttemptLabel(attempt)} -{" "}
+                                {new Date(attempt.startedAt).toLocaleString(
+                                  "uz-UZ",
+                                )}
+                              </span>
+                              {attempt.errorMessage ? (
+                                <span
+                                  className={
+                                    attempt.errorCode === "operator_action"
+                                      ? "text-mz-text-muted"
+                                      : "text-mz-danger"
+                                  }
+                                >
+                                  {attempt.errorMessage}
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                      </ol>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-mz-card border border-mz-border p-3 text-sm text-mz-text-muted">
+              {outbox ? "Qayta chop etilishi kerak bo‘lgan chek yo‘q." : "Cheklar yuklanmoqda…"}
+            </p>
+          )}
+
+            </section>
           ) : null}
         </div>
       </Modal>

@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectoryDisclosure } from "./directory-disclosure";
+
 import { useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -7,7 +9,7 @@ import { hasPermission } from "../../lib/auth";
 import { useAuth } from "../auth/auth-provider";
 import { Badge } from "../admin-ui/badge";
 import { Button } from "../admin-ui/button";
-import { Card, CardBody, CardHeader } from "../admin-ui/card";
+import { Card, CardHeader } from "../admin-ui/card";
 import {
   DataTable,
   RowAction,
@@ -558,17 +560,14 @@ export function AdminBranchesPage() {
           <Badge tone={branch.acceptsOrders ? "success" : "warning"}>
             {branch.acceptsOrders ? "Buyurtma oladi" : "Buyurtma olmaydi"}
           </Badge>
-          {branch.isOpen === undefined ? null : (
-            <Badge tone={branch.isOpen ? "info" : "neutral"}>
-              {branch.isOpen ? "Hozir ish vaqtida" : "Ish vaqtidan tashqari"}
-            </Badge>
-          )}
+
         </div>
       ),
     },
     {
       key: "channels",
       header: "Xizmat turlari",
+      hideOnMobile: true,
       render: (branch) => (
         <div className="flex flex-wrap justify-end gap-1 md:justify-start">
           <Badge tone={branch.deliveryEnabled ? "info" : "neutral"}>
@@ -580,6 +579,16 @@ export function AdminBranchesPage() {
               : "Olib ketish o'chiq"}
           </Badge>
         </div>
+      ),
+    },
+    {
+      key: "hoursState",
+      header: "Ish vaqti",
+      hideOnMobile: true,
+      render: (branch) => branch.isOpen === undefined ? "—" : (
+        <Badge tone={branch.isOpen ? "info" : "neutral"}>
+          {branch.isOpen ? "Ish vaqtida" : "Ish vaqtidan tashqari"}
+        </Badge>
       ),
     },
     {
@@ -624,18 +633,6 @@ export function AdminBranchesPage() {
   return (
     <div className="grid gap-5">
       <Card>
-        <CardBody>
-          <p className="text-[13px] text-mz-text-muted">
-            Bu ekrandagi holat o&apos;zgarishlari mijoz saytida va Telegram
-            botda <span className="font-semibold text-mz-text">darhol</span>{" "}
-            ko&apos;rinadi. Ishlatilgan filiallar arxivlanadi va tarixi
-            saqlanadi; faqat butunlay bo&apos;sh filialni permanent
-            o&apos;chirish mumkin.
-          </p>
-        </CardBody>
-      </Card>
-
-      <Card>
         <CardHeader
           actions={
             <div className="flex flex-wrap gap-2">
@@ -655,7 +652,7 @@ export function AdminBranchesPage() {
               ) : null}
             </div>
           }
-          description={`${branches.length} ta filial · ustunlar: xodim · kassa qurilmasi · printer`}
+          description={`${branches.length} ta filial`}
           title="Filiallar"
         />
         <DataTable
@@ -678,22 +675,8 @@ export function AdminBranchesPage() {
               />
               {canEdit ? (
                 <>
-                  <Button
-                    onClick={() => openHours(branch)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <Icon className="h-4 w-4" name="clock" />
-                    Ish vaqti
-                  </Button>
-                  <Button
-                    onClick={() => openEdit(branch)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <Icon className="h-4 w-4" name="pencil" />
-                    Tahrirlash
-                  </Button>
+                  <RowAction icon="clock" label={`${branch.name} — ish vaqti`} onClick={() => openHours(branch)} />
+                  <RowAction icon="pencil" label={`${branch.name} — tahrirlash`} onClick={() => openEdit(branch)} />
                 </>
               ) : null}
             </>
@@ -701,14 +684,23 @@ export function AdminBranchesPage() {
         />
       </Card>
 
+      <Card>
+        <DirectoryDisclosure title="Filial holati va arxivlash qoidalari">
+          <p className="text-[13px] text-mz-text-muted">
+            Bu ekrandagi holat o&apos;zgarishlari mijoz saytida va Telegram
+            botda <span className="font-semibold text-mz-text">darhol</span>{" "}
+            ko&apos;rinadi. Ishlatilgan filiallar arxivlanadi va tarixi
+            saqlanadi; faqat butunlay bo&apos;sh filialni permanent
+            o&apos;chirish mumkin.
+          </p>
+        </DirectoryDisclosure>
+      </Card>
+
       {/* Ish vaqtini bir ko'rishda taqqoslash uchun jadval. */}
       {branches.length > 0 ? (
         <Card>
-          <CardHeader
-            description="Barcha filiallarning haftalik jadvali"
-            title="Ish vaqti"
-          />
-          <CardBody className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <DirectoryDisclosure title="Haftalik ish vaqti">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {branches.map((branch) => (
               <div
                 className="rounded-mz-control border border-mz-border p-3"
@@ -748,7 +740,8 @@ export function AdminBranchesPage() {
                 </dl>
               </div>
             ))}
-          </CardBody>
+          </div>
+          </DirectoryDisclosure>
         </Card>
       ) : null}
 

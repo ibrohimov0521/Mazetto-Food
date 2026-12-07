@@ -41,8 +41,10 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 1280, height: 800 },
     { width: 768, height: 900 },
+    { width: 390, height: 844 },
     { width: 360, height: 780 },
     { width: 320, height: 700 },
   ]) {
@@ -53,6 +55,8 @@ try {
         JSON.stringify({
           user: {
             id: "qa-admin",
+            branchId: "qa-branch",
+            employeeId: "qa-employee",
             email: "qa@local.preview",
             roles: ["SUPER_ADMIN"],
             permissions: ["*"],
@@ -94,6 +98,7 @@ try {
         shellRight: shellRect?.right,
         headerRight: header?.getBoundingClientRect().right,
         ticketWidth: ticketRect?.width,
+        firstActionBottom: actionRect?.bottom,
         actionInside:
           Boolean(ticketRect && actionRect) &&
           actionRect.left >= ticketRect.left &&
@@ -121,37 +126,17 @@ try {
       "Header does not fill viewport",
     );
     assert.ok(metrics.actionInside, "Order action leaves its card");
+    assert.ok(metrics.firstActionBottom <= viewport.height, "The first kitchen action must fit above the fold");
     assert.equal(metrics.brandVisible, viewport.width < 768);
     assert.equal(metrics.logoVisible, viewport.width >= 768);
 
-    if (viewport.width >= 1200) {
-      const cardPositions = await page
-        .locator('section[aria-label="Yangi"] article')
-        .evaluateAll((cards) =>
-          cards.slice(0, 2).map((card) => card.getBoundingClientRect().left),
-        );
-      if (viewport.width >= 1500) {
-        const lanePositions = await page
-          .locator('section[aria-label="Yangi"] article')
-          .evaluateAll((cards) => [
-            ...new Set(
-              cards.map((card) => card.parentElement?.getBoundingClientRect().left).filter(Number.isFinite),
-            ),
-          ]);
-        assert.equal(lanePositions.length, 2, "Expected two visible lanes");
-        assert.notEqual(
-          lanePositions[0],
-          lanePositions[1],
-          "Orders are not in two columns",
-        );
-      } else {
-        assert.equal(
-          cardPositions[0],
-          cardPositions[1],
-          "Orders are too narrow",
-        );
-      }
-    }
+    assert.ok(metrics.ticketWidth >= 248, `Ticket is too narrow at ${viewport.width}: ${JSON.stringify(metrics)}`);
+    const firstTickets = await page
+      .locator('section[aria-label="Yangi"] article')
+      .evaluateAll((cards) =>
+        cards.slice(0, 3).map((card) => card.querySelector("h3")?.textContent.trim()),
+      );
+    assert.deepEqual(firstTickets, ["#301", "#302", "#303"]);
 
     if (viewport.width === 1600) {
       await page.getByRole("button", { name: "Menyuni yig'ish" }).click();
@@ -195,13 +180,15 @@ try {
   }
 
   for (const route of [
-    { path: "/courier", title: "Yetkazib berishlar" },
+    { path: "/courier", title: "Yetkazib berishlar", alert: "Yetkazish navbatida xato" },
     { path: "/waiter", title: "Zal va buyurtmalar" },
-    { path: "/shift", title: "Kassa" },
+    { path: "/shift", title: "Kassa", alert: "Kassa ma’lumotida xato" },
   ]) {
     for (const viewport of [
-      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
       { width: 360, height: 780 },
+      { width: 320, height: 700 },
     ]) {
       const page = await browser.newPage({ viewport });
       await page.addInitScript(() => {
@@ -210,6 +197,8 @@ try {
           JSON.stringify({
             user: {
               id: "qa-admin",
+              branchId: "qa-branch",
+              employeeId: "qa-employee",
               email: "qa@local.preview",
               roles: ["SUPER_ADMIN"],
               permissions: ["*"],
@@ -239,6 +228,16 @@ try {
         .getByRole("heading", { name: route.title, exact: true })
         .first()
         .waitFor();
+      if (route.alert) {
+        const alert = page.getByRole("alert").filter({ hasText: route.alert });
+        await alert.waitFor();
+        const summary = alert.locator("xpath=ancestor::summary");
+        const detail = summary.locator("xpath=..").getByText("QA API unavailable");
+        assert.equal(await detail.isVisible(), false);
+        await summary.click();
+        await detail.waitFor();
+        await summary.click();
+      }
       const metrics = await page.evaluate(() => {
         const shell = document.querySelector("main");
         return {

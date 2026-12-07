@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectoryDisclosure } from "./directory-disclosure";
+
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
@@ -11,7 +13,7 @@ import {
 } from "../../lib/order-display";
 import { Badge } from "../admin-ui/badge";
 import { Button } from "../admin-ui/button";
-import { Card, CardBody, CardHeader } from "../admin-ui/card";
+import { Card, CardHeader } from "../admin-ui/card";
 import { DataTable, RowAction, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, Skeleton } from "../admin-ui/feedback";
 import { FilterBar, FormField, Select, TextInput } from "../admin-ui/form";
@@ -149,10 +151,11 @@ export function AdminCustomersPage() {
       render: (customer) => (
         <div className="min-w-0">
           <p className="truncate font-semibold text-mz-text">{customer.name}</p>
+          <p className="truncate text-xs text-mz-text-muted md:hidden">
+            {maskPhone(customer.phone)} · {customer.telegramUserId ? "Telegram" : "Sayt"} · {customer._count?.customerOrders ?? 0} ta
+          </p>
           {customer.email ? (
-            <p className="truncate text-[13px] text-mz-text-muted">
-              {customer.email}
-            </p>
+            <p className="hidden truncate text-[13px] text-mz-text-muted md:block">{customer.email}</p>
           ) : null}
         </div>
       ),
@@ -160,6 +163,7 @@ export function AdminCustomersPage() {
     {
       key: "phone",
       header: "Telefon",
+      hideOnMobile: true,
       render: (customer) => {
         const isRevealed = revealedIds.has(customer.id);
 
@@ -191,6 +195,7 @@ export function AdminCustomersPage() {
     {
       key: "channel",
       header: "Kanal",
+      hideOnMobile: true,
       render: (customer) =>
         customer.telegramUserId ? (
           <Badge tone="info">Telegram</Badge>
@@ -201,6 +206,7 @@ export function AdminCustomersPage() {
     {
       key: "orders",
       header: "Buyurtma",
+      hideOnMobile: true,
       align: "right",
       render: (customer) => `${customer._count?.customerOrders ?? 0} ta`,
     },
@@ -246,41 +252,6 @@ export function AdminCustomersPage() {
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
 
-      {stats ? (
-        <StatGrid>
-          <InfoBox
-            description="Butun baza bo'yicha"
-            icon="users"
-            label="Jami mijoz"
-            tone="brand"
-            value={`${stats.customers} ta`}
-          />
-          <InfoBox
-            description="Butun baza bo'yicha"
-            icon="globe"
-            label="Online buyurtmalar"
-            value={`${stats.onlineOrders} ta`}
-          />
-          <InfoBox
-            description="To'lanmagan bonus qoldig'i"
-            icon="wallet"
-            label="Bonus majburiyati"
-            tone="warning"
-            value={formatMoney(stats.bonusLiability)}
-          />
-          <InfoBox
-            /*
-             * Bu son FAQAT joriy sahifadan hisoblanadi — serverda kanal
-             * bo'yicha sanoq yo'q. Tavsif buni ochiq aytadi.
-             */
-            description="Faqat shu sahifadagi yozuvlar"
-            icon="send"
-            label="Telegram orqali"
-            value={`${customers.filter((customer) => customer.telegramUserId).length} ta`}
-          />
-        </StatGrid>
-      ) : null}
-
       <Card>
         <CardHeader
           actions={canDelete && selectedIds.length ? (
@@ -288,15 +259,13 @@ export function AdminCustomersPage() {
               {selectedIds.length} ta o&apos;chirish
             </Button>
           ) : undefined}
-          description="Mijoz yozuvlari tahrirlanmaydi. Buyurtma tarixi bor mijozlar faqat anonimlashtirish yoki biznes siyosati orqali boshqariladi."
           title="Mijozlar bazasi"
         />
 
         <FilterBar>
-          <div className="min-w-52 flex-1">
+          <div className="min-w-0 flex-1 basis-full md:basis-auto">
             <FormField
-              hint="Qidiruv faqat shu sahifadagi 50 yozuv ichida ishlaydi"
-              label="Qidirish"
+              label="Shu sahifada qidirish"
             >
               {(props) => (
                 <TextInput
@@ -308,7 +277,11 @@ export function AdminCustomersPage() {
               )}
             </FormField>
           </div>
-          <div className="w-full sm:w-48">
+          <DirectoryDisclosure
+            className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
+            title={channel ? "Kanal filtri · faol" : "Kanal filtri"}
+          >
+          <div className="min-w-0">
             <FormField label="Kanal">
               {(props) => (
                 <Select
@@ -323,6 +296,7 @@ export function AdminCustomersPage() {
               )}
             </FormField>
           </div>
+          </DirectoryDisclosure>
           {hasFilters ? (
             <Button
               onClick={() => {
@@ -375,6 +349,43 @@ export function AdminCustomersPage() {
         />
       </Card>
 
+      {stats ? (
+        <DirectoryDisclosure className="rounded-mz-control border border-mz-border" title="Mijozlar statistikasi">
+          <StatGrid>
+            <InfoBox
+              description="Butun baza bo'yicha"
+              icon="users"
+              label="Jami mijoz"
+              tone="brand"
+              value={`${stats.customers} ta`}
+            />
+            <InfoBox
+              description="Butun baza bo'yicha"
+              icon="globe"
+              label="Online buyurtmalar"
+              value={`${stats.onlineOrders} ta`}
+            />
+            <InfoBox
+              description="To'lanmagan bonus qoldig'i"
+              icon="wallet"
+              label="Bonus majburiyati"
+              tone="warning"
+              value={formatMoney(stats.bonusLiability)}
+            />
+            <InfoBox
+              /*
+               * Bu son FAQAT joriy sahifadan hisoblanadi — serverda kanal
+               * bo'yicha sanoq yo'q. Tavsif buni ochiq aytadi.
+               */
+              description="Faqat shu sahifadagi yozuvlar"
+              icon="send"
+              label="Telegram orqali"
+              value={`${customers.filter((customer) => customer.telegramUserId).length} ta`}
+            />
+          </StatGrid>
+        </DirectoryDisclosure>
+      ) : null}
+
       <Modal
         description="Faqat ko'rish. Bu ma'lumotni admin panelidan o'zgartirib bo'lmaydi."
         isOpen={detail !== null}
@@ -416,13 +427,13 @@ export function AdminCustomersPage() {
       </Modal>
 
       <Card>
-        <CardBody>
+        <DirectoryDisclosure title="Telefon maxfiyligi">
           <p className="text-[13px] text-mz-text-muted">
             Telefon raqamlari ataylab yashirilgan holda ko&apos;rsatiladi.
             Raqamni ochish — ongli harakat va u shaxsiy ma&apos;lumot
             hisoblanadi.
           </p>
-        </CardBody>
+        </DirectoryDisclosure>
       </Card>
     </div>
   );

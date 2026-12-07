@@ -1069,9 +1069,47 @@ export class OrdersService {
     return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
 
-  async getOrder(id: string, user: AuthenticatedUser) {
-    const order = await this.findOrderByIdForActor(id, user, this.prisma);
-    return order;
+  async getOrder(id: string, user: AuthenticatedUser, includeOperations = false) {
+    const { order, tenantId } = await this.findScopedOrder(id, user, this.prisma);
+    if (!includeOperations) return order;
+
+    const features: TenantFeatureCode[] = [];
+    if (hasPermission(user, PERMISSIONS.KITCHEN_VIEW)) features.push("KITCHEN_DISPLAY");
+    if (order.type === OrderType.DELIVERY && hasPermission(user, PERMISSIONS.COURIER_MANAGE)) {
+      features.push("DELIVERY");
+    }
+    const enabled = features.length
+      ? new Set((await this.prisma.tenantFeature.findMany({
+          where: { tenantId, code: { in: features }, isEnabled: true },
+          select: { code: true },
+        })).map(({ code }) => code))
+      : new Set<TenantFeatureCode>();
+
+    const [kitchenTickets, courier] = await Promise.all([
+      enabled.has("KITCHEN_DISPLAY")
+        ? this.prisma.kitchenTicket.findMany({
+            where: { orderId: order.id },
+            orderBy: { revisionNumber: "asc" },
+            select: { id: true, ticketNumber: true, status: true },
+          })
+        : undefined,
+      enabled.has("DELIVERY")
+        ? order.servedById
+          ? this.prisma.employee.findFirst({
+              where: { id: order.servedById, branch: { tenantId, id: order.branchId } },
+              select: { firstName: true, lastName: true },
+            }).then((assignee) => assignee ?? undefined)
+          : null
+        : undefined,
+    ]);
+
+    return {
+      ...order,
+      operations: {
+        ...(kitchenTickets !== undefined ? { kitchenTickets } : {}),
+        ...(courier !== undefined ? { courier } : {}),
+      },
+    };
   }
 
   async getTimeline(id: string, user: AuthenticatedUser) {
@@ -2322,6 +2360,15 @@ export class OrdersService {
     user: AuthenticatedUser,
     client: TransactionClient | PrismaService,
   ) {
+    const { order } = await this.findScopedOrder(id, user, client);
+    return order;
+  }
+
+  private async findScopedOrder(
+    id: string,
+    user: AuthenticatedUser,
+    client: TransactionClient | PrismaService,
+  ) {
     const tenantId = await resolveRestaurantTenantId(client, user);
     const branchId = resolveBranchScope(user);
     const order = await client.order.findFirst({
@@ -2337,7 +2384,7 @@ export class OrdersService {
       throw new NotFoundException("Order not found");
     }
 
-    return order;
+    return { order, tenantId };
   }
 
   private async findOrderById(

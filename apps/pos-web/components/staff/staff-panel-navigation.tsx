@@ -9,7 +9,7 @@ import {
   History,
   ShoppingBasket,
 } from "lucide-react";
-import { hasPermission, type AuthUser } from "../../lib/auth";
+import { canAccessStaffWorkspace, type AuthUser } from "../../lib/auth";
 import styles from "./staff.module.css";
 
 export function CashierWorkspaceNavigation({
@@ -21,21 +21,20 @@ export function CashierWorkspaceNavigation({
 }) {
   const pathname = usePathname();
   const entries = [
-    hasPermission(user, "POS_USE")
+    canAccessStaffWorkspace(user, "/pos")
       ? { href: "/pos", label: "Kassa", icon: ShoppingBasket }
       : null,
-    hasPermission(user, "PAYMENT_CREATE")
+    canAccessStaffWorkspace(user, "/pos/payment")
       ? {
           href: "/pos/payment",
           label: "To'lov navbati",
           icon: Banknote,
         }
       : null,
-    hasPermission(user, "SHIFT_VIEW_OWN") ||
-    hasPermission(user, "SHIFT_VIEW_BRANCH")
+    canAccessStaffWorkspace(user, "/pos/history")
       ? { href: "/pos/history", label: "Tarix", icon: History }
       : null,
-    hasPermission(user, "SHIFT_VIEW_OWN")
+    canAccessStaffWorkspace(user, "/shift")
       ? { href: "/shift", label: "Smena", icon: Clock3 }
       : null,
   ].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
@@ -43,7 +42,7 @@ export function CashierWorkspaceNavigation({
   if (!entries.length) return null;
 
   return (
-    <nav aria-label="Kassa bo'limlari" className={styles.panelNavigation}>
+    <nav aria-label="Kassa bo'limlari" className={styles.panelNavigation} data-desktop-subnav>
       <section className={styles.panelGroup}>
         <p className={styles.panelGroupLabel}>Kassa</p>
         <div className={styles.panelGroupItems}>
@@ -85,7 +84,7 @@ export function KitchenWorkspaceNavigation({
   ];
 
   return (
-    <nav aria-label="Oshxona bo'limlari" className={styles.panelNavigation}>
+    <nav aria-label="Oshxona bo'limlari" className={styles.panelNavigation} data-desktop-subnav>
       <section className={styles.panelGroup}>
         <p className={styles.panelGroupLabel}>Oshxona</p>
         <div className={styles.panelGroupItems}>

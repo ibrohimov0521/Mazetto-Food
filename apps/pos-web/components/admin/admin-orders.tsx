@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -32,7 +33,6 @@ import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import {
   Checkbox,
-  FilterBar,
   FormField,
   Select,
   Textarea,
@@ -41,6 +41,14 @@ import {
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
 import { useToast } from "../admin-ui/toast";
+import {
+  courierStage,
+  kitchenTicketStatus,
+  orderDocumentLabel,
+  orderListHref,
+  type KitchenTicketStatus,
+} from "./order-operations";
+import { receiptPrintState, type ReceiptPrintJobStatus } from "./receipt-print-state";
 
 /*
  * Admin buyurtmalar moduli.
@@ -126,16 +134,16 @@ type AllowedOrderActions = {
 /*
  * Chek ishoratlari. `orderInclude()` (backend) `receipts` ni MAZMUNSIZ
  * qaytaradi — faqat id, raqam va chop etilgani. Shuning uchun bu yerda
- * chekni ko'rsatib bo'lmaydi, unga HAVOLA qo'yiladi: `/pos/receipt/:id`
- * sahifasi allaqachon bor va `GET /receipts/:id` ni o'qiydi.
+ * chekni ko‘rsatib bo‘lmaydi, unga admin ichidagi ko‘rish havolasi qo‘yiladi.
  */
 type OrderReceipt = {
   id: string;
   receiptNumber: string;
+  documentType?: string;
   printed: boolean;
   printedAt?: string | null;
   createdAt?: string;
-  printJobs?: { status: "PENDING" | "PROCESSING" | "PRINTED" | "SUBMITTED" | "DEAD_LETTER" | "CANCELLED"; submittedAt?: string | null }[];
+  printJobs?: { status: ReceiptPrintJobStatus; submittedAt?: string | null }[];
 };
 
 type BulkOrderStatusResult = {
@@ -175,6 +183,10 @@ export type AdminOrder = {
   items?: OrderItem[];
   payments?: OrderPayment[];
   receipts?: OrderReceipt[];
+  operations?: {
+    kitchenTickets?: { id: string; ticketNumber: string; status: KitchenTicketStatus }[];
+    courier?: { firstName: string; lastName: string | null } | null;
+  };
   statusHistory?: OrderStatusHistory[];
 };
 
@@ -263,6 +275,7 @@ export function AdminOrdersPage() {
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState(() =>
     queryOrderStatus(searchParams.get("status")),
@@ -324,12 +337,14 @@ export function AdminOrdersPage() {
   }, [showBranchFilter]);
 
   useEffect(() => {
+    const term = search.trim();
+    if (term === appliedSearch) return;
     const timer = window.setTimeout(() => {
-      setAppliedSearch(search.trim());
+      setAppliedSearch(term);
       setOffset(0);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [appliedSearch, search]);
 
   useEffect(() => {
     const nextStatusGroup = queryStatusGroup(searchParams.get("statusGroup"));
@@ -593,7 +608,25 @@ export function AdminOrdersPage() {
   }
 
   const statusFilterValue = statusGroup ? `group:${statusGroup}` : status;
+  const activeFilters = [statusFilterValue, type, paymentStatus, branchId, from, to]
+    .filter(Boolean).length;
+  function clearFilters() {
+    setStatusGroup("");
+    setStatus("");
+    setType("");
+    setPaymentStatus("");
+    setBranchId("");
+    setFrom("");
+    setTo("");
+    setOffset(0);
+  }
 
+  const detailsHref = (id: string) => {
+    const base = `/admin/orders/${encodeURIComponent(id)}`;
+    return filterQuery
+      ? `${base}?${new URLSearchParams({ filters: filterQuery })}`
+      : base;
+  };
   const columns: DataTableColumn<AdminOrder>[] = [
     {
       key: "select",
@@ -612,12 +645,21 @@ export function AdminOrdersPage() {
       primary: true,
       render: (order) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold text-mz-text">
+          <Link
+            className="block w-fit max-w-full truncate rounded-sm font-semibold text-mz-info hover:underline focus-visible:outline-2"
+            href={detailsHref(order.id)}
+            prefetch={false}
+          >
             {order.displayOrderNumber ?? order.orderNumber}
+          </Link>
+          <p className="truncate text-xs text-mz-text-muted">
+            {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"}
           </p>
           <p className="truncate text-xs text-mz-text-muted">
-            {formatDateTime(order.createdAt)} ·{" "}
-            {orderSourceLabels[order.source]} · {order.orderNumber}
+            {formatDateTime(order.createdAt)}
+            {order.displayOrderNumber && order.displayOrderNumber !== order.orderNumber
+              ? ` · ${order.orderNumber}`
+              : null}
           </p>
         </div>
       ),
@@ -676,7 +718,7 @@ export function AdminOrdersPage() {
       align: "right",
       render: (order) => (
         <ButtonLink
-          href={`/admin/orders/${order.id}`}
+          href={detailsHref(order.id)}
           size="sm"
           variant="ghost"
         >
@@ -687,47 +729,55 @@ export function AdminOrdersPage() {
   ];
 
   return (
-    <div className="grid gap-5">
-      <div className="flex justify-end">
-        <StaffSync
-          updatedAt={realtimeUpdatedAt}
-          connectionState={realtimeState}
-          error={Boolean(loadError)}
-          refreshing={isLoading}
-          onRefresh={() => void load()}
-        />
-      </div>
+    <div className="grid min-w-0 gap-3 sm:gap-5">
       {error ? (
         <ErrorState message={error} onRetry={() => void load()} />
       ) : null}
 
       <Card>
-        {/*
-         * Filtrlarda KO'RINADIGAN yorliq bor.
-         *
-         * Ilgari bu yerda faqat `aria-label` va `placeholder` turardi:
-         * matn terilgach placeholder yo'qoladi va maydonning nima ekani
-         * bilinmasdi, ikkita sana maydoni esa bir-biridan farq qilmasdi.
-         */}
-        <FilterBar>
-          <div className="min-w-56 flex-1">
-            <FormField label="Qidirish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Raqam, ism, telefon, manzil yoki taom"
-                  value={search}
-                />
-              )}
-            </FormField>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2 px-3 py-2 sm:px-4 md:grid-cols-[minmax(0,1fr)_auto]">
+          <FormField label="Buyurtmani topish">
+            {(props) => (
+              <TextInput
+                {...props}
+                className="min-h-11"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Raqam yoki ism"
+                type="search"
+                value={search}
+              />
+            )}
+          </FormField>
+          <Button
+            aria-controls="admin-order-filters"
+            aria-expanded={filtersOpen}
+            className="min-h-11 md:hidden"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            variant="ghost"
+          >
+            Filtr{activeFilters ? ` (${activeFilters})` : ""}
+          </Button>
+          <div className="flex justify-end [&_button]:min-h-11! [&_button]:min-w-11!">
+            <StaffSync
+              updatedAt={realtimeUpdatedAt}
+              connectionState={realtimeState}
+              error={Boolean(loadError)}
+              refreshing={isLoading}
+              onRefresh={() => void load()}
+            />
           </div>
+        </div>
 
-          <div className="w-40">
+        <div
+          className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 items-end gap-2 border-t border-mz-border px-3 py-2 sm:grid-cols-3 sm:px-4 md:grid lg:grid-cols-4 xl:grid-cols-6`}
+          id="admin-order-filters"
+        >
+          <div className="min-w-0">
             <FormField label="Sanadan">
               {(props) => (
                 <TextInput
                   {...props}
+                  className="min-h-11 min-w-0"
                   max={to || undefined}
                   onChange={(event) =>
                     changeFilter(() => setFrom(event.target.value))
@@ -739,11 +789,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-40">
+          <div className="min-w-0">
             <FormField label="Sanagacha">
               {(props) => (
                 <TextInput
                   {...props}
+                  className="min-h-11 min-w-0"
                   min={from || undefined}
                   onChange={(event) =>
                     changeFilter(() => setTo(event.target.value))
@@ -755,11 +806,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-44">
+          <div className="min-w-0">
             <FormField label="Holat">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() => {
                       const value = event.target.value;
@@ -792,11 +844,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-40">
+          <div className="min-w-0">
             <FormField label="Tur">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() =>
                       setType(queryOrderType(event.target.value)),
@@ -815,11 +868,12 @@ export function AdminOrdersPage() {
             </FormField>
           </div>
 
-          <div className="w-44">
+          <div className="min-w-0">
             <FormField label="To'lov holati">
               {(props) => (
                 <Select
                   {...props}
+                  className="min-h-11 min-w-0"
                   onChange={(event) =>
                     changeFilter(() =>
                       setPaymentStatus(queryPaymentStatus(event.target.value)),
@@ -843,11 +897,12 @@ export function AdminOrdersPage() {
            * Branch-scoped rol boshqa filialga o'ta olmaydi (RBAC core_rules).
            */}
           {showBranchFilter ? (
-            <div className="w-56">
+            <div className="min-w-0">
               <FormField label="Filial">
                 {(props) => (
                   <Select
                     {...props}
+                    className="min-h-11 min-w-0"
                     onChange={(event) =>
                       changeFilter(() => setBranchId(event.target.value))
                     }
@@ -864,13 +919,18 @@ export function AdminOrdersPage() {
               </FormField>
             </div>
           ) : null}
-        </FilterBar>
+          {activeFilters > 0 ? (
+            <Button className="min-h-11 justify-self-start" onClick={clearFilters} size="sm" variant="ghost">
+              Filtrni tozalash
+            </Button>
+          ) : null}
+        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mz-border px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-mz-border px-2 sm:px-4">
           <Checkbox
             checked={allSelectableChecked}
             disabled={!selectableOrders.length || isLoading}
-            label="Joriy sahifadagi barcha buyurtmalar"
+            label="Sahifadagilarni tanlash"
             onChange={(checked) => toggleCurrentPage(checked)}
           />
           {bulkResult ? (
@@ -938,15 +998,55 @@ export function AdminOrdersPage() {
           </div>
         ) : null}
 
-        <DataTable
-          caption="Buyurtmalar ro'yxati"
-          columns={columns}
-          emptyDescription="Filtrni o'zgartirib ko'ring yoki boshqa sahifaga o'ting."
-          emptyTitle="Buyurtma topilmadi"
-          getRowKey={(order) => order.id}
-          isLoading={isLoading}
-          rows={orders}
-        />
+        <div className="border-t border-mz-border md:hidden">
+          {isLoading ? <SkeletonRows rows={3} /> : orders.length === 0 ? (
+            <p className="px-3 py-5 text-sm text-mz-text-muted">Buyurtma topilmadi. Filtrlarni tekshiring.</p>
+          ) : (
+            <ul aria-label="Buyurtmalar ro‘yxati" className="divide-y divide-mz-border">
+              {orders.map((order) => (
+                <li className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center pr-3" key={order.id}>
+                  <SelectRowCheckbox
+                    checked={selectedOrderIds.has(order.id)}
+                    label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
+                    onChange={(checked) => toggleSelected(order.id, checked)}
+                  />
+                  <Link
+                    aria-labelledby={`mobile-order-number-${order.id}`}
+                    className="grid min-h-11 min-w-0 gap-1 rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-mz-accent"
+                    href={detailsHref(order.id)}
+                    prefetch={false}
+                  >
+                    <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="min-w-0 break-words font-bold text-mz-info" id={`mobile-order-number-${order.id}`}>
+                        {order.displayOrderNumber ?? order.orderNumber}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums text-mz-text">{formatMoney(order.total)}</span>
+                    </span>
+                    <span className="min-w-0 break-words text-[13px] leading-tight text-mz-text-muted">
+                      {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"} · {formatDateTime(order.createdAt)}
+                      {order.customerName ? ` · ${order.customerName}` : ""}
+                    </span>
+                    <span className="flex flex-wrap gap-1">
+                      <Badge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status, order.type)}</Badge>
+                      <Badge tone={paymentStatusTone(order.paymentStatus)}>{paymentStatusLabels[order.paymentStatus]}</Badge>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="hidden md:block">
+          <DataTable
+            caption="Buyurtmalar ro'yxati"
+            columns={columns}
+            emptyDescription="Filtrni o'zgartirib ko'ring yoki boshqa sahifaga o'ting."
+            emptyTitle="Buyurtma topilmadi"
+            getRowKey={(order) => order.id}
+            isLoading={isLoading}
+            rows={orders}
+          />
+        </div>
 
         {/*
          * Backend jami sonni qaytarmaydi, shuning uchun sahifa raqamlari emas,
@@ -1116,7 +1216,10 @@ function SelectRowCheckbox({
   );
 }
 
-export function AdminOrderDetail({ orderId }: { orderId: string }) {
+export function AdminOrderDetail({ orderId, filters = "" }: {
+  orderId: string;
+  filters?: string;
+}) {
   const { user, session } = useAuth();
   const { showToast } = useToast();
   const [order, setOrder] = useState<AdminOrder | null>(null);
@@ -1124,6 +1227,9 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
   const [domainActions, setDomainActions] =
     useState<AllowedOrderActions | null>(null);
   const [error, setError] = useState("");
+  const [timelineUnavailable, setTimelineUnavailable] = useState(false);
+  const [isActionsLoading, setIsActionsLoading] = useState(true);
+  const loadVersion = useRef(0);
   const [isLoading, setIsLoading] = useState(true);
   const [realtimeUpdatedAt, setRealtimeUpdatedAt] = useState<Date | null>(null);
   const [statusReason, setStatusReason] = useState("");
@@ -1134,24 +1240,42 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
   );
 
   const load = useCallback(async (): Promise<boolean> => {
+    const version = ++loadVersion.current;
     setIsLoading(true);
     setError("");
+    setDomainActions(null);
+    setIsActionsLoading(true);
+    setTimelineUnavailable(false);
+    const target = `/orders/${encodeURIComponent(orderId)}`;
+    const timelineRequest = apiFetch<OrderEventEntry[]>(`${target}/timeline`)
+      .then((value) => ({ value, failed: false }), () => ({ value: [], failed: true }));
+    const actionsRequest = apiFetch<AllowedOrderActions>(`${target}/allowed-actions`)
+      .catch(() => null);
 
     try {
-      const [nextOrder, nextEvents, nextActions] = await Promise.all([
-        apiFetch<AdminOrder>(`/orders/${orderId}`),
-        apiFetch<OrderEventEntry[]>(`/orders/${orderId}/timeline`),
-        apiFetch<AllowedOrderActions>(`/orders/${orderId}/allowed-actions`),
-      ]);
+      const nextOrder = await apiFetch<AdminOrder>(`${target}?view=operations`);
+      if (version !== loadVersion.current) return false;
       setOrder(nextOrder);
-      setEvents(nextEvents);
-      setDomainActions(nextActions);
+
+      // History/actions are supplementary and cannot delay the operational view.
+      void timelineRequest.then(({ value, failed }) => {
+        if (version !== loadVersion.current) return;
+        setEvents(value);
+        setTimelineUnavailable(failed);
+      });
+      void actionsRequest.then((actions) => {
+        if (version !== loadVersion.current) return;
+        setDomainActions(actions);
+        setIsActionsLoading(false);
+      });
       return true;
     } catch (caught) {
-      if (caught instanceof SessionExpiredError) {
+      if (version !== loadVersion.current || caught instanceof SessionExpiredError) {
         return false;
       }
 
+      setDomainActions(null);
+      setIsActionsLoading(false);
       setError(
         caught instanceof Error
           ? caught.message
@@ -1159,7 +1283,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
       );
       return false;
     } finally {
-      setIsLoading(false);
+      if (version === loadVersion.current) setIsLoading(false);
     }
   }, [orderId]);
 
@@ -1176,10 +1300,13 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
 
   useEffect(() => {
     void load();
+    return () => {
+      loadVersion.current += 1;
+    };
   }, [load]);
 
   async function changeStatus(): Promise<void> {
-    if (!pendingStatus) {
+    if (!pendingStatus || !domainActions || isLoading) {
       return;
     }
 
@@ -1262,11 +1389,11 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
     }
   }
 
-  if (isLoading) {
+  if (isLoading && order?.id !== orderId) {
     return <SkeletonRows rows={8} />;
   }
 
-  if (error || !order) {
+  if (!order || order.id !== orderId) {
     return (
       <ErrorState
         message={error || "Buyurtma topilmadi."}
@@ -1275,19 +1402,14 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
     );
   }
 
-  const statusBlockReason = hasPermission(user, "ORDER_SEND_KITCHEN")
-    ? null
-    : "Sizda buyurtma holatini o'zgartirish ruxsati yo'q.";
+  const statusBlockReason = isActionsLoading
+    ? "Amallar tekshirilmoqda."
+    : !domainActions
+      ? "Amallar mavjudligi tasdiqlanmadi. Sahifani yangilang."
+      : null;
   const allowedStatuses = (
     Object.keys(orderStatusLabels) as OrderStatus[]
   ).filter((status) => status !== order.status);
-  /*
-   * Chek FAQAT to'langan buyurtmada yaratiladi (`receipts` bo'sh bo'lsa
-   * chek ham yo'q). `GET /receipts/:id` `RECEIPT_VIEW` talab qiladi,
-   * shuning uchun ruxsati yo'q foydalanuvchiga havola KO'RSATILMAYDI —
-   * u bosib 403 olmasin.
-   */
-  const receipt = order.receipts?.[0] ?? null;
   const canSeeReceipt = hasPermission(user, "RECEIPT_VIEW");
 
   const itemColumns: DataTableColumn<OrderItem>[] = [
@@ -1334,7 +1456,10 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
 
   return (
     <div className="grid gap-5">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ButtonLink href={orderListHref(filters)} size="sm" variant="ghost">
+          ← Buyurtmalar ro‘yxatiga
+        </ButtonLink>
         <StaffSync
           updatedAt={realtimeUpdatedAt}
           connectionState={realtimeState}
@@ -1343,6 +1468,13 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
           onRefresh={() => void load()}
         />
       </div>
+
+      {error ? (
+        <ErrorState
+          message={`Oxirgi yuklangan ma’lumot ko‘rsatilmoqda. ${error}`}
+          onRetry={() => void load()}
+        />
+      ) : null}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid gap-5">
@@ -1355,64 +1487,19 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                   : order.orderNumber
               }
             />
-            <CardBody className="flex flex-wrap gap-2">
-              <Badge tone={orderStatusTone(order.status)} withDot>
-                {orderStatusLabel(order.status, order.type)}
-              </Badge>
-              <Badge tone={paymentStatusTone(order.paymentStatus)}>
-                {paymentStatusLabels[order.paymentStatus]}
-              </Badge>
-              {order.table ? (
-                <Badge tone="neutral">{order.table.name}</Badge>
-              ) : null}
-              {order.branch ? (
-                <Badge tone="neutral">{order.branch.name}</Badge>
-              ) : null}
-              <Badge tone="neutral">v{order.version}</Badge>
+            <CardBody className="grid gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={orderStatusTone(order.status)} withDot>
+                  {orderStatusLabel(order.status, order.type)}
+                </Badge>
+                <span className="text-xs text-mz-text-muted">{formatDateTime(order.createdAt)}</span>
+                {order.table ? <Badge tone="neutral">{order.table.name}</Badge> : null}
+              </div>
+              <OrderOperationsSummary
+                canSeeReceipt={canSeeReceipt}
+                order={order}
+              />
             </CardBody>
-            {/*
-             * CHEK HAVOLASI.
-             *
-             * Ilgari detal sahifasidan chekka yo'l yo'q edi, holbuki
-             * `orderInclude()` chek ishoratlarini allaqachon qaytaradi va
-             * `/pos/receipt/:id` sahifasi (chop etish tugmasi bilan) bor.
-             * Operator chekni qayta chiqarish uchun POS ni ochishga majbur
-             * bo'lardi.
-             */}
-            {receipt ? (
-              <CardBody className="flex flex-wrap items-center gap-3 border-t border-mz-border">
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-mz-text">
-                    Chek {receipt.receiptNumber}
-                  </p>
-                  <p className="text-xs text-mz-text-muted">
-                    {receipt.printJobs?.some((job) => job.status === "PENDING" || job.status === "PROCESSING")
-                      ? "Printer navbatida"
-                      : receipt.printJobs?.some((job) => job.status === "SUBMITTED")
-                        ? "Drayver qabul qildi; qog'ozni tekshiring"
-                        : receipt.printJobs?.some((job) => job.status === "PRINTED")
-                          ? "Eski holat; qog'ozni tekshiring"
-                          : receipt.printed
-                            ? `Qo'lda belgilangan · ${formatDateTime(receipt.printedAt)}`
-                            : "Qog'oz tasdig'i yo'q"}
-                  </p>
-                </div>
-                {canSeeReceipt ? (
-                  <ButtonLink
-                    className="ml-auto"
-                    href={`/pos/receipt/${receipt.id}`}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    Chekni ochish
-                  </ButtonLink>
-                ) : (
-                  <p className="ml-auto text-xs text-mz-text-muted">
-                    Chekni ko&apos;rish uchun ruxsat yo&apos;q.
-                  </p>
-                )}
-              </CardBody>
-            ) : null}
           </Card>
 
           {hasPermission(user, "ORDER_SEND_KITCHEN") ? (
@@ -1430,6 +1517,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                   <div className="flex flex-wrap gap-2">
                     {allowedStatuses.map((status) => (
                       <Button
+                        disabled={isLoading}
                         key={status}
                         onClick={() => {
                           setPendingStatus(status);
@@ -1455,6 +1543,12 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
               rows={order.items ?? []}
             />
           </Card>
+
+          {timelineUnavailable ? (
+            <p className="text-sm text-mz-text-muted" role="status">
+              Amallar tarixi yuklanmadi. Buyurtmaning joriy ma’lumoti ko‘rsatilmoqda.
+            </p>
+          ) : null}
 
           {events.length > 0 ? (
             <Card>
@@ -1606,6 +1700,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
               Ortga
             </Button>
             <Button
+              disabled={!domainActions || isLoading}
               isLoading={isChanging}
               onClick={() => void changeStatus()}
               variant={pendingStatus === "CANCELLED" ? "danger" : "primary"}
@@ -1653,5 +1748,89 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
       <span className="text-mz-text-muted">{label}</span>
       <span className="text-right text-mz-text">{value}</span>
     </div>
+  );
+}
+
+function OrderOperationsSummary({ order, canSeeReceipt }: {
+  order: AdminOrder;
+  canSeeReceipt: boolean;
+}) {
+  const kitchen = order.operations?.kitchenTickets;
+  const courier = order.operations?.courier;
+  const delivery = courierStage(order.type, order.status);
+
+  return (
+    <dl className="grid gap-px overflow-hidden rounded-mz-control border border-mz-border bg-mz-border sm:grid-cols-2">
+      <div className="min-w-0 bg-mz-surface px-3 py-2">
+        <dt className="text-xs font-semibold text-mz-text-muted">Kanal va filial</dt>
+        <dd className="mt-1 break-words text-sm text-mz-text">
+          {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"}
+        </dd>
+      </div>
+      <div className="min-w-0 bg-mz-surface px-3 py-2">
+        <dt className="text-xs font-semibold text-mz-text-muted">Oshxona</dt>
+        <dd className="mt-1 text-sm text-mz-text">
+          {!kitchen ? "Oshxona ma’lumoti mavjud emas" : kitchen.length === 0 ? "Chipta yo‘q" : (
+            <ul className="grid gap-1.5">
+              {kitchen.map((ticket) => {
+                const status = kitchenTicketStatus(ticket.status);
+                return (
+                  <li className="flex flex-wrap items-center gap-2" key={ticket.id}>
+                    <span>{ticket.ticketNumber}</span>
+                    <Badge tone={status.tone}>{status.label}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </dd>
+      </div>
+      <div className="min-w-0 bg-mz-surface px-3 py-2">
+        <dt className="text-xs font-semibold text-mz-text-muted">Yetkazish</dt>
+        <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-mz-text">
+          <Badge tone={delivery.tone}>{delivery.label}</Badge>
+          {order.type === "DELIVERY" ? (
+            <span>
+              {courier === undefined ? "Kuryer ma’lumoti mavjud emas"
+                : courier === null ? "Kuryer biriktirilmagan"
+                  : [courier.firstName, courier.lastName].filter(Boolean).join(" ")}
+            </span>
+          ) : null}
+        </dd>
+      </div>
+      <div className="min-w-0 bg-mz-surface px-3 py-2">
+        <dt className="text-xs font-semibold text-mz-text-muted">To‘lov</dt>
+        <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-mz-text">
+          <Badge tone={paymentStatusTone(order.paymentStatus)}>
+            {paymentStatusLabels[order.paymentStatus]}
+          </Badge>
+          <span>{formatMoney(order.total)} · buyurtma summasi</span>
+        </dd>
+      </div>
+      <div className="min-w-0 bg-mz-surface px-3 py-2 sm:col-span-2">
+        <dt className="text-xs font-semibold text-mz-text-muted">Chek va chop</dt>
+        <dd className="mt-1 text-sm text-mz-text">
+          {order.receipts?.length ? (
+            <ul className="divide-y divide-mz-border">
+              {order.receipts.map((receipt) => {
+                const print = receiptPrintState(receipt);
+                return (
+                  <li className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 py-1" key={receipt.id}>
+                    <span className="break-words">{orderDocumentLabel(receipt.documentType)} {receipt.receiptNumber}</span>
+                    <Badge tone={print.tone}>{print.label}</Badge>
+                    {print.note ? <span className="text-xs text-mz-text-muted">{print.note}</span> : null}
+                    {canSeeReceipt ? (
+                      <ButtonLink aria-label={`Chekni ochish: ${receipt.receiptNumber}`} className="ml-auto" href={`/admin/receipts/${encodeURIComponent(receipt.id)}/preview`} size="sm" variant="ghost">
+                        Ochish
+                      </ButtonLink>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : order.receipts ? "Chek hali yo‘q" : "Chek ma’lumoti mavjud emas"}
+        </dd>
+      </div>
+    </dl>
   );
 }

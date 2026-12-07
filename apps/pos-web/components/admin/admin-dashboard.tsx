@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { hasPermission } from "../../lib/auth";
@@ -11,9 +12,9 @@ import { ButtonLink } from "../admin-ui/button";
 import { Card, CardBody, CardHeader } from "../admin-ui/card";
 import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { EmptyState, ErrorState, Skeleton } from "../admin-ui/feedback";
-import { FilterBar, Select } from "../admin-ui/form";
-import { ChipGroup, type TabItem } from "../admin-ui/tabs";
-import { InfoBox, StatBox, StatGrid } from "../admin-ui/stat-box";
+import { Select } from "../admin-ui/form";
+import type { TabItem } from "../admin-ui/tabs";
+import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import {
   catalogVisibilityLabel,
   paymentMethodLabel,
@@ -112,10 +113,10 @@ type Branch = {
 type CatalogProduct = { catalogVisibility?: string };
 
 type DashboardContext = {
-  branches: Branch[] | null;
   catalog: { products: number; canonical: number; categories: number } | null;
-  openOrders: { count: number; isCapped: boolean } | null;
 };
+
+type OpenOrderCount = { count: number; isCapped: boolean };
 
 /*
  * Preset'lar `/reports/sales` ning `ReportQueryDto` dan — frontend sana
@@ -131,7 +132,7 @@ const presets: TabItem[] = [
 /*
  * "Ochiq buyurtma" deb hisoblanadigan statuslar.
  *
- * NIMA UCHUN uchta alohida so'rov: `GET /orders` bitta `status` qabul qiladi
+ * NIMA UCHUN to‘rtta alohida so'rov: `GET /orders` bitta `status` qabul qiladi
  * va UMUMIY SONNI qaytarmaydi — faqat massiv. Sanoq shuning uchun sahifa
  * hajmi bilan CHEKLANGAN va yorliq buni ochiq aytadi ("100+"). To'g'ri yechim
  * backendda statuslar bo'yicha sanoq endpoint'i (hisobotda ko'rsatilgan).
@@ -165,19 +166,22 @@ export function AdminDashboard({
 
   const effectiveBranchId = canPickBranch ? branchId : "";
 
-  // --- Kontekst: filiallar, katalog, ochiq buyurtmalar (davrga bog'liq emas)
-  const context = useApiResource<DashboardContext>(
-    async () => {
-      const [branches, catalog, openOrders] = await Promise.all([
-        canViewBranches ? apiFetch<Branch[]>("/branches") : Promise.resolve(null),
-        canViewCatalog ? loadCatalogCounts() : Promise.resolve(null),
-        canViewOrders ? loadOpenOrders() : Promise.resolve(null),
-      ]);
-
-      return { branches, catalog, openOrders };
-    },
-    [canViewBranches, canViewCatalog, canViewOrders],
-    "Kontekst ma'lumotlarini yuklab bo'lmadi.",
+  const branchContext = useApiResource<Branch[] | null>(
+    () => canViewBranches ? apiFetch<Branch[]>("/branches") : Promise.resolve(null),
+    [canViewBranches],
+    "Filiallar yuklanmadi.",
+  );
+  const catalogContext = useApiResource<DashboardContext["catalog"]>(
+    () => canViewCatalog ? loadCatalogCounts() : Promise.resolve(null),
+    [canViewCatalog],
+    "Katalog ko‘rsatkichlari yuklanmadi.",
+  );
+  const openOrdersContext = useApiResource<{ branchId: string; value: OpenOrderCount } | null>(
+    async () => canViewOrders
+      ? { branchId: effectiveBranchId, value: await loadOpenOrders(effectiveBranchId) }
+      : null,
+    [canViewOrders, effectiveBranchId],
+    "Ochiq buyurtmalar yuklanmadi.",
   );
 
   // --- Bugungi operatsion holat (davrga bog'liq EMAS)
@@ -211,9 +215,11 @@ export function AdminDashboard({
     "Savdo ko'rsatkichlarini yuklab bo'lmadi.",
   );
 
-  const branches = context.data?.branches ?? null;
-  const catalog = context.data?.catalog ?? null;
-  const openOrders = context.data?.openOrders ?? null;
+  const branches = branchContext.data;
+  const catalog = catalogContext.data;
+  const openOrders = openOrdersContext.data?.branchId === effectiveBranchId
+    ? openOrdersContext.data.value
+    : null;
   const report = sales.data ?? null;
   const summary = today.data ?? null;
 
@@ -230,11 +236,12 @@ export function AdminDashboard({
     );
   }, [branches, effectiveBranchId]);
 
+  const linksPreset = report ? preset : "today";
   const orderLinks = useMemo(
     () => ({
-      all: ordersHref({ preset, branchId: effectiveBranchId }),
+      all: ordersHref({ preset: linksPreset, branchId: effectiveBranchId }),
       paid: ordersHref({
-        preset,
+        preset: linksPreset,
         branchId: effectiveBranchId,
         statusGroup: "paid",
       }),
@@ -243,7 +250,7 @@ export function AdminDashboard({
         statusGroup: "open",
       }),
     }),
-    [effectiveBranchId, preset],
+    [effectiveBranchId, linksPreset],
   );
 
   const openShifts = useMemo(
@@ -252,13 +259,13 @@ export function AdminDashboard({
     [report],
   );
 
-  const isLoading = today.isLoading || sales.isLoading || context.isLoading;
+  const isLoading = today.isLoading || sales.isLoading;
   /*
    * Davr yoki filial almashganda FILTR QATORI joyida qolishi shart — aks
    * holda foydalanuvchi yuklanish paytida boshqaruvni yo'qotadi va tanlovini
    * o'zgartira olmaydi. Shuning uchun to'liq skelet faqat BIRINCHI yuklashda.
    */
-  const hasLoadedOnce = Boolean(today.data || sales.data || context.data);
+  const hasLoadedOnce = Boolean(today.data || sales.data);
   const isInitialLoading = isLoading && !hasLoadedOnce;
 
   /*
@@ -269,37 +276,41 @@ export function AdminDashboard({
   const failures = [
     today.error ? { message: today.error, retry: today.reload } : null,
     sales.error ? { message: sales.error, retry: sales.reload } : null,
-    context.error ? { message: context.error, retry: context.reload } : null,
+    branchContext.error ? { message: branchContext.error, retry: branchContext.reload } : null,
+    catalogContext.error ? { message: catalogContext.error, retry: catalogContext.reload } : null,
+    openOrdersContext.error ? { message: openOrdersContext.error, retry: openOrdersContext.reload } : null,
   ].filter((item): item is { message: string; retry: () => void } =>
     Boolean(item),
   );
 
-  const hasAnyData = Boolean(summary || report || catalog || branches);
+  const hasAnyData = Boolean(summary || report || catalog || branches || openOrders);
 
   if (isInitialLoading) {
     return <DashboardSkeleton />;
   }
 
   return (
-    <div className="grid gap-5">
-      {failures.map((failure, index) => (
-        <ErrorState key={index} message={failure.message} onRetry={failure.retry} />
-      ))}
-
+    <div className="grid min-w-0 gap-3 sm:gap-5">
       {canViewSales || canPickBranch ? (
         <Card>
-          <FilterBar>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2 p-3 sm:p-4">
             {canViewSales ? (
-              <div className="min-w-0">
-                <p className="mb-1.5 text-[13px] font-semibold text-mz-text">
-                  Davr
-                </p>
-                <ChipGroup
-                  active={preset}
-                  items={presets}
-                  label="Hisobot davri"
-                  onChange={setPreset}
-                />
+              <div aria-label="Hisobot davri" className="grid w-full min-w-0 grid-cols-4 gap-1 sm:w-fit" role="group">
+                {presets.map(({ key, label }) => (
+                  <button
+                    aria-pressed={preset === key}
+                    className={`min-h-11 min-w-0 rounded-mz-control border px-1.5 text-sm font-semibold sm:px-3 ${
+                      preset === key
+                        ? "border-mz-accent-strong bg-mz-accent-strong text-mz-white"
+                        : "border-mz-border bg-mz-surface text-mz-text hover:bg-mz-surface-sunken"
+                    }`}
+                    key={key}
+                    onClick={() => setPreset(key)}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             ) : null}
 
@@ -312,6 +323,7 @@ export function AdminDashboard({
                   Filial
                 </label>
                 <Select
+                  className="min-h-11"
                   id="dashboard-branch"
                   onChange={(event) => setBranchId(event.target.value)}
                   value={branchId}
@@ -326,19 +338,22 @@ export function AdminDashboard({
               </div>
             ) : null}
 
-            <p className="ml-auto max-w-sm text-[13px] text-mz-text-muted">
+            <p className="sr-only">
               {canViewSales
-                ? `Pul va buyurtma ko'rsatkichlari — ${presetLabel.toLowerCase()}${
-                    branchName ? `, ${branchName}` : ""
-                  }. Smenalar va ochiq buyurtmalar esa ayni damdagi holat.`
-                : "Davr tanlash uchun savdo hisoboti ruxsati kerak. Hozir faqat bugungi holat ko'rsatilmoqda."}
+                ? `Tushum davri: ${presetLabel}${branchName ? `, ${branchName}` : ""}. Ochiq buyurtmalar ayni damdagi holat.`
+                : "Hozir faqat bugungi holat ko‘rsatilmoqda."}
             </p>
-          </FilterBar>
+          </div>
         </Card>
       ) : null}
 
       {isLoading ? (
-        <DashboardSkeleton />
+        <>
+          <DashboardSkeleton />
+          {failures.map((failure) => (
+            <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
+          ))}
+        </>
       ) : (
         <>
       {!hasAnyData && failures.length === 0 ? (
@@ -352,12 +367,16 @@ export function AdminDashboard({
       ) : null}
 
       <KpiRow
-        links={orderLinks}
+        links={canViewOrders ? orderLinks : undefined}
         openOrders={openOrders}
         presetLabel={presetLabel}
         report={report}
         summary={summary}
       />
+
+      {failures.map((failure) => (
+        <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
+      ))}
 
       {report && report.timeSeries.data.length > 1 ? (
         <TrendCard series={report.timeSeries} />
@@ -407,72 +426,69 @@ function KpiRow({
 }: {
   summary: DashboardSummary | null;
   report: SalesReport | null;
-  openOrders: DashboardContext["openOrders"];
+  openOrders: OpenOrderCount | null;
   presetLabel: string;
-  links: { all: string; paid: string; open: string };
+  links?: { all: string; paid: string; open: string } | undefined;
 }) {
-  if (!summary && !report) {
-    return null;
-  }
+  if (!summary && !report && !openOrders) return null;
 
-  /*
-   * Pul KPI'lari davr hisobotidan, u yo'q bo'lsa bugungi xulosadan.
-   * Ikkalasi bir vaqtda ko'rsatilmaydi — bir xil nomdagi ikki xil raqam
-   * eng chalkash holat.
-   */
   const revenue = report?.revenue ?? summary?.todayRevenue;
   const orders = report?.orderCount ?? summary?.todayOrdersCount;
   const average = report?.averageOrderValue ?? summary?.averageOrderValue;
   const periodNote = report ? presetLabel : "Bugun";
 
   return (
-    <StatGrid>
-      <StatBox
-        href={links.paid}
-        hint={periodNote}
-        icon="wallet"
-        label="Tushum"
-        tone="brand"
-        value={formatMoney(revenue)}
-      />
-      <StatBox
-        href={links.all}
-        hint={
-          report
-            ? `${report.cancelledOrders} ta bekor qilingan`
-            : periodNote
-        }
-        icon="receipt"
+    <section aria-label="Asosiy ko‘rsatkichlar" className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4">
+      <DashboardMetric href={links?.paid} hint={periodNote} label="Tushum" tone="brand" value={formatMoney(revenue)} />
+      <DashboardMetric
+        href={links?.all}
+        hint={report ? `${periodNote} · ${report.cancelledOrders} ta bekor` : periodNote}
         label="Buyurtmalar"
-        value={`${orders ?? 0} ta`}
+        value={orders === undefined ? "—" : `${orders} ta`}
       />
-      <StatBox
-        href={links.paid}
-        hint={periodNote}
-        icon="chart"
-        label="O'rtacha chek"
-        value={formatMoney(average)}
-      />
+      <DashboardMetric href={links?.paid} hint={periodNote} label="O‘rtacha chek" value={formatMoney(average)} />
       {openOrders ? (
-        <StatBox
-          href={links.open}
-          hint="Yangi, tayyorlanmoqda va tayyor"
-          icon="clock"
+        <DashboardMetric
+          href={links?.open}
+          hint="Hozir"
           label="Ochiq buyurtmalar"
-          tone={openOrders.count > 0 ? "warning" : "neutral"}
+          tone={openOrders.count ? "warning" : undefined}
           value={`${openOrders.count}${openOrders.isCapped ? "+" : ""} ta`}
         />
       ) : (
-        <StatBox
-          hint="Ayni damdagi holat"
-          icon="clock"
+        <DashboardMetric
+          hint="Hozir"
           label="Ochiq smenalar"
-          tone={(summary?.activeShifts ?? 0) > 0 ? "success" : "neutral"}
-          value={`${summary?.activeShifts ?? 0} ta`}
+          value={summary ? `${summary.activeShifts} ta` : "—"}
         />
       )}
-    </StatGrid>
+    </section>
   );
+}
+
+function DashboardMetric({ label, value, hint, href, tone }: {
+  label: string;
+  value: string;
+  hint: string;
+  href?: string | undefined;
+  tone?: "brand" | "warning" | undefined;
+}) {
+  const color = tone === "brand" ? "border-mz-accent-strong bg-mz-accent-strong text-mz-white"
+    : tone === "warning" ? "border-mz-border bg-mz-warning-bg text-mz-warning"
+      : "border-mz-border bg-mz-surface text-mz-text";
+  const className = `min-h-11 min-w-0 rounded-mz-card border px-3 py-2 text-start ${color}`;
+  const content = (
+    <>
+      <p className="text-[13px] font-semibold leading-tight">{label}</p>
+      <p className="mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl">{value}</p>
+      <p className="mt-1 text-[13px] leading-tight">{hint}</p>
+    </>
+  );
+  return href ? (
+    <Link className={`${className} block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mz-accent`} href={href} prefetch={false}>
+      {content}
+    </Link>
+  ) : <div className={className}>{content}</div>;
 }
 
 function ordersHref({
@@ -1007,9 +1023,9 @@ function DashboardSkeleton() {
     <div aria-busy="true" aria-live="polite" className="grid gap-5">
       <span className="sr-only">Yuklanmoqda</span>
       <Skeleton className="h-20 w-full" />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((index) => (
-          <Skeleton className="h-28 w-full" key={index} />
+          <Skeleton className="h-20 w-full" key={index} />
         ))}
       </div>
       <Skeleton className="h-56 w-full" />
@@ -1039,15 +1055,13 @@ async function loadCatalogCounts(): Promise<
   };
 }
 
-async function loadOpenOrders(): Promise<
-  NonNullable<DashboardContext["openOrders"]>
-> {
+async function loadOpenOrders(branchId: string): Promise<OpenOrderCount> {
   const pages = await Promise.all(
-    openOrderStatuses.map((status) =>
-      apiFetch<unknown[]>(
-        `/orders?status=${status}&limit=${openOrderPageSize}`,
-      ),
-    ),
+    openOrderStatuses.map((status) => {
+      const params = new URLSearchParams({ status, limit: String(openOrderPageSize) });
+      if (branchId) params.set("branchId", branchId);
+      return apiFetch<unknown[]>(`/orders?${params}`);
+    }),
   );
 
   return {

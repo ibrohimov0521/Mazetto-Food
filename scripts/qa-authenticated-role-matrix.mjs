@@ -104,8 +104,10 @@ try {
               user: {
                 id: `qa-${roleCode.toLowerCase()}`,
                 email: `${roleCode.toLowerCase()}@qa.local`,
-                employeeId: `employee-${roleCode.toLowerCase()}`,
-                branchId: "qa-branch",
+                ...(["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"].includes(roleCode) ? {} : {
+                  employeeId: `employee-${roleCode.toLowerCase()}`,
+                  branchId: "qa-branch",
+                }),
                 roles: [roleCode],
                 permissions,
               },

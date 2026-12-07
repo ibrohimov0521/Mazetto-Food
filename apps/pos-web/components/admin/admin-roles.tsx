@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectoryDisclosure } from "./directory-disclosure";
+
 import { useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
@@ -7,7 +9,7 @@ import { useApiResource } from "../../lib/use-api-resource";
 import { useAuth } from "../auth/auth-provider";
 import { Badge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
-import { Card, CardBody, CardHeader } from "../admin-ui/card";
+import { Card, CardHeader } from "../admin-ui/card";
 import { EmptyState, ErrorState, Skeleton } from "../admin-ui/feedback";
 import {
   Checkbox,
@@ -326,13 +328,84 @@ export function AdminRolesPage() {
 
   return (
     <div className="grid min-w-0 gap-5">
+      {/* --- Rol xulosalari ------------------------------------------------ */}
+      <Card className="min-w-0">
+        <CardHeader
+          actions={
+            canManage ? (
+              <div className="flex flex-wrap gap-2">
+                {selectedRoleIds.length ? <Button onClick={() => void permanentlyDeleteRoles()} variant="danger">{selectedRoleIds.length} ta o'chirish</Button> : null}
+                <Button onClick={openCreate}>
+                  <Icon className="h-4 w-4" name="plus" />
+                  Yangi maxsus rol
+                </Button>
+              </div>
+            ) : null
+          }
+          description={`${roles.length} ta rol · ${permissions.length} ta huquq turi`}
+          title="Rollar"
+        />
+        <ul className="divide-y divide-mz-border px-3">
+          {roles.map((role) => {
+            const isWildcard = roleHasWildcard.get(role.id) ?? false;
+            const isRoleBranchScoped = role.isBranchScoped || branchScopedRoleCodes.has(role.code);
+            const label = role.isSystem ? roleCodeLabel(role.code) : role.name;
+            const editable = canManage && !role.isSystem;
+            return (
+              <li className="flex min-w-0 items-start gap-1 py-1" key={role.id}>
+                {editable ? (
+                  <label className="grid min-h-11 min-w-11 place-items-center">
+                    <input
+                      aria-label={`${label}ni tanlash`}
+                      checked={selectedRoleIds.includes(role.id)}
+                      className="size-4"
+                      onChange={() => setSelectedRoleIds((current) => current.includes(role.id) ? current.filter((id) => id !== role.id) : [...current, role.id])}
+                      type="checkbox"
+                    />
+                  </label>
+                ) : null}
+                <details className="group min-w-0 flex-1">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-mz-control px-1.5 py-1.5 focus-visible:outline-2 focus-visible:outline-mz-primary">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-mz-text" title={label}>{label}</span>
+                      <span className="block truncate text-xs text-mz-text-muted">
+                        {isRoleBranchScoped ? "Filial" : "Global"} · {isWildcard ? "Barcha huquqlar" : `${role.permissions.length} ta huquq`}
+                      </span>
+                    </span>
+                    {role.isSystem ? <Badge tone="warning">Tizim</Badge> : null}
+                    <Icon aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" name="chevronDown" />
+                  </summary>
+                  <div className="px-1.5 pb-2 pt-1">
+                    <p className="mb-1 break-all font-mono text-xs text-mz-text-faint">{role.code}</p>
+                    {role.description ? <p className="break-words text-sm text-mz-text-muted">{role.description}</p> : null}
+                    {editable ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button className="min-h-11" onClick={() => openEdit(role)} variant="ghost">
+                          <Icon className="size-4" name="pencil" /> Tahrirlash
+                        </Button>
+                        <Button className="min-h-11" onClick={() => setPendingArchive(role)} variant="danger">
+                          <Icon className="size-4" name="trash" /> Arxivlash
+                        </Button>
+                        <Button className="min-h-11" onClick={() => void permanentlyDeleteRole(role.id)} variant="danger">
+                          <Icon className="size-4" name="trash" /> Butunlay o&apos;chirish
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
       {/*
         FAQAT O'QISH sababi ANIQ aytiladi. Ilgari izoh "keyingi bosqichda
         qo'shiladi" deb turardi va o'quvchi buni interfeys nuqsoni deb
         o'ylashi mumkin edi.
       */}
       <Card>
-        <CardBody>
+        <DirectoryDisclosure title={canManage ? "Rollarni boshqarish haqida" : "Ko‘rish ruxsati haqida"}>
           <div className="flex flex-wrap items-start gap-3">
             <span
               aria-hidden="true"
@@ -356,20 +429,12 @@ export function AdminRolesPage() {
               Xodimlarga o&apos;tish
             </ButtonLink>
           </div>
-        </CardBody>
+        </DirectoryDisclosure>
       </Card>
 
-      {/*
-        BIZNES QOIDALARI ko'rinadigan holga keltirilgan. Rol sozlayotgan odam
-        aynan shu uchta qoidani bilishi kerak, aks holda u kassirga global
-        rol berib qo'yadi yoki ikkinchi kassa kutadi.
-      */}
       <Card>
-        <CardHeader
-          description="Rol biriktirishda amal qiladigan uchta qoida"
-          title="Rol, filial va kassa qoidalari"
-        />
-        <CardBody className="grid gap-3 md:grid-cols-3">
+        <DirectoryDisclosure title="Rol, filial va kassa qoidalari">
+        <div className="grid gap-3 md:grid-cols-3">
           <RuleNote
             icon="users"
             text="Bitta login bir vaqtda bir nechta rolni tashishi mumkin — kassir, oshxona, kuryer va ofitsiant birga bo'lishi normal holat."
@@ -385,135 +450,37 @@ export function AdminRolesPage() {
             text="Xodimning filialda bitta ochiq smenasi bo'ladi va u barcha vazifalari uchun umumiy kassa hisoblanadi — kuryer va kassir ishi uchun alohida kassa ochilmaydi."
             title="Bitta umumiy kassa"
           />
-        </CardBody>
+        </div>
+        </DirectoryDisclosure>
       </Card>
 
-      <StatGrid>
-        <InfoBox
-          icon="shield"
-          label="Rollar"
-          tone="brand"
-          value={`${roles.length} ta`}
-        />
-        <InfoBox
-          icon="check"
-          label="Permissionlar"
-          value={`${permissions.length} ta`}
-        />
-        <InfoBox
-          description="Filial biriktirilishi shart"
-          icon="building"
-          label="Filial doirasidagi rol"
-          value={`${roles.filter((role) => role.isBranchScoped || branchScopedRoleCodes.has(role.code)).length} ta`}
-        />
-        <InfoBox
-          description="Barcha filialni ko'radi"
-          icon="globe"
-          label="Global rol"
-          value={`${roles.filter((role) => !role.isBranchScoped && !branchScopedRoleCodes.has(role.code)).length} ta`}
-        />
-      </StatGrid>
-
-      {/* --- Rol xulosalari ------------------------------------------------ */}
-      <Card className="min-w-0">
-        <CardHeader
-          actions={
-            canManage ? (
-              <div className="flex flex-wrap gap-2">
-                {selectedRoleIds.length ? <Button onClick={() => void permanentlyDeleteRoles()} variant="danger">{selectedRoleIds.length} ta o'chirish</Button> : null}
-                <Button onClick={openCreate}>
-                  <Icon className="h-4 w-4" name="plus" />
-                  Yangi maxsus rol
-                </Button>
-              </div>
-            ) : null
-          }
-          description="Har rolning huquq hajmi va doirasi"
-          title="Rollar"
-        />
-        <CardBody className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {roles.map((role) => {
-            const isWildcard = roleHasWildcard.get(role.id) ?? false;
-            const isRoleBranchScoped =
-              role.isBranchScoped || branchScopedRoleCodes.has(role.code);
-
-            return (
-              <div
-                className="grid gap-2 rounded-mz-control border border-mz-border p-3"
-                key={role.id}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  {!role.isSystem && canManage ? (
-                    <input
-                      aria-label={`${role.name}ni tanlash`}
-                      checked={selectedRoleIds.includes(role.id)}
-                      className="mt-1 h-4 w-4"
-                      onChange={() => setSelectedRoleIds((current) => current.includes(role.id) ? current.filter((id) => id !== role.id) : [...current, role.id])}
-                      type="checkbox"
-                    />
-                  ) : null}
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-mz-text">
-                      {roleCodeLabel(role.code)}
-                    </p>
-                    <p className="truncate font-mono text-[13px] text-mz-text-faint">
-                      {role.code}
-                    </p>
-                  </div>
-                  {role.isSystem ? (
-                    <Badge tone="warning">Tizim roli</Badge>
-                  ) : null}
-                </div>
-
-                {role.description ? (
-                  <p className="text-[13px] text-mz-text-muted">
-                    {role.description}
-                  </p>
-                ) : null}
-
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge tone={isRoleBranchScoped ? "info" : "neutral"}>
-                    {isRoleBranchScoped ? "Filial doirasida" : "Global doira"}
-                  </Badge>
-                  <Badge tone={isWildcard ? "warning" : "neutral"}>
-                    {isWildcard
-                      ? "Barcha huquqlar"
-                      : `${role.permissions.length} ta huquq`}
-                  </Badge>
-                </div>
-                {canManage && !role.isSystem ? (
-                  <div className="mt-1 flex flex-wrap gap-2 border-t border-mz-border pt-2">
-                    <Button
-                      onClick={() => openEdit(role)}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      <Icon className="h-4 w-4" name="pencil" />
-                      Tahrirlash
-                    </Button>
-                    <Button
-                      onClick={() => setPendingArchive(role)}
-                      size="sm"
-                      variant="danger"
-                    >
-                      <Icon className="h-4 w-4" name="trash" />
-                      Arxivlash
-                    </Button>
-                    <Button
-                      onClick={() => void permanentlyDeleteRole(role.id)}
-                      size="sm"
-                      variant="danger"
-                    >
-                      <Icon className="h-4 w-4" name="trash" />
-                      Butunlay o'chirish
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </CardBody>
-      </Card>
+      <DirectoryDisclosure className="rounded-mz-control border border-mz-border" title="Rollar statistikasi">
+        <StatGrid>
+          <InfoBox
+            icon="shield"
+            label="Rollar"
+            tone="brand"
+            value={`${roles.length} ta`}
+          />
+          <InfoBox
+            icon="check"
+            label="Permissionlar"
+            value={`${permissions.length} ta`}
+          />
+          <InfoBox
+            description="Filial biriktirilishi shart"
+            icon="building"
+            label="Filial doirasidagi rol"
+            value={`${roles.filter((role) => role.isBranchScoped || branchScopedRoleCodes.has(role.code)).length} ta`}
+          />
+          <InfoBox
+            description="Barcha filialni ko'radi"
+            icon="globe"
+            label="Global rol"
+            value={`${roles.filter((role) => !role.isBranchScoped && !branchScopedRoleCodes.has(role.code)).length} ta`}
+          />
+        </StatGrid>
+      </DirectoryDisclosure>
 
       {/* --- Matritsa ------------------------------------------------------ */}
       <Card className="min-w-0">
@@ -523,7 +490,7 @@ export function AdminRolesPage() {
         />
 
         <FilterBar>
-          <div className="min-w-52 flex-1">
+          <div className="min-w-0 flex-1 basis-full sm:basis-auto">
             <FormField label="Huquqni qidirish">
               {(props) => (
                 <TextInput

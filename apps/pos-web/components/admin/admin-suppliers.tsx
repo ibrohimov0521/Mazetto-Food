@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectoryDisclosure } from "./directory-disclosure";
+
 import { FormEvent, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -286,18 +288,25 @@ export function AdminSuppliersPage() {
     }
   }
 
+  const [detail, setDetail] = useState<Supplier | null>(null);
   const columns: DataTableColumn<Supplier>[] = [
     {
       key: "name",
       header: "Nomi",
       primary: true,
       render: (supplier) => (
-        <span className="font-semibold text-mz-text">{supplier.name}</span>
+        <span className="block min-w-0">
+          <span className="block truncate font-semibold text-mz-text">{supplier.name}</span>
+          <span className="block truncate text-xs text-mz-text-muted md:hidden">
+            {[supplier.phone, supplier.branchId ? "Filial" : "Umumiy"].filter(Boolean).join(" · ")}
+          </span>
+        </span>
       ),
     },
     {
       key: "phone",
       header: "Telefon",
+      hideOnMobile: true,
       render: (supplier) =>
         supplier.phone ? (
           <a
@@ -332,32 +341,6 @@ export function AdminSuppliersPage() {
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      <StatGrid>
-        <InfoBox
-          icon="truck"
-          label="Faol yetkazib beruvchi"
-          value={`${stats.total} ta`}
-        />
-        <InfoBox
-          icon="bell"
-          label="Telefoni bor"
-          tone={stats.withPhone < stats.total ? "warning" : "success"}
-          value={`${stats.withPhone} ta`}
-        />
-        <InfoBox
-          description="Barcha filiallar uchun"
-          icon="building"
-          label="Umumiy yozuv"
-          value={`${stats.global} ta`}
-        />
-        <InfoBox
-          description="Qidiruvdan keyin"
-          icon="filter"
-          label="Ko'rsatilgan"
-          value={`${filtered.length} ta`}
-        />
-      </StatGrid>
-
       <Card>
         <CardHeader
           actions={
@@ -379,7 +362,7 @@ export function AdminSuppliersPage() {
         />
 
         <FilterBar>
-          <div className="min-w-52 flex-1">
+          <div className="min-w-0 flex-1 basis-full md:basis-auto">
             <FormField label="Qidirish">
               {(props) => (
                 <TextInput
@@ -394,7 +377,10 @@ export function AdminSuppliersPage() {
           </div>
 
           {isGlobalScope ? (
-            <div className="w-56">
+            <DirectoryDisclosure
+              className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
+              title={branchId ? "Filial filtri · faol" : "Filial filtri"}
+            >
               <FormField label="Filial">
                 {(props) => (
                   <Select
@@ -411,7 +397,7 @@ export function AdminSuppliersPage() {
                   </Select>
                 )}
               </FormField>
-            </div>
+            </DirectoryDisclosure>
           ) : null}
         </FilterBar>
 
@@ -431,25 +417,17 @@ export function AdminSuppliersPage() {
           selectable={canEdit}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
-          {...(canEdit
-            ? {
-                rowActions: (supplier: Supplier) => (
-                  <>
-                    <RowAction
-                      icon="pencil"
-                      label={`${supplier.name} — tahrirlash`}
-                      onClick={() => openEdit(supplier)}
-                    />
-                    <RowAction
-                      icon="trash"
-                      label={`${supplier.name} — bazadan butunlay o'chirish`}
-                      onClick={() => setPendingDelete(supplier)}
-                      tone="danger"
-                    />
-                  </>
-                ),
-              }
-            : {})}
+          rowActions={(supplier) => (
+            <>
+              <RowAction icon="eye" label={`${supplier.name} — ma'lumotlar`} onClick={() => setDetail(supplier)} />
+              {canEdit ? (
+                <>
+                  <RowAction icon="pencil" label={`${supplier.name} — tahrirlash`} onClick={() => openEdit(supplier)} />
+                  <RowAction icon="trash" label={`${supplier.name} — bazadan butunlay o'chirish`} onClick={() => setPendingDelete(supplier)} tone="danger" />
+                </>
+              ) : null}
+            </>
+          )}
         />
 
         {suppliers.length >= HARD_LIMIT ? (
@@ -464,6 +442,43 @@ export function AdminSuppliersPage() {
         ) : null}
       </Card>
 
+      <DirectoryDisclosure className="rounded-mz-control border border-mz-border" title="Yetkazib beruvchilar statistikasi">
+        <StatGrid>
+          <InfoBox
+            icon="truck"
+            label="Faol yetkazib beruvchi"
+            value={`${stats.total} ta`}
+          />
+          <InfoBox
+            icon="bell"
+            label="Telefoni bor"
+            tone={stats.withPhone < stats.total ? "warning" : "success"}
+            value={`${stats.withPhone} ta`}
+          />
+          <InfoBox
+            description="Barcha filiallar uchun"
+            icon="building"
+            label="Umumiy yozuv"
+            value={`${stats.global} ta`}
+          />
+          <InfoBox
+            description="Qidiruvdan keyin"
+            icon="filter"
+            label="Ko'rsatilgan"
+            value={`${filtered.length} ta`}
+          />
+        </StatGrid>
+      </DirectoryDisclosure>
+
+      <Modal isOpen={detail !== null} onClose={() => setDetail(null)} title={detail?.name ?? "Yetkazib beruvchi"}>
+        {detail ? (
+          <dl className="grid gap-2 text-sm">
+            <div><dt className="font-semibold">Telefon</dt><dd>{detail.phone ? <a className="inline-flex min-h-11 items-center underline" href={`tel:${detail.phone}`}>{detail.phone}</a> : "Kiritilmagan"}</dd></div>
+            <div><dt className="font-semibold">Manzil</dt><dd className="break-words">{detail.address ?? "Kiritilmagan"}</dd></div>
+            <div><dt className="font-semibold">Qamrov</dt><dd>{detail.branchId ? "Filial" : "Umumiy"}</dd></div>
+          </dl>
+        ) : null}
+      </Modal>
       <Modal
         dismissOnBackdrop={false}
         footer={

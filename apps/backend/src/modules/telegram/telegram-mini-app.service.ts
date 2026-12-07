@@ -18,6 +18,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
+import { CourierTrackingService } from "../customers/courier-tracking.service";
 import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { TelegramCartService } from "./telegram-cart.service";
 import { customerCallbackPrefix } from "./telegram-customer-presentation";
@@ -339,7 +340,7 @@ export class TelegramMiniAppService {
   }
 
   async webCheckout(
-    action: "options" | "quote" | "confirm" | "orders",
+    action: "options" | "quote" | "confirm" | "orders" | "tracking",
     body: unknown,
     trustedTenantId: string,
   ) {
@@ -348,6 +349,11 @@ export class TelegramMiniAppService {
       throw new UnauthorizedException(
         "Telefon raqamingizni Telegram botida bog‘lang.",
       );
+    if (action === "tracking") {
+      const payload = z.object({ orderId: id }).safeParse(body);
+      if (!payload.success) throw new BadRequestException("Buyurtma raqamini tekshiring.");
+      return CourierTrackingService.read(this.prisma, payload.data.orderId, customer.id, tenantId);
+    }
     if (action === "orders") return this.checkout.tracking(customer);
     if (action === "options") return this.checkout.options(tenantId, customer);
     if (action === "quote")

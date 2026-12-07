@@ -101,10 +101,11 @@ async function locateInTelegram(): Promise<DeliveryPoint | null | undefined> {
   };
 }
 
-function post<T>(route: string, body: object) {
+function post<T>(route: string, body: object, signal?: AbortSignal) {
   return apiFetch<T>("/telegram/mini-app/" + route, {
     method: "POST",
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -158,11 +159,11 @@ export function TelegramMenu() {
     void loadMenu();
   }, [loadMenu]);
 
-  const request = useCallback(<T,>(action: string, body: object = {}) => {
+  const request = useCallback(<T,>(action: string, body: object = {}, signal?: AbortSignal) => {
     const initData = telegram()?.initData;
     if (!initData)
       return Promise.reject(new Error("Menyuni Telegram orqali qayta oching."));
-    return post<T>("checkout/" + action, { initData, ...body });
+    return post<T>("checkout/" + action, { initData, ...body }, signal);
   }, []);
 
   async function openCart() {

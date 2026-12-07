@@ -9,7 +9,8 @@ import {
   resolveAdminNav,
 } from "../../lib/admin-nav";
 import { Icon } from "../admin-ui/icon";
-import type { AuthUser } from "../../lib/auth";
+import { hasPermission, type AuthUser } from "../../lib/auth";
+import { AdminDownloads } from "./admin-downloads";
 
 /*
  * Admin sidebar — to'q teal qobiq.
@@ -22,8 +23,6 @@ import type { AuthUser } from "../../lib/auth";
  * Menyu permission bo'yicha filtrlanadi (lib/admin-nav.ts), lekin bu FAQAT UX —
  * har bir route o'zining PermissionGuard'iga ega.
  */
-
-const desktopDownloadUrl = "https://github.com/ibrohimov0521/Mazetto-Food/releases/latest/download/MAZETTO-Desktop-latest-x64.exe";
 
 export function AdminSidebar({
   user,
@@ -213,23 +212,9 @@ export function AdminSidebar({
         })}
       </nav>
 
-      {isDesktopRuntime === false ? (
-        <div className="mt-auto hidden shrink-0 border-t border-mz-shell-border p-2 lg:block">
-          <a
-            aria-label="MAZETTO Desktop ilovasini yuklab olish"
-            className={`flex min-h-10 items-center gap-2.5 rounded-mz-control px-2.5 py-2 text-[13px] font-medium text-mz-shell-fg-muted transition hover:bg-mz-shell-raised hover:text-mz-shell-fg ${isCollapsed ? "justify-center" : ""}`}
-            href={desktopDownloadUrl}
-            rel="noreferrer"
-            target="_blank"
-            title="Desktop ilovasini yuklab olish"
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" name="download" />
-            <span className={isCollapsed ? "sr-only" : "min-w-0 break-words leading-tight"}>
-              Desktop ilovasini yuklab olish
-            </span>
-          </a>
-        </div>
-      ) : null}
+      {hasPermission(user, "ADMIN_ACCESS") && (
+        <AdminDownloads collapsed={isCollapsed} showWindows={isDesktopRuntime === false} />
+      )}
     </aside>
   );
 }

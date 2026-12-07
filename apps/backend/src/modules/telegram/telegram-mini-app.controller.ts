@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   HttpCode,
+  Header,
   Post,
   Req,
   Param,
@@ -55,6 +56,7 @@ export class TelegramMiniAppController {
     );
   }
 
+  @Header("Cache-Control", "private, no-store")
   @Post("checkout/:action")
   @HttpCode(200)
   checkout(
@@ -66,7 +68,8 @@ export class TelegramMiniAppController {
       action !== "options" &&
       action !== "quote" &&
       action !== "confirm" &&
-      action !== "orders"
+      action !== "orders" &&
+      action !== "tracking"
     )
       throw new NotFoundException();
     return this.miniApp.webCheckout(

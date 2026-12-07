@@ -1,7 +1,8 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link, useRouter } from "@/i18n/navigation";
+import { getPathname, Link, useRouter } from "@/i18n/navigation";
+import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
@@ -86,29 +87,59 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   return (
     <SiteShell>
       <div className="mf-page-gutter">
-        <MotionDiv {...pageMotion} className="pb-3 pt-4 lg:pt-5">
-          <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
-        </MotionDiv>
-
-        {loadError ? (
-          <section className="pb-6">
-            <div className="mf-card p-6 text-center">
-              <h2 className="text-2xl font-black text-white">{t("ma_lumotlar_yuklanmadi_797bb4d2")}</h2>
-              <p className="mt-2 text-sm font-semibold text-white/60">{loadError}</p>
-              <button className="pressable ripple mf-button-primary mt-5 px-5 py-3 font-black" onClick={() => void load()} type="button">
-                {t("qayta_urinish_422d2790")}</button>
-            </div>
-          </section>
-        ) : null}
+        <h1 className="sr-only">Mazetto Food</h1>
+        <form
+          action={getPathname({ href: "/menu", locale })}
+          className="mf-catalog-inset flex items-center gap-2 pb-3 pt-4 lg:pt-5"
+          method="get"
+          role="search"
+        >
+          <input
+            aria-label={t("menyudan_qidirish_6a70cb6e")}
+            className="mf-input min-h-11 min-w-0 flex-1 px-3"
+            maxLength={100}
+            name="q"
+            placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
+            type="search"
+          />
+          <button aria-label={t("menyudan_qidirish_6a70cb6e")} className="mf-button-primary grid min-h-11 min-w-11 place-items-center rounded-xl" type="submit">
+            <Search aria-hidden="true" size={20} />
+          </button>
+        </form>
 
         {loading || orderedCategories.length ? (
-          <MotionDiv {...sectionMotion} className="pb-8">
+          <MotionDiv {...sectionMotion} className="pb-4 md:pb-6">
             <CategoryLoop categories={orderedCategories} loading={loading} />
           </MotionDiv>
         ) : null}
 
-        <PromotionSlider promotions={home.promotions} />
+        {loadError ? (
+          categories.length || products.length ? (
+            <div className="mf-catalog-inset mb-3 flex flex-wrap items-center justify-between gap-x-3 border-y border-current/15 py-1 text-xs text-[color:var(--mf-muted)]" role="status">
+              <span>{t("menyu_yangilanmadi_oxirgi_yuklangan_ma_cb4f7af2")}</span>
+              <button className="pressable min-h-11 font-bold text-[color:var(--mf-ink-accent)]" onClick={() => void load()} type="button">
+                {t("qayta_urinish_422d2790")}
+              </button>
+            </div>
+          ) : (
+            <section className="mf-catalog-inset pb-4" role="alert">
+              <div className="mf-card p-4">
+                <h2 className="text-lg font-black">{t("ma_lumotlar_yuklanmadi_797bb4d2")}</h2>
+                <p className="mt-1 text-sm text-[color:var(--mf-muted)]">{loadError}</p>
+                <button className="pressable mf-button-primary mt-2 min-h-11 px-4 font-bold" onClick={() => void load()} type="button">
+                  {t("qayta_urinish_422d2790")}
+                </button>
+              </div>
+            </section>
+          )
+        ) : null}
+
         {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+
+        <MotionDiv {...pageMotion} className="pb-4">
+          <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
+        </MotionDiv>
+        <PromotionSlider promotions={home.promotions} />
 
         {loading ? (
           <>
