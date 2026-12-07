@@ -1,4 +1,3 @@
-/* global document, window, innerWidth */
 // Read-only pages + login against the disposable local, seeded backend.
 import assert from "node:assert/strict";
 import { request } from "node:http";
