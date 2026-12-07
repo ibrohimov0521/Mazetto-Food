@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiBaseUrl, type AuthSession } from "./auth";
+import { getApiBaseUrl, getStaffSessionApiBaseUrl, type AuthSession } from "./auth";
 import {
   getApiFreshnessScope,
   recordApiResponseFreshness,
@@ -159,6 +159,7 @@ async function requestWithSession(
   init: RequestInit | undefined,
   session: AuthSession | null,
   allowDesktopJsonFallback = true,
+  baseUrl = getApiBaseUrl(),
 ): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
@@ -175,7 +176,7 @@ async function requestWithSession(
   };
 
   try {
-    return await fetch(`${getApiBaseUrl()}${path}`, request);
+    return await fetch(`${baseUrl}${path}`, request);
   } catch (error) {
     const desktopApi = window.mazettoDesktop?.api;
     if (!desktopApi || !allowDesktopJsonFallback) throw error;
@@ -240,27 +241,34 @@ async function performRefresh(
         ),
       },
       null,
+      true,
+      getStaffSessionApiBaseUrl(session),
     );
   } catch {
-    // Tarmoq uzilishi — sessiyani o'chirmaymiz, keyingi urinishda tiklanishi mumkin.
-    return null;
+    throw new ApiRequestError("Serverga ulanib bo'lmadi. Qayta urinib ko'ring.", 503);
   }
 
   if (!response.ok) {
-    writeSession(null);
-    return null;
+    if (response.status === 401 || response.status === 403) {
+      writeSession(null);
+      return null;
+    }
+    throw new ApiRequestError("Sessiyani hozir yangilab bo'lmadi. Qayta urinib ko'ring.", response.status);
   }
 
   const payload = await parseEnvelope<AuthSession>(response);
 
   if (!payload.success || !payload.data) {
-    writeSession(null);
-    return null;
+    throw new ApiRequestError("Serverdan kutilgan javob kelmadi. Qayta urinib ko‘ring.", 502);
   }
 
-  writeSession(payload.data);
+  const refreshed: AuthSession = {
+    ...payload.data,
+    ...(session.staffAuthSameOrigin === true ? { staffAuthSameOrigin: true } : {}),
+  };
+  writeSession(refreshed);
 
-  return payload.data;
+  return refreshed;
 }
 
 async function parseEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {

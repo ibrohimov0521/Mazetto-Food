@@ -4,22 +4,9 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../components/auth/auth-provider";
 import { getPrimaryRedirect } from "../../lib/auth";
 import { useRouter } from "next/navigation";
-import { PhoneInput } from "../../components/phone-input";
-import { Mail, Phone, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { isStaffEmail, normalizeStaffEmail } from "../../lib/staff-password-login.mjs";
 import { DesktopEnrollmentBadge } from "../../components/auth/desktop-enrollment";
-
-function sameLoginIdentifier(left: string, right: string): boolean {
-  const normalizedLeft = left.trim();
-  const normalizedRight = right.trim();
-  if (normalizedLeft.includes("@") || normalizedRight.includes("@")) {
-    return normalizedLeft.toLowerCase() === normalizedRight.toLowerCase();
-  }
-  const leftDigits = normalizedLeft.replace(/\D/g, "");
-  const rightDigits = normalizedRight.replace(/\D/g, "");
-  return (
-    leftDigits.length > 0 && leftDigits.slice(-9) === rightDigits.slice(-9)
-  );
-}
 
 export default function LoginPage() {
   const { isReady, login, session } = useAuth();
@@ -34,8 +21,6 @@ export default function LoginPage() {
     }
   }, [isReady, router, session]);
   const [identifier, setIdentifier] = useState("");
-  const [phone, setPhone] = useState("");
-  const [mode, setMode] = useState<"phone" | "email">("phone");
   const [password, setPassword] = useState("");
   const [hasDesktopCredentialStore, setHasDesktopCredentialStore] =
     useState(false);
@@ -53,7 +38,7 @@ export default function LoginPage() {
     void credentials
       .list()
       .then((identifiers) => {
-        if (active) setSavedIdentifiers(identifiers);
+        if (active) setSavedIdentifiers(identifiers.filter(isStaffEmail));
       })
       .catch(() => undefined);
     return () => {
@@ -65,16 +50,7 @@ export default function LoginPage() {
     setSelectedSavedIdentifier(identifier);
     setError(null);
     setPassword("");
-    if (!identifier) return;
-
-    if (identifier.includes("@")) {
-      setMode("email");
-      setIdentifier(identifier);
-    } else {
-      const digits = identifier.replace(/\D/g, "");
-      setMode("phone");
-      setPhone(digits.length > 9 ? digits.slice(-9) : digits);
-    }
+    if (identifier) setIdentifier(identifier);
   }
 
   async function removeSavedAccount() {
@@ -82,7 +58,7 @@ export default function LoginPage() {
     if (!credentials || !selectedSavedIdentifier) return;
     try {
       const nextIdentifiers = await credentials.remove(selectedSavedIdentifier);
-      setSavedIdentifiers(nextIdentifiers);
+      setSavedIdentifiers(nextIdentifiers.filter(isStaffEmail));
       setSelectedSavedIdentifier("");
       setPassword("");
     } catch {
@@ -92,15 +68,14 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || (mode === "phone" && phone.length !== 9)) return;
+    if (isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
 
-    const currentIdentifier =
-      mode === "phone" ? "+998" + phone : identifier.trim();
+    const currentIdentifier = normalizeStaffEmail(identifier);
     const useSavedCredential =
       Boolean(selectedSavedIdentifier) &&
-      sameLoginIdentifier(currentIdentifier, selectedSavedIdentifier) &&
+      currentIdentifier === normalizeStaffEmail(selectedSavedIdentifier) &&
       !password;
 
     try {
@@ -137,34 +112,10 @@ export default function LoginPage() {
               Xodim sifatida kirish
             </h1>
             <p className="mt-2 text-sm text-neutral-500">
-              Ish hisobingizning telefon raqami yoki emailini kiriting. Parolni tiklash uchun restoran administratoriga murojaat qiling.
+              Ish emailingiz va parolingizni kiriting. Parolni tiklash uchun restoran administratoriga murojaat qiling.
             </p>
           </div>
 
-          <div
-            className="flex gap-1 rounded-lg bg-[#edf5f0] p-1"
-            role="tablist"
-            aria-label="Kirish usuli"
-          >
-            {(["phone", "email"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={mode === value}
-                disabled={isSubmitting}
-                onClick={() => {
-                  setMode(value);
-                  setSelectedSavedIdentifier("");
-                  setError(null);
-                }}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-bold transition ${mode === value ? "bg-[#004f55] text-white shadow-sm" : "text-[#004f55] hover:bg-[#dbece2]"}`}
-              >
-                {value === "phone" ? <Phone size={16} /> : <Mail size={16} />}
-                {value === "phone" ? "Telefon" : "Email"}
-              </button>
-            ))}
-          </div>
           {hasDesktopCredentialStore && savedIdentifiers.length > 0 ? (
             <div className="flex items-end gap-2">
               <label className="grid min-w-0 flex-1 gap-2 text-sm font-medium text-neutral-700">
@@ -199,46 +150,30 @@ export default function LoginPage() {
               ) : null}
             </div>
           ) : null}
-          {mode === "phone" ? (
-            <PhoneInput
-              value={phone}
+          <label className="grid gap-2 text-sm font-medium text-neutral-700">
+            Email
+            <input
+              className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-base text-neutral-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+              value={identifier}
+              type="email"
               name="username"
-              autoComplete="username"
-              onChange={(value) => {
-                setPhone(value);
+              disabled={isSubmitting}
+              onChange={(event) => {
+                const value = event.target.value;
+                setIdentifier(value);
                 if (
                   selectedSavedIdentifier &&
-                  !sameLoginIdentifier(value, selectedSavedIdentifier)
+                  normalizeStaffEmail(value) !== normalizeStaffEmail(selectedSavedIdentifier)
                 ) {
                   setSelectedSavedIdentifier("");
                 }
               }}
-              disabled={isSubmitting}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
             />
-          ) : (
-            <label className="grid gap-2 text-sm font-medium text-neutral-700">
-              Email
-              <input
-                className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-base text-neutral-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-                value={identifier}
-                type="email"
-                name="username"
-                disabled={isSubmitting}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setIdentifier(value);
-                  if (
-                    selectedSavedIdentifier &&
-                    !sameLoginIdentifier(value, selectedSavedIdentifier)
-                  ) {
-                    setSelectedSavedIdentifier("");
-                  }
-                }}
-                autoComplete="username"
-                required
-              />
-            </label>
-          )}
+          </label>
 
           <label className="grid gap-2 text-sm font-medium text-neutral-700">
             Parol

@@ -19,6 +19,7 @@ import { DataTable, RowAction, type DataTableColumn } from "../admin-ui/data-tab
 import { ErrorState, Skeleton, SkeletonRows } from "../admin-ui/feedback";
 import { Icon } from "../admin-ui/icon";
 import { hasPermission } from "../../lib/auth";
+import { isStaffEmail } from "../../lib/staff-password-login.mjs";
 import {
   employeeStatusLabel,
   roleCodeLabel,
@@ -631,6 +632,10 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       next.name = "Ism familiya kiritilishi shart.";
     }
 
+    if ((isNew || form.isActive) && !isStaffEmail(form.email)) {
+      next.email = "Kirish uchun xodimning ish emailini kiriting.";
+    }
+
     if (isNew && form.password.length < 8) {
       next.password = "Parol kamida 8 belgidan iborat bo'lishi kerak.";
     }
@@ -1030,11 +1035,16 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
               )}
             </FormField>
             <div className="grid gap-4 md:grid-cols-2">
-              <FormField label="Email">
+              <FormField
+                label="Ish emaili"
+                required={isNew || form.isActive}
+                {...(errors.email ? { error: errors.email } : {})}
+              >
                 {(props) => (
                   <TextInput
                     {...props}
                     type="email"
+                    required={isNew || form.isActive}
                     value={form.email}
                     onChange={(event) =>
                       setForm({ ...form, email: event.target.value })
@@ -1042,7 +1052,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   />
                 )}
               </FormField>
-              <FormField label="Telefon">
+              <FormField label="Telefon" hint="Ixtiyoriy aloqa raqami">
                 {(props) => (
                   <TextInput
                     {...props}
