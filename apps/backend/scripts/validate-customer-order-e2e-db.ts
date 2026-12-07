@@ -477,13 +477,13 @@ async function proveCourierTracking(
   orderId: string,
 ) {
   const tracker = new CourierTrackingService(prisma);
-  const actor = {
+  const branchlessActor = {
     id: fixture.employee.userId ?? fixture.employee.id,
     employeeId: fixture.employee.id,
-    branchId: fixture.branch.id,
     roles: ["COURIER"],
     permissions: ["COURIER_DELIVERY_UPDATE"],
   };
+  const actor = { ...branchlessActor, branchId: fixture.branch.id };
   const owner = fixture.webCustomer.id;
   const tenantId = fixture.branch.tenantId;
   const before = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
@@ -495,7 +495,6 @@ async function proveCourierTracking(
     assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [] });
     await prisma.order.update({ where: { id: orderId }, data: { status: OrderStatus.SERVED } });
     assert.deepEqual(await tracker.eligibleOrders(actor), { orderIds: [customerOrderId] });
-    const { branchId: _branchId, ...branchlessActor } = actor;
     assert.deepEqual(await tracker.eligibleOrders(branchlessActor), { orderIds: [] });
     const first = await tracker.start(customerOrderId, actor);
     assert.deepEqual(await read(), { status: "waiting", location: null });
