@@ -110,6 +110,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end"
+        data-mz-toast-region
         style={{ zIndex: "var(--mz-z-toast)" }}
       >
         {toasts.map((toast) => (

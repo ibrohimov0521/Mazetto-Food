@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Select } from "../admin-ui/form";
 import { Button } from "../admin-ui/button";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { runPrinterTestsIndependently } from "../../lib/printer-test-batch.mjs";
@@ -544,7 +545,7 @@ export function DesktopPrintSettings() {
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
                         <label className="grid gap-1 text-xs font-semibold text-mz-text">
                           Qog‘oz turi
-                          <select
+                          <Select
                             className="min-h-10 rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-normal"
                             onChange={(event) => {
                               const value = event.target
@@ -573,7 +574,7 @@ export function DesktopPrintSettings() {
                             <option value="ROLL">Termal rulon</option>
                             <option value="A4">A4 varaq</option>
                             <option value="LABEL">Yorliq</option>
-                          </select>
+                          </Select>
                         </label>
                         {selected.paperFormat === "A4" ? (
                           <p className="self-end text-xs text-mz-text-muted">
@@ -891,7 +892,7 @@ export function DesktopPrintSettings() {
                       </label>
                       <label className="grid gap-1 text-xs font-semibold text-mz-text">
                         Joylashuv zichligi
-                        <select
+                        <Select
                           className="min-h-10 rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-normal"
                           onChange={(event) =>
                             updateDocument((current) => ({
@@ -904,11 +905,11 @@ export function DesktopPrintSettings() {
                         >
                           <option value="NORMAL">Standart</option>
                           <option value="COMPACT">Zich</option>
-                        </select>
+                        </Select>
                       </label>
                       <label className="grid gap-1 text-xs font-semibold text-mz-text">
                         Qator oralig‘i
-                        <select
+                        <Select
                           className="min-h-10 rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-normal"
                           onChange={(event) =>
                             updateDocument((current) => ({
@@ -922,7 +923,7 @@ export function DesktopPrintSettings() {
                           <option value={1.3}>O‘rtacha</option>
                           <option value={1.6}>Keng</option>
                           <option value={2}>Juda keng</option>
-                        </select>
+                        </Select>
                       </label>
                     </div>
 
@@ -999,7 +1000,7 @@ export function DesktopPrintSettings() {
                     </h2>
                     <label className="flex items-center gap-2 text-xs text-mz-text-muted">
                       Qog‘oz eni
-                      <select
+                      <Select
                         aria-label="Namuna qog‘oz eni"
                         className="min-h-8 rounded-mz-control border border-mz-border bg-mz-surface px-2 text-xs"
                         onChange={(event) =>
@@ -1012,7 +1013,7 @@ export function DesktopPrintSettings() {
                         <option value={90}>90 mm</option>
                         <option value={102}>102 mm</option>
                         <option value={210}>A4</option>
-                      </select>
+                      </Select>
                     </label>
                   </div>
                   <p className="text-xs text-mz-text-muted">

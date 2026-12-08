@@ -36,6 +36,7 @@ import {
 } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
+import { FloatingFormActions } from "../admin-ui/floating-form-actions";
 
 /*
  * MAHALLIY PRIMITIVLAR O'CHIRILDI.
@@ -616,10 +617,19 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       event.returnValue = "";
     }
 
-    window.addEventListener("beforeunload", warn);
+    function confirmBack(event: Event): void {
+      event.preventDefault();
+      if (!isSaving) setIsDiscardOpen(true);
+    }
 
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty]);
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("mazetto:admin-back", confirmBack);
+
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("mazetto:admin-back", confirmBack);
+    };
+  }, [isDirty, isSaving]);
 
   /*
    * Validatsiya INLINE — xato aynan aybdor maydon yonida turadi.
@@ -696,6 +706,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isDirty || isSaving) return;
     setError("");
 
     const nextErrors = validate();
@@ -1376,54 +1387,26 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
           </aside>
         </div>
 
-        {/*
-        `position: sticky` uchun MUHIM: yopishqoq element GRID ELEMENTI
-        bo'lmasligi kerak. Grid elementining yopishqoq "idishi" — uning
-        o'z grid maydoni, ya'ni o'z balandligidagi qator; bunda siljish
-        uchun joy qolmaydi va `bottom-0` hech narsa qilmaydi. Shu sababli
-        forma oddiy blok konteyner, ustunli setka esa ichki `div`.
-      */}
-        {/* Yopishqoq harakat paneli + iflos holat ko'rsatkichi. */}
-        <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 rounded-mz-card border border-mz-border bg-mz-surface px-4 py-3 shadow-mz-overlay">
-          <p
-            aria-live="polite"
-            className="mr-auto flex items-center gap-2 text-[13px] font-medium text-mz-text-muted"
-          >
-            {isDirty ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-mz-pill bg-mz-warning-accent"
-                />
-                Saqlanmagan o&apos;zgarishlar bor
-              </>
-            ) : (
-              "Barcha o'zgarishlar saqlangan"
-            )}
-          </p>
-
+        <FloatingFormActions busy={isSaving}>
           <Button
+            disabled={isSaving}
             onClick={() => {
               if (isDirty) {
                 setIsDiscardOpen(true);
                 return;
               }
-
               router.push("/admin/staff");
             }}
             variant="ghost"
           >
             Bekor qilish
           </Button>
-          <Button
-            disabled={!isDirty}
-            isLoading={isSaving}
-            size="lg"
-            type="submit"
-          >
-            {isSaving ? "Saqlanmoqda" : "Saqlash"}
-          </Button>
-        </div>
+          {isDirty || isSaving ? (
+            <Button isLoading={isSaving} type="submit">
+              {isSaving ? "Saqlanmoqda" : "Saqlash"}
+            </Button>
+          ) : null}
+        </FloatingFormActions>
       </form>
 
       <Modal

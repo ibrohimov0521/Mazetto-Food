@@ -149,6 +149,7 @@ export function AdminHomepagePage() {
   const [editorKind, setEditorKind] = useState<EntityKind | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [initialForm, setInitialForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [previewSlot, setPreviewSlot] = useState<ArtworkSlot>("imageUrl");
@@ -189,6 +190,7 @@ export function AdminHomepagePage() {
   const isPhotoEditor = editorKind === "hero";
   const uploading = uploads.imageUrl || uploads.mobileImageUrl;
   const editorBusy = isSaving || uploading;
+  const editorDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
   function openCreate(kind: EntityKind): void {
     setEditorKind(kind);
@@ -197,7 +199,9 @@ export function AdminHomepagePage() {
     setErrors({});
     const items = kind === "hero" ? slides : promotions;
     const lastOrder = items.reduce((last, item) => Math.max(last, item.sortOrder), -1);
-    setForm({ ...emptyForm, sortOrder: String(lastOrder + 1) });
+    const draft = { ...emptyForm, sortOrder: String(lastOrder + 1) };
+    setInitialForm(draft);
+    setForm(draft);
   }
 
   function openEdit(kind: EntityKind, item: HomepageItem): void {
@@ -205,7 +209,7 @@ export function AdminHomepagePage() {
     setPreviewSlot("imageUrl");
     setEditingId(item.id);
     setErrors({});
-    setForm({
+    const draft: FormState = {
       productId: item.productId ?? "",
       title: item.title,
       body: bodyText(item) ?? "",
@@ -222,7 +226,9 @@ export function AdminHomepagePage() {
       startAt: toLocalInput(item.startAt),
       endAt: toLocalInput(item.endAt),
       isActive: item.isActive,
-    });
+    };
+    setInitialForm(draft);
+    setForm(draft);
   }
 
   function closeEditor(): void {
@@ -275,7 +281,7 @@ export function AdminHomepagePage() {
   async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (!editorKind || editorBusy) {
+    if (!editorKind || editorBusy || !editorDirty) {
       return;
     }
 
@@ -566,15 +572,17 @@ export function AdminHomepagePage() {
             <Button disabled={editorBusy} onClick={closeEditor} variant="ghost">
               Bekor qilish
             </Button>
-            <Button
-              disabled={uploading}
-              form="homepage-form"
-              isLoading={isSaving}
-              size="lg"
-              type="submit"
-            >
-              {uploading ? "Rasm yuklanmoqda" : "Saqlash"}
-            </Button>
+            {editorDirty || editorBusy ? (
+              <Button
+                disabled={uploading}
+                form="homepage-form"
+                isLoading={isSaving}
+                size="lg"
+                type="submit"
+              >
+                {uploading ? "Rasm yuklanmoqda" : "Saqlash"}
+              </Button>
+            ) : null}
           </>
         }
         isOpen={editorKind !== null}

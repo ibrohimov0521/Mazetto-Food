@@ -239,12 +239,16 @@ assert.match(
   "admin-sidebar.tsx da <Icon> ishlatilmayapti",
 );
 
-// Faol holat sezilarli bo'lishi kerak: #08686a qobiq foni bilan atigi 4% farq qilardi.
-assert.match(
-  sidebarSource,
-  /bg-mz-shell-deep/,
-  "faol menyu elementi hali past kontrastli fonda",
-);
+// Keep the selected destination visible even though idle navigation is flat.
+// The selected styling is now keyed to aria-current in the sidebar theme.
+const sidebarThemeSource = readSource("apps/pos-web/app/admin-theme.css");
+assert.match(sidebarSource, /aria-current=\{isActive \? "page" : undefined\}/);
+const currentSidebarRule = sidebarThemeSource.match(
+  /#admin-sidebar \[data-mz-sidebar-action\]\[aria-current="page"\]\s*\{([^}]*)\}/,
+)?.[1] ?? "";
+assert.match(currentSidebarRule, /color:\s*var\(--color-mz-primary\)/);
+assert.match(currentSidebarRule, /background-color:\s*(?:#[0-9a-f]{6,8}|var\(--color-mz-shell-deep\))/i);
+assert.match(sidebarSource, /\{isActive \? \(\s*<span\s+aria-hidden="true"\s+className="[^"]*bg-mz-primary"/);
 
 console.log(`OK — ${items.length} ta nav elementi tekshirildi`);
 console.log(`  permission katalogi: ${knownPermissions.size} ta`);

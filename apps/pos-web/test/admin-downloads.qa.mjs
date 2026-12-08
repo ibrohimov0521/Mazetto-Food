@@ -17,7 +17,7 @@ const browser = await chromium.launch({
   ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
 });
 try {
-  for (const screen of [{ width: 360, allow: true, mobile: true }, { width: 1280, allow: false }, { width: 390, allow: true, mobile: true, wrapper: true }]) {
+  for (const screen of [{ width: 360, allow: true, mobile: true }, { width: 390, allow: true }, { width: 1280, allow: false }, { width: 390, allow: true, mobile: true, wrapper: true }]) {
     const context = await browser.newContext({
       viewport: { width: screen.width, height: 780 },
       acceptDownloads: true,
@@ -71,20 +71,25 @@ try {
         console.log("Android wrapper: no incompatible browser APK or Windows download.");
         continue;
       }
-      await windows.waitFor();
-      assert.match(await windows.getAttribute("href"), /MAZETTO-Desktop-latest-x64\.exe$/);
-      const android = page.getByRole("button", { name: "Mazetto Staff Android sinov APK’ni yuklab olish" });
+      if (screen.allow) {
+        assert.equal(await windows.count(), 0, "Mobile web must not render a Windows download");
+        assert.equal(await page.locator('a[href$=".exe"]').count(), 0);
+      } else {
+        await windows.waitFor();
+        assert.match(await windows.getAttribute("href"), /MAZETTO-Desktop-latest-x64\.exe$/);
+      }
+      const android = page.getByRole("button", { name: /Mazetto Staff Android sinov APK/ });
       await android.waitFor();
       if (screen.allow) {
         let browserDownloads = 0;
         page.on("download", () => browserDownloads++);
-        await android.tap();
+        await android.click();
         const save = page.getByRole("link", { name: "Tayyor APK faylini saqlash" });
         await save.waitFor();
         assert.equal(browserDownloads, 0, "Never start an automatic mobile download after fetch");
         assert.match(await save.getAttribute("href"), /^blob:/);
         const download = page.waitForEvent("download");
-        await save.tap();
+        await save.click();
         const file = await download;
         assert.equal(apkRequests, 1);
         assert.equal(file.suggestedFilename(), "Mazetto-Staff-preview.apk");
@@ -96,7 +101,7 @@ try {
         const alert = page.getByRole("alert").filter({ hasText: "APK olish uchun admin ruxsati kerak." });
         await alert.waitFor();
       }
-      console.log(`Admin Windows/Android row at ${screen.width} px; APK ${screen.allow ? "download and checksum" : "access-denied feedback"} verified.`);
+      console.log(`Admin platform downloads at ${screen.width} px; APK ${screen.allow ? "download and checksum" : "access-denied feedback"} verified.`);
     } finally {
       await context.close();
     }

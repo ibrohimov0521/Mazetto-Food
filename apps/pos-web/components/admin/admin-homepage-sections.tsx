@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { FloatingFormActions } from "../admin-ui/floating-form-actions";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { Button } from "../admin-ui/button";
 import { Select } from "../admin-ui/form";
@@ -210,7 +211,7 @@ export function AdminHomepageSections({
         </>
       )}
       {dirty ? (
-        <div className="flex flex-wrap justify-end gap-2">
+        <FloatingFormActions busy={saving}>
           <Button
             disabled={saving}
             onClick={() => edit(stored)}
@@ -221,7 +222,7 @@ export function AdminHomepageSections({
           <Button disabled={saving} onClick={() => void save()}>
             {saving ? "Saqlanmoqda…" : "Saqlash"}
           </Button>
-        </div>
+        </FloatingFormActions>
       ) : null}
     </div>
   );

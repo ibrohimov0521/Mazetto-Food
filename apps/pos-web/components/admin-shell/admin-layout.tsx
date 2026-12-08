@@ -22,6 +22,7 @@ const collapseStorageKey = "mazetto.admin.sidebar.collapsed";
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isAdminWorkspace = pathname === "/admin" || pathname.startsWith("/admin/");
   const { user, logout } = useAuth();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -58,7 +59,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
-      <div className="mz-admin min-h-dvh w-full overflow-x-clip bg-mz-canvas">
+      <div data-mz-admin-shell={isAdminWorkspace ? "" : undefined} className="mz-admin min-h-dvh w-full overflow-x-clip bg-mz-canvas">
         <AdminSidebar
           isCollapsed={isCollapsed && !isMobileOpen}
           isMobileOpen={isMobileOpen}
@@ -94,7 +95,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           />
 
           <KitchenOrderAlert />
-          <main className="mz-admin-workspace w-full min-w-0 flex-1 bg-mz-surface px-2.5 py-2 sm:px-4 sm:py-3">
+          <main data-mz-admin-controls={isAdminWorkspace ? "" : undefined} className="mz-admin-workspace w-full min-w-0 flex-1 bg-mz-surface px-2.5 py-2 sm:px-4 sm:py-3">
             {children}
           </main>
         </div>

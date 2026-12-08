@@ -315,10 +315,33 @@
 .mz-admin #admin-sidebar {
   background-color: var(--color-mz-shell-header);
 }
-.mz-admin #admin-sidebar a[aria-current="page"] {
+/* Navigation is flat at rest; the global button bevel is for content actions. */
+.mz-admin #admin-sidebar [data-mz-sidebar-action] {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+.mz-admin #admin-sidebar [data-mz-sidebar-action]:not(:disabled):is(:focus-visible, :active) {
+  color: var(--color-mz-shell-fg);
+  background-color: #ffffff15;
+}
+
+.mz-admin #admin-sidebar [data-mz-sidebar-action][aria-current="page"] {
   color: var(--color-mz-primary);
-  background-color: #ffffff0d;
-  box-shadow: inset 0 0 0 1px #ffffff24;
+  background-color: #ffffff18;
+}
+
+@media (hover: hover) {
+  .mz-admin #admin-sidebar [data-mz-sidebar-action]:not(:disabled):hover {
+    background-color: #ffffff15;
+    color: var(--color-mz-shell-fg);
+  }
+
+  .mz-admin #admin-sidebar [data-mz-sidebar-action][aria-current="page"]:hover {
+    color: var(--color-mz-primary);
+    background-color: #ffffff22;
+  }
 }
 /*
  * Oltin chap chizig'i SAHIFA SARLAVHASIGA tegishli, `h1` elementiga emas.

@@ -75,7 +75,8 @@ try {
           await page.screenshot({ path: join(process.env.MAZ_ADMIN_ARTIFACT_DIR, "Mazetto-admin-dashboard-360.png"), animations: "disabled" });
         }
       }
-      await page.locator("#dashboard-branch").selectOption(branch.id);
+      await page.locator("#dashboard-branch[data-mz-aligned-select]").click();
+      await page.getByRole("option", { name: branch.name, exact: true }).click();
       await metrics.getByText("4 ta", { exact: true }).waitFor();
       assert.equal(queries.filter(({ pathname, query }) =>
         pathname.endsWith("/orders") && query.limit === "100" && query.branchId === branch.id).length, 4);
@@ -97,7 +98,8 @@ try {
         }
         await page.getByRole("button", { name: "Filtr", exact: true }).click();
       }
-      await status.selectOption("READY");
+      await status.click();
+      await page.getByRole("option", { name: "Tayyor", exact: true }).click();
       await page.getByRole("link", { name: "#1049", exact: true }).waitFor();
       await first.waitFor({ state: "hidden" });
       await page.waitForURL((url) => url.searchParams.get("status") === "READY");

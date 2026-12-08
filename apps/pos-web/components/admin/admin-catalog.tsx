@@ -353,7 +353,7 @@ export function AdminProductsPage() {
           ) : null}
         </div>
 
-        <div className="grid grid-cols-2 items-end gap-2 border-y border-mz-border bg-mz-surface-sunken p-2 md:grid-cols-4">
+        <div className="mz-mobile-compact-filters grid grid-cols-2 items-end gap-2 border-y border-mz-border bg-mz-surface-sunken p-2 md:grid-cols-4">
           <FormField label="Qidiruv">
             {(props) => (
               <TextInput

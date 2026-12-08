@@ -17,7 +17,7 @@ export const FilterBar = compactAdmin(SharedFilterBar, "mz-density-filter");
 
 export const FormField = compactAdmin(SharedFormField, "mz-density-field");
 
-export const Select = compactAdmin(SharedSelect, "mz-density-control");
+export const Select = compactAdmin((props: React.ComponentProps<typeof SharedSelect>) => <SharedSelect aligned {...props} />, "mz-density-control");
 
 export const Textarea = compactAdmin(SharedTextarea, "mz-density-control");
 

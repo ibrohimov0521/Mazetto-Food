@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Ban, ChevronDown, Printer, RefreshCw, Search } from "lucide-react";
 import { useAuth } from "../auth/auth-provider";
+import { Select } from "../admin-ui/form";
 import { CashierWorkspaceNavigation } from "./staff-panel-navigation";
 import { ShiftClosePrintReport } from "./shift-close-print-report";
 import {
@@ -316,6 +317,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     return () => orderRequest.current?.abort();
   }, [loadOrders]);
 
+  const HistorySelect = administrative ? Select : "select";
   const sortedOrders = useMemo(() => {
     const result = [...orders];
     result.sort((a, b) => {
@@ -470,7 +472,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
         <div className={styles.historyControls}>
           <label className={styles.field}>
             <span>Smena</span>
-            <select
+            <HistorySelect
               className={styles.input}
               value={shiftId}
               onChange={(event) => setShiftId(event.target.value)}
@@ -488,7 +490,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
                     : ""}
                 </option>
               ))}
-            </select>
+            </HistorySelect>
           </label>
           <label className={styles.search}>
             <Search size={17} />
@@ -502,7 +504,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
               }}
             />
           </label>
-          <select
+          <HistorySelect
             aria-label="Buyurtma holati"
             className={styles.historySelect}
             value={status}
@@ -514,8 +516,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
                 {label}
               </option>
             ))}
-          </select>
-          <select
+          </HistorySelect>
+          <HistorySelect
             aria-label="Tartiblash"
             className={styles.historySelect}
             value={sort}
@@ -525,7 +527,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
             <option value="oldest">Eski avval</option>
             <option value="amount-high">Summa: ko'pdan kamga</option>
             <option value="amount-low">Summa: kamdan ko'pga</option>
-          </select>
+          </HistorySelect>
           <button
             className={styles.button}
             disabled={loadingOrders}

@@ -42,7 +42,7 @@ async function userContext(user) {
     if (path === "/receipts/qa-receipt") data = receipt;
     if (path === "/shifts") data = [shift];
     if (path === "/cash-register/shift") data = shift;
-    if (path.endsWith("/orders") && path.startsWith("/cash-register/shift/")) data = { items: [], hasMore: false };
+    if (path.endsWith("/orders") && path.startsWith("/cash-register/shift/")) data = [];
     if (path === "/pos/catalog") data = { branchId: "qa-branch", categories: [], products: [], paymentMethods: [] };
     if (path === "/dashboard/summary") data = { todayRevenue: 0, todayOrdersCount: 0, activeShifts: 0, averageOrderValue: 0 };
     if (path === "/reports/sales") data = {
@@ -85,6 +85,10 @@ try {
   assert.equal(await owner.page.getByRole("link", { name: "Yangi buyurtma" }).count(), 0);
   await go(owner.page, "/admin/shifts/history?shiftId=qa-shift");
   await owner.page.getByRole("heading", { name: "Smena va buyurtmalar tarixi" }).waitFor();
+  const sort = owner.page.getByRole("combobox", { name: "Tartiblash" });
+  await sort.click();
+  await owner.page.getByRole("option", { name: "Eski avval" }).click();
+  assert.match(await sort.innerText(), /Eski avval/);
   await owner.page.getByRole("link", { name: "Smenalar ro'yxati" }).waitFor();
   assert.deepEqual(owner.errors, []);
   await owner.context.close();
