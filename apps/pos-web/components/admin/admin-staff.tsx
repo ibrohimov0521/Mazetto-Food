@@ -499,7 +499,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
   const [rehireError, setRehireError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [baseline, setBaseline] = useState("");
-  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+  const [discardHref, setDiscardHref] = useState<string | null>(null);
   /** Sessiyani o'ldiradigan o'zgarishlar ro'yxati — tasdiqlash oynasi uchun. */
   const [pendingSave, setPendingSave] = useState<string[] | null>(null);
   const [isResetOpen, setIsResetOpen] = useState(false);
@@ -618,8 +618,10 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
     }
 
     function confirmBack(event: Event): void {
+      const { href } = (event as CustomEvent<{ href?: string }>).detail ?? {};
+      if (!href || !href.startsWith("/admin/")) return;
       event.preventDefault();
-      if (!isSaving) setIsDiscardOpen(true);
+      if (!isSaving) setDiscardHref(href);
     }
 
     window.addEventListener("beforeunload", warn);
@@ -1392,7 +1394,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             disabled={isSaving}
             onClick={() => {
               if (isDirty) {
-                setIsDiscardOpen(true);
+                setDiscardHref("/admin/staff");
                 return;
               }
               router.push("/admin/staff");
@@ -1502,13 +1504,13 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
         description="Kiritilgan o'zgarishlar saqlanmaydi."
         footer={
           <>
-            <Button onClick={() => setIsDiscardOpen(false)} variant="ghost">
+            <Button onClick={() => setDiscardHref(null)} variant="ghost">
               Tahrirlashda qolish
             </Button>
             <Button
               onClick={() => {
-                setIsDiscardOpen(false);
-                router.push("/admin/staff");
+                if (discardHref) router.push(discardHref);
+                setDiscardHref(null);
               }}
               variant="danger"
             >
@@ -1516,8 +1518,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             </Button>
           </>
         }
-        isOpen={isDiscardOpen}
-        onClose={() => setIsDiscardOpen(false)}
+        isOpen={discardHref !== null}
+        onClose={() => setDiscardHref(null)}
         title="O'zgarishlarni bekor qilasizmi?"
       />
 

@@ -290,7 +290,6 @@ export function AdminBranchDevices({ branchId }: { branchId: string }) {
             </div>
           ) : null
         }
-        backHref={`/admin/branches/${branch.id}`}
         breadcrumbs={[
           { label: "Filiallar", href: "/admin/branches" },
           { label: branch.name, href: `/admin/branches/${branch.id}` },

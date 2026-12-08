@@ -43,9 +43,9 @@ try {
       const field = page.getByRole("combobox", { name: "Kategoriya", exact: true });
       await page.locator('[data-mz-aligned-select]').first().waitFor({ timeout: 60_000 });
       const search = page.getByRole("textbox", { name: "Qidiruv", exact: true });
-      const back = page.getByRole("link", { name: "Orqaga", exact: true });
-      const controls = await Promise.all([field.boundingBox(), search.boundingBox(), back.boundingBox()]);
-      const expected = width < 768 ? [34, 34, 34] : [32, 34, 32];
+      assert.equal(await page.getByRole("link", { name: "Orqaga", exact: true }).count(), 0);
+      const controls = await Promise.all([field.boundingBox(), search.boundingBox()]);
+      const expected = width < 768 ? [34, 34] : [32, 34];
       assert.deepEqual(controls.map((box) => box?.height), expected);
       if (width < 768) {
         const filters = page.getByRole("button", { name: /Qo.shimcha filtrlar/ });

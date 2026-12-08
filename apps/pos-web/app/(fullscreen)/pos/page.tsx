@@ -159,6 +159,18 @@ function PosTerminal() {
   const [isCheckingShift, setIsCheckingShift] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [removeFromProductId, setRemoveFromProductId] = useState<string | null>(null);
+  const cartByProduct = useMemo(() => {
+    const byProduct = new Map<string, CartLine[]>();
+    for (const line of cart) {
+      const matching = byProduct.get(line.product.id);
+      if (matching) matching.push(line);
+      else byProduct.set(line.product.id, [line]);
+    }
+    return byProduct;
+  }, [cart]);
+  const removalLines = removeFromProductId ? cartByProduct.get(removeFromProductId) : undefined;
+  const removalProduct = removalLines?.[0]?.product;
   const [categoryId, setCategoryId] = useState("ALL");
   const [miniCategoryId, setMiniCategoryId] = useState("");
   const miniCategories = catalog?.categories.find((category) => category.id === categoryId)?.miniCategories;
@@ -947,30 +959,52 @@ function PosTerminal() {
             ) : null}
             {filteredProducts.length ? (
               <div className={styles.productGrid}>
-                {filteredProducts.map((product, index) => (
-                  <button
-                    className={styles.product}
-                    key={product.id}
-                    onClick={() => addProduct(product)}
-                    disabled={isSubmitting}
-                    aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
-                    type="button"
-                  >
-                    <div className={styles.productImage}>
-                      <CatalogProductImage
-                        src={product.imageUrl}
-                        eager={index < 4}
-                      />
-                      <span className={styles.productAdd}>
-                        <Plus size={20} />
-                      </span>
+                {filteredProducts.map((product, index) => {
+                  const lines = cartByProduct.get(product.id);
+                  const firstLine = lines?.[0];
+                  return (
+                    <div className={styles.posProductTile} key={product.id}>
+                      <button
+                        className={styles.product}
+                        onClick={() => addProduct(product)}
+                        disabled={isSubmitting}
+                        aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
+                        type="button"
+                      >
+                        <div className={styles.productImage}>
+                          <CatalogProductImage src={product.imageUrl} eager={index < 4} />
+                          <span className={styles.productAdd} aria-hidden="true">
+                            <Plus size={20} />
+                          </span>
+                        </div>
+                        <div className={styles.productInfo}>
+                          <h2>{product.name}</h2>
+                          <p>{money(basePrice(product))}</p>
+                        </div>
+                      </button>
+                      {firstLine ? (
+                        <div className={styles.posProductOverlay}>
+                          <button
+                            className={styles.posProductRemove}
+                            aria-label={`${product.name}: savatdan bittani ayirish`}
+                            disabled={isSubmitting}
+                            type="button"
+                            onClick={() => {
+                              if (submissionLock.current) return;
+                              if (lines?.length === 1) {
+                                changeQuantity(firstLine.key, -1);
+                              } else {
+                                setRemoveFromProductId(product.id);
+                              }
+                            }}
+                          >
+                            <Minus aria-hidden="true" size={18} />
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
-                    <div className={styles.productInfo}>
-                      <h2>{product.name}</h2>
-                      <p>{money(basePrice(product))}</p>
-                    </div>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <StaffEmpty title="Mahsulot topilmadi">
@@ -1355,6 +1389,34 @@ function PosTerminal() {
           </div>
         </StaffDialog>
       )}
+      {removalLines && removalProduct ? (
+        <StaffDialog
+          title={`${removalProduct.name}: qaysi qatordan ayiramiz?`}
+          onClose={() => setRemoveFromProductId(null)}
+        >
+          <div className={styles.posRemovalOptions}>
+            {removalLines.map((line) => (
+              <button
+                className={styles.button}
+                disabled={isSubmitting}
+                key={line.key}
+                type="button"
+                onClick={() => {
+                  changeQuantity(line.key, -1);
+                  setRemoveFromProductId(null);
+                }}
+              >
+                <Minus size={18} aria-hidden="true" />
+                <span>
+                  {line.variant?.name ?? "Standart"}
+                  {line.modifiers.map((item) => ` · ${item.modifier.name} ×${item.quantity ?? 1}`)}
+                  {` · savatda ${line.quantity} ta`}
+                </span>
+              </button>
+            ))}
+          </div>
+        </StaffDialog>
+      ) : null}
       {selectedProduct && (
         <StaffDialog
           title={selectedProduct.name}
