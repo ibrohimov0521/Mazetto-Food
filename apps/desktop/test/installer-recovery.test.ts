@@ -65,8 +65,15 @@ test("retry uses the selected install location and preserves app data", () => {
   assert.ok(installer.includes("/KEEP_APP_DATA"));
 });
 
-test("the existing legacy-version preservation remains in place", () => {
+test("the installer preserves known problematic versions before replacing program files", () => {
   assert.ok(installer.includes('R7 == "0.1.115"'));
   assert.ok(installer.includes('R7 == "0.1.121"'));
+  assert.ok(installer.includes('R7 == "0.1.127"'));
+  assert.ok(installer.includes('R7 == "0.1.128"'));
   assert.ok(installer.includes("Windows link"));
+  const move = installer.indexOf('Rename "$INSTDIR" "$R8"');
+  assert.ok(move > installer.indexOf('$installMode == "CurrentUser"'));
+  assert.ok(move > installer.indexOf('$INSTDIR == $R6'));
+  assert.ok(move > installer.indexOf('${FileExists} "$R8"'));
+  assert.ok(installer.indexOf("SetErrorLevel 2", move) > move);
 });
