@@ -132,6 +132,6 @@
 
 /* The admin toast region is a sibling of the workspace. Keep save feedback
    readable without covering the controls while the editor is on screen. */
-:global(body):has(.editor) :global(.pointer-events-none.fixed.bottom-0[aria-live="polite"]) {
+:global(body):has(.controls) :global(.pointer-events-none.fixed.bottom-0[aria-live="polite"]) {
   bottom: calc(4.625rem + env(safe-area-inset-bottom, 0px));
 }
