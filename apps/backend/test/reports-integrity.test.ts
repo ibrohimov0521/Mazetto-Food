@@ -177,3 +177,77 @@ test("366 kundan uzun maxsus hisobot rad etiladi", () => {
     /366 kundan/,
   );
 });
+
+test("cashier sales attribute paid POS tenders to scoped acceptors, not order creators", async () => {
+  const now = new Date();
+  const order = {
+    id: "order-a",
+    orderNumber: "101",
+    displayOrderNumber: "M-101",
+    source: OrderSource.POS,
+    status: OrderStatus.COMPLETED,
+    total: new Prisma.Decimal(72_000),
+    createdAt: now,
+    branch: { id: "branch-a", code: "MAIN", name: "Asosiy" },
+    createdBy: { id: "waiter-a", firstName: "Waiter" },
+    shiftId: null,
+  };
+  const payment = (id: string, amount: number, acceptedById: string | null, source: OrderSource = OrderSource.POS) => ({
+    id,
+    amount: new Prisma.Decimal(amount),
+    paidAt: now,
+    methodCode: "CASH",
+    acceptedById,
+    method: { id: "cash", code: "CASH", name: "Naqd" },
+    order: { ...order, source },
+  });
+  const cashier = {
+    id: "cashier-a",
+    employeeCode: "C-1",
+    firstName: "Ali",
+    lastName: "Valiyev",
+  };
+  let employeeQuery: { where: object } | undefined;
+  const service = new ReportsService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant-a" }] },
+    branch: { findFirst: async () => ({ id: "branch-a", tenantId: "tenant-a" }) },
+    payment: {
+      findMany: async () => [
+        payment("split-1", 40_000, "cashier-a"),
+        payment("split-2", 10_000, "cashier-a"),
+        payment("legacy", 15_000, null),
+        payment("out-of-scope", 7_000, "cashier-other"),
+        payment("web", 9_000, "not-pos", OrderSource.WEB),
+      ],
+    },
+    paymentRefund: { findMany: async () => [] },
+    order: { count: async () => 0 },
+    orderItem: { findMany: async () => [] },
+    shift: { findMany: async () => [] },
+    employee: {
+      findMany: async (query: { where: object }) => {
+        employeeQuery = query;
+        return [cashier];
+      },
+    },
+  } as never);
+
+  const report = await service.getSalesReport(
+    { preset: ReportPreset.TODAY, branchId: "branch-a" },
+    globalUser,
+  );
+
+  assert.deepEqual(employeeQuery?.where, {
+    id: { in: ["cashier-a", "cashier-other"] },
+    branch: { tenantId: "tenant-a", id: "branch-a" },
+  });
+  assert.deepEqual(report.cashierBreakdown, [
+    { cashier, amount: new Prisma.Decimal(50_000), orderCount: 1 },
+  ]);
+  assert.deepEqual(report.cashierAttribution, {
+    basis: "PAYMENT_ACCEPTOR",
+    unassignedPaymentCount: 2,
+    unassignedAmount: new Prisma.Decimal(22_000),
+  });
+  assert.equal(report.totalSales.toFixed(0), "81000");
+});
