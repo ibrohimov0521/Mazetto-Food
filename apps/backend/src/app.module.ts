@@ -11,6 +11,7 @@ import { TenantFeatureGuard } from "./common/guards/tenant-feature.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { CacheModule } from "./cache/cache.module";
 import { HealthController } from "./health.controller";
+import { AttendanceModule } from "./modules/attendance/attendance.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BranchesModule } from "./modules/branches/branches.module";
@@ -85,6 +86,7 @@ import { RedisService } from "./redis/redis.service";
     IdempotencyModule,
     AuthModule,
     AuditModule,
+    AttendanceModule,
     UsersModule,
     RolesModule,
     EmployeesModule,

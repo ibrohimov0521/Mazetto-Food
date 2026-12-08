@@ -80,12 +80,17 @@ let refreshInFlight: Promise<AuthSession | null> | null = null;
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
+  options?: { liveOnly?: boolean },
 ): Promise<T> {
   const panelPath =
     typeof window === "undefined" ? null : window.location.pathname;
   const session = readSession();
   const freshnessScope = getApiFreshnessScope(session?.user ?? null);
-  const response = await requestWithRefreshedSession(path, init, session);
+  const response = await requestWithRefreshedSession(path, init, session, !options?.liveOnly);
+  const desktopSource = response.headers.get("X-Mazetto-Desktop");
+  if (options?.liveOnly && desktopSource && desktopSource !== "online") {
+    throw new ApiRequestError("Server tasdig‘i olinmadi.", 503);
+  }
 
   if ((init?.method ?? "GET").toUpperCase() === "GET") {
     recordApiResponseFreshness(

@@ -161,6 +161,104 @@ test("gateway serves cached reads and marks itself offline on an upstream 503", 
   }
 });
 
+for (const outage of ["http-503", "network-error"] as const) {
+  test(`gateway never uses attendance's cached data or outbox (${outage})`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "mazetto-attendance-cache-"));
+    const store = new DesktopStore(join(directory, "test.sqlite"));
+    const upstreamBase = "https://api.example.test/api/v1";
+    // Alternate case, trailing slash and query parameters must not opt in.
+    const attendancePath = "/Attendance/me/?limit=5";
+    const authorization = desktopJwt("attendance-fixture", "branch-1");
+    const headers = { Authorization: authorization };
+    let available = true;
+    const gateway = new DesktopGateway({
+      host: "127.0.0.1",
+      port: 0,
+      upstreamApiUrl: upstreamBase,
+      store,
+      fetchImpl: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (!available) {
+          if (outage === "network-error") throw new Error("Network unavailable");
+          return jsonResponse({ success: false }, 503);
+        }
+        if (path.endsWith("/health")) return jsonResponse({ ok: true });
+        if (path.includes("/Attendance/")) {
+          assert.equal(new Headers(init?.headers).get("authorization"), authorization);
+          // Omit Cache-Control intentionally: path policy must be independent.
+          return jsonResponse({ success: true, data: ["live-fixture-record"] });
+        }
+        return jsonResponse({ success: true, data: ["ordinary-pos-fixture"] });
+      },
+    });
+
+    try {
+      const baseUrl = `http://127.0.0.1:${await gateway.start()}/api/v1`;
+      const live = await fetch(baseUrl + attendancePath, { headers });
+      assert.equal(live.status, 200);
+      assert.equal(live.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await live.json(), {
+        success: true,
+        data: ["live-fixture-record"],
+      });
+      assert.equal(store.summary().cachedResponses, 0);
+
+      const ordinary = await fetch(baseUrl + "/pos/catalog", { headers });
+      assert.equal(ordinary.status, 200);
+      await ordinary.json();
+      assert.equal(store.summary().cachedResponses, 1);
+
+      // Simulate a fixture left by a previously permissive client.
+      const requestUrl = upstreamBase + attendancePath;
+      const authScope = DesktopStore.authScope(authorization);
+      store.putCachedResponse({
+        cacheKey: DesktopStore.cacheKey(requestUrl, authScope),
+        requestUrl,
+        authScope,
+        status: 200,
+        contentType: "application/json",
+        body: '{"success":true,"data":["stale-fixture-record"]}',
+        cachedAt: new Date().toISOString(),
+      });
+
+      available = false;
+      const blockedRead = await fetch(baseUrl + attendancePath, { headers });
+      assert.equal(blockedRead.status, 503);
+      assert.equal(blockedRead.headers.get("cache-control"), "private, no-store");
+      assert.equal(blockedRead.headers.get("x-mazetto-desktop"), "offline-unavailable");
+      const readBody = await blockedRead.json();
+      assert.equal(readBody.error.code, "ATTENDANCE_ONLINE_REQUIRED");
+      assert.equal(readBody.data, undefined);
+
+      const blockedWrite = await fetch(baseUrl + "/attendance/me/events", {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "fixture-attendance-start",
+        },
+        body: JSON.stringify({ action: "START" }),
+      });
+      assert.equal(blockedWrite.status, 503);
+      assert.equal(blockedWrite.headers.get("cache-control"), "private, no-store");
+      assert.equal((await blockedWrite.json()).error.code, "ATTENDANCE_ONLINE_REQUIRED");
+      assert.equal(store.summary().pendingCommands, 0);
+
+      const cachedPos = await fetch(baseUrl + "/pos/catalog", { headers });
+      assert.equal(cachedPos.status, 200);
+      assert.equal(cachedPos.headers.get("x-mazetto-desktop"), "offline-cache");
+      assert.deepEqual(await cachedPos.json(), {
+        success: true,
+        data: ["ordinary-pos-fixture"],
+      });
+    } finally {
+      await gateway.stop();
+      store.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test("gateway refuses an offline sale when its branch catalog is not cached", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mazetto-gateway-"));
   const store = new DesktopStore(join(directory, "test.sqlite"));

@@ -10,6 +10,7 @@ import { BranchScopeBadge } from "../admin-shell/branch-scope-badge";
 import { DesktopStatusBadge } from "./desktop-status";
 import { DesktopUpdateBadge } from "./desktop-update";
 import { OwnPasswordDialog } from "./own-password-dialog";
+import { AttendanceProfileLink } from "../attendance/attendance-profile-link";
 
 /*
  * Admin header — to'q teal, sticky.
@@ -234,6 +235,7 @@ export function PanelNavbar({
             {!isDesktopShell && (
               <PanelSwitcher className="border-b border-mz-border px-3 py-2 xl:hidden" user={user} variant="light" staffMode={Boolean(title)} />
             )}
+            <AttendanceProfileLink user={user} desktopShell={isDesktopShell} closingMenu={() => setIsMenuOpen(false)} />
             <button
               className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm font-semibold text-mz-text transition hover:bg-mz-surface-sunken"
               onClick={() => {
