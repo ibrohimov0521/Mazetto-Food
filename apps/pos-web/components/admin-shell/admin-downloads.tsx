@@ -1,7 +1,7 @@
 "use client";
 
 import { Smartphone } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiRequestError, downloadAndroidPreview, SessionExpiredError } from "../../lib/api";
 import { Icon } from "../admin-ui/icon";
 
@@ -10,9 +10,18 @@ const apkFilename = "Mazetto-Staff-preview.apk";
 
 const linkClass = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-mz-control px-2 py-1.5 text-left text-xs font-semibold leading-tight text-mz-shell-fg-muted transition hover:bg-mz-shell-raised hover:text-mz-shell-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mz-primary";
 
-export function AdminDownloads({ collapsed, showWindows }: { collapsed: boolean; showWindows: boolean }) {
+export function AdminDownloads({ collapsed, showWindows, requireLink }: { collapsed: boolean; showWindows: boolean; requireLink: boolean }) {
   const busy = useRef(false);
   const [phase, setPhase] = useState<"idle" | "pending" | "ready" | "error">("idle");
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => () => {
+    if (downloadUrl) window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
+  }, [downloadUrl]);
   const [errorMessage, setErrorMessage] = useState("");
 
   async function download() {
@@ -23,7 +32,15 @@ export function AdminDownloads({ collapsed, showWindows }: { collapsed: boolean;
     let objectUrl: string | undefined;
     try {
       const bytes = await downloadAndroidPreview();
+      if (!mounted.current) return;
       objectUrl = URL.createObjectURL(bytes);
+      if (requireLink) {
+        // Mobile browsers need a fresh tap after the authenticated fetch.
+        setDownloadUrl(objectUrl);
+        objectUrl = undefined;
+        setPhase("ready");
+        return;
+      }
       const link = document.createElement("a");
       link.href = objectUrl;
       link.download = apkFilename;
@@ -70,7 +87,14 @@ export function AdminDownloads({ collapsed, showWindows }: { collapsed: boolean;
             </span>
           </a>
         )}
-        <button
+        {downloadUrl ? (
+          <a href={downloadUrl} download={apkFilename}
+            className={`${linkClass} ${widthClass}`}
+            aria-label="Tayyor APK faylini saqlash">
+            <Smartphone className="size-4 shrink-0" aria-hidden="true" />
+            <span className={collapsed ? "sr-only" : "min-w-0"}>APK faylini saqlash</span>
+          </a>
+        ) : <button
           aria-label="Mazetto Staff Android sinov APK’ni yuklab olish"
           aria-busy={phase === "pending"}
           className={`${linkClass} ${widthClass} disabled:opacity-60`}
@@ -84,11 +108,12 @@ export function AdminDownloads({ collapsed, showWindows }: { collapsed: boolean;
             Android
             <span className="block text-[10px] font-normal">{phase === "pending" ? "Yuklanmoqda…" : "Sinov APK"}</span>
           </span>
-        </button>
+        </button>}
       </div>
-      <p role="status" className="sr-only">
+      <p role="status" className={downloadUrl ? "px-1 pt-1 text-xs leading-snug" : "sr-only"}>
         {phase === "pending" ? "Android sinov APK yuklanmoqda."
-          : phase === "ready" ? "Android sinov APK brauzerga topshirildi." : ""}
+          : downloadUrl ? "APK tayyor. Saqlash uchun havolani bosing."
+            : phase === "ready" ? "Android sinov APK brauzerga topshirildi." : ""}
       </p>
       {phase === "error" && (
         <p role="alert" className="px-1 pt-1 text-xs leading-snug text-mz-shell-fg">

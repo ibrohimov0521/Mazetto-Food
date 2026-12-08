@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiBaseUrl, getStaffSessionApiBaseUrl, type AuthSession } from "./auth";
+import { getApiBaseUrl, getStaffLoginApiBaseUrl, getStaffSessionApiBaseUrl, type AuthSession } from "./auth";
 import {
   getApiFreshnessScope,
   recordApiResponseFreshness,
@@ -122,6 +122,7 @@ export async function downloadAndroidPreview(): Promise<Blob> {
     { cache: "no-store", signal: AbortSignal.timeout(15000) },
     session,
     false,
+    getStaffLoginApiBaseUrl(),
   );
   if (response.status === 403) throw new ApiRequestError("APK olish uchun admin ruxsati kerak.", 403);
   if (response.status !== 200 ||
@@ -140,12 +141,13 @@ async function requestWithRefreshedSession(
   init: RequestInit | undefined,
   session: AuthSession | null,
   allowDesktopJsonFallback = true,
+  baseUrl = getApiBaseUrl(),
 ): Promise<Response> {
-  let response = await requestWithSession(path, init, session, allowDesktopJsonFallback);
+  let response = await requestWithSession(path, init, session, allowDesktopJsonFallback, baseUrl);
   if (response.status === 401 && session) {
     const refreshed = await refreshSession(session);
     if (!refreshed) throw new SessionExpiredError();
-    response = await requestWithSession(path, init, refreshed, allowDesktopJsonFallback);
+    response = await requestWithSession(path, init, refreshed, allowDesktopJsonFallback, baseUrl);
     if (response.status === 401) {
       writeSession(null);
       throw new SessionExpiredError();

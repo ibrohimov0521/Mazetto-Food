@@ -36,10 +36,14 @@ export function AdminSidebar({
   onNavigate: () => void;
 }) {
   const pathname = usePathname();
-  const [isDesktopRuntime, setIsDesktopRuntime] = useState<boolean | null>(null);
+  const [runtime, setRuntime] = useState<"desktop" | "android" | "mobile" | "browser" | null>(null);
 
   useEffect(() => {
-    setIsDesktopRuntime(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
+    const ua = window.navigator.userAgent;
+    setRuntime(ua.includes("MAZETTO-Desktop/") ? "desktop"
+      : ua.includes("MazettoStaffAndroid/") ? "android"
+        : /Android|Mobile|iPhone|iPad/i.test(ua) || window.matchMedia("(pointer: coarse)").matches
+          ? "mobile" : "browser");
   }, []);
   const groups = useMemo(() => resolveAdminNav(user), [user]);
   const activeGroupId = useMemo(
@@ -213,7 +217,11 @@ export function AdminSidebar({
       </nav>
 
       {hasPermission(user, "ADMIN_ACCESS") && (
-        <AdminDownloads collapsed={isCollapsed} showWindows={isDesktopRuntime === false} />
+        runtime === "android" ? (
+          <p className="shrink-0 border-t border-mz-shell-border p-2 text-xs text-mz-shell-fg">
+            APK yuklash uchun admin panelini Chrome yoki boshqa Android brauzerida oching.
+          </p>
+        ) : runtime && <AdminDownloads collapsed={isCollapsed} showWindows={runtime !== "desktop"} requireLink={runtime === "mobile"} />
       )}
     </aside>
   );
