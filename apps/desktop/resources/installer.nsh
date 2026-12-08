@@ -92,7 +92,7 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
     ; Give Windows a moment to release the executable before offering Retry.
     StrCpy $R5 0
     ${While} $R6 == 0
-      ${If} $R5 >= 20
+      ${If} $R5 >= 60
         ${Break}
       ${EndIf}
       Sleep 250
@@ -126,6 +126,8 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
       ${OrIf} $R7 == "0.1.119"
       ${OrIf} $R7 == "0.1.120"
       ${OrIf} $R7 == "0.1.121"
+      ${OrIf} $R7 == "0.1.127"
+      ${OrIf} $R7 == "0.1.128"
         ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
           System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
           Pop $R9
@@ -142,13 +144,27 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
             Quit
           ${EndIf}
 
+          ; Preserve the known affected versions without invoking their uninstallers.
           ; Rename within the same user directory. This also refuses files
           ; Windows still has open. Application data lives in AppData separately.
           SetOutPath "$TEMP"
-          ClearErrors
-          Rename "$INSTDIR" "$R8"
-          ${If} ${Errors}
-            MessageBox MB_OK|MB_ICONEXCLAMATION "Could not preserve the old MAZETTO Desktop installation. Close Desktop and retry." /SD IDOK
+          StrCpy $R5 0
+          StrCpy $R9 1
+          ${Do}
+            ClearErrors
+            Rename "$INSTDIR" "$R8"
+            ${IfNot} ${Errors}
+              StrCpy $R9 0
+              ${Break}
+            ${EndIf}
+            IntOp $R5 $R5 + 1
+            ${If} $R5 >= 20
+              ${Break}
+            ${EndIf}
+            Sleep 250
+          ${Loop}
+          ${If} $R9 != 0
+            MessageBox MB_OK|MB_ICONEXCLAMATION "Windows eski MAZETTO fayllarini band qilib turibdi. Ilovani o’chirib tashlamang. Windows’ni qayta ishga tushirib, dasturni ochmasdan o’rnatgichni qayta oching." /SD IDOK
             SetErrorLevel 2
             Quit
           ${EndIf}
