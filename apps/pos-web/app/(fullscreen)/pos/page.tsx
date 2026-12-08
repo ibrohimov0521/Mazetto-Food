@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
@@ -1143,7 +1144,7 @@ function PosTerminal() {
                   <span>
                     Stol <small>(ixtiyoriy)</small>
                   </span>
-                  <select
+                  <StaffSelect
                     aria-label="Stol (ixtiyoriy)"
                     disabled={isSubmitting || !tables.length}
                     value={tableId}
@@ -1157,7 +1158,7 @@ function PosTerminal() {
                           : table.name}
                       </option>
                     ))}
-                  </select>
+                  </StaffSelect>
                 </label>
               )}
               {isDineIn ? (
@@ -1208,7 +1209,7 @@ function PosTerminal() {
                 {paymentMethods.length === 1 ? (
                   <strong>{paymentMethodLabel(paymentCode)}</strong>
                 ) : (
-                  <select
+                  <StaffSelect
                     aria-label="To'lov turi"
                     className={styles.input}
                     disabled={isSubmitting}
@@ -1220,7 +1221,7 @@ function PosTerminal() {
                         {method.name}
                       </option>
                     ))}
-                  </select>
+                  </StaffSelect>
                 )}
                 {!isCashPayment ? (
                   <p className={styles.note}>

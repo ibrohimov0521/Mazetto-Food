@@ -7,6 +7,7 @@ import { PermissionGuard } from "../../../components/auth/permission-guard";
 import { useAuth } from "../../../components/auth/auth-provider";
 import { hasPermission } from "../../../lib/auth";
 import { KitchenTicketCard } from "../../../components/kitchen/kitchen-ticket-card";
+import { KitchenWorkTotals } from "../../../components/kitchen/kitchen-work-totals";
 import { pickupOutstanding } from "../../../components/kitchen/kitchen-payment.mjs";
 import { sortKitchenTickets } from "../../../components/kitchen/kitchen-prefs";
 import {
@@ -282,6 +283,7 @@ function KitchenDisplay() {
       ),
     }));
   }, [tickets, query]);
+  const workQueue = useMemo(() => groupedTickets.flatMap((column) => column.tickets), [groupedTickets]);
 
   async function runAction(
     ticket: KitchenTicket,
@@ -498,6 +500,7 @@ function KitchenDisplay() {
             </button>
           ))}
         </div>
+        {!isLoading && !error && !tvMode && <KitchenWorkTotals tickets={workQueue} limited={queueHasMore} />}
         <div className={styles.board}>
           {groupedTickets.map((column) => (
             <section

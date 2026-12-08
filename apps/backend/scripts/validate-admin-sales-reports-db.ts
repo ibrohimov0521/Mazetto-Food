@@ -12,6 +12,7 @@ import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { ReportPreset } from "../src/modules/reports/dto/report-query.dto";
 import { ReportsService } from "../src/modules/reports/reports.service";
+import { toTashkentDateKey } from "../src/modules/reports/report-range";
 import { loadEnvironmentFile } from "../src/config/env";
 
 // Skriptlar `tsx` ostida ishlaydi va `.env` ni o'zi yuklamaydi — Nest
@@ -109,6 +110,14 @@ async function createFixture(prisma: PrismaService): Promise<Fixture> {
       lastName: "Cashier B",
     },
   });
+  const orderCreator = await prisma.employee.create({
+    data: {
+      branchId: branchA.id,
+      employeeCode: `REPORT_WAITER_${runId}`,
+      firstName: "Reports",
+      lastName: "Waiter",
+    },
+  });
   const shiftA = await prisma.shift.create({
     data: {
       branchId: branchA.id,
@@ -164,6 +173,7 @@ async function createFixture(prisma: PrismaService): Promise<Fixture> {
     paymentMethodId: cashMethod.id,
     orderNumber: `POS-A-${runId}`,
     employeeId: cashierA.id,
+    orderCreatorId: orderCreator.id,
     shiftId: shiftA.id,
     quantity: 2,
   });
@@ -223,6 +233,8 @@ async function proveTodayReport(reports: ReportsService, fixture: Fixture): Prom
   assert.equal(report.branchBreakdown[0]?.branch.id, fixture.branchAId);
   assert.equal(report.cashierBreakdown.length, 1);
   assert.equal(report.cashierBreakdown[0]?.cashier.id, fixture.cashierAId);
+  assert.equal(report.cashierAttribution.basis, "PAYMENT_ACCEPTOR");
+  assert.equal(report.cashierAttribution.unassignedPaymentCount, 0);
   assert.equal(report.shiftBreakdown.some((shift) => shift.id === fixture.shiftAId), true);
   assert.equal(report.topProducts[0]?.productName, "Reports Lavash");
   assert.equal(report.categorySales[0]?.category.name, "Reports Lavash");
@@ -236,9 +248,9 @@ async function provePresetRanges(reports: ReportsService, fixture: Fixture): Pro
   const yesterdayReport = await reports.getSalesReport({ preset: ReportPreset.YESTERDAY }, fixture.adminAll);
   const weekReport = await reports.getSalesReport({ preset: ReportPreset.LAST_7_DAYS }, fixture.adminAll);
   const monthReport = await reports.getSalesReport({ preset: ReportPreset.THIS_MONTH }, fixture.adminAll);
-  const yearReport = await reports.getSalesReport({ preset: ReportPreset.YEAR, year: new Date().getFullYear() }, fixture.adminAll);
+  const yearReport = await reports.getSalesReport({ preset: ReportPreset.YEAR, year: Number(toTashkentDateKey(new Date()).slice(0, 4)) }, fixture.adminAll);
   const customReport = await reports.getSalesReport(
-    { preset: ReportPreset.CUSTOM, from: dateInput(new Date()), to: dateInput(new Date()) },
+    { preset: ReportPreset.CUSTOM, from: toTashkentDateKey(new Date()), to: toTashkentDateKey(new Date()) },
     fixture.adminAll,
   );
 
@@ -292,6 +304,7 @@ async function createPaidOrder(
     paymentMethodId: string;
     orderNumber: string;
     employeeId?: string;
+    orderCreatorId?: string;
     shiftId?: string;
     paidAt?: Date;
     quantity?: number;
@@ -315,7 +328,7 @@ async function createPaidOrder(
       paymentStatus: status === OrderStatus.CANCELLED ? PaymentStatus.PAID : PaymentStatus.PAID,
       total: new Prisma.Decimal(input.total),
       subtotal: new Prisma.Decimal(input.total),
-      createdById: input.employeeId ?? null,
+      createdById: input.orderCreatorId ?? input.employeeId ?? null,
       acceptedById: input.employeeId ?? null,
       createdAt: input.paidAt ?? new Date(),
     },
@@ -385,10 +398,6 @@ function hoursAgo(hours: number): Date {
 
 function yesterday(): Date {
   return new Date(Date.now() - 24 * 60 * 60 * 1000);
-}
-
-function dateInput(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }
 
 function assertIsolatedDatabase(): void {

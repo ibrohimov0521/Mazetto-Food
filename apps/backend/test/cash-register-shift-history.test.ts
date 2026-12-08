@@ -766,3 +766,16 @@ test("branch-view permission allows a manager to read another same-branch cash h
   );
   assert.equal(queriedTransactions, true);
 });
+
+test("cash register excludes count snapshots while preserving signed cash movements", async () => {
+  const shift = await getCurrentCash(100000, [
+    { amount: 50000, type: CashTransactionType.SALE },
+    { amount: 10000, type: CashTransactionType.CASH_IN },
+    { amount: 12000, type: CashTransactionType.EXPENSE },
+    { amount: 5000, type: CashTransactionType.REFUND },
+    { amount: 8000, type: CashTransactionType.CASH_OUT },
+    { amount: 134000, type: CashTransactionType.CLOSING_BALANCE },
+  ]);
+  assert.equal(shift?.expectedCash.toFixed(2), "135000.00");
+  assert.equal(shift?.currentBalance.toFixed(2), "135000.00");
+});

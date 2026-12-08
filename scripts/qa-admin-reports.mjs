@@ -52,7 +52,18 @@ const report = {
       orderCount: 3,
     },
   ],
-  cashierBreakdown: [],
+  cashierAttribution: {
+    basis: "PAYMENT_ACCEPTOR",
+    unassignedPaymentCount: 1,
+    unassignedAmount: "20000",
+  },
+  cashierBreakdown: [
+    {
+      cashier: { id: "qa-cashier", employeeCode: "C-001", firstName: "QA", lastName: "Qabulchi" },
+      amount: "180000",
+      orderCount: 1,
+    },
+  ],
   shiftBreakdown: [],
   topProducts: [
     {
@@ -79,7 +90,11 @@ const report = {
   },
 };
 
-const browser = await chromium.launch({ headless: true });
+const chromiumPath = process.env.MAZETTO_QA_CHROMIUM_EXECUTABLE;
+const browser = await chromium.launch({
+  headless: true,
+  ...(chromiumPath ? { executablePath: chromiumPath } : {}),
+});
 try {
   for (const viewport of [
     { width: 1600, height: 900 },
@@ -139,6 +154,13 @@ try {
       throw error;
     }
     assert.ok(await page.getByRole("button", { name: "CSV" }).isVisible());
+    assert.ok(await page.getByText("Kassa to‘lovini qabul qilgan xodim bo‘yicha", { exact: true }).isVisible());
+    assert.match(
+      await page.getByText("Qabul qiluvchi aniqlanmagan:", { exact: false }).innerText(),
+      /1 ta to‘lov,\s*20,000/,
+    );
+    const acceptorNames = await page.getByText("QA Qabulchi", { exact: true }).all();
+    assert.ok((await Promise.all(acceptorNames.map((name) => name.isVisible()))).some(Boolean));
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,

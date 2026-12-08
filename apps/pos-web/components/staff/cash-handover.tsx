@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "./staff-select";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Clock3 } from "lucide-react";
 import { apiFetch } from "../../lib/api";
@@ -139,7 +140,7 @@ export function CashHandover({
           style={{ flex: "1 1 260px", minWidth: 0 }}
         >
           Qabul qiluvchi kassir
-          <select
+          <StaffSelect
             className={styles.input}
             value={receiverShiftId}
             disabled={busy || receivers.length === 0}
@@ -156,7 +157,7 @@ export function CashHandover({
                 {candidate.employeeCode ? ` · ${candidate.employeeCode}` : ""}
               </option>
             ))}
-          </select>
+          </StaffSelect>
         </label>
         <label
           className={styles.field}

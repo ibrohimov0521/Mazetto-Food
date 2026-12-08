@@ -19,11 +19,14 @@ export function calculateCashBalance(
     CashTransactionType.CASH_OUT,
   ]);
 
-  return transactions.reduce(
-    (balance, transaction) =>
-      outgoingTypes.has(transaction.type)
-        ? balance.sub(transaction.amount)
-        : balance.add(transaction.amount),
-    startingBalance,
-  );
+  return transactions.reduce((balance, { amount, type }) => {
+    // The physical closing count is a snapshot, not another receipt.
+    if (
+      type === CashTransactionType.CLOSING ||
+      type === CashTransactionType.CLOSING_BALANCE
+    ) {
+      return balance;
+    }
+    return outgoingTypes.has(type) ? balance.sub(amount) : balance.add(amount);
+  }, startingBalance);
 }

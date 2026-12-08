@@ -64,14 +64,6 @@ export class ReportsService {
               total: true,
               createdAt: true,
               branch: { select: { id: true, code: true, name: true } },
-              createdBy: {
-                select: {
-                  id: true,
-                  employeeCode: true,
-                  firstName: true,
-                  lastName: true,
-                },
-              },
               shiftId: true,
             },
           },
@@ -162,7 +154,11 @@ export class ReportsService {
     );
     const sourceBreakdown = this.sourceBreakdown(payments);
     const branchBreakdown = this.branchBreakdown(payments);
-    const cashierBreakdown = this.cashierBreakdown(payments);
+    const cashierAttribution = await this.cashierBreakdown(
+      payments,
+      tenantId,
+      branchId,
+    );
     const shiftBreakdown = this.shiftBreakdown(shifts, payments);
     const topProducts = this.topProducts(orderItems);
     const categorySales = this.categorySales(orderItems);
@@ -193,7 +189,12 @@ export class ReportsService {
       paymentBreakdown: this.paymentBreakdown(payments),
       sourceBreakdown,
       branchBreakdown,
-      cashierBreakdown,
+      cashierBreakdown: cashierAttribution.rows,
+      cashierAttribution: {
+        basis: "PAYMENT_ACCEPTOR" as const,
+        unassignedPaymentCount: cashierAttribution.unassignedPaymentCount,
+        unassignedAmount: cashierAttribution.unassignedAmount,
+      },
       shiftBreakdown,
       topProducts,
       categorySales,
@@ -566,36 +567,64 @@ export class ReportsService {
       .sort((left, right) => right.amount.comparedTo(left.amount));
   }
 
-  private cashierBreakdown(payments: ReportPayment[]) {
+  private async cashierBreakdown(
+    payments: ReportPayment[],
+    tenantId: string,
+    branchId?: string,
+  ) {
+    const posPayments = payments.filter(({ order }) => order.source === OrderSource.POS);
+    const acceptorIds = [
+      ...new Set(posPayments.flatMap(({ acceptedById }) => acceptedById ? [acceptedById] : [])),
+    ];
+    const employees = acceptorIds.length
+      ? await this.prisma.employee.findMany({
+          where: {
+            id: { in: acceptorIds },
+            branch: { tenantId, ...(branchId ? { id: branchId } : {}) },
+          },
+          select: { id: true, employeeCode: true, firstName: true, lastName: true },
+        })
+      : [];
+    const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
     const groups = new Map<string, {
-      cashier: NonNullable<ReportPayment["order"]["createdBy"]>;
+      cashier: (typeof employees)[number];
       amount: Prisma.Decimal;
       orderIds: Set<string>;
     }>();
+    let unassignedPaymentCount = 0;
+    let unassignedAmount = new Prisma.Decimal(0);
 
-    for (const payment of payments) {
-      if (payment.order.source !== OrderSource.POS || !payment.order.createdBy) {
+    for (const payment of posPayments) {
+      const cashier = payment.acceptedById ? employeeById.get(payment.acceptedById) : undefined;
+      if (!cashier) {
+        // Historical tenders without a verified acceptor must not be assigned
+        // to the order creator, who can be a waiter or a different cashier.
+        unassignedPaymentCount += 1;
+        unassignedAmount = unassignedAmount.add(payment.amount);
         continue;
       }
 
-      const key = payment.order.createdBy.id;
-      const group = groups.get(key) ?? {
-        cashier: payment.order.createdBy,
+      const group = groups.get(cashier.id) ?? {
+        cashier,
         amount: new Prisma.Decimal(0),
         orderIds: new Set<string>(),
       };
       group.amount = group.amount.add(payment.amount);
       group.orderIds.add(payment.order.id);
-      groups.set(key, group);
+      groups.set(cashier.id, group);
     }
 
-    return [...groups.values()]
-      .map((group) => ({
-        cashier: group.cashier,
-        amount: group.amount,
-        orderCount: group.orderIds.size,
-      }))
-      .sort((left, right) => right.amount.comparedTo(left.amount));
+    return {
+      rows: [...groups.values()]
+        .map((group) => ({
+          cashier: group.cashier,
+          amount: group.amount,
+          orderCount: group.orderIds.size,
+        }))
+        .sort((left, right) => right.amount.comparedTo(left.amount)),
+      unassignedPaymentCount,
+      unassignedAmount,
+    };
   }
 
   private shiftBreakdown(shifts: ReportShift[], payments: ReportPayment[]) {
@@ -738,14 +767,6 @@ type ReportPayment = Prisma.PaymentGetPayload<{
         total: true;
         createdAt: true;
         branch: { select: { id: true; code: true; name: true } };
-        createdBy: {
-          select: {
-            id: true;
-            employeeCode: true;
-            firstName: true;
-            lastName: true;
-          };
-        };
         shiftId: true;
       };
     };

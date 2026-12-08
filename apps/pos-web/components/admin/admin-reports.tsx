@@ -80,6 +80,11 @@ type SalesReport = {
     amount: string;
     orderCount: number;
   }[];
+  cashierAttribution?: {
+    basis: "PAYMENT_ACCEPTOR";
+    unassignedPaymentCount: number;
+    unassignedAmount: string;
+  };
   cashierBreakdown: {
     cashier: {
       id: string;
@@ -964,7 +969,21 @@ function SalesReportBody({
         </Card>
 
         <Card>
-          <CardHeader description="Faqat kassa sotuvlari" title="Kassirlar" />
+          <CardHeader
+            description={
+              report.cashierAttribution
+                ? "Kassa to‘lovini qabul qilgan xodim bo‘yicha"
+                : "Avvalgi hisobot: buyurtmani yaratgan xodim bo‘yicha"
+            }
+            title="Kassirlar"
+          />
+          {report.cashierAttribution && report.cashierAttribution.unassignedPaymentCount > 0 ? (
+            <p className="mb-2 text-xs text-mz-text-muted">
+              Qabul qiluvchi aniqlanmagan: {report.cashierAttribution.unassignedPaymentCount} ta to‘lov,
+              {" "}{formatMoney(report.cashierAttribution.unassignedAmount)}.
+              Bu summa jami savdoda bor, lekin xodimga yozilmagan.
+            </p>
+          ) : null}
           <DataTable
             caption="Kassir kesimi"
             columns={cashierColumns}

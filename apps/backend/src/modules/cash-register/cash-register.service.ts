@@ -24,6 +24,7 @@ import type {
 } from "../shifts/dto/shift.dto";
 import { ShiftsService } from "../shifts/shifts.service";
 import { countOrdersForShifts } from "../shifts/shift-order-count";
+import { calculateCashBalance } from "./cash-balance";
 
 @Injectable()
 export class CashRegisterService {
@@ -604,35 +605,14 @@ export class CashRegisterService {
     cashSalesAmount: Prisma.Decimal | null,
     orderCount: number,
   ) {
-    const hasOpeningTransaction = transactionTotals.some(
-      (group) =>
-        (group.type === CashTransactionType.OPENING ||
-          group.type === CashTransactionType.OPENING_BALANCE) &&
-        group._count._all > 0,
-    );
-    const currentBalance = transactionTotals.reduce(
-      (total, group) => {
-        const amount = group._sum.amount ?? new Prisma.Decimal(0);
-
-        if (
-          group.type === CashTransactionType.REFUND ||
-          group.type === CashTransactionType.EXPENSE ||
-          group.type === CashTransactionType.WITHDRAW ||
-          group.type === CashTransactionType.CASH_OUT
-        ) {
-          return total.sub(amount);
-        }
-
-        if (
-          group.type === CashTransactionType.CLOSING ||
-          group.type === CashTransactionType.CLOSING_BALANCE
-        ) {
-          return total;
-        }
-
-        return total.add(amount);
-      },
-      hasOpeningTransaction ? new Prisma.Decimal(0) : openingBalance,
+    const currentBalance = calculateCashBalance(
+      openingBalance,
+      transactionTotals
+        .filter((group) => group._count._all > 0)
+        .map(({ type, _sum }) => ({
+          type,
+          amount: _sum.amount ?? new Prisma.Decimal(0),
+        })),
     );
     const cashSales = cashSalesAmount ?? new Prisma.Decimal(0);
 

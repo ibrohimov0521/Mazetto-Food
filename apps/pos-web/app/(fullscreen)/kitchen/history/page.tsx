@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "../../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -143,7 +144,7 @@ function KitchenHistoryWorkspace() {
               }}
             />
           </label>
-          <select
+          <StaffSelect
             className={styles.historySelect}
             aria-label="Oshxona holati"
             value={status}
@@ -157,7 +158,7 @@ function KitchenHistoryWorkspace() {
                 {label}
               </option>
             ))}
-          </select>
+          </StaffSelect>
           <label className={styles.historyDateField}>
             <span>Dan</span>
             <input
@@ -182,7 +183,7 @@ function KitchenHistoryWorkspace() {
               }
             />
           </label>
-          <select
+          <StaffSelect
             className={styles.historySelect}
             aria-label="Saralash tartibi"
             value={sort}
@@ -192,7 +193,7 @@ function KitchenHistoryWorkspace() {
           >
             <option value="newest">Yangi avval</option>
             <option value="oldest">Eski avval</option>
-          </select>
+          </StaffSelect>
         </div>
         {error ? (
           <div className={styles.error} role="alert">

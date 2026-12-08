@@ -26,6 +26,8 @@ export type RecordOrderEventInput = {
   previousState?: OrderState | null | undefined;
   newState?: OrderState | null | undefined;
   payload?: Prisma.InputJsonValue | undefined;
+  /** Store detailed staff timeline data without exposing it to realtime consumers. */
+  timelinePayload?: Prisma.InputJsonValue | undefined;
   reasonCode?: string | null | undefined;
   correlationId?: string | undefined;
   causationId?: string | null | undefined;
@@ -38,6 +40,7 @@ export async function recordOrderEvent(
   input: RecordOrderEventInput,
 ): Promise<string> {
   const correlationId = input.correlationId ?? randomUUID();
+  const timelinePayload = input.timelinePayload ?? input.payload;
   const event = await tx.orderEvent.create({
     data: {
       orderId: input.orderId,
@@ -49,7 +52,7 @@ export async function recordOrderEvent(
       source: input.source,
       previousState: input.previousState ?? null,
       newState: input.newState ?? null,
-      ...(input.payload !== undefined ? { payload: input.payload } : {}),
+      ...(timelinePayload !== undefined ? { payload: timelinePayload } : {}),
       reasonCode: input.reasonCode ?? null,
       correlationId,
       causationId: input.causationId ?? null,

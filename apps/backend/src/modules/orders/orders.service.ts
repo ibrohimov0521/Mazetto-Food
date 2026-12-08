@@ -43,7 +43,6 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
 import { isCashierPaymentMethodCode } from "../settings/setting-rules";
 import { buildOrderListWhere } from "./orders-list-filters";
-import { writeAuditLog } from "../audit/audit-write";
 import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { InventoryService } from "../inventory/inventory.service";
 import {
@@ -977,7 +976,10 @@ export class OrdersService {
     });
   }
 
-  async permanentlyDeleteOrders(ids: string[], user: AuthenticatedUser) {
+  async permanentlyDeleteOrders(
+    ids: string[],
+    user: AuthenticatedUser,
+  ): Promise<never> {
     const uniqueIds = [
       ...new Set(
         (ids ?? []).filter((id) => typeof id === "string" && id.trim()),
@@ -993,80 +995,18 @@ export class OrdersService {
         branch: { tenantId },
         ...(branchId ? { branchId } : {}),
       },
-      select: {
-        id: true,
-        branchId: true,
-        orderNumber: true,
-      },
+      select: { id: true },
     });
     if (orders.length !== uniqueIds.length)
       throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
 
-    await this.prisma.$transaction(async (tx) => {
-      const scopedOrders = await tx.order.findMany({
-        where: {
-          id: { in: uniqueIds },
-          branch: { tenantId },
-          ...(branchId ? { branchId } : {}),
-        },
-        select: { id: true },
-      });
-      if (scopedOrders.length !== uniqueIds.length) {
-        throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
-      }
-
-      const paymentIds = (
-        await tx.payment.findMany({
-          where: { orderId: { in: uniqueIds } },
-          select: { id: true },
-        })
-      ).map((payment) => payment.id);
-      const events = await tx.orderEvent.findMany({
-        where: { orderId: { in: uniqueIds } },
-        select: { id: true },
-      });
-      await tx.outboxEvent.deleteMany({
-        where: {
-          OR: [
-            { sourceEventId: { in: events.map((event) => event.id) } },
-            { aggregateType: "Order", aggregateId: { in: uniqueIds } },
-          ],
-        },
-      });
-      await tx.orderEvent.deleteMany({ where: { orderId: { in: uniqueIds } } });
-      if (paymentIds.length) {
-        await tx.paymentRefund.deleteMany({
-          where: { paymentId: { in: paymentIds } },
-        });
-      }
-      await tx.revenueRecord.updateMany({
-        where: { orderId: { in: uniqueIds } },
-        data: { orderId: null, paymentId: null },
-      });
-      await tx.cashTransferAllocation.updateMany({
-        where: { orderId: { in: uniqueIds } },
-        data: { orderId: null, paymentId: null },
-      });
-      await tx.cashTransaction.updateMany({
-        where: { orderId: { in: uniqueIds } },
-        data: { orderId: null, paymentId: null },
-      });
-      if (paymentIds.length) {
-        await tx.payment.deleteMany({ where: { id: { in: paymentIds } } });
-      }
-      await tx.paymentOperation.deleteMany({
-        where: { orderId: { in: uniqueIds } },
-      });
-      await tx.order.deleteMany({ where: { id: { in: uniqueIds } } });
-      await writeAuditLog(tx, {
-        tenantId,
-        userId: user.id,
-        action: "ORDERS_BULK_DELETED",
-        entity: "Order",
-        metadata: { ids: uniqueIds, orders },
-      });
+    // Even a persisted NEW order already has a status history, timeline event,
+    // and outbox publication. Keep that record and all dependent ledgers intact.
+    // Retain a scoped response for older installed clients that still call DELETE.
+    throw new ConflictException({
+      code: "ORDER_HISTORY_PROTECTED",
+      message: "Buyurtma tarixi saqlanadi. Holatiga mos bekor qilish yoki pul qaytarish amalidan foydalaning.",
     });
-    return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
 
   async getOrder(id: string, user: AuthenticatedUser, includeOperations = false) {
@@ -1564,6 +1504,18 @@ export class OrdersService {
           data.cancellationReason = dto.cancellationReason ?? null;
         }
 
+        const itemEventPayload = { itemId, status: dto.status ?? item.status };
+        const itemTimelinePayload = {
+          ...itemEventPayload,
+          previousStatus: item.status,
+          quantityBefore: item.quantity.toString(),
+          quantityAfter: quantity.toString(),
+          activeLineTotalBefore: item.totalPrice.toString(),
+          activeLineTotalAfter: isCancelling ? "0" : totalPrice.toString(),
+          notesChanged: dto.notes !== undefined && dto.notes !== item.notes,
+          modifierReplacementRequested: dto.modifiers !== undefined,
+        };
+
         await tx.orderItem.update({
           where: { id: itemId },
           data,
@@ -1616,7 +1568,8 @@ export class OrdersService {
           source: "API",
           previousState: updatedOrder.orderState,
           newState: updatedOrder.orderState,
-          payload: { itemId, status: dto.status ?? item.status },
+          payload: itemEventPayload,
+          timelinePayload: itemTimelinePayload,
           reasonCode: isCancelling
             ? (context?.reasonCode ?? "ORDER_ITEM_CANCELLED")
             : "ORDER_ITEM_UPDATED",

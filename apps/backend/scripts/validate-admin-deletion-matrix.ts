@@ -17,15 +17,6 @@ type Surface = {
 
 const surfaces: Surface[] = [
   {
-    name: "buyurtmalar",
-    controller: "apps/backend/src/modules/orders/orders.controller.ts",
-    controllerPattern: /@Delete\("bulk"\)/,
-    service: "apps/backend/src/modules/orders/orders.service.ts",
-    servicePattern: /permanentlyDeleteOrders\(/,
-    ui: "apps/pos-web/components/admin/admin-orders.tsx",
-    uiPattern: /\/orders\/bulk[\s\S]*method: "DELETE"/,
-  },
-  {
     name: "cheklar",
     controller: "apps/backend/src/modules/receipts/receipts.controller.ts",
     controllerPattern: /@Delete\("bulk"\)/,
@@ -179,6 +170,39 @@ for (const surface of surfaces) {
   assert.match(service, surface.servicePattern, `${surface.name}: service permanent/bulk delete yo'q`);
   assert.match(ui, surface.uiPattern, `${surface.name}: UI delete amali yo'q`);
 }
+
+// Older installed clients retain the route, but it may only reject deletion.
+const ordersController = read("apps/backend/src/modules/orders/orders.controller.ts");
+assert.match(
+  ordersController,
+  /@Delete\("bulk"\)\s*@Permissions\(PERMISSIONS\.ORDER_UPDATE\)[\s\S]*?return this\.ordersService\.permanentlyDeleteOrders\(dto\.ids, user\);/,
+  "buyurtmalar: legacy delete route must keep its permission and scoped service",
+);
+const ordersService = read("apps/backend/src/modules/orders/orders.service.ts");
+const orderProtection = ordersService.match(
+  /^ {2}async permanentlyDeleteOrders\([\s\S]*?(?=^ {2}async getOrder\()/m,
+)?.[0];
+assert.ok(orderProtection, "buyurtmalar: protected legacy service is missing");
+assert.match(orderProtection, /Promise<never>/);
+assert.match(orderProtection, /resolveRestaurantTenantId\(this\.prisma, user\)/);
+assert.match(orderProtection, /resolveBranchScope\(user\)/);
+assert.match(orderProtection, /this\.prisma\.order\.findMany\(\{[\s\S]*?id: \{ in: uniqueIds \}[\s\S]*?branch: \{ tenantId \}[\s\S]*?\.\.\.\(branchId \? \{ branchId \} : \{\}\)/);
+assert.match(orderProtection, /if \(orders\.length !== uniqueIds\.length\)\s+throw new NotFoundException\(/);
+assert.match(orderProtection, /throw new ConflictException\(\{\s*code: "ORDER_HISTORY_PROTECTED"/);
+assert.doesNotMatch(
+  orderProtection,
+  /\.(?:\$(?:transaction|executeRaw|queryRaw)\w*|(?:create|update|delete|upsert)\w*)\s*\(/,
+  "buyurtmalar: the compatibility route must not run a transaction or write any data",
+);
+const ordersUi = read("apps/pos-web/components/admin/admin-orders.tsx");
+assert.doesNotMatch(
+  ordersUi, /method:\s*["']DELETE["']|permanentlyDeleteSelected|Bazadan o(?:&apos;|['’])chirish/i,
+  "buyurtmalar: destructive order history control must not return",
+);
+assert.match(
+  ordersUi, /apiFetch(?:<[^>]+>)?\(\s*"\/orders\/bulk\/status",\s*\{\s*method: "PATCH"/,
+  "buyurtmalar: the distinct bulk status action must remain available",
+);
 
 for (const path of [
   "apps/pos-web/components/admin/admin-audit.tsx",

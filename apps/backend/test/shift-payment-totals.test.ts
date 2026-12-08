@@ -312,3 +312,21 @@ test("shift close rejects a branch outside the actor tenant before writes", asyn
   assert.equal(shiftCloseWrites, 0);
   assert.equal(cashTransactionWrites, 0);
 });
+
+test("closing count snapshots are not movements in the shared cash balance", () => {
+  const inputs = [
+    { amount: "100000", type: CashTransactionType.OPENING_BALANCE },
+    { amount: "50000", type: CashTransactionType.SALE },
+    { amount: "10000", type: CashTransactionType.CASH_IN },
+    { amount: "12000", type: CashTransactionType.EXPENSE },
+    { amount: "5000", type: CashTransactionType.REFUND },
+    { amount: "8000", type: CashTransactionType.CASH_OUT },
+    { amount: "130000", type: CashTransactionType.CLOSING },
+    { amount: "134000", type: CashTransactionType.CLOSING_BALANCE },
+  ];
+  const balance = calculateCashBalance(
+    new Prisma.Decimal("100000"),
+    inputs.map(({ amount, type }) => ({ amount: new Prisma.Decimal(amount), type })),
+  );
+  assert.equal(balance.toFixed(2), "135000.00");
+});

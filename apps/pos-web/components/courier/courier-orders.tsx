@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "../staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote,
@@ -655,7 +656,7 @@ export function CourierOrdersPage() {
         </div>
         {courierShift && cashPanelOpen ? (
           <div className={styles.courierCashControls}>
-            <select
+            <StaffSelect
               className={styles.input}
               aria-label="Pulni qabul qiladigan kassir"
               value={transferReceiverId}
@@ -670,7 +671,7 @@ export function CourierOrdersPage() {
                   {receiver.employeeCode ? ` (${receiver.employeeCode})` : ""}
                 </option>
               ))}
-            </select>
+            </StaffSelect>
             <input
               className={styles.input}
               inputMode="decimal"
@@ -725,7 +726,7 @@ export function CourierOrdersPage() {
                 onChange={(event) => setHistorySearch(event.target.value)}
               />
             </label>
-            <select
+            <StaffSelect
               className={styles.historySelect}
               aria-label="Yetkazish holati"
               value={historyStatus}
@@ -739,7 +740,7 @@ export function CourierOrdersPage() {
                     : orderStatusLabels[status]}
                 </option>
               ))}
-            </select>
+            </StaffSelect>
             <button
               className={styles.button}
               onClick={() => void loadHistory()}
