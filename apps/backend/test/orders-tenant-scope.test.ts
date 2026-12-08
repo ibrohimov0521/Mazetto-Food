@@ -1,3 +1,4 @@
+import { ConflictException } from "@nestjs/common";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
@@ -86,43 +87,39 @@ test("bulk deletion does not start for IDs outside the actor tenant", async () =
   assert.equal(transactionStarted, false);
 });
 
-test("bulk deletion rechecks tenant scope inside the transaction", async () => {
-  let transactionWhere: unknown;
-  let dependentReads = 0;
-  const transaction = {
+test("a mixed-scope bulk delete is not found and never opens a write transaction", async () => {
+  let transactions = 0;
+  const branchScoped: AuthenticatedUser = {
+    ...owner,
+    isGlobalScope: false,
+    tenantId: "tenant-a",
+    membershipId: "membership-a",
+    branchId: "branch-a",
+    employeeId: "employee-a",
+  };
+  let where: unknown;
+  const service = createService({
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
     order: {
       findMany: async (args: { where: unknown }) => {
-        transactionWhere = args.where;
-        return [];
+        where = args.where;
+        return [{ id: "order-a" }];
       },
     },
-    payment: {
-      findMany: async () => {
-        dependentReads += 1;
-        return [];
-      },
-    },
-  };
-  const service = createService({
-    ...activeTenant(),
-    order: {
-      findMany: async () => [
-        { id: "order-a", branchId: "branch-a", orderNumber: "A-1" },
-      ],
-    },
-    $transaction: async (callback: (tx: object) => Promise<unknown>) =>
-      callback(transaction),
+    $transaction: async () => { transactions += 1; },
   });
 
   await assert.rejects(
-    service.permanentlyDeleteOrders(["order-a"], owner),
+    service.permanentlyDeleteOrders(["order-a", "order-b"], branchScoped),
     /Tanlangan buyurtmalarning biri topilmadi/,
   );
-  assert.deepEqual(transactionWhere, {
-    id: { in: ["order-a"] },
+  assert.deepEqual(where, {
+    id: { in: ["order-a", "order-b"] },
     branch: { tenantId: "tenant-a" },
+    branchId: "branch-a",
   });
-  assert.equal(dependentReads, 0);
+  assert.equal(transactions, 0);
 });
 
 test("POS replay checks branch tenant scope before reading the idempotency operation", async () => {
@@ -244,44 +241,32 @@ test("non-admin kitchen staff cannot force a completed order through status API"
   assert.equal(statusUpdates, 0);
 });
 
-test("bulk-delete audit uses the resolved tenant for a legacy global owner", async () => {
-  const audits: Record<string, unknown>[] = [];
-  const transaction = {
-    order: {
-      findMany: async () => [{ id: "order-a" }],
-      deleteMany: async () => ({ count: 1 }),
-    },
-    payment: { findMany: async () => [] },
-    orderEvent: {
-      findMany: async () => [],
-      deleteMany: async () => ({ count: 0 }),
-    },
-    outboxEvent: { deleteMany: async () => ({ count: 0 }) },
-    revenueRecord: { updateMany: async () => ({ count: 0 }) },
-    cashTransferAllocation: { updateMany: async () => ({ count: 0 }) },
-    cashTransaction: { updateMany: async () => ({ count: 0 }) },
-    paymentOperation: { deleteMany: async () => ({ count: 0 }) },
-    auditLog: {
-      create: async ({ data }: { data: Record<string, unknown> }) => {
-        audits.push(data);
-        return {};
-      },
-    },
-  };
+test("persisted draft and paid order history batches cannot be permanently deleted", async () => {
+  let transactionStarted = false;
+  let deleted = false;
   const service = createService({
     ...activeTenant(),
     order: {
       findMany: async () => [
-        { id: "order-a", branchId: "branch-a", orderNumber: "A-1" },
+        { id: "draft", status: "NEW" },
+        { id: "paid", status: "COMPLETED", paymentStatus: "PAID" },
       ],
+      deleteMany: async () => { deleted = true; },
     },
-    $transaction: async (callback: (tx: object) => Promise<unknown>) =>
-      callback(transaction),
+    $transaction: async () => { transactionStarted = true; },
   });
 
-  await service.permanentlyDeleteOrders(["order-a"], owner);
-
-  assert.equal(audits[0]?.tenantId, "tenant-a");
+  await assert.rejects(service.permanentlyDeleteOrders(["draft", "paid", "paid"], owner), (error: unknown) => {
+    assert.ok(error instanceof ConflictException);
+    assert.equal(error.getStatus(), 409);
+    assert.deepEqual(error.getResponse(), {
+      code: "ORDER_HISTORY_PROTECTED",
+      message: "Buyurtma tarixi saqlanadi. Holatiga mos bekor qilish yoki pul qaytarish amalidan foydalaning.",
+    });
+    return true;
+  });
+  assert.equal(transactionStarted, false);
+  assert.equal(deleted, false);
 });
 
 test("order operations read only permitted, enabled facts from the selected order and scoped branch", async () => {

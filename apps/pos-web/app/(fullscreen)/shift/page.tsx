@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "../../../components/staff/staff-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -623,7 +624,7 @@ function ShiftConsole() {
               {needsBranchChoice && (
                 <label className={styles.field} style={{ marginTop: 20 }}>
                   Smena uchun filial
-                  <select
+                  <StaffSelect
                     className={styles.input}
                     value={openingBranchId}
                     onChange={(event) => setOpeningBranchId(event.target.value)}
@@ -635,7 +636,7 @@ function ShiftConsole() {
                         {branch.name}
                       </option>
                     ))}
-                  </select>
+                  </StaffSelect>
                   {branchLoadError && (
                     <span className={styles.error} role="alert">
                       {branchLoadError}

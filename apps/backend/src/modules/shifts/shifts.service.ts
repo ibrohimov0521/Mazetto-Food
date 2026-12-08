@@ -764,6 +764,10 @@ export class ShiftsService {
                 closingBalance: closingBalance.toString(),
                 expectedCash: expectedCash.toString(),
                 cashDifference: cashDifference.toString(),
+                closingBalanceSource:
+                  dto.closingBalance === undefined
+                    ? "LEDGER_ESTIMATE"
+                    : "PHYSICAL_COUNT",
                 pendingTransfersDisputed: pendingTransfers.count,
                 pendingIncomingTransfersUnassigned: pendingIncomingTransfers.count,
                 reason: dto.reason?.trim() || null,

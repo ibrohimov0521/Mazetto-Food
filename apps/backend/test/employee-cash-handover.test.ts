@@ -378,3 +378,31 @@ test("rejected transfer restores sender cash exactly once", async () => {
   );
   assert.equal(f.writes.length, 1);
 });
+
+test("force close audits an estimated count separately from a supplied physical count", async () => {
+  const manager = user("BRANCH_MANAGER", "receiver");
+  for (const closingBalance of [undefined, 47_000, 53_000]) {
+    const f = fixture({ balance: 50_000 });
+    await f.service.forceCloseShift(
+      "s1",
+      {
+        ...(closingBalance === undefined ? {} : { closingBalance }),
+        reason: "Smena nazorati",
+      },
+      manager,
+    );
+
+    const metadata = f.auditEntries[0]?.metadata as Record<string, unknown>;
+    const actual = closingBalance ?? 50_000;
+    assert.equal(
+      metadata.closingBalanceSource,
+      closingBalance === undefined ? "LEDGER_ESTIMATE" : "PHYSICAL_COUNT",
+    );
+    assert.equal(metadata.expectedCash, "50000");
+    assert.equal(metadata.closingBalance, String(actual));
+    assert.equal(metadata.cashDifference, String(actual - 50_000));
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.writes[0]?.type, "CLOSING_BALANCE");
+    assert.equal(f.writes[0]?.amount.toFixed(0), String(actual));
+  }
+});

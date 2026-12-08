@@ -34,6 +34,7 @@ export function StaffShell({
 }) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
+  const hasCompactControls = /^\/(?:pos|shift|kitchen|courier)(?:\/|$)/.test(pathname ?? "");
   const [isPanelMenuOpen, setIsPanelMenuOpen] = useState(false);
   const [isSidebarHidden, setIsSidebarHidden] = useState(false);
   const showSidebar = sidebar && Boolean(actions);
@@ -66,7 +67,10 @@ export function StaffShell({
   useMobileDrawer("staff-sidebar", showSidebar && isPanelMenuOpen, closeMenu);
 
   return (
-    <main className={`${styles.shell} ${terminal ? styles.terminal : ""}`}>
+    <main
+      className={`${styles.shell} ${terminal ? styles.terminal : ""}`}
+      data-mz-staff-controls={hasCompactControls || undefined}
+    >
       <PanelNavbar
         inert={isPanelMenuOpen}
         user={user}
@@ -328,7 +332,7 @@ export function StaffDialog({
     document.body.style.overflow = "hidden";
     dialog?.showModal();
     const input = dialog?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      'input:not([type="hidden"]):not([disabled]), select:not([disabled]):not([hidden]), textarea:not([disabled]), [data-mz-aligned-select]:not([disabled])',
     );
     const primary = dialog?.querySelector<HTMLButtonElement>(
       "button[data-keyboard-primary]",

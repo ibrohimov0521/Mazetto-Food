@@ -117,8 +117,9 @@
 body:has(.mz-admin-form-actions) [data-mz-toast-region] {
   inset-block-end: calc(4rem + env(safe-area-inset-bottom));
 }
-/* Shell navigation stays flat at rest. Status badges and primary actions keep their styling. */
-[data-mz-admin-shell] .mz-panel-header :is(
+/* Shared admin and operational shell navigation stays flat at rest.
+   Status badges and primary actions keep their styling. */
+:is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header :is(
   button[aria-controls],
   button[aria-label="Profil menyusi"],
   .mz-panel-nav a,
@@ -131,18 +132,18 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
   box-shadow: none;
 }
 
-[data-mz-admin-shell] .mz-panel-header :is(
+:is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header :is(
   button[aria-controls],
   button[aria-label="Profil menyusi"],
   .mz-panel-nav a,
   .mz-desktop-workspace-picker > summary,
   [role="menuitem"]
 ):where(:not([aria-current="page"])):is(:focus-visible, :active, [aria-expanded="true"]),
-[data-mz-admin-shell] .mz-panel-header .mz-desktop-workspace-picker[open] > summary {
+:is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header .mz-desktop-workspace-picker[open] > summary {
   background-color: #ffffff15;
 }
 
-[data-mz-admin-shell] .mz-panel-header [role="menuitem"]:is(:focus-visible, :active) {
+:is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header [role="menuitem"]:is(:focus-visible, :active) {
   background-color: var(--color-mz-surface-sunken);
 }
 
@@ -158,7 +159,7 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
 }
 
 @media (hover: hover) {
-  [data-mz-admin-shell] .mz-panel-header :is(
+  :is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header :is(
     button[aria-controls],
     button[aria-label="Profil menyusi"],
     .mz-panel-nav a,
@@ -167,7 +168,7 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
     background-color: #ffffff15;
   }
 
-  [data-mz-admin-shell] .mz-panel-header [role="menuitem"]:hover,
+  :is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header [role="menuitem"]:hover,
   .mz-admin-workspace[data-mz-admin-controls] .mz-density-tabs [role="tab"][aria-selected="false"]:hover {
     background-color: var(--color-mz-surface-sunken);
   }

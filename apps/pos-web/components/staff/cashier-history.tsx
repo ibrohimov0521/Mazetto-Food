@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "./staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -317,7 +318,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     return () => orderRequest.current?.abort();
   }, [loadOrders]);
 
-  const HistorySelect = administrative ? Select : "select";
+  const HistorySelect = administrative ? Select : StaffSelect;
   const sortedOrders = useMemo(() => {
     const result = [...orders];
     result.sort((a, b) => {

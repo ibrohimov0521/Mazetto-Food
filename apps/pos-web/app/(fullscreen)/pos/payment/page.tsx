@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffSelect } from "../../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -659,7 +660,7 @@ function PaymentTerminal() {
                               {paymentMethodLabel(tender.code)}
                             </strong>
                           ) : (
-                            <select
+                            <StaffSelect
                               className={styles.payTenderSelect}
                               aria-label={`To'lov usuli ${index + 1}`}
                               disabled={isSubmitting}
@@ -675,7 +676,7 @@ function PaymentTerminal() {
                                   {paymentMethodLabel(code)}
                                 </option>
                               ))}
-                            </select>
+                            </StaffSelect>
                           )}
                         </label>
                         {isSplit ? (
