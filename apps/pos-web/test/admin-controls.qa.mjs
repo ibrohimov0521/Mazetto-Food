@@ -47,18 +47,16 @@ async function check(width, exhaustive) {
       await page.goto(new URL(path, base).href, { waitUntil: "domcontentloaded" });
       const workspace = page.locator("main[data-mz-admin-controls]");
       await workspace.getByRole("heading", { level: 1 }).waitFor({ timeout: 25_000 });
+      assert.equal(await workspace.getByRole("link", { name: "Orqaga", exact: true }).count(), 0, path);
       if (path !== "/admin/dashboard") {
-        const back = workspace.getByRole("link", { name: "Orqaga", exact: true });
-        await back.waitFor({timeout: 8_000}).catch((error) => { throw new Error(path, { cause: error }); });
-        const parent = await back.getAttribute("href");
-        assert.ok(parent && menuPaths.includes(parent) && parent !== path, path);
-        assert.ok((await back.boundingBox()).height >= (width < 768 ? 34 : 32), path);
+        const home = workspace.locator("header nav").getByRole("link", { name: "Bosh sahifa", exact: true });
+        assert.equal(await home.getAttribute("href"), "/admin/dashboard", path);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), path);
     }
     pathUnderTest = "/admin/staff/qa-staff";
     await page.goto(new URL(pathUnderTest, base).href, { waitUntil: "domcontentloaded" });
-    const back = page.getByRole("link", { name: "Orqaga", exact: true });
+    const back = page.locator("main header nav").getByRole("link", { name: "Xodimlar", exact: true });
     const name = page.locator(".mz-admin-workspace form input").first();
     await name.waitFor();
     assert.equal(await name.inputValue(), "QA xodim");
@@ -89,7 +87,7 @@ async function check(width, exhaustive) {
     await discard.getByRole("button", { name: /tashlab ketish/ }).click();
     await page.waitForURL("**/admin/staff");
     assert.deepEqual(fixtureFailures, []);
-    console.log(`${width}px: ${exhaustive ? menuPaths.length : 3} menu layouts; staff dirty, revert, scroll and Back.`);
+    console.log(`${width}px: ${exhaustive ? menuPaths.length : 3} menu layouts; staff dirty, revert, scroll and breadcrumb navigation.`);
   } finally {
     await context.close();
   }

@@ -97,7 +97,7 @@
     --mz-admin-control-size: 2.75rem;
     --mz-admin-control-font: 1rem; /* Avoid zooming the whole page on input focus. */
   }
-  .mz-admin-workspace[data-mz-admin-controls] :is(.mz-admin-back, [data-mz-modal-close]) {
+  .mz-admin-workspace[data-mz-admin-controls] [data-mz-modal-close] {
     min-inline-size: 2.75rem;
   }
 }
@@ -188,19 +188,5 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
     padding-block: 0.1875rem;
     background-image: none;
     box-shadow: none;
-  }
-
-  .mz-admin-workspace[data-mz-admin-controls] .mz-admin-back {
-    --mz-admin-action-size: 2.125rem;
-    min-block-size: 2.125rem;
-    min-inline-size: 2.125rem;
-    background-color: transparent;
-    background-image: none;
-    border-color: transparent;
-    box-shadow: none;
-  }
-
-  .mz-admin-workspace[data-mz-admin-controls] .mz-admin-back:is(:active, :focus-visible) {
-    background-color: var(--color-mz-surface-sunken);
   }
 }
