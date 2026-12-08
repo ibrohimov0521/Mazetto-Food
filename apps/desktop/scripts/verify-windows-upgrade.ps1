@@ -33,7 +33,9 @@ function Assert-Version([string]$Executable, [string]$Expected) {
 if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $appData)) {
   throw 'The Windows runner is not clean; refusing to overwrite its installation or app data.'
 }
-$metadata = (Invoke-WebRequest "$base/latest.yml").Content
+$metadataFile = Join-Path $env:RUNNER_TEMP "mazetto-$PreviousVersion-latest.yml"
+Invoke-WebRequest "$base/latest.yml" -OutFile $metadataFile
+$metadata = Get-Content -LiteralPath $metadataFile -Raw
 $expected = [regex]::Match($metadata, '(?m)^sha512:\s*(\S+)').Groups[1].Value
 if ([string]::IsNullOrWhiteSpace($expected)) { throw "Missing published checksum for $PreviousVersion" }
 Invoke-WebRequest "$base/MAZETTO-Desktop-$PreviousVersion-x64.exe" -OutFile $download
