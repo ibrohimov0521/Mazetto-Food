@@ -55,8 +55,9 @@ try {
       const bar = page.locator("[data-product-edit-controls]");
       const save = bar.getByRole("button", { name: "Saqlash", exact: true });
       await save.waitFor({ state: "hidden" });
-      const initialBar = await bar.boundingBox();
-      assert.ok(initialBar && initialBar.y + initialBar.height <= 800 && initialBar.y >= 600);
+      assert.equal(await bar.count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Orqaga", exact: true }).count(), 0);
+      assert.equal(await page.getByRole("link", { name: "Orqaga", exact: true }).count(), 0);
       await page.getByRole("button", { name: "Rasmni kattalashtirish" }).click();
       const imageDialog = page.getByRole("dialog", { name: "Mahsulot rasmi" });
       await imageDialog.getByRole("img", { name: burger.name }).waitFor();
@@ -83,9 +84,8 @@ try {
       });
       await page.waitForSelector('[data-product-edit-controls][data-scrolling="true"]', { state: "attached" });
       await page.waitForSelector('[data-product-edit-controls][data-scrolling="false"]', { state: "attached" });
-      await page.evaluate(() => {
-        window.dispatchEvent(new CustomEvent("mazetto:admin-back", { cancelable: true, detail: { href: "/admin/products" } }));
-      });
+      const productListLink = page.locator("main header nav").getByRole("link", { name: "Mahsulotlar", exact: true });
+      await productListLink.click();
       const discard = page.getByRole("dialog", { name: "O'zgarishlarni bekor qilasizmi?" });
       await discard.waitFor();
       await discard.getByRole("button", { name: "Tahrirlashda qolish" }).click();

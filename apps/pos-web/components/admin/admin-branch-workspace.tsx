@@ -312,7 +312,6 @@ export function AdminBranchWorkspace({ branchId }: { branchId: string }) {
             </Button>
           ) : null
         }
-        backHref="/admin/branches"
         breadcrumbs={[
           { label: "Bosh sahifa", href: "/admin/dashboard" },
           { label: "Filiallar", href: "/admin/branches" },
@@ -841,7 +840,6 @@ export function AdminHallWorkspace({
             </Button>
           ) : null
         }
-        backHref={`/admin/branches/${branchId}`}
         breadcrumbs={[
           { label: "Bosh sahifa", href: "/admin/dashboard" },
           { label: "Filiallar", href: "/admin/branches" },
@@ -1325,7 +1323,6 @@ export function AdminTableWorkspace({
   return (
     <>
       <AdminPageHeader
-        backHref={hallHref}
         breadcrumbs={[
           { label: "Bosh sahifa", href: "/admin/dashboard" },
           { label: "Filiallar", href: "/admin/branches" },

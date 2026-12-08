@@ -1690,23 +1690,23 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         </div>
       </fieldset>
 
-      <div
-        className={styles.controls}
-        data-product-edit-controls
-        data-scrolling={isScrolling ? "true" : "false"}
-      >
-        <span className="sr-only" aria-live="polite">
-          {isDirty ? "Saqlanmagan o‘zgarishlar bor" : ""}
-        </span>
-        <Button disabled={isSaving || isUploadingImage} onClick={() => requestExit(editorHref)} variant="ghost">
-          {canEdit && isDirty ? "Bekor qilish" : "Orqaga"}
-        </Button>
-        {isDirty || isSaving ? (
+      {isDirty || isSaving ? (
+        <div
+          className={styles.controls}
+          data-product-edit-controls
+          data-scrolling={isScrolling ? "true" : "false"}
+        >
+          <span className="sr-only" aria-live="polite">
+            {isDirty ? "Saqlanmagan o‘zgarishlar bor" : ""}
+          </span>
+          <Button disabled={isSaving || isUploadingImage} onClick={() => requestExit(editorHref)} variant="ghost">
+            Bekor qilish
+          </Button>
           <Button disabled={isUploadingImage || !isDirty} isLoading={isSaving} type="submit">
             {isSaving ? "Saqlanmoqda" : "Saqlash"}
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <Modal
         footer={<Button onClick={() => setIsImageOpen(false)} variant="ghost">Yopish</Button>}
