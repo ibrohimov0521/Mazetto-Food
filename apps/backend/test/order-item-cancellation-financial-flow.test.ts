@@ -32,6 +32,7 @@ function createHarness(
     shiftOpen?: boolean;
     noPayments?: boolean;
     emptyAfterCancellation?: boolean;
+    draft?: boolean;
   } = {},
 ) {
   const events: Record<string, unknown>[] = [];
@@ -40,6 +41,7 @@ function createHarness(
   const cashTransactions: Record<string, unknown>[] = [];
   const shiftLedgerTransactions: { type: CashTransactionType; amount: Prisma.Decimal }[] = [];
   const receipts: Record<string, unknown>[] = [];
+  const publishedEvents: Record<string, unknown>[] = [];
   const payment = {
     id: "payment-1",
     orderId: "order-1",
@@ -111,7 +113,7 @@ function createHarness(
     id: "order-1",
     branchId: "branch-1",
     shiftId: "shift-1",
-    status: OrderStatus.SERVED,
+    status: options.draft ? OrderStatus.NEW : OrderStatus.SERVED,
     orderState: OrderState.ACCEPTED,
     version: 1,
     total: new Prisma.Decimal(options.emptyAfterCancellation ? 3000 : 10000),
@@ -256,7 +258,12 @@ function createHarness(
         return { id: "event-1", createdAt: new Date() };
       },
     },
-    outboxEvent: { create: async () => ({}) },
+    outboxEvent: {
+      create: async (args: { data: Record<string, unknown> }) => {
+        publishedEvents.push(args.data);
+        return {};
+      },
+    },
   };
   const prisma = {
     restaurantTenant: { findFirst: async () => ({ id: "tenant-1" }) },
@@ -283,6 +290,7 @@ function createHarness(
 
   return {
     events,
+    publishedEvents,
     refunds,
     revenues,
     cashTransactions,
@@ -340,6 +348,49 @@ test("paid item cancellation records one item-linked cash refund in the same ope
   );
   assert.equal(state.receipts.length, 1);
   assert.equal(state.events[0]?.eventType, ORDER_EVENTS.ITEM_CANCELLED);
+  assert.deepEqual(state.events[0]?.payload, {
+    itemId: "item-1",
+    status: OrderItemStatus.CANCELLED,
+    previousStatus: OrderItemStatus.ACTIVE,
+    quantityBefore: "1",
+    quantityAfter: "1",
+    activeLineTotalBefore: "3000",
+    activeLineTotalAfter: "0",
+    notesChanged: false,
+    modifierReplacementRequested: false,
+  });
+  assert.deepEqual(
+    (state.publishedEvents[0]?.payload as Record<string, unknown>)?.data,
+    { itemId: "item-1", status: OrderItemStatus.CANCELLED },
+  );
+});
+
+test("draft edits keep precise quantity and amount changes in the staff timeline without logging the note", async () => {
+  const state = createHarness({ draft: true, noPayments: true });
+  const result = await state.service.updateItem(
+    "order-1",
+    "item-1",
+    { quantity: 2, notes: "private staff note" },
+    actor,
+  );
+
+  assert.equal(result.total.toString(), "13000");
+  assert.equal(state.events[0]?.eventType, ORDER_EVENTS.ITEM_UPDATED);
+  assert.deepEqual(state.events[0]?.payload, {
+    itemId: "item-1",
+    status: OrderItemStatus.ACTIVE,
+    previousStatus: OrderItemStatus.ACTIVE,
+    quantityBefore: "1",
+    quantityAfter: "2",
+    activeLineTotalBefore: "3000",
+    activeLineTotalAfter: "6000",
+    notesChanged: true,
+    modifierReplacementRequested: false,
+  });
+  assert.deepEqual(
+    (state.publishedEvents[0]?.payload as Record<string, unknown>)?.data,
+    { itemId: "item-1", status: OrderItemStatus.ACTIVE },
+  );
 });
 
 test("underpaid item cancellation reduces the order without creating a cash refund", async () => {

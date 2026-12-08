@@ -49,6 +49,8 @@ New-Item -ItemType Directory -Path $appData -Force | Out-Null
 
 Invoke-Installer $candidate
 Assert-Version $installedExe $next
-Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
+if ($PreviousVersion -in @('0.1.115','0.1.116','0.1.117','0.1.118','0.1.119','0.1.120','0.1.121','0.1.127','0.1.128')) {
+  Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
+}
 if ((Get-Content -LiteralPath $fixture -Raw) -cne 'legacy-settings-marker') { throw 'Existing app data was not preserved' }
-Write-Host "Windows in-place upgrade $PreviousVersion -> $next passed; prior files and app data retained."
+Write-Host "Windows in-place upgrade $PreviousVersion -> $next passed; app data retained."

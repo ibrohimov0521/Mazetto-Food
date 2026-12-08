@@ -1,0 +1,71 @@
+/* global localStorage, document */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = new URL(process.env.POS_WEB_URL ?? "http://127.0.0.1:3094");
+assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(base.hostname), "Use an isolated Kitchen QA server");
+const item = (id, quantity, extra = {}) => ({
+  id, quantity, productName: "Lavash", stationRouting: "KITCHEN", ...extra,
+});
+const ticket = (id, status, items) => ({
+  id, status, items, ticketNumber: id, priority: 0, version: 1,
+  createdAt: new Date().toISOString(),
+  order: { id, orderNumber: id, branchId: "branch-qa", source: "POS", type: "TAKEAWAY", total: "25000",
+    branch: { name: "QA" }, items, paymentStatus: "PAID" },
+});
+const queue = {
+  items: [
+    ticket("QA-1", "NEW", [item("line-1", "2"), item("line-2", "3", { variantName: "Katta" })]),
+    ticket("QA-2", "COOKING", [item("line-3", "3")]),
+    ticket("QA-3", "READY", [item("line-4", "11")]),
+    ticket("QA-4", "CANCELLED", [item("line-5", "12")]),
+  ],
+  hasMore: true,
+  limit: 4,
+};
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
+try {
+  for (const width of [360, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 500 });
+    await context.addInitScript(() => {
+      localStorage.setItem("mazetto.auth.session", JSON.stringify({
+        user: { id: "qa-kds", employeeId: "qa-employee", branchId: "branch-qa",
+          roles: ["KITCHEN"], permissions: ["KITCHEN_VIEW"], displayName: "Kitchen QA" },
+        tokens: { accessToken: "qa-kitchen", tokenType: "Bearer" },
+      }));
+    });
+    await context.route("**/api/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
+      if (path.startsWith("/kitchen/")) assert.equal(route.request().method(), "GET", "overview does not write to kitchen");
+      const data = path === "/kitchen/orders" ? queue : path === "/kitchen/tv-display" ? { enabled: false } : [];
+      await route.fulfill({ json: { success: true, data } });
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.goto(new URL("/kitchen", base).toString(), { waitUntil: "domcontentloaded" });
+    const summary = page.locator("summary").filter({ hasText: "Jami tayyorlanadi" });
+    await summary.waitFor({ timeout: 20_000 });
+    const list = page.getByRole("list", { name: "Tayyorlanadigan taomlar miqdori" });
+    assert.equal(await list.isVisible(), false);
+    await (width < 500 ? summary.tap() : summary.press("Enter"));
+    await list.waitFor();
+    assert.equal(await list.getByRole("listitem").count(), 2);
+    assert.match(await list.getByRole("listitem").first().innerText(), /Lavash[\s\S]+5 ta/);
+    assert.match(await list.getByRole("listitem").last().innerText(), /Katta[\s\S]+3 ta/);
+    assert.equal(await page.getByText("Navbatning faqat yuklangan qismi hisoblandi.").isVisible(), true);
+    const box = await list.boundingBox();
+    const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+    assert.ok(box && box.x >= 0 && box.x + box.width <= viewportWidth + 1);
+    await page.getByRole("textbox", { name: "Buyurtma yoki taom qidirish" }).fill("QA-2");
+    assert.equal(await list.getByRole("listitem").count(), 1);
+    assert.match(await list.innerText(), /3 ta/);
+    await page.getByRole("textbox", { name: "Buyurtma yoki taom qidirish" }).fill("no match");
+    assert.equal(await page.getByText("Tayyorlanadigan taom yo‘q.").isVisible(), true);
+    assert.deepEqual(pageErrors, []);
+    console.log(`Kitchen work totals ${width}px: passed`);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+}

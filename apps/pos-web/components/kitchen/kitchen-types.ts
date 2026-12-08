@@ -44,16 +44,21 @@ export type KitchenTicket = {
   pendingSync?: boolean;
   items: {
     id: string;
+    orderItemId?: string | null;
+    status?: string;
     productName: string;
     variantName?: string | null;
     quantity: string;
     notes?: string | null;
     modifierSnapshot?: unknown;
     stationRouting?: "KITCHEN" | "BAR" | "RECEIPT" | "NONE";
+    printerIdSnapshot?: string | null;
     printerNameSnapshot?: string | null;
   }[];
   order: {
     id: string;
+    branchId?: string;
+    status?: string;
     orderNumber: string;
     displayOrderNumber?: string | null;
     source: "POS" | "WEB" | "TELEGRAM";
@@ -82,10 +87,12 @@ export type KitchenTicket = {
     supplementNumber?: number | null;
     notes?: string | null;
     kitchenComment?: string | null;
-    branch?: { name?: string | null } | null;
+    branch?: { id?: string; name?: string | null } | null;
     table?: { number?: number | null; name?: string | null } | null;
     items: {
       id: string;
+      productId?: string | null;
+      variantId?: string | null;
       productName: string;
       variantName?: string | null;
       quantity: string;

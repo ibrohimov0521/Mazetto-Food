@@ -78,9 +78,15 @@ jobs:
       - name: Exercise in-place Windows upgrade when the installer changes
         shell: pwsh
         run: |
-          $changed = git diff --name-only HEAD^1 HEAD -- apps/desktop/resources/installer.nsh apps/desktop/scripts/verify-windows-upgrade.ps1
+          $changed = git diff --name-only HEAD^1 HEAD -- apps/desktop/resources/installer.nsh apps/desktop/scripts/verify-windows-upgrade.ps1 apps/desktop/package.json
           if ($LASTEXITCODE -ne 0) { throw "Cannot identify desktop installer changes" }
-          if ($changed) { ./apps/desktop/scripts/verify-windows-upgrade.ps1 }
+          if ($changed) {
+            $candidate = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+            # Test the current published baseline for this release. Preserve
+            # the legacy-recovery baseline for the initial 0.1.129 candidate.
+            $installed = if ($candidate -eq '0.1.130') { '0.1.129' } else { '0.1.127' }
+            ./apps/desktop/scripts/verify-windows-upgrade.ps1 -PreviousVersion $installed
+          }
 
   verify:
     # Bu nom branch protection'dagi majburiy check nomi va release gate ham

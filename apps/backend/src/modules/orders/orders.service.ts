@@ -1504,6 +1504,18 @@ export class OrdersService {
           data.cancellationReason = dto.cancellationReason ?? null;
         }
 
+        const itemEventPayload = { itemId, status: dto.status ?? item.status };
+        const itemTimelinePayload = {
+          ...itemEventPayload,
+          previousStatus: item.status,
+          quantityBefore: item.quantity.toString(),
+          quantityAfter: quantity.toString(),
+          activeLineTotalBefore: item.totalPrice.toString(),
+          activeLineTotalAfter: isCancelling ? "0" : totalPrice.toString(),
+          notesChanged: dto.notes !== undefined && dto.notes !== item.notes,
+          modifierReplacementRequested: dto.modifiers !== undefined,
+        };
+
         await tx.orderItem.update({
           where: { id: itemId },
           data,
@@ -1556,7 +1568,8 @@ export class OrdersService {
           source: "API",
           previousState: updatedOrder.orderState,
           newState: updatedOrder.orderState,
-          payload: { itemId, status: dto.status ?? item.status },
+          payload: itemEventPayload,
+          timelinePayload: itemTimelinePayload,
           reasonCode: isCancelling
             ? (context?.reasonCode ?? "ORDER_ITEM_CANCELLED")
             : "ORDER_ITEM_UPDATED",
