@@ -17,7 +17,9 @@ import {
 type Props = ComponentPropsWithRef<"select">;
 type Option = { value: string; label: string; disabled: boolean };
 
-const ROW = 44;
+const DEFAULT_ROW = 44;
+const rowSize = (list: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(list).getPropertyValue("--mz-aligned-select-row-size")) || DEFAULT_ROW;
 const EDGE = 8;
 const pickerProps = new Set(["value", "onChange", "children", "className", "disabled", "id", "title", "tabIndex", "style"]);
 const isMetadata = (key: string) => key.startsWith("aria-") || key.startsWith("data-");
@@ -97,6 +99,7 @@ function Picker({ controlClass, options, props }: { controlClass: string; option
   function reveal(index: number) {
     const list = listRef.current;
     if (!list) return;
+    const ROW = rowSize(list);
     const edge = index * ROW;
     if (edge < list.scrollTop) list.scrollTop = edge;
     else if (edge + ROW > list.scrollTop + list.clientHeight) list.scrollTop = edge + ROW - list.clientHeight;
@@ -127,6 +130,7 @@ function Picker({ controlClass, options, props }: { controlClass: string; option
 
     function place() {
       if (!button || !list) return;
+      const ROW = rowSize(list);
       const rect = button.getBoundingClientRect();
       const viewport = window.visualViewport;
       const minY = (viewport?.offsetTop ?? 0) + EDGE;
@@ -280,7 +284,7 @@ function Picker({ controlClass, options, props }: { controlClass: string; option
             onClick={() => { if (!option.disabled) commit(index); }}
             onMouseDown={(event) => event.preventDefault()}
             onPointerMove={(event) => { if (event.pointerType === "mouse" && !option.disabled) setHighlight(index); }}
-            role="option" style={{ height: ROW }}>
+            role="option" style={{ height: "var(--mz-aligned-select-row-size, 44px)" }}>
             <span className="min-w-0 truncate" title={option.label}>{option.label}</span>
             {index === selected ? <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 20 20" fill="none">
               <path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

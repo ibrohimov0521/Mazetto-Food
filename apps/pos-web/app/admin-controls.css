@@ -172,3 +172,35 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
     background-color: var(--color-mz-surface-sunken);
   }
 }
+/* Phone filters are low-risk repeated controls; keep critical and icon-only
+   actions elsewhere at their existing touch dimensions. */
+@media (max-width: 767px) {
+  .mz-admin-workspace[data-mz-admin-controls] :is(.mz-density-filter, .mz-mobile-compact-filters) {
+    --mz-admin-action-size: 2.125rem;
+    --mz-admin-control-size: 2.125rem;
+    --mz-aligned-select-row-size: 34px;
+    gap: 0.375rem;
+  }
+
+  .mz-admin-workspace[data-mz-admin-controls] :is(.mz-density-filter, .mz-mobile-compact-filters) :is(
+    input, select, button, .mz-density-button, .mz-density-control
+  ):not([type="checkbox"], [type="radio"], [data-mz-keep-size]) {
+    padding-block: 0.1875rem;
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .mz-admin-workspace[data-mz-admin-controls] .mz-admin-back {
+    --mz-admin-action-size: 2.125rem;
+    min-block-size: 2.125rem;
+    min-inline-size: 2.125rem;
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .mz-admin-workspace[data-mz-admin-controls] .mz-admin-back:is(:active, :focus-visible) {
+    background-color: var(--color-mz-surface-sunken);
+  }
+}

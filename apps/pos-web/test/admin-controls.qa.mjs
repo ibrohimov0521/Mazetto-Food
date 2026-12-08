@@ -52,7 +52,7 @@ async function check(width, exhaustive) {
         await back.waitFor({timeout: 8_000}).catch((error) => { throw new Error(path, { cause: error }); });
         const parent = await back.getAttribute("href");
         assert.ok(parent && menuPaths.includes(parent) && parent !== path, path);
-        assert.ok((await back.boundingBox()).height >= (width < 768 ? 44 : 32), path);
+        assert.ok((await back.boundingBox()).height >= (width < 768 ? 34 : 32), path);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), path);
     }

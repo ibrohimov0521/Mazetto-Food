@@ -34,14 +34,24 @@ async function fixture(context) {
 }
 
 try {
-  for (const width of [360, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 760 }, hasTouch: width === 360 });
+  for (const width of [320, 360, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 760 }, hasTouch: width < 768 });
     try {
       await fixture(context);
       const page = await context.newPage();
       await page.goto(new URL("/admin/products", origin).href);
       const field = page.getByRole("combobox", { name: "Kategoriya", exact: true });
       await page.locator('[data-mz-aligned-select]').first().waitFor({ timeout: 60_000 });
+      const search = page.getByRole("textbox", { name: "Qidiruv", exact: true });
+      const back = page.getByRole("link", { name: "Orqaga", exact: true });
+      const controls = await Promise.all([field.boundingBox(), search.boundingBox(), back.boundingBox()]);
+      const expected = width < 768 ? [34, 34, 34] : [32, 34, 32];
+      assert.deepEqual(controls.map((box) => box?.height), expected);
+      if (width < 768) {
+        const filters = page.getByRole("button", { name: /Qo.shimcha filtrlar/ });
+        assert.equal((await filters.boundingBox())?.height, 34);
+        assert.equal(await search.evaluate((node) => getComputedStyle(node).fontSize), "16px");
+      }
       await field.focus();
       await field.press("Enter");
       const list = page.getByRole("listbox");
@@ -51,6 +61,7 @@ try {
       const row = await selected.boundingBox();
       const popup = await list.boundingBox();
       assert.ok(anchor && row && popup);
+      assert.equal(row.height, width < 768 ? 34 : 44);
       assert.ok(Math.abs(anchor.y + anchor.height / 2 - row.y - row.height / 2) <= 2, JSON.stringify({ anchor, row, popup }));
       assert.equal(await field.locator("span").evaluate((node) => getComputedStyle(node).opacity), "0");
       assert.ok(popup.x >= 8 && popup.y >= 8 && popup.x + popup.width <= width - 8 && popup.y + popup.height <= 752);
@@ -72,7 +83,8 @@ try {
       assert.match(await field.innerText(), /Sharbatlar/);
       assert.equal(await field.getAttribute("aria-expanded"), "false");
       await page.getByText(product.name, { exact: true }).first().waitFor();
-      await field.press("ArrowDown");
+      if (width < 768) await field.tap();
+      else await field.click();
       const current = list.getByRole("option", { selected: true, name: "Sharbatlar" });
       await current.waitFor();
       const [rowAfter, anchorAfter, popupAfter] = await Promise.all([current.boundingBox(), field.boundingBox(), list.boundingBox()]);
@@ -84,7 +96,7 @@ try {
         await page.screenshot({ path: join(process.env.MAZ_ADMIN_ARTIFACT_DIR, `Mazetto-admin-dropdown-${width}.png`), animations: "disabled" });
       }
       await field.press("Home");
-      if (width === 360) await list.getByRole("option", { name: "Sinov toifasi 0", exact: true }).tap();
+      if (width < 768) await list.getByRole("option", { name: "Sinov toifasi 0", exact: true }).tap();
       else await list.getByRole("option", { name: "Sinov toifasi 0", exact: true }).click();
       await list.waitFor({ state: "hidden" });
       await page.getByText(product.name, { exact: true }).first().waitFor({ state: "hidden" });
