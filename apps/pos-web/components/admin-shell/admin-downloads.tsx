@@ -8,7 +8,7 @@ import { Icon } from "../admin-ui/icon";
 const desktopUrl = "https://github.com/ibrohimov0521/Mazetto-Food/releases/latest/download/MAZETTO-Desktop-latest-x64.exe";
 const apkFilename = "Mazetto-Staff-preview.apk";
 
-const linkClass = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-mz-control px-2 py-1.5 text-left text-xs font-semibold leading-tight text-mz-shell-fg-muted transition hover:bg-mz-shell-raised hover:text-mz-shell-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mz-primary";
+const linkClass = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-mz-control px-2 py-1.5 text-left text-xs font-semibold leading-tight text-mz-shell-fg-muted transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mz-primary";
 
 export function AdminDownloads({ collapsed, showWindows, requireLink }: { collapsed: boolean; showWindows: boolean; requireLink: boolean }) {
   const busy = useRef(false);
@@ -74,6 +74,7 @@ export function AdminDownloads({ collapsed, showWindows, requireLink }: { collap
         {showWindows && (
           <a
             aria-label="MAZETTO Desktop ilovasini yuklab olish"
+            data-mz-sidebar-action
             className={`${linkClass} ${widthClass}`}
             href={desktopUrl}
             rel="noreferrer"
@@ -88,7 +89,7 @@ export function AdminDownloads({ collapsed, showWindows, requireLink }: { collap
           </a>
         )}
         {downloadUrl ? (
-          <a href={downloadUrl} download={apkFilename}
+          <a href={downloadUrl} download={apkFilename} data-mz-sidebar-action
             className={`${linkClass} ${widthClass}`}
             aria-label="Tayyor APK faylini saqlash">
             <Smartphone className="size-4 shrink-0" aria-hidden="true" />
@@ -97,6 +98,7 @@ export function AdminDownloads({ collapsed, showWindows, requireLink }: { collap
         ) : <button
           aria-label="Mazetto Staff Android sinov APK’ni yuklab olish"
           aria-busy={phase === "pending"}
+          data-mz-sidebar-action
           className={`${linkClass} ${widthClass} disabled:opacity-60`}
           disabled={phase === "pending"}
           onClick={() => void download()}

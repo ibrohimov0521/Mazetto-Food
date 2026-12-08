@@ -131,7 +131,7 @@ export function AdminSidebar({
           />
         </Link>
         {isMobileOpen ? (
-          <button aria-label="Menyuni yopish" className="grid size-11 place-items-center rounded-mz-control lg:hidden" data-drawer-close onClick={onNavigate} type="button">
+          <button aria-label="Menyuni yopish" className="grid size-11 place-items-center rounded-mz-control lg:hidden" data-mz-sidebar-action data-drawer-close onClick={onNavigate} type="button">
             <Icon name="close" />
           </button>
         ) : null}
@@ -147,11 +147,12 @@ export function AdminSidebar({
               {!isCollapsed ? (
                 <button
                   aria-expanded={isOpen}
+                  data-mz-sidebar-action
                   className={[
                     "flex min-h-9 w-full items-center justify-between gap-2 rounded-mz-control px-2.5 text-left text-[13px] font-semibold transition",
                     containsActiveItem
-                      ? "bg-mz-shell-raised text-mz-shell-fg"
-                      : "text-mz-shell-fg-muted hover:bg-mz-shell-raised hover:text-mz-shell-fg",
+                      ? "text-mz-shell-fg"
+                      : "text-mz-shell-fg-muted",
                   ].join(" ")}
                   onClick={() => toggleGroup(group.id)}
                   type="button"
@@ -184,12 +185,13 @@ export function AdminSidebar({
                     <li key={item.href}>
                       <Link
                         aria-current={isActive ? "page" : undefined}
+                        data-mz-sidebar-action
                         className={[
                           "relative flex min-h-11 items-center gap-2.5 rounded-mz-control px-2.5 py-2 text-[13px] transition",
                           isCollapsed ? "justify-center" : "",
                           isActive
-                            ? "bg-mz-shell-deep font-semibold text-mz-white"
-                            : "font-medium text-mz-shell-fg-muted hover:bg-mz-shell-raised hover:text-mz-shell-fg",
+                            ? "font-semibold text-mz-white"
+                            : "font-medium text-mz-shell-fg-muted",
                         ].join(" ")}
                         href={item.href}
                         onClick={onNavigate}
@@ -198,7 +200,7 @@ export function AdminSidebar({
                         {isActive ? (
                           <span
                             aria-hidden="true"
-                            className="absolute inset-y-1 -left-2 w-[3px] rounded-r-mz-pill bg-mz-primary"
+                            className="absolute inset-y-1.5 start-0 w-[3px] rounded-r-mz-pill bg-mz-primary"
                           />
                         ) : null}
                         <Icon

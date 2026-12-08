@@ -53,7 +53,7 @@ export function Modal({
      * o'tkazib yuboriladi — u birinchi bo'lsa ham maqsad emas.
      */
     const input = panelRef.current?.querySelector<HTMLElement>(
-      'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+      'input:not([disabled]):not([type="hidden"]), select:not([disabled]):not([hidden]), textarea:not([disabled]), [data-mz-aligned-select]:not([disabled])',
     );
     const primaryCandidate = panelRef.current?.querySelector<HTMLElement>(
       "button[data-keyboard-primary]",
@@ -80,7 +80,7 @@ export function Modal({
 
       // Fokusni modal ichida ushlab turish.
       const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]):not([hidden]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
 
       const first = focusable[0];

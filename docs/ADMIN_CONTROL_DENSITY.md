@@ -14,3 +14,9 @@ The admin workspace, not the public storefront or POS checkout, owns the density
 - Back uses a verified internal parent. Dashboard has no self-referential Back destination. Fullscreen receipt printing remains an independent output workflow.
 - Not all actions are form submissions: filters, search, immediate switches and destructive confirmations must retain their own semantics.
 - Browser: `POS_WEB_URL=http://127.0.0.1:3096 node apps/pos-web/test/admin-controls.qa.mjs` after starting POS web locally. Uses only fixtures; missing fixture resources intentionally show the error state. This does not replace authenticated production or device smoke.
+
+## Sidebar and single-choice filters
+
+- Sidebar controls are flat at rest, including the download shortcuts. The current destination uses an inset accent marker and persistent fill; expanding a different group does not select it. Hover/focus gives an inactive item a temporary fill. Touch users get the current-page and pressed states without relying on hover.
+- Where supported, the admin picker covers the initiating control with the current row and hides the label behind it. At viewport edges it moves and scrolls as needed, keeping one visible selected label. It supports touch/pointer selection, keyboard navigation and Escape.
+- Native selects stay available when browser popovers are unavailable, in forced-colors mode, or when a control relies on native form semantics (for example a named, required, multi-select, or uncontrolled input). Non-admin surfaces do not opt into the new picker.

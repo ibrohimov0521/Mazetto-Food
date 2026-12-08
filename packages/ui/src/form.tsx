@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { AlignedSelect } from "./aligned-select";
 
 /*
  * Forma elementlari.
@@ -116,10 +117,12 @@ export function TextInput({
 }
 
 export function Select({
+  aligned = false,
   className = "",
   children,
   ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { aligned?: boolean }) {
+  if (aligned) return <AlignedSelect {...props} className={className} controlClass={controlClass}>{children}</AlignedSelect>;
   return (
     <select className={`${controlClass} ${className}`} {...props}>
       {children}

@@ -18,7 +18,7 @@ import {
   type DataTableColumn,
 } from "../admin-ui/data-table";
 import { EmptyState, ErrorState, Skeleton } from "../admin-ui/feedback";
-import { FormField, TextInput, Textarea } from "../admin-ui/form";
+import { FormField, Select, TextInput, Textarea } from "../admin-ui/form";
 import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
@@ -1452,7 +1452,7 @@ export function AdminTableWorkspace({
                 <>
                   <FormField label="Holat">
                     {(props) => (
-                      <select
+                      <Select
                         {...props}
                         className="min-h-10 w-full rounded-mz-control border border-mz-border-strong bg-mz-surface px-3 text-sm text-mz-text outline-none focus:border-mz-focus"
                         onChange={(event) =>
@@ -1465,7 +1465,7 @@ export function AdminTableWorkspace({
                             {label}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     )}
                   </FormField>
                   <Button
