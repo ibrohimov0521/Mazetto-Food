@@ -1596,6 +1596,57 @@
     0 8px 18px #003b3f2e;
   z-index: 2;
 }
+.posProductTile {
+  position: relative;
+  min-width: 0;
+}
+.posProductTile > .product {
+  width: 100%;
+}
+.posProductOverlay {
+  position: absolute;
+  inset: 1px 1px auto;
+  aspect-ratio: 16 / 10;
+  pointer-events: none;
+  z-index: 2;
+}
+.posProductRemove {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #07373a;
+  background: transparent;
+  pointer-events: auto;
+  isolation: isolate;
+}
+.posProductRemove::before {
+  position: absolute;
+  inset: 6px;
+  content: "";
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 0 #cddfd5, 0 8px 18px #003b3f2e;
+  z-index: -1;
+}
+.posProductRemove:hover::before {
+  background: #e0ece4;
+}
+.posRemovalOptions {
+  display: grid;
+  gap: 8px;
+}
+.posRemovalOptions > button {
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+.posRemovalOptions > button > span {
+  overflow-wrap: anywhere;
+}
 .productInfo {
   width: 100%;
   flex: 0 0 auto;
@@ -3840,7 +3891,8 @@
     gap: 6px;
     padding-top: 2px;
   }
-  .productImage {
+  .productImage,
+  .posProductOverlay {
     aspect-ratio: 16 / 9;
   }
   .productInfo {
