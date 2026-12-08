@@ -205,6 +205,10 @@ export class DesktopGateway {
     const method = (request.method ?? "GET").toUpperCase();
     const targetUrl = `${this.upstreamApiUrl}${url.pathname.slice("/api/v1".length)}${url.search}`;
     const isRealtimeCatchUp = url.pathname === "/api/v1/realtime/events";
+    // Attendance is online-only, even if an upstream response omits
+    // Cache-Control. Never persist time records to the desktop POS cache.
+    const isAttendance = /^\/api\/v1\/attendance(?:\/|$)/i.test(url.pathname);
+    if (isAttendance) response.setHeader("Cache-Control", "private, no-store");
     const authorization = headerValue(request.headers.authorization);
     const authScope = DesktopStore.mutationScope(authorization);
     const cacheScope = DesktopStore.authScope(authorization);
@@ -259,6 +263,10 @@ export class DesktopGateway {
         this.markOffline(
           new Error("Upstream returned HTTP " + upstream.status),
         );
+        if (isAttendance) {
+          this.sendAttendanceOffline(response);
+          return;
+        }
         const cached =
           method === "GET" && !isRealtimeCatchUp
             ? this.store.getCachedResponse(cacheKey)
@@ -503,6 +511,7 @@ export class DesktopGateway {
       if (
         method === "GET" &&
         !isRealtimeCatchUp &&
+        !isAttendance &&
         upstream.ok &&
         contentType.includes("application/json")
       ) {
@@ -519,6 +528,7 @@ export class DesktopGateway {
 
       const optimistic =
         method === "GET" &&
+        !isAttendance &&
         upstream.ok &&
         contentType.includes("application/json")
           ? applyOptimisticProjection(
@@ -538,6 +548,10 @@ export class DesktopGateway {
     } catch (error) {
       if (error !== KNOWN_OFFLINE_ERROR) {
         this.markOffline(error);
+      }
+      if (isAttendance) {
+        this.sendAttendanceOffline(response);
+        return;
       }
       const cached =
         method === "GET" && !isRealtimeCatchUp
@@ -786,6 +800,17 @@ export class DesktopGateway {
         },
       });
     }
+  }
+
+  private sendAttendanceOffline(response: ServerResponse): void {
+    response.setHeader("X-Mazetto-Desktop", "offline-unavailable");
+    this.sendJson(response, 503, {
+      success: false,
+      error: {
+        code: "ATTENDANCE_ONLINE_REQUIRED",
+        message: "Davomatni ko‘rish yoki belgilash uchun internet kerak.",
+      },
+    });
   }
 
   private sendCachedWaiterTableSnapshot(

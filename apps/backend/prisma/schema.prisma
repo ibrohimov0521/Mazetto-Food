@@ -242,6 +242,7 @@ model Branch {
   cashTransfers            CashTransfer[]
   devices                  Device[]
   employees                Employee[]
+  attendanceEvents         AttendanceEvent[]
   expenses                 Expense[]
   expenseCategories        ExpenseCategory[]
   halls                    Hall[]
@@ -288,6 +289,7 @@ model RestaurantTenant {
   features                       TenantFeature[]
   platformSites                  PlatformSite[]
   memberships                    TenantMembership[]
+  attendanceEvents               AttendanceEvent[]
   notificationDeadLetters        NotificationDeadLetter[]
   notificationOutbox              NotificationOutbox[]
   auditLogs                      AuditLog[]
@@ -858,6 +860,35 @@ model Session {
   @@map("sessions")
 }
 
+enum AttendanceAction {
+  START
+  BREAK
+  RESUME
+  END
+}
+
+model AttendanceEvent {
+  id             String           @id @default(cuid())
+  tenantId       String
+  branchId       String
+  employeeId     String
+  sequence       Int
+  idempotencyKey String           @db.Uuid
+  action         AttendanceAction
+  occurredAt     DateTime         @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+
+  tenant   RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch   Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  employee Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, employeeId, sequence])
+  @@unique([tenantId, employeeId, idempotencyKey])
+  @@index([tenantId, branchId, employeeId, sequence])
+  @@index([employeeId])
+  @@index([branchId])
+  @@map("attendance_events")
+}
+
 model Employee {
   id             String         @id @default(cuid())
   userId         String?        @unique
@@ -875,6 +906,7 @@ model Employee {
 
   branch            Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
   user              User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attendanceEvents  AttendanceEvent[]
   acceptedOrders    Order[]              @relation("OrderAcceptedBy")
   cancelledItems    OrderItem[]          @relation("OrderItemCancelledBy")
   cancelledOrders   Order[]              @relation("OrderCancelledBy")

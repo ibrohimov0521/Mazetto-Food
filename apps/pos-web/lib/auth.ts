@@ -198,7 +198,12 @@ export function hasAssignedStaffBranch(user: AuthUser | null): boolean {
   );
 }
 
-const staffWorkspaceRoots = ["/shift", "/pos", "/kitchen", "/waiter", "/courier"] as const;
+export function canUseStaffAttendance(user: AuthUser | null): boolean {
+  return hasAssignedStaffBranch(user) &&
+    Boolean(user?.tenantId && user.membershipId && user.tenantFeatures?.includes("STAFF_ATTENDANCE"));
+}
+
+const staffWorkspaceRoots = ["/attendance", "/shift", "/pos", "/kitchen", "/waiter", "/courier"] as const;
 
 export function isStaffWorkspacePath(pathname: string): boolean {
   const path = pathname.replace(/[?#].*$/, "").replace(/\/+$/, "");
@@ -214,6 +219,8 @@ export function canAccessStaffWorkspace(user: AuthUser | null, pathname: string)
   const path = pathname.replace(/[?#].*$/, "").replace(/\/+$/, "");
 
   switch (path) {
+    case "/attendance":
+      return canUseStaffAttendance(user);
     case "/shift":
     case "/pos/shifts":
       return hasPermission(user, "SHIFT_VIEW_OWN");
