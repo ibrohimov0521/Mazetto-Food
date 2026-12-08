@@ -10,7 +10,8 @@ import { useAuth } from "../auth/auth-provider";
 import { AdminPageHeader } from "../admin-shell/admin-page-header";
 import { Badge, type BadgeTone } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
-import { Card, CardBody, CardFooter, CardHeader } from "../admin-ui/card";
+import { FloatingFormActions } from "../admin-ui/floating-form-actions";
+import { Card, CardBody, CardHeader } from "../admin-ui/card";
 import {
   DataTable,
   RowAction,
@@ -1174,6 +1175,10 @@ export function AdminTableWorkspace({
     "Stol ma'lumotlarini yuklab bo'lmadi.",
   );
   const table = resource.data;
+  const original = table ? toTableDraft(table) : null;
+  const hasTableChanges = original !== null &&
+    (draft.name.trim() !== original.name.trim() || draft.number !== original.number ||
+      draft.capacity !== original.capacity || draft.sortOrder !== original.sortOrder);
 
   useEffect(() => {
     if (table) {
@@ -1184,6 +1189,7 @@ export function AdminTableWorkspace({
 
   async function saveTable(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!hasTableChanges || isSaving || !canEditTables) return;
     const number = Number(draft.number);
     const capacity = Number(draft.capacity);
     const sortOrder = Number(draft.sortOrder);
@@ -1419,12 +1425,15 @@ export function AdminTableWorkspace({
                 </FormField>
               </div>
             </CardBody>
-            {canEditTables ? (
-              <CardFooter>
+            {canEditTables && original && hasTableChanges ? (
+              <FloatingFormActions busy={isSaving}>
+                <Button disabled={isSaving} onClick={() => setDraft(original)} variant="ghost">
+                  Bekor qilish
+                </Button>
                 <Button isLoading={isSaving} type="submit">
                   Saqlash
                 </Button>
-              </CardFooter>
+              </FloatingFormActions>
             ) : null}
           </form>
         </Card>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -28,6 +29,8 @@ import { useToast } from "../admin-ui/toast";
 import { AddonIcon } from "../addon-icon";
 import { CatalogPicker, CatalogPickerField, type PickerCategory, type PickerItem } from "./catalog-picker";
 import { catalogVisibilityLabel } from "./people-branch-labels";
+import { productDraftSnapshot } from "./product-draft-state.mjs";
+import styles from "./product-editor-layout.module.css";
 
 /*
  * Mahsulot tahrirlash — katalog 2-bosqichi.
@@ -137,25 +140,6 @@ function availabilityTone(status: AvailabilityStatus) {
 
 type FieldErrors = Record<string, string>;
 
-/** Iflos (saqlanmagan) holatni aniqlash uchun formaning barqaror surati. */
-function snapshot(
-  form: ProductFormState,
-  variants: Variant[],
-  modifierIds: string[],
-  modifierRules: Record<string, ModifierRule>,
-  bundleItems: BundleItem[],
-): string {
-  return JSON.stringify([
-    form,
-    variants,
-    [...modifierIds].sort(),
-    [...modifierIds]
-      .sort()
-      .map((modifierId) => [modifierId, modifierRules[modifierId]]),
-    bundleItems,
-  ]);
-}
-
 type ModifierRule = {
   isRequired: boolean;
   minSelect: string;
@@ -214,7 +198,15 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [baseline, setBaseline] = useState("");
-  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+  const [discardTarget, setDiscardTarget] = useState<string | null>(null);
+  const [isImageOpen, setIsImageOpen] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [branchOverrides, setBranchOverrides] = useState<Record<string, AvailabilityStatus>>({});
+  const modifierOrderRef = useRef<string[]>([]);
+  const savingRef = useRef(false);
+  const branchSavingRef = useRef(false);
+  const [isSavingBranch, setIsSavingBranch] = useState(false);
   const [modifierQuery, setModifierQuery] = useState("");
   /** Saqlangan variantni olib tashlash tasdiqlanadi — u saqlashda yopiladi. */
   const [pendingVariantRemoval, setPendingVariantRemoval] = useState<
@@ -310,9 +302,10 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
           ...current,
           categoryId: data.categories[0]?.id ?? "",
         };
-        setBaseline(snapshot(nextForm, nextVariants, [], {}, []));
+        setBaseline(productDraftSnapshot(nextForm, nextVariants, [], {}, []));
         return nextForm;
       });
+      modifierOrderRef.current = [];
       setSelectedModifierIds([]);
       setModifierRules({});
       setBundleItems([]);
@@ -374,11 +367,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
     setVariants(nextVariants);
     setBundleItems(nextBundleItems);
+    modifierOrderRef.current = nextModifierIds;
     setSelectedModifierIds(nextModifierIds);
     setModifierRules(nextModifierRules);
     setForm(nextForm);
     setBaseline(
-      snapshot(
+      productDraftSnapshot(
         nextForm,
         nextVariants,
         nextModifierIds,
@@ -388,15 +382,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     );
   }, [data]);
 
-  const isDirty =
-    baseline !== "" &&
-    snapshot(
-      form,
-      variants,
-      selectedModifierIds,
-      modifierRules,
-      bundleItems,
-    ) !== baseline;
+  const currentDraft = productDraftSnapshot(
+    form, variants, selectedModifierIds, modifierRules, bundleItems,
+  );
+  const isDirty = canEdit && baseline !== "" && currentDraft !== baseline;
+  const imageSrc = form.image.trim() ? productImage(form.image.trim()) : "";
+  const editorHref = "/admin/products";
 
   /*
    * Saqlanmagan o'zgarish bilan sahifadan chiqishni ogohlantirish.
@@ -414,10 +405,76 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
       event.returnValue = "";
     }
 
-    window.addEventListener("beforeunload", warn);
+    const guardBack = (event: Event) => {
+      const { href } = (event as CustomEvent<{ href?: string }>).detail ?? {};
+      if (!href || !href.startsWith("/admin/")) return;
+      event.preventDefault();
+      setDiscardTarget(href);
+    };
+    const guardLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+          event.ctrlKey || event.altKey || event.shiftKey ||
+          !(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.target && anchor.target !== "_self" || anchor.hasAttribute("download")) return;
+      const target = new URL(anchor.href);
+      if (target.origin !== window.location.origin ||
+          (target.pathname === window.location.pathname && target.search === window.location.search)) return;
+      if (!target.pathname.startsWith("/admin/")) return;
+      event.preventDefault();
+      setDiscardTarget(target.pathname + target.search + target.hash);
+    };
+    const guardTraversal = (event: Event) => {
+      const navigation = event as Event & {
+        navigationType?: string;
+        destination?: { url: string };
+      };
+      if (!navigation.cancelable || navigation.navigationType !== "traverse" ||
+          !navigation.destination) return;
+      const target = new URL(navigation.destination.url);
+      if (target.origin !== window.location.origin || !target.pathname.startsWith("/admin/") ||
+          (target.pathname === window.location.pathname && target.search === window.location.search)) return;
+      navigation.preventDefault();
+      setDiscardTarget(target.pathname + target.search + target.hash);
+    };
 
-    return () => window.removeEventListener("beforeunload", warn);
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("mazetto:admin-back", guardBack);
+    document.addEventListener("click", guardLink, true);
+    navigation?.addEventListener("navigate", guardTraversal);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("mazetto:admin-back", guardBack);
+      document.removeEventListener("click", guardLink, true);
+      navigation?.removeEventListener("navigate", guardTraversal);
+    };
   }, [isDirty]);
+
+  useEffect(() => {
+    let stop: number | undefined;
+    function onScroll(event: Event) {
+      if (event.target !== document && event.target !== window &&
+          (!(event.target instanceof Element) || !event.target.contains(formRef.current))) return;
+      setIsScrolling(true);
+      window.clearTimeout(stop);
+      stop = window.setTimeout(() => setIsScrolling(false), 180);
+    }
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.clearTimeout(stop);
+    };
+  }, []);
+
+  function requestExit(href: string) {
+    if (savingRef.current || isUploadingImage) return;
+    if (isDirty) {
+      setDiscardTarget(href);
+      return;
+    }
+    router.push(href);
+  }
 
   function updateVariant(index: number, patch: Partial<Variant>): void {
     setVariants((current) =>
@@ -460,27 +517,22 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   function toggleModifier(modifierId: string): void {
     const isSelected = selectedModifierIds.includes(modifierId);
 
+    if (!isSelected && !modifierOrderRef.current.includes(modifierId)) {
+      modifierOrderRef.current = [...modifierOrderRef.current, modifierId];
+    }
     setSelectedModifierIds((current) =>
       isSelected
         ? current.filter((id) => id !== modifierId)
-        : [...current, modifierId],
+        : modifierOrderRef.current.filter((id) => id === modifierId || current.includes(id)),
     );
-    setModifierRules((current) => {
-      if (isSelected) {
-        const next = { ...current };
-        delete next[modifierId];
-        return next;
-      }
-
-      return {
+    // Tombstone rules remain in the local draft so a mistaken uncheck can
+    // be reversed without losing a required/min/max rule.
+    if (!isSelected) {
+      setModifierRules((current) => current[modifierId] ? current : {
         ...current,
-        [modifierId]: {
-          isRequired: false,
-          minSelect: "0",
-          maxSelect: "",
-        },
-      };
-    });
+        [modifierId]: { isRequired: false, minSelect: "0", maxSelect: "" },
+      });
+    }
   }
 
   function updateModifierRule(
@@ -630,6 +682,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
   async function save(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (!isDirty || savingRef.current || isUploadingImage) return;
 
     const nextErrors = validate();
     setErrors(nextErrors);
@@ -644,6 +697,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
     const cleanVariants = variants.filter((variant) => variant.name.trim());
 
+    savingRef.current = true;
     setIsSaving(true);
 
     /*
@@ -711,6 +765,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
             body: JSON.stringify(body),
           });
 
+      setBaseline(currentDraft);
       showToast("Mahsulot saqlandi.", "success");
 
       if (isNew) {
@@ -736,6 +791,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         "danger",
       );
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   }
@@ -744,17 +800,19 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     branchId: string,
     status: AvailabilityStatus,
   ): Promise<void> {
-    if (!effectiveId) {
+    if (!effectiveId || branchSavingRef.current) {
       return;
     }
 
+    branchSavingRef.current = true;
+    setIsSavingBranch(true);
     try {
       await apiFetch(`/branches/${branchId}/product-availability`, {
         method: "PATCH",
         body: JSON.stringify({ productId: effectiveId, status }),
       });
+      setBranchOverrides((current) => ({ ...current, [branchId]: status }));
       showToast("Filial mavjudligi yangilandi.", "success");
-      await load();
     } catch (caught) {
       if (caught instanceof SessionExpiredError) {
         return;
@@ -764,6 +822,9 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         caught instanceof Error ? caught.message : "O'zgartirib bo'lmadi.",
         "danger",
       );
+    } finally {
+      branchSavingRef.current = false;
+      setIsSavingBranch(false);
     }
   }
 
@@ -776,23 +837,24 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   }
 
   return (
-    <form className="space-y-5 pb-2" onSubmit={save} ref={formRef}>
-      <nav aria-label="Mahsulot formasi bo‘limlari" className="flex min-w-0 gap-2 overflow-x-auto pb-1 md:flex-wrap" data-admin-product-section-nav>
+    <form className={`${styles.editor} space-y-3`} onSubmit={save} ref={formRef}>
+      <nav aria-label="Mahsulot formasi bo‘limlari" className={styles.sectionNav} data-admin-product-section-nav>
         {[
           ["product-details", "Asosiy ma’lumot"],
           ["product-prices", "Narx va variantlar"],
           ["product-addons", "Qo‘shimchalar"],
           ["product-visibility", "Ko‘rinish"],
         ].map(([id, label]) => (
-          <a key={id} href={"#" + id} className="inline-flex min-h-11 shrink-0 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 md:min-h-9 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
+          <a key={id} href={"#" + id} className="flex min-h-11 min-w-0 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-1 text-center text-[13px] leading-tight font-semibold text-mz-text hover:bg-mz-surface-sunken sm:px-3 sm:text-sm">{label}</a>
         ))}
       </nav>
-      <fieldset className="contents" disabled={!canEdit}>
+      <fieldset className="contents" disabled={!canEdit || isSaving}>
         <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)]">
           <div className="grid min-w-0 gap-3">
             <Card id="product-details" className="scroll-mt-20">
               <CardHeader title="Asosiy ma'lumot" />
-              <CardBody className="grid gap-3">
+              <CardBody className={styles.mainFields ?? ""}>
+                <div className={styles.nameField}>
                 <FormField
                   label="Nomi"
                   required
@@ -809,11 +871,15 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     />
                   )}
                 </FormField>
+                </div>
 
+                <div className={styles.descriptionField}>
                 <FormField label="Tavsif">
                   {(props) => (
                     <Textarea
                       {...props}
+                      className={styles.descriptionInput}
+                      rows={3}
                       value={form.description}
                       onChange={(event) =>
                         setForm({ ...form, description: event.target.value })
@@ -821,8 +887,9 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     />
                   )}
                 </FormField>
+                </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className={styles.groupFields}>
                   <FormField
                     label="Kategoriya"
                     required
@@ -856,10 +923,11 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                       )}
                     </FormField>
                   ) : null}
-                  <FormField label="Tayyorlash vaqti (daqiqa)">
+                  <FormField label="Tayyorlash (daq.)" hint="Daqiqalarda kiriting.">
                     {(props) => (
                       <TextInput
                         {...props}
+                        className={styles.numericInput}
                         min={0}
                         type="number"
                         value={form.preparationTime}
@@ -876,6 +944,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     {(props) => (
                       <TextInput
                         {...props}
+                        className={styles.numericInput}
                         min={0}
                         type="number"
                         value={form.sortOrder}
@@ -909,42 +978,40 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   </FormField>
                 </div>
 
-                {/*
-                Rasm maydoni 2 ustunli setkadan CHIQARILDI: yarim kenglikdagi
-                katakda `ImageDropzone` (eskiz + matn + tugma) 768-1023px
-                oralig'ida sig'masdi. Endi u to'liq kenglikda va dropzone
-                o'zi ham o'ralishga ruxsat beradi.
-              */}
-                <FormField
-                  hint="Yuklang yoki mavjud yo'lni qo'lda kiriting"
-                  label="Rasm"
-                >
-                  {(props) => (
-                    <div className="flex flex-col gap-2">
-                      <ImageDropzone
-                        imageProfile="product"
-                        onUploaded={(url) => setForm({ ...form, image: url })}
-                        value={form.image ? productImage(form.image) : ""}
-                      />
-                      {/*
-                      Matn maydoni ATAYLAB qoldirilgan: mavjud 74 mahsulotning
-                      yo'llari allaqachon yozilgan va ularni yuklab qayta
-                      ishlash bu ishning qamrovidan tashqarida. Yuklash bu
-                      maydonni to'ldiradi, uni almashtirmaydi.
-                    */}
-                      <TextInput
-                        {...props}
-                        placeholder="/products/lavash-big.webp"
-                        value={form.image}
-                        onChange={(event) =>
-                          setForm({ ...form, image: event.target.value })
-                        }
-                      />
-                    </div>
-                  )}
-                </FormField>
+                <div className={styles.imageField}>
+                  <FormField hint="Yuklang yoki mavjud yo‘lni kiriting." label="Rasm manzili">
+                    {(props) => (
+                      <>
+                        <ImageDropzone
+                          disabled={isSaving || !canEdit}
+                          imageProfile="product"
+                          onUploaded={(url) => setForm((current) => ({ ...current, image: url }))}
+                          onUploadStateChange={setIsUploadingImage}
+                          showPreview={false}
+                          value={imageSrc}
+                        />
+                        <div className={styles.imagePath}>
+                          <TextInput
+                            {...props}
+                            placeholder="/products/lavash-big.webp"
+                            value={form.image}
+                            onChange={(event) => {
+                              const image = event.target.value;
+                              setForm((current) => ({ ...current, image }));
+                            }}
+                          />
+                          {imageSrc ? (
+                            <Button aria-haspopup="dialog" onClick={() => setIsImageOpen(true)} variant="ghost">
+                              Rasmni kattalashtirish
+                            </Button>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </FormField>
+                </div>
 
-                <div className="flex flex-wrap gap-3">
+                <div className={styles.flags}>
                   {/*
                   "Faol" FAQAT tahrirlashda: yaratish endpoint'i bu maydonni
                   qabul qilmaydi va mahsulotni har holda faol qiladi.
@@ -1564,7 +1631,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                 />
                 <CardBody className="grid gap-3">
                   {branches.map((branch) => {
-                    const current =
+                    const current = branchOverrides[branch.id] ??
                       product?.branchAvailabilities?.find(
                         (entry) => entry.branchId === branch.id,
                       )?.status ?? "AVAILABLE";
@@ -1581,6 +1648,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                         </div>
                         <Select
                           aria-label={`${branch.name} uchun mavjudlik`}
+                          disabled={isSavingBranch}
                           value={current}
                           onChange={(event) =>
                             void setBranchAvailability(
@@ -1622,62 +1690,36 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         </div>
       </fieldset>
 
-      {/*
-        `position: sticky` uchun MUHIM: yopishqoq element GRID ELEMENTI
-        bo'lmasligi kerak. Grid elementining yopishqoq "idishi" — uning
-        o'z grid maydoni, ya'ni o'z balandligidagi qator; bunda siljish
-        uchun joy qolmaydi va `bottom-0` hech narsa qilmaydi. Shu sababli
-        forma oddiy blok konteyner, ustunli setka esa ichki `div`.
-      */}
-      {/*
-        YOPISHQOQ HARAKAT PANELI.
-
-        Editor to'rt kartochka + yon panel — Saqlash/Bekor qilish uzun
-        sahifaning eng tubida qolardi va sahifada "saqlanmagan" ko'rsatkichi
-        umuman yo'q edi.
-      */}
-      <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 rounded-mz-card border border-mz-border bg-mz-surface px-2 py-2 md:px-3 shadow-mz-overlay">
-        <p
-          aria-live="polite"
-          className="mr-auto flex items-center gap-2 text-[13px] font-medium text-mz-text-muted"
-        >
-          {isDirty ? (
-            <>
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-mz-pill bg-mz-warning-accent"
-              />
-              Saqlanmagan o&apos;zgarishlar bor
-            </>
-          ) : (
-            "Barcha o'zgarishlar saqlangan"
-          )}
-        </p>
-
-        <Button
-          onClick={() => {
-            if (isDirty) {
-              setIsDiscardOpen(true);
-              return;
-            }
-
-            router.push("/admin/products");
-          }}
-          variant="ghost"
-        >
-          {canEdit ? "Bekor qilish" : "Orqaga"}
+      <div
+        className={styles.controls}
+        data-product-edit-controls
+        data-scrolling={isScrolling ? "true" : "false"}
+      >
+        <span className="sr-only" aria-live="polite">
+          {isDirty ? "Saqlanmagan o‘zgarishlar bor" : ""}
+        </span>
+        <Button disabled={isSaving || isUploadingImage} onClick={() => requestExit(editorHref)} variant="ghost">
+          {canEdit && isDirty ? "Bekor qilish" : "Orqaga"}
         </Button>
-        {canEdit ? (
-          <Button
-            disabled={!isDirty}
-            isLoading={isSaving}
-            size="lg"
-            type="submit"
-          >
+        {isDirty || isSaving ? (
+          <Button disabled={isUploadingImage || !isDirty} isLoading={isSaving} type="submit">
             {isSaving ? "Saqlanmoqda" : "Saqlash"}
           </Button>
         ) : null}
       </div>
+
+      <Modal
+        footer={<Button onClick={() => setIsImageOpen(false)} variant="ghost">Yopish</Button>}
+        isOpen={isImageOpen && Boolean(imageSrc)}
+        onClose={() => setIsImageOpen(false)}
+        title="Mahsulot rasmi"
+      >
+        {imageSrc ? (
+          <div className={styles.imagePreview}>
+            <Image alt={form.name.trim() || "Mahsulot rasmi"} fill sizes="(max-width: 640px) 90vw, 32rem" src={imageSrc} unoptimized />
+          </div>
+        ) : null}
+      </Modal>
 
       <Modal
         description="Variant saqlaganingizda yopiladi — buyurtma tarixi saqlanadi. Standart variant olib tashlansa, birinchi qolgan variant standart bo'ladi."
@@ -1716,13 +1758,14 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         description="Kiritilgan o'zgarishlar saqlanmaydi."
         footer={
           <>
-            <Button onClick={() => setIsDiscardOpen(false)} variant="ghost">
+            <Button onClick={() => setDiscardTarget(null)} variant="ghost">
               Tahrirlashda qolish
             </Button>
             <Button
               onClick={() => {
-                setIsDiscardOpen(false);
-                router.push("/admin/products");
+                const href = discardTarget;
+                setDiscardTarget(null);
+                if (href) router.push(href);
               }}
               variant="danger"
             >
@@ -1730,8 +1773,8 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
             </Button>
           </>
         }
-        isOpen={isDiscardOpen}
-        onClose={() => setIsDiscardOpen(false)}
+        isOpen={discardTarget !== null}
+        onClose={() => setDiscardTarget(null)}
         title="O'zgarishlarni bekor qilasizmi?"
       />
     </form>

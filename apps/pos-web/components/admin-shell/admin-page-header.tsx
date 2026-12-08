@@ -3,15 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { findAdminNavGroup, findAdminNavItem } from "../../lib/admin-nav";
-import { ButtonLink } from "../admin-ui/button";
+import { useAuth } from "../auth/auth-provider";
+import { checkRouteAccess } from "../../lib/route-access";
 import { Icon } from "../admin-ui/icon";
 
-/*
- * Sahifa sarlavhasi + breadcrumb + harakat tugmalari.
- *
- * Mavjud `AuthShell` dagi "Orqaga" tugmasi o'rniga breadcrumb ishlatiladi —
- * u qayerdaligini ham, qayerga qaytishni ham bir vaqtda ko'rsatadi.
- */
+/** Admin page title, safe in-panel parent and breadcrumbs. */
 
 export type AdminBreadcrumbItem = {
   label: string;
@@ -35,6 +31,7 @@ export function AdminPageHeader({
   backLabel?: string;
 }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const currentItem = findAdminNavItem(pathname);
   const currentGroup = findAdminNavGroup(pathname);
   const isTopLevelNavigationPage = currentItem?.href === pathname;
@@ -49,23 +46,31 @@ export function AdminPageHeader({
           ]
       : undefined;
   const effectiveBreadcrumbs = navigationBreadcrumbs ?? breadcrumbs;
+  const fallbackParent = breadcrumbs?.slice(0, -1).reverse().find(({ href }) => href && href !== pathname)?.href;
+  const candidates = [backHref, fallbackParent, "/admin/dashboard"];
+  const parentHref = pathname === "/admin/dashboard" ? undefined : candidates.find(
+    (href) => href && href !== pathname && user && checkRouteAccess(user, href) === "allowed",
+  );
 
   return (
     <header className="mb-2 border-b border-mz-border pb-2 sm:mb-3">
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
         <div className="flex min-w-0 flex-[1_1_10rem] items-start gap-1.5">
-          {backHref ? (
-            <ButtonLink
+          {parentHref ? (
+            <Link
               aria-label={backLabel}
-              className="shrink-0"
-              href={backHref}
-              size="sm"
+              className="mz-admin-back inline-flex min-w-8 shrink-0 items-center justify-center rounded-mz-control border border-mz-border-strong bg-mz-surface text-mz-text hover:bg-mz-surface-sunken"
+              href={parentHref}
+              onNavigate={(event) => {
+                if (!window.dispatchEvent(new CustomEvent("mazetto:admin-back", {
+                  cancelable: true,
+                  detail: { href: parentHref },
+                }))) event.preventDefault();
+              }}
               title={backLabel}
-              variant="ghost"
             >
               <Icon className="h-4 w-4" name="chevronLeft" />
-              <span>{backLabel}</span>
-            </ButtonLink>
+            </Link>
           ) : null}
 
           <div className="min-w-0">

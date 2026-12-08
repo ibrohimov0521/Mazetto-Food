@@ -1,0 +1,137 @@
+.editor {
+  min-width: 0;
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  scroll-margin-bottom: 5rem;
+}
+
+.sectionNav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .sectionNav { display: flex; flex-wrap: wrap; }
+}
+
+.mainFields,
+.groupFields {
+  display: grid;
+  min-width: 0;
+  gap: 0.625rem;
+}
+
+.groupFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.groupFields > :first-child:nth-last-child(4),
+.groupFields > :last-child,
+.imageField,
+.flags {
+  grid-column: 1 / -1;
+}
+
+.mainFields > *,
+.groupFields > *,
+.imagePath > * {
+  min-width: 0;
+}
+
+.nameField {
+  width: min(100%, 18rem);
+}
+
+.descriptionInput {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.numericInput {
+  max-width: 9rem;
+}
+
+.flags,
+.imagePath {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.imagePath {
+  margin-block-start: 0.5rem;
+}
+
+.imagePath > input {
+  flex: 1 1 12rem;
+}
+
+.imagePreview {
+  position: relative;
+  min-height: 10rem;
+  height: min(64vh, 32rem);
+  min-width: 0;
+  background: var(--color-mz-surface-sunken);
+  border-radius: var(--radius-mz-control);
+}
+
+.imagePreview img {
+  object-fit: contain;
+}
+
+.controls {
+  position: fixed;
+  z-index: 30;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  max-width: calc(100vw - 1.5rem);
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--color-mz-border);
+  border-radius: var(--radius-mz-card);
+  background: var(--color-mz-surface);
+  box-shadow: var(--shadow-mz-overlay);
+  padding: 0.375rem;
+  opacity: 1;
+  transform: translateY(0);
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.controls button {
+  min-height: 2.75rem;
+}
+
+.controls[data-scrolling="true"]:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.75rem);
+}
+
+@media (min-width: 768px) {
+  .mainFields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .nameField { grid-column: span 2; }
+  .descriptionField { grid-column: span 4; }
+  .groupFields { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1440px) {
+  .groupFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) repeat(2, minmax(6rem, 0.6fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls { transition: none; }
+}
+
+/* The admin toast region is a sibling of the workspace. Keep save feedback
+   readable without covering the controls while the editor is on screen. */
+:global(body):has(.editor) :global(.pointer-events-none.fixed.bottom-0[aria-live="polite"]) {
+  bottom: calc(4.625rem + env(safe-area-inset-bottom, 0px));
+}
