@@ -12,6 +12,7 @@ on:
         required: true
         type: choice
         options:
+          - backend-pos
           - backend
           - customer-web
           - pos-web
@@ -41,7 +42,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.phase == 'backend-pos' && 90 || 45 }}
     environment: production
     permissions:
       contents: read
@@ -98,14 +99,36 @@ jobs:
           RELEASE_MODE: ${{ steps.confirm.outputs.mode }}
           DOKPLOY_APP_TIMEOUT_MS: 2100000
         run: |
-          if [[ "$RELEASE_MODE" == targeted-redeploy ]]; then
+          set -euo pipefail
+          if [[ "$PHASE" == backend-pos ]]; then
+            : "${DOKPLOY_APP_BACKEND:?Configure the backend deployment target}"
+            : "${DOKPLOY_APP_POS_WEB:?Configure the POS deployment target}"
+            outcome="$(mktemp)"
+            trap 'rm -f -- "$outcome"' EXIT
+            deploy_checked() {
+              : > "$outcome"
+              GITHUB_OUTPUT="$outcome" node scripts/dokploy-deploy.mjs --sha "$SHA" "$1"
+              grep -qx 'complete=true' "$outcome" && grep -qx 'deployed=1' "$outcome"
+            }
+            deploy_checked backend
+            healthy=false
+            for attempt in 1 2 3 4; do
+              if curl -fsS --max-time 10 https://api.mazettofood.uz/api/v1/health | node -e 'const h=JSON.parse(require("fs").readFileSync(0,"utf8")); process.exit(h.success === true && h.data?.database?.status === "ok" ? 0 : 1)'; then
+                healthy=true
+                break
+              fi
+              if [[ "$attempt" != 4 ]]; then sleep 15; fi
+            done
+            [[ "$healthy" == true ]] || { echo 'Backend health did not pass; POS was not deployed.'; exit 1; }
+            deploy_checked pos-web
+          elif [[ "$RELEASE_MODE" == targeted-redeploy ]]; then
             node scripts/dokploy-deploy.mjs --sha "$SHA" "$PHASE" --redeploy
           else
             node scripts/dokploy-deploy.mjs --sha "$SHA" "$PHASE"
           fi
 
       - name: Production smoke after POS
-        if: inputs.phase == 'pos-web' || inputs.phase == 'platform-web'
+        if: inputs.phase == 'backend-pos' || inputs.phase == 'pos-web' || inputs.phase == 'platform-web'
         run: |
           for attempt in 1 2 3 4; do
             node scripts/smoke-production.mjs && exit 0
@@ -119,6 +142,8 @@ jobs:
         run: |
           if [[ "$RELEASE_MODE" == targeted-redeploy ]]; then
             echo 'Targeted redeploy completed. The production tag already points to this SHA and was not changed.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$PHASE" == backend-pos ]]; then
+            echo 'Backend and POS deployed in order. Production tag unchanged.' >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$PHASE" == backend ]]; then
             echo 'Backend deployed after the confirmed migration. Dispatch each remaining changed app (including platform-web) with migrations_applied=true. Run the read-only smoke after the last web app.' >> "$GITHUB_STEP_SUMMARY"
           else

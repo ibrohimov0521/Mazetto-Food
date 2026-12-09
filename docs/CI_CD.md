@@ -295,3 +295,7 @@ takrorlash, pnpm store keshi, `workflow_dispatch`, `timeout-minutes`.
 - **Dockerfile build** — image yig'ilishi deploy paytida emas, PR'da yiqilsin.
 - **Deploy xabarnomasi** — natija Telegram kanaliga.
 - **Playwright QA** (`scripts/qa-*.mjs`) — tanlanganlari PR'da.
+
+### Kassa + backend: bitta ishga tushirish
+
+`Manual migration release` ichida `backend-pos` tanlang. Ikkalasi o'zgargan bo'lsa, bitta ish backendni chiqaradi, baza holatini tekshiradi, keyin POS'ni chiqarib smoke test yuritadi. Backend muvaffaqiyatsiz bo'lsa, POS chiqmaydi. Tasdiqlangan backup, amalda qo'llangan migratsiyalar va CI avvalgidek talab qilinadi. Bu yo'l boshqa servislar yoki global production tegiga tegmaydi.

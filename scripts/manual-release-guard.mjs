@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RELEASE_PHASES = new Set([
+  "backend-pos",
   "backend",
   "customer-web",
   "pos-web",
@@ -47,6 +48,9 @@ export function validateManualRelease({
   const pendingMigrations = String(migrations ?? "").trim();
 
   if (targetedRedeploy === true || targetedRedeploy === "true") {
+    if (phase === "backend-pos") {
+      throw new Error("Combined backend/POS phase is not a targeted redeploy");
+    }
     if (since !== sha || changedApps.length > 0 || pendingMigrations) {
       throw new Error(
         "Targeted redeploy is allowed only when production already equals this SHA and no app or migration changes remain",
@@ -60,6 +64,13 @@ export function validateManualRelease({
   }
   if (migrationsApplied !== true && migrationsApplied !== "true") {
     throw new Error("Apply and verify production migrations before deployment");
+  }
+
+  if (pendingMigrations && phase === "backend-pos") {
+    if (!["backend", "pos-web"].every((app) => changedApps.includes(app))) {
+      throw new Error("Combined phase requires both backend and POS changes");
+    }
+    return { mode: "migration-release" };
   }
 
   if (pendingMigrations && changedApps.includes(phase)) {
