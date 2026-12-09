@@ -2,7 +2,10 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
-import { useApiResource, type ApiResource } from "../../lib/use-api-resource";
+import { hasPermission } from "../../lib/auth";
+import { useApiResource } from "../../lib/use-api-resource";
+import { AdminPageHeader } from "../admin-shell/admin-page-header";
+import { useAuth } from "../auth/auth-provider";
 import {
   Badge, Button, ButtonLink, Card, CardBody, CardHeader, ErrorState,
   FormField, Icon, Modal, Select, Skeleton, TextInput, Toggle, useToast,
@@ -45,10 +48,14 @@ function localizedError(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback;
 }
 
-export function AdminTvDevices({ branches, canManage }: {
-  branches: ApiResource<Branch[]>;
-  canManage: boolean;
-}) {
+export function AdminTvDevices() {
+  const { user } = useAuth();
+  const canManage = hasPermission(user, "DEVICE_MANAGE");
+  const branches = useApiResource<Branch[]>(
+    () => canManage ? apiFetch<Branch[]>("/branches") : Promise.resolve([]),
+    [canManage],
+    "Filiallarni yuklab bo'lmadi.",
+  );
   const resource = useApiResource(
     () => apiFetch<{ devices: TvDevice[] }>(endpoint, { cache: "no-store" }),
     [],
@@ -106,6 +113,8 @@ export function AdminTvDevices({ branches, canManage }: {
   }
 
   return (
+    <>
+    <AdminPageHeader breadcrumbs={[{ label: "Televizorlar" }]} title="Televizorlar" />
     <Card>
       <CardHeader
         title="Mazetto TV"
@@ -201,6 +210,7 @@ export function AdminTvDevices({ branches, canManage }: {
         {error ? <p role="alert" className="mt-3 text-sm text-mz-danger">{error}</p> : null}
       </Modal>
     </Card>
+    </>
   );
 }
 

@@ -85,6 +85,17 @@ test("Telegram dead-letter sahifasi alohida permission bilan himoyalanadi", () =
   assert.ok(resolveAdminNav(notificationManager).some((group) => group.items.some((item) => item.href === "/admin/notifications")));
 });
 
+test("Televizorlar alohida qurilma sahifasi va DEVICE_VIEW bilan ochiladi", () => {
+  const path = "/admin/tv-devices";
+  const viewer = customUser(["ADMIN_ACCESS", "DEVICE_VIEW"]);
+  const other = customUser(["ADMIN_ACCESS"]);
+  assert.equal(checkRouteAccess(viewer, path), "allowed");
+  assert.equal(checkRouteAccess(other, path), "denied");
+  const equipment = resolveAdminNav(viewer).find((group) => group.id === "equipment");
+  assert.deepEqual(equipment?.items.map((item) => item.href), ["/admin/devices", path]);
+  assert.ok(!resolveAdminNav(other).some((group) => group.items.some((item) => item.href === path)));
+});
+
 test("CSV qiymatlari vergul, qo'shtirnoq va yangi qatordan himoyalanadi", () => {
   assert.equal(
     toCsv(["Nomi", "Izoh"], [["Lavash, katta", 'U "maxsus"\nissiq']]),

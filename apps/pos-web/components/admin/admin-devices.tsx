@@ -15,7 +15,6 @@ import { Icon } from "../admin-ui/icon";
 import { hasPermission } from "../../lib/auth";
 import { useAuth } from "../auth/auth-provider";
 import { AdminPageHeader } from "../admin-shell/admin-page-header";
-import { AdminTvDevices } from "./admin-tv-devices";
 import { useToast } from "../admin-ui/toast";
 
 type Device = {
@@ -125,7 +124,6 @@ export function AdminDevices() {
       description="Barcha filial qurilmalarini ulash va nazorat qilish"
       title="Qurilmalar"
     />
-    <AdminTvDevices branches={branches} canManage={canManage} />
     <Card>
       <CardHeader actions={canManage && selectedIds.length ? <Button onClick={() => void deleteSelectedDevices()} variant="danger">{selectedIds.length} ta o'chirish</Button> : undefined} description="Kodni qayta chiqarish eski kodni darhol bekor qiladi." title={`${resource.data?.length ?? 0} ta qurilma`} />
       <DataTable caption="Barcha qurilmalar" columns={columns} emptyDescription="Avval filial ichidan yangi qurilma yarating." emptyIcon="monitor" emptyTitle="Qurilmalar yo'q" getRowKey={(device) => device.id} selectable={canManage} selectedKeys={selectedIds} onSelectionChange={setSelectedIds} rowActions={(device) => <>
