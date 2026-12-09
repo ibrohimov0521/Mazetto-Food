@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { useMemo, useState } from "react";
@@ -16,7 +18,7 @@ import { Button } from "../admin-ui/button";
 import { Card, CardHeader } from "../admin-ui/card";
 import { DataTable, RowAction, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, Skeleton } from "../admin-ui/feedback";
-import { FilterBar, FormField, Select, TextInput } from "../admin-ui/form";
+import { FilterBar, FormField, Select } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
@@ -109,6 +111,7 @@ export function AdminCustomersPage() {
     });
   }, [channel, customers, query]);
 
+  const visibleSelection = filtered.filter((item) => selectedIds.includes(item.id)).map((item) => item.id);
   const hasFilters = Boolean(query.trim() || channel);
 
   function togglePhone(id: string): void {
@@ -126,12 +129,12 @@ export function AdminCustomersPage() {
   }
 
   async function deleteSelected(): Promise<void> {
-    if (!selectedIds.length) return;
-    if (!window.confirm(`${selectedIds.length} ta mijozni bazadan butunlay o'chirishni tasdiqlaysizmi? Buyurtma tarixi bor mijozlar o'chirilmaydi.`)) return;
+    if (!visibleSelection.length) return;
+    if (!window.confirm(`${visibleSelection.length} ta mijozni bazadan butunlay o'chirishni tasdiqlaysizmi? Buyurtma tarixi bor mijozlar o'chirilmaydi.`)) return;
     try {
       await apiFetch("/customers/bulk", {
         method: "DELETE",
-        body: JSON.stringify({ ids: selectedIds }),
+        body: JSON.stringify({ ids: visibleSelection }),
       });
       setSelectedIds([]);
       await load();
@@ -254,9 +257,9 @@ export function AdminCustomersPage() {
 
       <Card>
         <CardHeader
-          actions={canDelete && selectedIds.length ? (
+          actions={canDelete && visibleSelection.length ? (
             <Button onClick={() => void deleteSelected()} size="sm" variant="danger">
-              {selectedIds.length} ta o&apos;chirish
+              {visibleSelection.length} ta o&apos;chirish
             </Button>
           ) : undefined}
           title="Mijozlar bazasi"
@@ -264,18 +267,12 @@ export function AdminCustomersPage() {
 
         <FilterBar>
           <div className="min-w-0 flex-1 basis-full md:basis-auto">
-            <FormField
-              label="Shu sahifada qidirish"
-            >
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Ism, telefon yoki email"
-                  value={query}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Shu sahifada mijozlarni qidirish"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Ism, telefon yoki email"
+              value={query}
+            />
           </div>
           <DirectoryDisclosure
             className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
@@ -323,7 +320,7 @@ export function AdminCustomersPage() {
           getRowKey={(customer) => customer.id}
           isLoading={isLoading}
           selectable={canDelete}
-          selectedKeys={selectedIds}
+          selectedKeys={visibleSelection}
           onSelectionChange={setSelectedIds}
           selectionDisabled={(customer: Customer) =>
             Boolean(customer._count?.customerOrders)

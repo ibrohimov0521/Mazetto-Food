@@ -1,8 +1,10 @@
 "use client";
 
+import { SearchInput } from "../../../components/ui/search-input";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BellRing, History, Maximize2, Minimize2, Search, Volume2, VolumeX, X } from "lucide-react";
+import { BellRing, History, Maximize2, Minimize2, Volume2, VolumeX, X } from "lucide-react";
 import { PermissionGuard } from "../../../components/auth/permission-guard";
 import { useAuth } from "../../../components/auth/auth-provider";
 import { hasPermission } from "../../../lib/auth";
@@ -417,15 +419,13 @@ function KitchenDisplay() {
           />
         </div>
         <div className={styles.toolbar}>
-          <label className={`${styles.search} ${styles.deliverySearch}`}>
-            <Search size={18} />
-            <input
-              aria-label="Buyurtma yoki taom qidirish"
-              placeholder="Buyurtma yoki taom qidirish"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+          <SearchInput
+            className="md:max-w-[330px]"
+            aria-label="Buyurtma yoki taom qidirish"
+            placeholder="Buyurtma yoki taom qidirish"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           <div className={styles.toolbarGroup}>
             {tvDisplayAvailable && (
               <button

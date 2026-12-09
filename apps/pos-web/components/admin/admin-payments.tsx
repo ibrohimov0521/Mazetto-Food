@@ -373,7 +373,7 @@ export function AdminPaymentsPage() {
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
       {!stats ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-mz-danger" role="alert">
           To'lov summalarini jamlab bo'lmadi. Ma'lumotni yangilang va
           tekshiring.
         </p>

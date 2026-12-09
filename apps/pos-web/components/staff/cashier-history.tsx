@@ -1,10 +1,12 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { StaffSelect } from "./staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Ban, ChevronDown, Printer, RefreshCw, Search } from "lucide-react";
+import { Ban, ChevronDown, Printer, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth/auth-provider";
 import { Select } from "../admin-ui/form";
 import { CashierWorkspaceNavigation } from "./staff-panel-navigation";
@@ -493,18 +495,15 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
               ))}
             </HistorySelect>
           </label>
-          <label className={styles.search}>
-            <Search size={17} />
-            <input
-              aria-label="Buyurtma qidirish"
-              placeholder="Raqam, mijoz yoki mahsulot"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") setAppliedSearch(search);
-              }}
-            />
-          </label>
+          <SearchInput
+            aria-label="Buyurtma qidirish"
+            placeholder="Raqam, mijoz yoki mahsulot"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") setAppliedSearch(search);
+            }}
+          />
           <HistorySelect
             aria-label="Buyurtma holati"
             className={styles.historySelect}

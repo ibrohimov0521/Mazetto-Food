@@ -233,7 +233,7 @@ export function AdminMiniCategories({
           </Button>
         ) : null}
         {error ? (
-          <p className="text-sm text-red-700" role="alert">
+          <p className="text-sm text-mz-danger" role="alert">
             {error}
           </p>
         ) : null}

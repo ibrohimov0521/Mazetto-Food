@@ -1,12 +1,13 @@
 "use client";
 
+import { SearchInput } from "../../../../components/ui/search-input";
+
 import { StaffSelect } from "../../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
-  Search,
 } from "lucide-react";
 import { PermissionGuard } from "../../../../components/auth/permission-guard";
 import { useAuth } from "../../../../components/auth/auth-provider";
@@ -132,18 +133,15 @@ function KitchenHistoryWorkspace() {
         <div
           className={`${styles.historyControls} ${styles.kitchenHistoryControls}`}
         >
-          <label className={styles.search}>
-            <Search size={17} aria-hidden="true" />
-            <input
-              aria-label="Buyurtma yoki taom qidirish"
-              placeholder="Buyurtma yoki taom"
-              value={search}
-              onChange={(event) => {
-                setOffset(0);
-                setSearch(event.target.value);
-              }}
-            />
-          </label>
+          <SearchInput
+            aria-label="Buyurtma yoki taom qidirish"
+            placeholder="Buyurtma yoki taom"
+            value={search}
+            onChange={(event) => {
+              setOffset(0);
+              setSearch(event.target.value);
+            }}
+          />
           <StaffSelect
             className={styles.historySelect}
             aria-label="Oshxona holati"

@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../../../components/ui/search-input";
+
 import { StaffSelect } from "../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -11,11 +13,9 @@ import {
   Minus,
   Plus,
   ReceiptText,
-  Search,
   ShoppingBag,
   Trash2,
   Utensils,
-  X,
 } from "lucide-react";
 import { PermissionGuard } from "../../../components/auth/permission-guard";
 import { useAuth } from "../../../components/auth/auth-provider";
@@ -899,24 +899,14 @@ function PosTerminal() {
             aria-label="Mahsulotlar katalogi"
           >
             <div className={styles.catalogBar}>
-              <label className={styles.search}>
-                <Search size={19} />
-                <input
-                  placeholder="Mahsulot qidirish..."
-                  aria-label="Mahsulot qidirish"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label="Qidiruvni tozalash"
-                    onClick={() => setQuery("")}
-                  >
-                    <X size={18} />
-                  </button>
-                )}
-              </label>
+              <SearchInput
+                className="flex-1"
+                placeholder="Mahsulot qidirish..."
+                aria-label="Mahsulot qidirish"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onClear={() => setQuery("")}
+              />
               <span className={styles.muted}>
                 {filteredProducts.length} ta mahsulot
               </span>

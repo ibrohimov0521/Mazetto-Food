@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -27,7 +29,6 @@ import {
   FormField,
   Select,
   Textarea,
-  TextInput,
 } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
@@ -557,19 +558,13 @@ export function AdminOnlineOrdersPage() {
 
         <FilterBar>
           <div className="min-w-52 flex-1">
-            <FormField
-              hint="Buyurtma raqami, mijoz, telefon yoki manzil bo'yicha qidiradi."
-              label="Qidirish"
-            >
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Buyurtma raqami, mijoz yoki manzil"
-                  value={query}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Onlayn buyurtmalarni qidirish"
+              aria-description="Buyurtma raqami, mijoz, telefon yoki manzil bo'yicha qidiradi."
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buyurtma raqami, mijoz yoki manzil"
+              value={query}
+            />
           </div>
 
           <div className="w-44">

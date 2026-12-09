@@ -1,6 +1,8 @@
 "use client";
 
-import { Plus, Search, X } from "lucide-react";
+import { SearchInput } from "../ui/search-input";
+
+import { Plus } from "lucide-react";
 import { StaffEmpty } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CatalogProductImage } from "../catalog-product-image";
@@ -33,25 +35,14 @@ export function MenuPicker({
   return (
     <div>
       <div className={styles.catalogBar}>
-        <label className={styles.search}>
-          <Search size={19} aria-hidden="true" />
-          <input
-            placeholder="Mahsulot qidirish..."
-            aria-label="Mahsulot qidirish"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Qidiruvni tozalash"
-              title="Qidiruvni tozalash"
-              onClick={() => onQueryChange("")}
-            >
-              <X size={18} />
-            </button>
-          )}
-        </label>
+        <SearchInput
+          className="flex-1"
+          placeholder="Mahsulot qidirish..."
+          aria-label="Mahsulot qidirish"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onClear={() => onQueryChange("")}
+        />
         <span className={styles.waiterCount}>
           {products.length} ta mahsulot
         </span>
