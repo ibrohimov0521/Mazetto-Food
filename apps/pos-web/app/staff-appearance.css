@@ -1,0 +1,108 @@
+/* Default to the light palette, independent of browser/OS auto-darkening.
+ * The pre-paint preference sets dark only when explicitly selected (or in System mode). */
+html { color-scheme: only light; }
+html[data-mz-theme="dark"] {
+  color-scheme: dark;
+  --color-mz-canvas: #101819;
+  --color-mz-surface: #182223;
+  --color-mz-surface-sunken: #223031;
+  --color-mz-text: #eff6f3;
+  --color-mz-text-muted: #b8cac6;
+  --color-mz-text-faint: #a6bab6;
+  --color-mz-ink-700: #c9dad6;
+  --color-mz-ink-600: #b8cac6;
+  --color-mz-ink-500: #a6bab6;
+  --color-mz-border: #3a4d4d;
+  --color-mz-border-strong: #7d9691;
+  --color-mz-shell: #102728;
+  --color-mz-shell-header: #0b2324;
+  --color-mz-shell-deep: #122e30;
+  --color-mz-shell-raised: #204042;
+  --color-mz-shell-active: #235052;
+  --color-mz-shell-border: #355150;
+  --color-mz-shell-fg: #eff6f3;
+  --color-mz-shell-fg-muted: #b8cac6;
+  --color-mz-primary: #ffda52;
+  --color-mz-primary-hover: #ffe481;
+  --color-mz-primary-fg: #142420;
+  --color-mz-accent: #76cec1;
+  --color-mz-accent-strong: #15625d;
+  --color-mz-accent-deep: #1a7069;
+  --color-mz-focus: #8ee0d4;
+  --color-mz-success: #9ae1b5;
+  --color-mz-success-accent: #65c68f;
+  --color-mz-success-bg: #213a30;
+  --color-mz-danger: #ffb2ac;
+  --color-mz-danger-accent: #f58c86;
+  --color-mz-danger-bg: #43292b;
+  --color-mz-warning: #f6d497;
+  --color-mz-warning-accent: #e5aa59;
+  --color-mz-warning-bg: #3f3224;
+  --color-mz-info: #a0e4dc;
+  --color-mz-info-accent: #76cec1;
+  --color-mz-info-bg: #203936;
+  --shadow-mz-card: none;
+  --shadow-mz-raised: 0 8px 22px #0005;
+  --shadow-mz-overlay: 0 12px 32px #0008;
+  --mz-night-canvas: var(--color-mz-canvas);
+  --mz-night-surface: var(--color-mz-surface);
+  --mz-night-subtle: var(--color-mz-surface-sunken);
+  --mz-night-ink: var(--color-mz-text);
+  --mz-night-muted: var(--color-mz-text-muted);
+  --mz-night-divider: var(--color-mz-border);
+  --mz-night-outline: var(--color-mz-border-strong);
+  --mz-night-focus: var(--color-mz-focus);
+  --mz-night-brand: var(--color-mz-accent-strong);
+  --mz-night-brand-hover: var(--color-mz-accent-deep);
+  --mz-night-link: var(--color-mz-info);
+  --mz-night-header: var(--color-mz-shell-header);
+  --mz-night-good: var(--color-mz-success);
+  --mz-night-good-bg: var(--color-mz-success-bg);
+  --mz-night-warn: var(--color-mz-warning);
+  --mz-night-warn-bg: var(--color-mz-warning-bg);
+  --mz-night-bad: var(--color-mz-danger);
+  --mz-night-bad-bg: var(--color-mz-danger-bg);
+  --mz-night-info: #b9d9ff;
+  --mz-night-info-bg: #233649;
+}
+html[data-mz-theme="dark"] body {
+  background: var(--color-mz-canvas);
+  color: var(--color-mz-text);
+}
+html[data-mz-theme="dark"] :is(.mz-admin, .mz-panel-header) :is(button, a.mz-button, .mz-panel-nav a),
+html[data-mz-theme="dark"] [data-mz-staff-controls] :is(button, a),
+html[data-mz-theme="dark"] :is(dialog, [role="dialog"]) :is(button, a.mz-button) {
+  background-image: none;
+  box-shadow: none;
+}
+html[data-mz-theme="dark"] :is(.mz-admin, [data-mz-staff-controls], dialog, [role="dialog"]) :focus-visible {
+  outline: 2px solid var(--color-mz-focus);
+  outline-offset: 2px;
+}
+html[data-mz-theme="dark"] :is(input, textarea)::placeholder {
+  color: var(--color-mz-text-faint);
+  opacity: 1;
+}
+.mz-appearance {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--color-mz-border);
+  font-weight: 600;
+  color: var(--color-mz-text);
+}
+.mz-appearance select {
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--color-mz-border-strong);
+  border-radius: var(--radius-mz-control);
+  background: var(--color-mz-surface);
+  color: var(--color-mz-text);
+  font: inherit;
+}
+@media (pointer: coarse) {
+  .mz-appearance select { min-height: 44px; font-size: 16px; }
+}

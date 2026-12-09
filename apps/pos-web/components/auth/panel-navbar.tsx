@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { roleLabels } from "../../lib/auth";
 import type { AuthUser, MazettoRole } from "../../lib/auth";
@@ -10,6 +10,7 @@ import { BranchScopeBadge } from "../admin-shell/branch-scope-badge";
 import { DesktopStatusBadge } from "./desktop-status";
 import { DesktopUpdateBadge } from "./desktop-update";
 import { OwnPasswordDialog } from "./own-password-dialog";
+import { StaffAppearanceControl } from "./staff-appearance";
 
 /*
  * Admin header — to'q teal, sticky.
@@ -87,6 +88,7 @@ export function PanelNavbar({
     setIsDesktopShell(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
   }, []);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Tashqariga bosish va Escape menyuni yopadi.
@@ -195,7 +197,7 @@ export function PanelNavbar({
           aria-label="Profil menyusi"
           title="Profil menyusi"
           aria-expanded={isMenuOpen}
-          aria-haspopup="menu"
+          aria-controls={isMenuOpen ? menuId : undefined}
           className="flex h-8 items-center gap-1.5 rounded-mz-pill pl-1 pr-2 transition hover:bg-mz-shell-raised"
           onClick={() => setIsMenuOpen((previous) => !previous)}
           type="button"
@@ -220,7 +222,7 @@ export function PanelNavbar({
         {isMenuOpen ? (
           <div
             className="absolute right-0 top-full mt-1.5 w-60 overflow-hidden rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay"
-            role="menu"
+            id={menuId}
             style={{ zIndex: "var(--mz-z-header)" }}
           >
             <div className="border-b border-mz-border px-3 py-2.5">
@@ -234,13 +236,13 @@ export function PanelNavbar({
             {!isDesktopShell && (
               <PanelSwitcher className="border-b border-mz-border px-3 py-2 xl:hidden" user={user} variant="light" staffMode={Boolean(title)} />
             )}
+            <StaffAppearanceControl />
             <button
               className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm font-semibold text-mz-text transition hover:bg-mz-surface-sunken"
               onClick={() => {
                 setIsMenuOpen(false);
                 setIsPasswordOpen(true);
               }}
-              role="menuitem"
               type="button"
             >
               <Icon className="h-4 w-4" name="shield" />
@@ -252,7 +254,6 @@ export function PanelNavbar({
                 setIsMenuOpen(false);
                 onLogout();
               }}
-              role="menuitem"
               type="button"
             >
               <Icon className="h-4 w-4" name="logout" />

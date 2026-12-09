@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AddonIcon } from "../addon-icon";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
@@ -24,6 +24,7 @@ import {
   TextInput,
 } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
+import { SearchInput } from "../ui/search-input";
 import { useToast } from "../admin-ui/toast";
 
 /*
@@ -34,17 +35,6 @@ import { useToast } from "../admin-ui/toast";
  * ulanmagan qo'shimcha uchun ruxsat etiladi; ulangan qo'shimcha avval
  * mahsulotlardan ajratilishi kerak.
  *
- * Bu qayta ishlashda tuzatilganlar:
- *   - "Nofaol qilish" QIZIL `danger` tugma edi. U qaytariladigan amal —
- *     qizil faqat buzuvchi harakatlar uchun. Endi u qator amali
- *     (ikonka + `aria-label`), neytral ohangda.
- *   - Amallar oddiy ustunda edi, ya'ni mobil kartochkada "Holat: [tugma]"
- *     ko'rinishida chiqardi. Endi `DataTable` ning `rowActions` i.
- *   - Har o'zgarishdan keyin jadval to'liq skeletonga aylanardi; endi
- *     oldingi ma'lumot ko'rinib turadi.
- *   - Katalog o'sib borishi uchun qidiruv va holat filtri qo'shildi.
- *   - Forma tugmalari `<form>` dan tashqarida, oynaning tanasida edi; endi
- *     `Modal` ning `footer` slotida.
  */
 
 type Modifier = {
@@ -93,6 +83,10 @@ export function AdminModifiersPage() {
   /** Qaysi qator hozir serverga yozilmoqda — takroriy bosishni to'sadi. */
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkAction, setBulkAction] = useState<boolean | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState("");
+  const bulkInFlight = useRef(false);
 
   const {
     data,
@@ -123,6 +117,62 @@ export function AdminModifiersPage() {
   }, [modifiers, query, status]);
 
   const isFiltered = query.trim() !== "" || status !== "ALL";
+  const selectable = canEdit || canDelete;
+  const visibleIds = filtered
+    .filter((modifier) => canEdit || (canDelete && !modifier._count?.products))
+    .map((modifier) => modifier.id);
+  const visibleSet = new Set(visibleIds);
+  const selected = selectedIds.filter((id) => visibleSet.has(id));
+  const selectedSet = new Set(selected);
+  const selectedRows = filtered.filter((modifier) => selectedSet.has(modifier.id));
+  const allVisibleSelected = visibleIds.length > 0 && selected.length === visibleIds.length;
+  const bulkTargets = bulkAction === null ? [] : selectedRows.filter((row) => row.isActive !== bulkAction);
+  const deletesAllowed = canDelete && selectedRows.length > 0 && selectedRows.every((row) => !row._count?.products);
+  const busy = bulkBusy || busyId !== null || isSaving;
+
+  function clearSelection(): void {
+    setSelectedIds([]);
+    setBulkFeedback("");
+  }
+
+  async function applyBulkStatus(): Promise<void> {
+    if (!canEdit || bulkAction === null || bulkTargets.length === 0 || busy || bulkInFlight.current) return;
+    const targetStatus = bulkAction;
+    const targets = bulkTargets.slice();
+    const failed: string[] = [];
+    let changed = 0;
+    let remaining: string[] = [];
+    bulkInFlight.current = true;
+    setBulkBusy(true);
+    setBulkFeedback("");
+    try {
+      for (const [index, row] of targets.entries()) {
+        try {
+          await apiFetch("/menu/modifiers/" + encodeURIComponent(row.id), {
+            method: "PATCH",
+            body: JSON.stringify({ isActive: targetStatus }),
+          });
+          changed++;
+        } catch (caught) {
+          if (caught instanceof SessionExpiredError) {
+            remaining = targets.slice(index).map((item) => item.id);
+            break;
+          }
+          failed.push(row.id);
+        }
+      }
+      const unfinished = [...failed, ...remaining];
+      setSelectedIds(unfinished);
+      const outcome = changed + " ta yangilandi. " + (unfinished.length ? unfinished.length + " ta o‘zgarmadi; ular belgilanganicha qoldi." : "");
+      setBulkFeedback(outcome);
+      showToast(outcome, unfinished.length ? "danger" : "success");
+      setBulkAction(null);
+      load();
+    } finally {
+      bulkInFlight.current = false;
+      setBulkBusy(false);
+    }
+  }
 
   function openCreate(): void {
     setEditingId(null);
@@ -221,7 +271,7 @@ export function AdminModifiersPage() {
    * bosish o'tmaydi va javob toast bilan aytiladi.
    */
   async function toggleActive(modifier: Modifier): Promise<void> {
-    if (busyId) {
+    if (!canEdit || busy || bulkInFlight.current) {
       return;
     }
 
@@ -254,10 +304,10 @@ export function AdminModifiersPage() {
   }
 
   async function permanentlyDeleteSelected(): Promise<void> {
-    if (!selectedIds.length) return;
-    if (!window.confirm(`${selectedIds.length} ta qo'shimchani bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
+    if (!deletesAllowed || busy || bulkInFlight.current) return;
+    if (!window.confirm(`${selected.length} ta qo'shimchani bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
     try {
-      await apiFetch("/menu/modifiers/bulk/permanent", { method: "DELETE", body: JSON.stringify({ ids: selectedIds }) });
+      await apiFetch("/menu/modifiers/bulk/permanent", { method: "DELETE", body: JSON.stringify({ ids: selected }) });
       showToast("Tanlangan qo'shimchalar o'chirildi.", "success");
       setSelectedIds([]);
       load();
@@ -268,6 +318,7 @@ export function AdminModifiersPage() {
   }
 
   async function permanentlyDeleteSelectedSingle(id: string): Promise<void> {
+    if (!canDelete || busy || bulkInFlight.current) return;
     if (!window.confirm("Bu qo'shimchani bazadan butunlay o'chirishni tasdiqlaysizmi?")) return;
     try {
       await apiFetch("/menu/modifiers/bulk/permanent", { method: "DELETE", body: JSON.stringify({ ids: [id] }) });
@@ -348,38 +399,24 @@ export function AdminModifiersPage() {
     <div className="grid gap-4">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      <Card className="[&>ul]:p-2 [&>ul>li]:p-2 [&>ul>li>div:last-child]:mt-2 [&>ul>li>div:last-child]:flex-wrap [&_td]:py-2" id="admin-modifier-list">
+      <Card className="[&_td]:py-2" id="admin-modifier-list">
         <CardHeader
-          description={
-            isLoading || busyId
-              ? "Yangilanmoqda…"
-              : `${filtered.length} / ${modifiers.length} ta qo'shimcha`
-          }
+          description={isLoading || busy ? "Yangilanmoqda." : filtered.length + " / " + modifiers.length + " ta qo‘shimcha"}
           title="Qo'shimchalar katalogi"
-          {...(canCreate || canDelete
-            ? {
-                actions: (
-                  <div className="flex flex-wrap gap-2">
-                    {canDelete && selectedIds.length ? <Button onClick={() => void permanentlyDeleteSelected()} variant="danger">{selectedIds.length} ta o'chirish</Button> : null}
-                    {canCreate ? <Button className="min-h-11 md:min-h-9" onClick={openCreate} size="sm">Yangi qo&apos;shimcha</Button> : null}
-                  </div>
-                ),
-              }
-            : {})}
+          {...(canCreate ? {
+            actions: <Button disabled={busy} onClick={openCreate} size="sm">Yangi qo&apos;shimcha</Button>,
+          } : {})}
         />
 
         <div className="grid min-w-0 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-end gap-2 border-b border-mz-border p-2 md:grid-cols-[minmax(0,24rem)_minmax(0,11rem)_auto] md:justify-start">
           <div className="min-w-0">
-            <FormField label="Qidiruv">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  placeholder="Nomi yoki kodi"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Qo'shimchalarni qidirish"
+              disabled={busy}
+              placeholder="Nomi yoki kodi"
+              value={query}
+              onChange={(event) => { clearSelection(); setQuery(event.target.value); }}
+            />
           </div>
           <div className="min-w-0">
             <FormField label="Holat">
@@ -387,7 +424,8 @@ export function AdminModifiersPage() {
                 <Select
                   {...props}
                   value={status}
-                  onChange={(event) => setStatus(event.target.value)}
+                  disabled={busy}
+                  onChange={(event) => { clearSelection(); setStatus(event.target.value); }}
                 >
                   <option value="ALL">Barchasi</option>
                   <option value="ACTIVE">Faol</option>
@@ -399,9 +437,11 @@ export function AdminModifiersPage() {
           {isFiltered ? (
             <Button
               onClick={() => {
+                clearSelection();
                 setQuery("");
                 setStatus("ALL");
               }}
+              disabled={busy}
               className="col-span-2 justify-self-start md:col-span-1" size="sm" variant="ghost"
             >
               Tozalash
@@ -409,60 +449,131 @@ export function AdminModifiersPage() {
           ) : null}
         </div>
 
-        <DataTable
-          caption="Modifier katalogi"
-          columns={columns}
-          selectable={canDelete}
-          selectedKeys={selectedIds}
-          onSelectionChange={setSelectedIds}
-          selectionDisabled={(modifier: Modifier) => Boolean(modifier._count?.products)}
-          emptyDescription={
-            isFiltered
-              ? "Qidiruv yoki holat filtrini o'zgartirib ko'ring."
-              : "Qo'shimcha yarating, so'ng uni mahsulot tahrirlash sahifasida biriktiring."
-          }
-          emptyIcon={isFiltered ? "search" : "inbox"}
-          emptyTitle={
-            isFiltered ? "Mos qo'shimcha topilmadi" : "Qo'shimcha yo'q"
-          }
-          getRowKey={(modifier) => modifier.id}
-          isLoading={isLoading && !data}
-          rows={filtered}
-          {...(canEdit || canDelete
-            ? {
-                rowActions: (modifier: Modifier) => (
+        {selectable && visibleIds.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-mz-border px-2 py-1">
+            <label className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium md:min-h-9">
+              <input
+                checked={allVisibleSelected}
+                className="size-4 accent-mz-info"
+                disabled={busy}
+                onChange={() => {
+                  setBulkFeedback("");
+                  setSelectedIds(allVisibleSelected ? [] : visibleIds);
+                }}
+                ref={(input) => { if (input) input.indeterminate = selected.length > 0 && !allVisibleSelected; }}
+                type="checkbox"
+              />
+              {isFiltered ? "Filtrdagi barchasini belgilash" : "Barchasini belgilash"}
+            </label>
+            {selected.length > 0 ? (
+              <>
+                <span aria-live="polite" className="text-sm text-mz-text-muted">{selected.length} ta tanlandi</span>
+                {canEdit ? (
                   <>
-                    {canEdit ? <RowAction
-                      icon="pencil"
-                      label={`${modifier.name} — tahrirlash`}
-                      onClick={() => openEdit(modifier)}
-                    /> : null}
-                    {canEdit ? <RowAction
-                      icon={modifier.isActive ? "close" : "check"}
-                      label={
-                        modifier.isActive
-                          ? `${modifier.name} — nofaol qilish`
-                          : `${modifier.name} — faollashtirish`
-                      }
-                      onClick={() => void toggleActive(modifier)}
-                    /> : null}
-                    {canDelete && !modifier._count?.products ? <RowAction
-                      icon="trash"
-                      label={`${modifier.name} — bazadan butunlay o'chirish`}
-                      onClick={() => void permanentlyDeleteSelectedSingle(modifier.id)}
-                      tone="danger"
-                    /> : null}
+                    <Button disabled={busy || !selectedRows.some((row) => !row.isActive)} onClick={() => setBulkAction(true)} size="sm" variant="secondary">Faollashtirish</Button>
+                    <Button disabled={busy || !selectedRows.some((row) => row.isActive)} onClick={() => setBulkAction(false)} size="sm" variant="secondary">Nofaol qilish</Button>
                   </>
-                ),
-              }
-            : {})}
-        />
-        <p className="border-t border-mz-border px-4 py-2.5 text-[13px] text-mz-text-muted">
-          Mahsulotga biriktirilgan qo&apos;shimchalar permanent o&apos;chirilmaydi;
-          ular uchun nofaol qilish ishlatiladi. Bog&apos;lanmagan qo&apos;shimchani
-          bazadan butunlay o&apos;chirish mumkin.
-        </p>
+                ) : null}
+                {deletesAllowed ? <Button disabled={busy} onClick={() => void permanentlyDeleteSelected()} size="sm" variant="danger">Butunlay o&apos;chirish</Button> : null}
+                <Button disabled={busy} onClick={clearSelection} size="sm" variant="ghost">Belgilarni tozalash</Button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {bulkFeedback ? <p className="border-b border-mz-border px-3 py-2 text-sm" role="status">{bulkFeedback}</p> : null}
+
+        {filtered.length > 0 && !(isLoading && !data) ? (
+          <ul aria-label="Qo'shimchalar katalogi" className="divide-y divide-mz-border md:hidden">
+            {filtered.map((modifier) => {
+              const checked = selectedSet.has(modifier.id);
+              const name = modifier.name;
+              return (
+                <li className="flex min-w-0 items-center gap-1 py-1 pr-1 data-[checked=true]:bg-mz-surface-sunken" data-checked={checked} key={modifier.id}>
+                  {selectable ? (
+                    <label className="grid size-11 shrink-0 place-items-center">
+                      <input
+                        aria-label={name + " - tanlash"}
+                        checked={checked}
+                        className="size-4 accent-mz-info"
+                        disabled={busy || !visibleSet.has(modifier.id)}
+                        onChange={() => setSelectedIds(checked ? selected.filter((id) => id !== modifier.id) : [...selected, modifier.id])}
+                        type="checkbox"
+                      />
+                    </label>
+                  ) : <span className="w-2 shrink-0" />}
+                  <AddonIcon src={modifier.imageUrl} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-mz-text" title={name}>{name}</p>
+                    <p className="truncate text-xs text-mz-text-muted" title={modifier.code}>{modifier.code}</p>
+                    <p className="text-xs text-mz-text-muted">
+                      <span className="font-semibold text-mz-text">{Number(modifier.price) > 0 ? formatMoney(modifier.price) : "Bepul"}</span>
+                      {" · "}{modifier._count?.products ?? 0} mahsulot
+                    </p>
+                    <p className={modifier.isActive ? "text-xs font-medium text-mz-success" : "text-xs text-mz-text-muted"}>{modifier.isActive ? "Faol" : "Nofaol"}</p>
+                  </div>
+                  <div className="flex shrink-0">
+                    {canEdit && !busy ? <RowAction icon="pencil" label={name + " - tahrirlash"} onClick={() => openEdit(modifier)} /> : null}
+                    {canEdit && !busy ? <RowAction icon={modifier.isActive ? "close" : "check"} label={name + (modifier.isActive ? " - nofaol qilish" : " - faollashtirish")} onClick={() => void toggleActive(modifier)} /> : null}
+                    {canDelete && !modifier._count?.products && !busy ? <RowAction icon="trash" label={name + " - bazadan butunlay o'chirish"} onClick={() => void permanentlyDeleteSelectedSingle(modifier.id)} tone="danger" /> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <div className={filtered.length > 0 && !(isLoading && !data) ? "hidden md:block" : ""}>
+          <DataTable
+            caption="Qo'shimchalar katalogi"
+            columns={columns}
+            selectable={selectable}
+            selectedKeys={selected}
+            onSelectionChange={(keys) => { if (!busy) setSelectedIds(keys); }}
+            selectionDisabled={(modifier: Modifier) => busy || !visibleSet.has(modifier.id)}
+            emptyDescription={isFiltered ? "Qidiruv yoki holat filtrini o'zgartirib ko'ring." : "Qo'shimcha yarating, so'ng uni mahsulotga biriktiring."}
+            emptyIcon={isFiltered ? "search" : "inbox"}
+            emptyTitle={isFiltered ? "Mos qo'shimcha topilmadi" : "Qo'shimcha yo'q"}
+            getRowKey={(modifier) => modifier.id}
+            isLoading={isLoading && !data}
+            rows={filtered}
+            {...(canEdit || canDelete ? {
+              rowActions: (modifier: Modifier) => !busy ? (
+                <>
+                  {canEdit ? <RowAction icon="pencil" label={modifier.name + " - tahrirlash"} onClick={() => openEdit(modifier)} /> : null}
+                  {canEdit ? <RowAction
+                    icon={modifier.isActive ? "close" : "check"}
+                    label={modifier.name + (modifier.isActive ? " - nofaol qilish" : " - faollashtirish")}
+                    onClick={() => void toggleActive(modifier)}
+                  /> : null}
+                  {canDelete && !modifier._count?.products ? <RowAction
+                    icon="trash"
+                    label={modifier.name + " - bazadan butunlay o'chirish"}
+                    onClick={() => void permanentlyDeleteSelectedSingle(modifier.id)}
+                    tone="danger"
+                  /> : null}
+                </>
+              ) : null,
+            } : {})}
+          />
+        </div>
       </Card>
+
+      <Modal
+        dismissOnBackdrop={false}
+        isOpen={bulkAction !== null}
+        onClose={() => { if (!bulkBusy) setBulkAction(null); }}
+        title={bulkAction ? "Qo'shimchalarni faollashtirish" : "Qo'shimchalarni nofaol qilish"}
+        footer={
+          <>
+            <Button disabled={bulkBusy} onClick={() => setBulkAction(null)} variant="ghost">Bekor qilish</Button>
+            <Button disabled={!bulkTargets.length} isLoading={bulkBusy} onClick={() => void applyBulkStatus()}>{bulkAction ? "Faollashtirish" : "Nofaol qilish"}</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-mz-text">
+          {bulkTargets.length} ta qo&apos;shimchaning holati yangilanadi.{" "}
+          {bulkAction ? "Ularni yangi buyurtmalarda tanlash mumkin bo‘ladi." : "Ular yangi buyurtmalarda tanlanmaydi."}
+        </p>
+      </Modal>
 
       <Modal
         dismissOnBackdrop={false}

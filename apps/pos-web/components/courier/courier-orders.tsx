@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { StaffSelect } from "../staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -13,7 +15,6 @@ import {
   Navigation,
   PackageCheck,
   Phone,
-  Search,
   Truck,
   X,
 } from "lucide-react";
@@ -547,24 +548,22 @@ export function CourierOrdersPage() {
             </button>
           ))}
         </div>
-        <label className={`${styles.search} ${styles.deliverySearch}`}>
-          <Search size={18} />
-          <input
-            aria-label="Buyurtma, mijoz yoki manzil qidirish"
-            placeholder="Buyurtma, mijoz yoki manzil"
-            value={query}
-            disabled={!!busyOrderId}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === query) return;
-              setIsLoading(true);
-              setOrders([]);
-              setHasNextPage(false);
-              setQuery(next);
-              setPage(0);
-            }}
-          />
-        </label>
+        <SearchInput
+          className="md:max-w-[330px]"
+          aria-label="Buyurtma, mijoz yoki manzil qidirish"
+          placeholder="Buyurtma, mijoz yoki manzil"
+          value={query}
+          disabled={!!busyOrderId}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next === query) return;
+            setIsLoading(true);
+            setOrders([]);
+            setHasNextPage(false);
+            setQuery(next);
+            setPage(0);
+          }}
+        />
       </div>
       {statusCheck && <p className={styles.muted} role="status">Natija tekshirilmoqda…</p>}
       {error ? <StaffNotice label="Yetkazish navbatida xato" detail={error} busy={refreshing || !!busyOrderId} onRetry={() => void load()} /> : null}
@@ -717,15 +716,12 @@ export function CourierOrdersPage() {
           onClose={() => setHistoryOpen(false)}
         >
           <div className={styles.historyControls}>
-            <label className={styles.search}>
-              <Search size={17} />
-              <input
-                aria-label="Tarixdan qidirish"
-                placeholder="Buyurtma, mijoz yoki manzil"
-                value={historySearch}
-                onChange={(event) => setHistorySearch(event.target.value)}
-              />
-            </label>
+            <SearchInput
+              aria-label="Tarixdan qidirish"
+              placeholder="Buyurtma, mijoz yoki manzil"
+              value={historySearch}
+              onChange={(event) => setHistorySearch(event.target.value)}
+            />
             <StaffSelect
               className={styles.historySelect}
               aria-label="Yetkazish holati"

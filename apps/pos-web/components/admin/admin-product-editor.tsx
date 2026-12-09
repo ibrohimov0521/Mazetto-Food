@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { Plus, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -1531,18 +1533,14 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     ) : null}
 
                     {modifierCatalog.length > 8 ? (
-                      <FormField label="Katalogdan qidirish">
-                        {(props) => (
-                          <TextInput
-                            {...props}
-                            placeholder="Qo'shimcha nomi"
-                            value={modifierQuery}
-                            onChange={(event) =>
-                              setModifierQuery(event.target.value)
-                            }
-                          />
-                        )}
-                      </FormField>
+                      <SearchInput
+                        aria-label="Katalogdan qo'shimcha qidirish"
+                        placeholder="Qo'shimcha nomi"
+                        value={modifierQuery}
+                        onChange={(event) =>
+                          setModifierQuery(event.target.value)
+                        }
+                      />
                     ) : null}
 
                     <div className="flex flex-wrap gap-2">

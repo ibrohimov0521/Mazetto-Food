@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -16,7 +18,7 @@ import { Button } from "../admin-ui/button";
 import { Card, CardHeader } from "../admin-ui/card";
 import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState } from "../admin-ui/feedback";
-import { FilterBar, FormField, Select, TextInput } from "../admin-ui/form";
+import { FilterBar, FormField, Select } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import { useToast } from "../admin-ui/toast";
@@ -404,7 +406,7 @@ export function AdminCouriersPage() {
         />
         <FilterBar>
           <div className="min-w-52 flex-1">
-            <TextInput
+            <SearchInput
               aria-label="Yetkazishlar orasida qidirish"
               placeholder="Buyurtma raqami, mijoz yoki manzil"
               value={query}

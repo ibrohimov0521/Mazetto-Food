@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "../components/auth/auth-provider";
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts";
+import { StaffAppearanceRuntime } from "../components/auth/staff-appearance";
+import { staffThemeBootstrap } from "../lib/staff-appearance";
 import "./globals.css";
+import "./search-input.css";
 
 export const metadata: Metadata = {
   title: {
@@ -42,9 +45,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="uz">
+    <html lang="uz" suppressHydrationWarning>
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: staffThemeBootstrap }} />
+      </head>
       <body>
         <AuthProvider>
+          <StaffAppearanceRuntime />
           <KeyboardShortcuts />
           {children}
         </AuthProvider>

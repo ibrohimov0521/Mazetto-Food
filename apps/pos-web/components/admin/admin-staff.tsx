@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -317,16 +319,17 @@ export function AdminStaffPage() {
     },
   ];
 
+  const visibleSelection = filtered.filter((item) => item.id !== user?.id && selectedIds.includes(item.id)).map((item) => item.id);
   const hasFilters =
     Boolean(query.trim()) || status !== "ALL" || branchFilter !== "ALL";
 
   async function deleteSelectedStaff(): Promise<void> {
-    if (!selectedIds.length) return;
-    if (!window.confirm(`${selectedIds.length} ta xodimni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
+    if (!visibleSelection.length) return;
+    if (!window.confirm(`${visibleSelection.length} ta xodimni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
     try {
-      await apiFetch("/staff/bulk", { method: "DELETE", body: JSON.stringify({ ids: selectedIds }) });
+      await apiFetch("/staff/bulk", { method: "DELETE", body: JSON.stringify({ ids: visibleSelection }) });
       setSelectedIds([]);
-      showToast(`${selectedIds.length} ta xodim o'chirildi.`, "success");
+      showToast(`${visibleSelection.length} ta xodim o'chirildi.`, "success");
       load();
     } catch (caught) {
       showToast(caught instanceof Error ? caught.message : "Xodimlarni o'chirib bo'lmadi.", "danger");
@@ -355,9 +358,9 @@ export function AdminStaffPage() {
                 <Icon className="h-4 w-4" name="plus" />
                 Yangi xodim
               </ButtonLink>
-              {canDeleteStaff && selectedIds.length ? (
+              {canDeleteStaff && visibleSelection.length ? (
                 <Button onClick={() => void deleteSelectedStaff()} size="lg" variant="danger">
-                  {selectedIds.length} ta o'chirish
+                  {visibleSelection.length} ta o'chirish
                 </Button>
               ) : null}
             </>
@@ -366,21 +369,19 @@ export function AdminStaffPage() {
           title="Xodimlar"
         />
 
-        <FilterBar>
-          <div className="min-w-0 flex-1 basis-full md:basis-auto">
-            <FormField label="Qidirish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Ism, telefon, email, lavozim yoki kassa kodi"
-                  value={query}
-                />
-              )}
-            </FormField>
+        <FilterBar className="mz-staff-directory-filters">
+          <div className="min-w-0 flex-1">
+            <SearchInput
+              aria-label="Xodimlarni qidirish"
+              onChange={(event) => setQuery(event.target.value)}
+              onClear={() => setQuery("")}
+              placeholder="Ism, telefon yoki lavozim"
+              aria-description="Email va kassa kodi bilan ham qidirish mumkin."
+              value={query}
+            />
           </div>
           <DirectoryDisclosure
-            className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
+            className="rounded-mz-control border border-mz-border bg-mz-surface"
             title={status !== "ALL" || branchFilter !== "ALL" ? "Filtrlar · faol" : "Filtrlar"}
           >
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
@@ -453,7 +454,7 @@ export function AdminStaffPage() {
             <RowAction href={`/admin/staff/${item.id}`} icon="eye" label={`${item.displayName ?? item.email ?? "Xodim"} yozuvini ochish`} />
           )}
           selectable={canDeleteStaff}
-          selectedKeys={selectedIds}
+          selectedKeys={visibleSelection}
           onSelectionChange={setSelectedIds}
           selectionDisabled={(item: Staff) => item.id === user?.id}
         />

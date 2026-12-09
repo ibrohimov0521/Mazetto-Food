@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -708,18 +710,12 @@ export function AdminOrdersPage() {
 
       <Card>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2 px-3 py-2 sm:px-4 md:grid-cols-[minmax(0,1fr)_auto]">
-          <FormField label="Buyurtmani topish">
-            {(props) => (
-              <TextInput
-                {...props}
-                className="min-h-11"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Raqam yoki ism"
-                type="search"
-                value={search}
-              />
-            )}
-          </FormField>
+          <SearchInput
+            aria-label="Buyurtmani topish"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Raqam yoki ism"
+            value={search}
+          />
           <Button
             aria-controls="admin-order-filters"
             aria-expanded={filtersOpen}
@@ -963,6 +959,20 @@ export function AdminOrdersPage() {
           </div>
         ) : null}
 
+        {!isLoading && selectableOrders.length > 0 ? (
+          <label className="flex min-h-11 items-center gap-2 border-t border-mz-border px-3 text-sm font-semibold text-mz-text md:hidden">
+            <input
+              checked={allSelectableChecked}
+              className="size-4 accent-mz-info"
+              onChange={(event) => toggleCurrentPage(event.target.checked)}
+              ref={(input) => {
+                if (input) input.indeterminate = !allSelectableChecked && selectedOrders.length > 0;
+              }}
+              type="checkbox"
+            />
+            Bu sahifadagi buyurtmalarni belgilash
+          </label>
+        ) : null}
         <div className="border-t border-mz-border md:hidden">
           {isLoading ? <SkeletonRows rows={3} /> : orders.length === 0 ? (
             <p className="px-3 py-5 text-sm text-mz-text-muted">Buyurtma topilmadi. Filtrlarni tekshiring.</p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -912,16 +914,12 @@ export function AdminInventoryPage() {
 
         <FilterBar>
           <div className="min-w-52 flex-1">
-            <FormField label="Qidirish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Ingredient yoki ombor nomi"
-                  value={search}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Ingredient yoki ombor qidirish"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Ingredient yoki ombor nomi"
+              value={search}
+            />
           </div>
 
           <div className="w-44">

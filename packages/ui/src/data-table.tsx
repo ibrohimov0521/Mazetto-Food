@@ -199,6 +199,21 @@ export function DataTable<T>({
 
   return (
     <>
+      {selectableRows.length > 0 ? (
+        <label className="flex min-h-11 items-center gap-2 border-b border-mz-border px-3 text-sm font-semibold text-mz-text md:hidden">
+          <input
+            checked={allSelected}
+            onChange={toggleAll}
+            ref={(input) => {
+              if (input) {
+                input.indeterminate = !allSelected && selectableRows.some((key) => selectedKeys.includes(key));
+              }
+            }}
+            type="checkbox"
+          />
+          Ko‘rinayotganlarni belgilash
+        </label>
+      ) : null}
       {/* Desktop */}
       <div
         className={`mz-thin-scrollbar hidden overflow-auto md:block ${scrollHeightClass}`}

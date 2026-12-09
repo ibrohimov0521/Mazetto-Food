@@ -1,11 +1,12 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
-import { Check, ChevronRight, Search, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { formatMoney } from "../../lib/order-display";
 import { Button } from "../admin-ui/button";
-import { TextInput } from "../admin-ui/form";
 import { CatalogProductImage } from "../catalog-product-image";
 
 export type PickerCategory = {
@@ -106,17 +107,12 @@ export function CatalogPicker({
         </div>
 
         <div className="grid gap-1.5 border-b border-mz-border px-2.5 py-2 sm:px-4">
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mz-text-muted" size={18} />
-            <TextInput
-              aria-label={categoryCards ? "Kategoriya qidirish" : "Mahsulot qidirish"}
-              className="min-h-11 pl-10 pr-12"
-              onChange={event => { setQuery(event.target.value); resetResults(); }}
-              placeholder={categoryCards ? "Kategoriya nomi" : "Mahsulot nomi yoki kodi"}
-              type="search"
-              value={query}
-            />
-          </div>
+          <SearchInput
+            aria-label={categoryCards ? "Kategoriya qidirish" : "Mahsulot qidirish"}
+            onChange={event => { setQuery(event.target.value); resetResults(); }}
+            placeholder={categoryCards ? "Kategoriya nomi" : "Mahsulot nomi yoki kodi"}
+            value={query}
+          />
 
           {categories.length > 0 ? (
             <div aria-label="Mahsulot kategoriyalari" className="mz-thin-scrollbar flex gap-2 overflow-x-auto p-1" role="group">

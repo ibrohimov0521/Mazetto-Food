@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../../../../components/ui/search-input";
+
 import { StaffSelect } from "../../../../components/staff/staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -540,17 +542,13 @@ function PaymentTerminal() {
                 <h3 className={styles.subheading}>To'lanmagan buyurtmalar</h3>
                 <span className={styles.badge}>{orders.length} ta</span>
               </div>
-              <label className={styles.field}>
-                <span>Buyurtma qidirish</span>
-                <input
-                  className={styles.input}
-                  onChange={(event) => setSearch(event.target.value)}
-                  maxLength={120}
-                  placeholder="Raqam, mijoz yoki taom"
-                  type="search"
-                  value={search}
-                />
-              </label>
+              <SearchInput
+                aria-label="Buyurtma qidirish"
+                onChange={(event) => setSearch(event.target.value)}
+                maxLength={120}
+                placeholder="Raqam, mijoz yoki taom"
+                value={search}
+              />
               {orders.length ? (
                 <div className={styles.payOrderList}>
                   {orders.map((order) => (

@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { useMemo, useState } from "react";
@@ -491,16 +493,12 @@ export function AdminRolesPage() {
 
         <FilterBar>
           <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-            <FormField label="Huquqni qidirish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Masalan: buyurtma, ORDER, bekor"
-                  value={query}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Huquqni qidirish"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Masalan: buyurtma, ORDER, bekor"
+              value={query}
+            />
           </div>
           <div className="w-full sm:w-56">
             <FormField label="Modul">
@@ -708,16 +706,12 @@ export function AdminRolesPage() {
               />
             )}
           </FormField>
-          <FormField label="Huquqlarni qidirish">
-            {(props) => (
-              <TextInput
-                {...props}
-                onChange={(event) => setEditorQuery(event.target.value)}
-                placeholder="Nomi yoki kodi"
-                value={editorQuery}
-              />
-            )}
-          </FormField>
+          <SearchInput
+            aria-label="Huquqlarni qidirish"
+            onChange={(event) => setEditorQuery(event.target.value)}
+            placeholder="Nomi yoki kodi"
+            value={editorQuery}
+          />
           <Checkbox
             boxed
             checked={isBranchScoped}

@@ -1,7 +1,9 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
-import { Image as ImageIcon } from "lucide-react";
+import { Ellipsis, Image as ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -20,7 +22,7 @@ import {
   type DataTableColumn,
 } from "../admin-ui/data-table";
 import { EmptyState, ErrorState, SkeletonRows } from "../admin-ui/feedback";
-import { FormField, Select, TextInput } from "../admin-ui/form";
+import { FormField, Select } from "../admin-ui/form";
 import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
@@ -107,7 +109,10 @@ export function AdminProductsPage() {
   const [miniCategoryId, setMiniCategoryId] = useSavedListState<string>("products.miniCategoryId", "");
   const [visibility, setVisibility] = useSavedListState<string>("products.visibility", "ALL");
   const [status, setStatus] = useSavedListState<string>("products.status", "ALL");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
+  const [productActions, setProductActions] = useState<Product | null>(null);
+  const [bulkMode, setBulkMode] = useState<PendingAction["mode"] | "">("");
+  const [bulkPending, setBulkPending] = useState<{ mode: PendingAction["mode"]; ids: string[] } | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [mobilePage, setMobilePage] = useState({ key: "", limit: 24 });
 
@@ -220,32 +225,69 @@ export function AdminProductsPage() {
     }
   }
 
-  async function permanentlyDeleteSelected(): Promise<void> {
-    const selected = products.filter((product) =>
-      selectedIds.includes(product.id),
-    );
-    if (!selected.length) return;
-    if (
-      !window.confirm(
-        `${selected.length} ta mahsulotni bazadan butunlay o'chirishni tasdiqlaysizmi?`,
-      )
-    )
-      return;
+  const filterKey = JSON.stringify([query, categoryId, visibility, status, activeMiniCategoryId]);
+  if (selection.key !== filterKey) {
+    setSelection({ key: filterKey, ids: [] });
+    setBulkMode("");
+  }
+  const visibleSelection = new Set(selection.key === filterKey ? selection.ids : []);
+  const selectedProducts = filtered.filter((product) => visibleSelection.has(product.id));
+  const selectedIds = selectedProducts.map((product) => product.id);
+  const allSelected = filtered.length > 0 && selectedIds.length === filtered.length;
+  const bulkEligible = bulkMode === "archive"
+    ? selectedProducts.filter((product) => product.isAvailable)
+    : bulkMode === "restore" ? selectedProducts.filter((product) => !product.isAvailable) : selectedProducts;
+
+  function setSelectedIds(ids: string[]): void {
+    setSelection({ key: filterKey, ids });
+    if (!ids.length) setBulkMode("");
+  }
+
+  async function applyBulkAction(): Promise<void> {
+    if (!bulkPending || isMutating || !canArchive) return;
+    const { mode, ids } = bulkPending;
+    const succeeded: string[] = [];
+    let firstError = "";
+    setIsMutating(true);
     try {
-      await apiFetch("/menu/products/bulk/permanent", {
-        method: "DELETE",
-        body: JSON.stringify({ ids: selected.map((product) => product.id) }),
-      });
-      setSelectedIds([]);
-      showToast(`${selected.length} ta mahsulot o'chirildi.`, "success");
-      load();
+      if (mode === "delete") {
+        await apiFetch("/menu/products/bulk/permanent", {
+          method: "DELETE",
+          body: JSON.stringify({ ids }),
+        });
+        succeeded.push(...ids);
+      } else {
+        for (const id of ids) {
+          const url = "/menu/products/" + encodeURIComponent(id);
+          try {
+            await apiFetch(mode === "restore" ? url + "/restore" : url, {
+              method: mode === "restore" ? "PATCH" : "DELETE",
+            });
+            succeeded.push(id);
+          } catch (caught) {
+            if (caught instanceof SessionExpiredError) throw caught;
+            firstError ||= caught instanceof Error ? caught.message : "Qayta urinib ko‘ring.";
+          }
+        }
+      }
+      if (firstError) {
+        showToast(succeeded.length + " ta bajarildi, " + (ids.length - succeeded.length) + " ta bajarilmadi. " + firstError, "danger");
+      } else {
+        showToast(succeeded.length + " ta mahsulot " + (mode === "delete" ? "o‘chirildi." : mode === "archive" ? "menyudan olindi." : "menyuga qaytarildi."), "success");
+      }
     } catch (caught) {
-      showToast(
-        caught instanceof Error
-          ? caught.message
-          : "Tanlangan mahsulotlarni o'chirib bo'lmadi.",
-        "danger",
-      );
+      if (!(caught instanceof SessionExpiredError)) {
+        showToast(caught instanceof Error ? caught.message : "O‘zgartirib bo‘lmadi.", "danger");
+      }
+    } finally {
+      setIsMutating(false);
+      setBulkPending(null);
+      if (succeeded.length > 0) {
+        const affected = new Set(succeeded);
+        setSelection((current) => ({ ...current, ids: current.ids.filter((id) => !affected.has(id)) }));
+        setBulkMode("");
+        load();
+      }
     }
   }
 
@@ -256,7 +298,7 @@ export function AdminProductsPage() {
       primary: true,
       render: (product) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold text-mz-text">{product.name}</p>
+          <Link className="block truncate font-semibold text-mz-text hover:underline focus-visible:outline-2 focus-visible:outline-mz-info" href={`/admin/products/${encodeURIComponent(product.id)}`} prefetch={false}>{product.name}</Link>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="max-w-full truncate text-xs text-mz-text-muted">
               {product.code}
@@ -318,7 +360,7 @@ export function AdminProductsPage() {
     },
   ];
 
-  const mobileFilterKey = JSON.stringify([query, categoryId, visibility, status, activeMiniCategoryId]);
+  const mobileFilterKey = filterKey;
   const mobileLimit = mobilePage.key === mobileFilterKey ? mobilePage.limit : 24;
   const secondaryFilterCount = Number(visibility !== "ALL") + Number(status !== "ALL");
   const emptyAction = isFiltered ? (
@@ -338,15 +380,7 @@ export function AdminProductsPage() {
           <p aria-live="polite">
             {isLoading ? "Yuklanmoqda…" : filtered.length + " / " + products.length + " ta mahsulot"}
           </p>
-          {selectedIds.length ? (
-            <Button
-              onClick={() => void permanentlyDeleteSelected()}
-              size="sm"
-              variant="danger"
-            >
-              {selectedIds.length} ta tanlanganini o'chirish
-            </Button>
-          ) : isFiltered ? (
+          {isFiltered ? (
             <Button onClick={resetFilters} size="sm" variant="ghost">
               Filtrni tozalash
             </Button>
@@ -354,16 +388,12 @@ export function AdminProductsPage() {
         </div>
 
         <div className="mz-mobile-compact-filters grid grid-cols-2 items-end gap-2 border-y border-mz-border bg-mz-surface-sunken p-2 md:grid-cols-4">
-          <FormField label="Qidiruv">
-            {(props) => (
-              <TextInput
-                {...props}
-                placeholder="Nomi yoki kodi"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            )}
-          </FormField>
+          <SearchInput
+            aria-label="Mahsulotlarni qidirish"
+            placeholder="Nomi yoki kodi"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           <FormField label="Kategoriya">
             {(props) => (
               <Select
@@ -437,6 +467,37 @@ export function AdminProductsPage() {
           </div>
         ) : null}
 
+        {canArchive && filtered.length ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-mz-border px-2 py-1">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-mz-text md:min-h-9">
+              <input type="checkbox" className="size-4 accent-mz-info" checked={allSelected}
+                disabled={isMutating}
+                ref={(input) => { if (input) input.indeterminate = !allSelected && selectedIds.length > 0; }}
+                onChange={() => setSelectedIds(allSelected ? [] : filtered.map((product) => product.id))} />
+              Filtrdagi barchasini belgilash ({filtered.length})
+            </label>
+            {selectedIds.length ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span role="status" className="text-xs text-mz-text-muted">{selectedIds.length} ta tanlandi</span>
+                <Select aria-label="Tanlangan mahsulotlar uchun ommaviy amal" className="min-w-0 max-w-full"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setBulkMode(value === "archive" || value === "restore" || value === "delete" ? value : "");
+                  }} value={bulkMode}>
+                  <option value="">Amalni tanlang</option>
+                  <option value="archive" disabled={!selectedProducts.some((product) => product.isAvailable)}>Menyudan olish</option>
+                  <option value="restore" disabled={!selectedProducts.some((product) => !product.isAvailable)}>Menyuga qaytarish</option>
+                  <option value="delete">Butunlay o‘chirish</option>
+                </Select>
+                <Button size="sm" variant="secondary" disabled={!bulkMode || !bulkEligible.length || isMutating}
+                  onClick={() => { if (bulkMode) setBulkPending({ mode: bulkMode, ids: bulkEligible.map((product) => product.id) }); }}>
+                  Qo‘llash
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {!desktop ? <section aria-label="Mahsulotlar ro‘yxati" className="p-2 md:hidden">
           {isLoading && !data ? <SkeletonRows rows={4} /> : filtered.length === 0 ? (
             <EmptyState title={emptyTitle} description={emptyDescription} icon={isFiltered ? "search" : "inbox"}
@@ -445,45 +506,47 @@ export function AdminProductsPage() {
             <>
               <ul className="grid grid-cols-2 gap-2" data-admin-catalog-grid="true">
                 {filtered.slice(0, mobileLimit).map((product) => (
-                  <li className="flex min-w-0 flex-col overflow-hidden rounded-mz-control border border-mz-border bg-mz-surface" data-admin-product-tile="true" key={product.id}>
+                  <li className="relative min-w-0 rounded-mz-control border border-mz-border bg-mz-surface" data-admin-product-tile="true" key={product.id}>
                     <Link
-                      aria-label={`${product.name} — ${canEdit ? "tahrirlash" : "ko‘rish"}`}
-                      className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
+                      aria-label={`${product.name} - ${canEdit ? "tahrirlash" : "ko‘rish"}`}
+                      className="grid h-full min-w-0 content-start gap-1 rounded-mz-control px-2 pb-2 pt-2 hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
                       href={`/admin/products/${encodeURIComponent(product.id)}`}
                       prefetch={false}
                     >
-                      <span className="relative grid h-14 w-full place-items-center overflow-hidden rounded-mz-control bg-mz-surface-sunken [&_img]:h-full [&_img]:w-full [&_img]:object-contain">
+                      <span className="relative grid h-14 w-full place-items-center overflow-hidden rounded-mz-control bg-mz-surface-sunken [&_img]:size-full [&_img]:object-cover">
                         {product.imageUrl ? <CatalogProductImage src={product.imageUrl} /> : (
                           <><ImageIcon aria-hidden="true" className="size-5 text-mz-text-muted" /><span className="sr-only">Rasmsiz</span></>
                         )}
                       </span>
-                      <span className="line-clamp-2 break-words text-sm font-semibold text-mz-text" title={product.name}>{product.name}</span>
-                      <span className="mt-auto min-w-0 break-words text-sm font-bold tabular-nums text-mz-text">{formatMoney(product.sellingPrice)}</span>
-                      <span className="truncate text-xs text-mz-text-muted" title={`${product.category.name} · ${product.code}`}>{product.category.name} · {product.code}</span>
+                      <span className="truncate pt-0.5 text-sm font-semibold text-mz-text" title={product.name}>{product.name}</span>
+                      <span className="min-w-0 break-words text-xs font-bold tabular-nums text-mz-text">{formatMoney(product.sellingPrice)}</span>
+                      <span className="truncate text-[11px] text-mz-text-muted" title={`${product.category.name} · ${product.code}`}>{product.category.name} · {product.code}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-1 pt-0.5">
+                        <UiBadge tone={product.isAvailable ? "success" : "neutral"}>{product.isAvailable ? "Menyuda" : "Arxivda"}</UiBadge>
+                        {product.isCombo ? <UiBadge tone="info">SET</UiBadge> : null}
+                        {product.isRecommended ? <UiBadge tone="warning">Tavsiya</UiBadge> : null}
+                        {product.catalogVisibility === "INTERNAL" || product.catalogVisibility === "LEGACY" ? (
+                          <UiBadge tone="neutral">{catalogVisibilityLabel(product.catalogVisibility)}</UiBadge>
+                        ) : null}
+                      </span>
                     </Link>
-                    <div className="flex min-w-0 flex-wrap items-center gap-1 px-2 pb-2">
-                      <UiBadge tone={product.isAvailable ? "success" : "neutral"}>{product.isAvailable ? "Menyuda" : "Arxivda"}</UiBadge>
-                      {product.isCombo ? <UiBadge tone="info">SET</UiBadge> : null}
-                      {product.catalogVisibility !== "CANONICAL" ? <UiBadge tone="neutral">{catalogVisibilityLabel(product.catalogVisibility)}</UiBadge> : null}
-                      {product.isRecommended ? <UiBadge tone="warning">Tavsiya</UiBadge> : null}
-                    </div>
                     {canArchive ? (
-                      <div className="grid grid-cols-3 items-center border-t border-mz-border text-mz-text-muted">
-                        <label className="grid min-h-11 min-w-0 place-items-center hover:bg-mz-surface-sunken">
-                          <input aria-label={`${product.name} — tanlash`} type="checkbox"
-                            checked={selectedIds.includes(product.id)}
-                            onChange={() => setSelectedIds((current) => current.includes(product.id) ? current.filter((id) => id !== product.id) : [...current, product.id])}
-                          />
+                      <>
+                        <label className="absolute left-0 top-0 grid size-11 cursor-pointer place-items-center rounded-mz-control focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-mz-info">
+                          <span className="relative grid size-6 place-items-center rounded border border-mz-border bg-mz-surface">
+                            <input aria-label={`${product.name} - tanlash`} type="checkbox" className="size-3.5 accent-mz-info"
+                              checked={visibleSelection.has(product.id)}
+                              onChange={() => setSelectedIds(visibleSelection.has(product.id) ? selectedIds.filter((id) => id !== product.id) : [...selectedIds, product.id])} />
+                          </span>
                         </label>
-                        <button aria-label={`${product.name} — ${product.isAvailable ? "menyudan vaqtincha olib qo‘yish" : "menyuga qaytarish"}`} type="button"
-                          className="grid min-h-11 min-w-0 place-items-center border-x border-mz-border hover:bg-mz-surface-sunken"
-                          onClick={() => setPending({ product, mode: product.isAvailable ? "archive" : "restore" })}
-                        ><Icon name={product.isAvailable ? "eye" : "check"} className="size-4" /></button>
-                        <button aria-label={`${product.name} — butunlay o‘chirish`} type="button"
-                          className="grid min-h-11 min-w-0 place-items-center text-mz-danger hover:bg-mz-danger-bg"
-                          onClick={() => setPending({ product, mode: "delete" })}
-                        ><Icon name="trash" className="size-4" /></button>
-                      </div>
+                        <button aria-label={`${product.name} - amallar`} type="button"
+                          className="absolute right-0 top-0 grid size-11 place-items-center rounded-mz-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
+                          onClick={() => setProductActions(product)}>
+                          <span className="grid size-6 place-items-center rounded border border-mz-border bg-mz-surface text-mz-text">
+                            <Ellipsis aria-hidden="true" className="size-4" />
+                          </span>
+                        </button>
+                      </>
                     ) : null}
                   </li>
                 ))}
@@ -553,6 +616,44 @@ export function AdminProductsPage() {
         />
         </div>}
       </Card>
+
+      <Modal
+        isOpen={productActions !== null}
+        onClose={() => setProductActions(null)}
+        title={productActions?.name ?? "Mahsulot amallari"}
+      >
+        {productActions ? (
+          <div className="grid gap-2">
+            <p className="break-words text-sm text-mz-text-muted">{catalogVisibilityLabel(productActions.catalogVisibility)} · {productActions.code}</p>
+            <Button variant="secondary" onClick={() => {
+              setPending({ product: productActions, mode: productActions.isAvailable ? "archive" : "restore" });
+              setProductActions(null);
+            }}>{productActions.isAvailable ? "Menyudan olish" : "Menyuga qaytarish"}</Button>
+            <Button variant="ghost" className="text-mz-danger" onClick={() => {
+              setPending({ product: productActions, mode: "delete" });
+              setProductActions(null);
+            }}>Butunlay o‘chirish</Button>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        description={bulkPending?.mode === "delete"
+          ? "Mahsulotlar va ularning katalog sozlamalari butunlay o‘chadi. Eski buyurtmalar tarixi saqlanadi. Bu amalni qaytarib bo‘lmaydi."
+          : "Faqat tasdiqlash uchun ko‘rsatilgan mahsulotlar o‘zgaradi. Buyurtmalar tarixi saqlanadi."}
+        dismissOnBackdrop={!isMutating}
+        footer={(
+          <>
+            <Button disabled={isMutating} onClick={() => setBulkPending(null)} variant="ghost">Bekor qilish</Button>
+            <Button isLoading={isMutating} onClick={() => void applyBulkAction()} variant={bulkPending?.mode === "delete" ? "danger" : "primary"}>
+              {bulkPending?.mode === "delete" ? "Butunlay o‘chirish" : bulkPending?.mode === "archive" ? "Menyudan olish" : "Menyuga qaytarish"}
+            </Button>
+          </>
+        )}
+        isOpen={bulkPending !== null}
+        onClose={() => { if (!isMutating) setBulkPending(null); }}
+        title={bulkPending ? bulkPending.ids.length + " ta mahsulot " + (bulkPending.mode === "delete" ? "butunlay o‘chirilsinmi?" : bulkPending.mode === "archive" ? "menyudan olinsinmi?" : "menyuga qaytarilsinmi?") : "Tasdiqlash"}
+      />
 
       <Modal
         description={

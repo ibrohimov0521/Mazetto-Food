@@ -1,0 +1,143 @@
+/* Search has a real layout lane for its icon, text, and optional clear action. */
+.mz-search {
+  --mz-search-height: var(--mz-admin-control-size, var(--mz-ops-filter-size, 2.125rem));
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--mz-search-height);
+  padding-inline: 0.625rem;
+  border: 1px solid var(--color-mz-border-strong);
+  border-radius: var(--radius-mz-control);
+  background: var(--color-mz-surface);
+  color: var(--color-mz-text);
+}
+
+.mz-search:focus-within {
+  outline: 2px solid var(--color-mz-focus);
+  outline-offset: 1px;
+}
+
+.mz-search-icon {
+  flex: none;
+  color: var(--color-mz-text-muted);
+  pointer-events: none;
+}
+
+.mz-search > input[type="search"] {
+  flex: 1 1 0;
+  inline-size: 0;
+  min-inline-size: 0;
+  min-block-size: calc(var(--mz-search-height) - 2px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.mz-search > input::placeholder {
+  color: var(--color-mz-text-muted);
+  opacity: 1;
+}
+
+.mz-search:has(.mz-search-clear) > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.mz-search-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 2rem;
+  align-self: stretch;
+  margin-inline-end: -0.5rem;
+  border: 0;
+  border-radius: var(--radius-mz-control);
+  background: transparent;
+  color: var(--color-mz-text-muted);
+  cursor: pointer;
+}
+
+.mz-search-clear:focus-visible {
+  outline: 2px solid var(--color-mz-focus);
+  outline-offset: -2px;
+}
+
+.mz-search:has(input:disabled) {
+  opacity: 0.65;
+}
+
+.mz-admin-workspace .mz-density-filter.mz-staff-directory-filters {
+  align-items: start;
+}
+
+@media (pointer: coarse) {
+  .mz-search {
+    --mz-search-height: 2.75rem;
+  }
+
+  .mz-search-clear {
+    min-inline-size: 2.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .mz-search {
+    --mz-search-height: 2.75rem;
+  }
+
+  .mz-admin-workspace :is(.mz-density-filter, .mz-mobile-compact-filters) .mz-search {
+    --mz-search-height: var(--mz-admin-control-size, 2.125rem);
+  }
+
+  .mz-admin-workspace .mz-staff-directory-filters .mz-search {
+    --mz-search-height: 2.75rem;
+  }
+
+  .mz-search > input[type="search"] {
+    font-size: 1rem; /* Avoid browser zoom on text focus. */
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > :has(input[type="search"]) {
+    grid-column: auto;
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters:has(> details[open]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > details > summary {
+    display: flex;
+    align-items: center;
+    min-block-size: 100%;
+    gap: 0.35rem;
+    padding-block: 0;
+    white-space: nowrap;
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > details > summary::before {
+    content: "+";
+    font-weight: 800;
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > details[open] > summary {
+    min-block-size: 2.75rem;
+  }
+
+  .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > details[open] > summary::before {
+    content: "−";
+  }
+}

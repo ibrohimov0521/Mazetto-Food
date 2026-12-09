@@ -1,6 +1,7 @@
 "use client";
 
 import { CatalogCategoryIcon } from "@mazetto/ui";
+import { Ellipsis } from "lucide-react";
 import { AdminMiniCategories, type MiniCategory } from "./admin-mini-categories";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
@@ -9,13 +10,13 @@ import { useApiResource } from "../../lib/use-api-resource";
 import { useAuth } from "../auth/auth-provider";
 import { Badge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
-import { Card, CardHeader } from "../admin-ui/card";
+import { Card } from "../admin-ui/card";
 import {
   DataTable,
   RowAction,
   type DataTableColumn,
 } from "../admin-ui/data-table";
-import { ErrorState } from "../admin-ui/feedback";
+import { EmptyState, ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import {
   focusFirstInvalidField,
   FormField,
@@ -93,7 +94,7 @@ export function AdminCategoriesPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [miniCategoryParentId, setMiniCategoryParentId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [viewing, setViewing] = useState<Category | null>(null);
 
   const canCreate = hasPermission(user, "MENU_CREATE");
   const canEdit = hasPermission(user, "MENU_EDIT");
@@ -306,29 +307,6 @@ export function AdminCategoriesPage() {
     }
   }
 
-  async function permanentlyDeleteSelected(): Promise<void> {
-    if (!selectedIds.length) return;
-    if (!window.confirm(`${selectedIds.length} ta kategoriyani bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
-
-    setIsSaving(true);
-    try {
-      await apiFetch("/menu/categories/bulk/permanent", {
-        method: "DELETE",
-        body: JSON.stringify({ ids: selectedIds }),
-      });
-      setSelectedIds([]);
-      showToast(`${selectedIds.length} ta kategoriya o'chirildi.`, "success");
-      load();
-    } catch (caught) {
-      showToast(
-        caught instanceof Error ? caught.message : "Kategoriyalarni o'chirib bo'lmadi.",
-        "danger",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   const columns: DataTableColumn<Category>[] = [
     {
       key: "name",
@@ -397,6 +375,13 @@ export function AdminCategoriesPage() {
     },
   ];
 
+  const createButton = canCreate ? (
+    <Button className="min-h-11 md:min-h-9" onClick={openCreate} size="sm">
+      <Icon className="size-4" name="plus" />
+      Yangi kategoriya
+    </Button>
+  ) : undefined;
+
   return (
     <div className="grid gap-4">
       {miniCategoryParent ? (
@@ -406,33 +391,38 @@ export function AdminCategoriesPage() {
       ) : null}
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      <Card className="[&>ul]:p-2 [&>ul>li]:p-2 [&>ul>li>div:last-child]:mt-2 [&>ul>li>div:last-child]:flex-wrap [&_td]:py-2" id="admin-category-list">
-        <CardHeader
-          description={
-            isLoading
-              ? "Yangilanmoqda…"
-              : `${categories.length} ta kategoriya · ${
-                  categories.filter((category) => category.isActive !== false)
-                    .length
-                } ta faol`
-          }
-          title="Kategoriyalar"
-          actions={
-            <div className="flex flex-wrap gap-2">
-              {canArchive && selectedIds.length ? (
-                <Button onClick={() => void permanentlyDeleteSelected()} size="sm" variant="danger">
-                  {selectedIds.length} ta o&apos;chirish
-                </Button>
-              ) : null}
-              {canCreate ? (
-                <Button className="min-h-11 md:min-h-9" onClick={openCreate} size="sm">
-                  <Icon className="h-4 w-4" name="plus" />
-                  Yangi kategoriya
-                </Button>
-              ) : null}
-            </div>
-          }
-        />
+      <Card className="min-w-0" id="admin-category-list">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mz-border px-2 py-1.5 sm:px-3">
+          <p aria-live="polite" className="text-xs text-mz-text-muted sm:text-sm">{isLoading && !data ? "Yuklanmoqda…" : `${categories.length} ta kategoriya · ${categories.filter((category) => category.isActive !== false).length} ta faol`}</p>
+          {createButton}
+        </div>
+        <div className="px-2 md:hidden">
+          {isLoading && !data ? <SkeletonRows rows={4} /> : categoryRows.length ? (
+            <ul aria-label="Kategoriyalar ro‘yxati" className="divide-y divide-mz-border" data-admin-category-compact="true">
+              {categoryRows.map((category) => (
+                <li key={category.id} className="flex min-w-0 items-center gap-1.5 py-0.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingInlineStart: Math.min(category.depth ?? 0, 3) * 6 }}>
+                    <CatalogCategoryIcon code={category.code} className="size-4 shrink-0 text-mz-text-muted" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-mz-text" title={category.name}>{category.name}</p>
+                      <p className="truncate text-[11px] text-mz-text-muted">{category._count?.products ?? 0} ta mahsulot</p>
+                    </div>
+                  </div>
+                  <Badge tone={category.isActive === false ? "neutral" : "success"}>{category.isActive === false ? "Arxivda" : "Faol"}</Badge>
+                  <button type="button" aria-label={`${category.name} – tafsilot va amallar`}
+                    className="grid size-11 shrink-0 place-items-center rounded-mz-control text-mz-text-muted hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:outline-mz-info"
+                    onClick={() => setViewing(category)}>
+                    <Ellipsis aria-hidden="true" className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState title="Kategoriya yo‘q" icon="folder" description="Birinchi kategoriyani qo‘shing."
+              {...(createButton ? { action: createButton } : {})} />
+          )}
+        </div>
+        <div className="hidden md:block [&_td]:py-2">
         <DataTable
           caption="Kategoriyalar ro'yxati"
           columns={columns}
@@ -442,12 +432,6 @@ export function AdminCategoriesPage() {
           getRowKey={(category) => category.id}
           isLoading={isLoading && !data}
           rows={categoryRows}
-          selectable={canArchive}
-          selectedKeys={selectedIds}
-          onSelectionChange={setSelectedIds}
-          selectionDisabled={(category: Category) =>
-            Boolean(category._count?.products || category._count?.children)
-          }
           {...(canCreate
             ? {
                 emptyAction: (
@@ -510,7 +494,40 @@ export function AdminCategoriesPage() {
             </>
           )}
         />
+        </div>
       </Card>
+
+      <Modal title={viewing?.name ?? "Kategoriya"} isOpen={viewing !== null} onClose={() => setViewing(null)}>
+        {viewing ? (
+          <>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+              <dt className="text-mz-text-muted">Kod</dt><dd className="break-words text-mz-text">{viewing.code}</dd>
+              <dt className="text-mz-text-muted">Tartib</dt><dd className="text-mz-text">{viewing.sortOrder}</dd>
+              <dt className="text-mz-text-muted">Rasm</dt><dd className="text-mz-text">{viewing.imageUrl ? "Bor" : "Yo‘q"}</dd>
+              {viewing.description ? <><dt className="text-mz-text-muted">Tavsif</dt><dd className="break-words text-mz-text">{viewing.description}</dd></> : null}
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <ButtonLink href={`/admin/products?categoryId=${encodeURIComponent(viewing.id)}`} size="sm" variant="secondary">Mahsulotlar</ButtonLink>
+              {viewing.code === "DRINKS" ? (
+                <Button size="sm" variant="ghost" onClick={() => { setMiniCategoryParentId(viewing.id); setViewing(null); }}>Mini kategoriyalar</Button>
+              ) : null}
+              {canEdit ? <Button size="sm" variant="ghost" onClick={() => { openEdit(viewing); setViewing(null); }}>Tahrirlash</Button> : null}
+              {canArchive ? (
+                <Button size="sm" variant="ghost" onClick={() => {
+                  setPending({ category: viewing, mode: viewing.isActive !== false ? "archive" : "restore" });
+                  setViewing(null);
+                }}>{viewing.isActive !== false ? "Arxivlash" : "Menyuga qaytarish"}</Button>
+              ) : null}
+              {canArchive && !viewing._count?.products && !viewing._count?.children ? (
+                <Button size="sm" variant="ghost" className="text-mz-danger" onClick={() => {
+                  setPending({ category: viewing, mode: "permanent" });
+                  setViewing(null);
+                }}>Butunlay o‘chirish</Button>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+      </Modal>
 
       {/*
         `dismissOnBackdrop={false}` — forma oynasida fonni beparvo bosish

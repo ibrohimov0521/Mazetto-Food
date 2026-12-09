@@ -54,6 +54,17 @@ async function check(width, exhaustive) {
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), path);
     }
+    if (width < 768) {
+      pathUnderTest = "/admin/staff";
+      await page.goto(new URL(pathUnderTest, base).href, { waitUntil: "domcontentloaded" });
+      const all = page.getByRole("checkbox", { name: "Ko‘rinayotganlarni belgilash" });
+      await all.check();
+      const selected = page.getByRole("button", { name: /1 ta o.chirish/i });
+      await selected.waitFor();
+      await page.getByRole("searchbox").first().fill("topilmaydigan-qidiruv");
+      await selected.waitFor({ state: "hidden" });
+      assert.equal(writes.length, 0);
+    }
     pathUnderTest = "/admin/staff/qa-staff";
     await page.goto(new URL(pathUnderTest, base).href, { waitUntil: "domcontentloaded" });
     const back = page.locator("main header nav").getByRole("link", { name: "Xodimlar", exact: true });

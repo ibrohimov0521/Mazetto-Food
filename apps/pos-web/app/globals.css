@@ -2,9 +2,10 @@
 @source "../../../packages/ui/src";
 @import "./admin-theme.css";
 @import "./admin-controls.css";
+@import "./staff-appearance.css";
 
 :root {
-  color-scheme: light;
+  color-scheme: only light;
 }
 
 html,

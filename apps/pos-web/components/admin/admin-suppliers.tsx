@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchInput } from "../ui/search-input";
+
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { FormEvent, useMemo, useRef, useState } from "react";
@@ -363,17 +365,12 @@ export function AdminSuppliersPage() {
 
         <FilterBar>
           <div className="min-w-0 flex-1 basis-full md:basis-auto">
-            <FormField label="Qidirish">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Nomi, telefoni yoki manzili"
-                  type="search"
-                  value={query}
-                />
-              )}
-            </FormField>
+            <SearchInput
+              aria-label="Yetkazib beruvchilarni qidirish"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Nomi, telefoni yoki manzili"
+              value={query}
+            />
           </div>
 
           {isGlobalScope ? (
