@@ -1904,10 +1904,7 @@ test("virtual ESC/POS printer receives cancellation once and job completes", asy
   assert.deepEqual([...payload.subarray(0, 2)], [0x1b, 0x40]);
   assert.match(payload.toString("utf8"), /BUYURTMA BEKOR QILINDI/);
   assert.ok(payload.includes(Buffer.from("\x1bE\x01\x1d!\x01Olib ketish\n\x1d!\x00\x1bE\x00", "utf8")));
-  assert.match(
-    payload.toString("utf8"),
-    /1X\x1bE\x00 --- Achchiq katta lavash\nqo'shimcha pishloq/,
-  );
+  assert.ok(payload.includes(Buffer.from("1X\x1bE\x00 --- Achchiq katta lavash\nqo'shimcha pishloq", "utf8")));
   assert.ok(
     payload.includes(
       Buffer.from(
