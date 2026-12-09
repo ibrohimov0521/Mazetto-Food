@@ -14,8 +14,8 @@ const accounts = [
     isGlobalScope: false, path: "/pos", title: "Kassa" },
 ];
 try {
-  for (const width of [390, 500, 800, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 760 },
+  for (const width of [390, 500, 800, 1200, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 750 },
       userAgent: "Mozilla/5.0 MAZETTO-Desktop/0.2.0" });
     try {
       await context.addInitScript(() => {
@@ -67,7 +67,7 @@ try {
           const x = (selector) => Math.round(headerNode.querySelector(selector).getBoundingClientRect().x);
           const { x: left, width: barWidth, height } = headerNode.getBoundingClientRect();
           return { left, barWidth, height, background: style.backgroundColor,
-            logo: x(".mz-panel-brand"), workspace: x("summary"), profile: x('button[aria-label="Profil menyusi"]'),
+            logo: x(".mz-panel-brand"), workspace: x(".mz-desktop-workspaces"), profile: x('button[aria-label="Profil menyusi"]'),
             update: x('button[aria-label="Yuklab olish"]'), scale: x('button[aria-label="Masshtab"]') };
         }));
         await scale.click();
@@ -76,16 +76,28 @@ try {
         if (index === 0) await scaleSelect.selectOption("90");
         else assert.equal(await scaleSelect.inputValue(), "90", "scale is shared across accounts");
         await scaleSelect.press("Escape");
-        await header.locator("summary").click();
+        assert.equal(await header.locator("summary").count(), 0, "desktop has no workspace disclosure");
         const nav = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" });
+        await nav.waitFor();
         if (index === 0) {
           await nav.locator('a[href^="/admin"][aria-current="page"]').waitFor();
+          await nav.getByRole("link", { name: "Buxgalteriya", exact: true }).waitFor();
+          assert.deepEqual(await nav.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+            ["/admin/dashboard", "/accounting"], "global owner has no branch-operated tabs");
         } else {
           await nav.getByRole("link", { name: "Kassa", exact: true }).waitFor();
           assert.equal(await nav.getByRole("link").count(), 1);
           assert.equal(await nav.locator('a[href^="/admin"]').count(), 0);
         }
-        await header.locator("summary").press("Escape");
+        const tabBounds = await nav.evaluate((element) => {
+          const navBox = element.getBoundingClientRect();
+          return Array.from(element.querySelectorAll("a")).map((link) => {
+            const { left, right, top, bottom } = link.getBoundingClientRect();
+            return left >= navBox.left && right <= navBox.right &&
+              top >= navBox.top && bottom <= navBox.bottom;
+          });
+        });
+        assert.ok(tabBounds.every(Boolean), "the role's workspace links are immediately on-screen");
         if (index === 0 && width < 1024) {
           await header.getByRole("button", { name: "Menyuni ochish" }).click();
           const sidebar = page.getByRole("dialog", { name: "Admin navigatsiyasi" });
@@ -104,8 +116,35 @@ try {
       assert.deepEqual(measured[0], measured[1], "desktop controls keep identical positions on both roles");
       assert.equal(measured[0].barWidth, width);
       assert.equal(measured[0].left, 0);
-      assert.equal(measured[0].height, 46);
+      assert.equal(measured[0].height, width <= 900 ? 84 : 46);
       console.log(width + "px: admin and cashier header geometry, scale, native update and permissions passed");
+    } finally {
+      await context.close();
+    }
+  }
+  for (const isApk of [false, true]) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 750 }, isMobile: true, hasTouch: true,
+      ...(isApk ? { userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Mobile Safari/537.36 MAZETTO-Staff/0.2.0" } : {}),
+    });
+    try {
+      await context.addInitScript((owner) => {
+        localStorage.setItem("mazetto.auth.session", JSON.stringify({
+          user: owner, tokens: { accessToken: "qa-token", tokenType: "Bearer" },
+        }));
+      }, accounts[0]);
+      await context.route("**/api/v1/**", (route) => route.fulfill({ json: { success: true, data: [] } }));
+      const page = await context.newPage();
+      await page.goto(new URL(accounts[0].path, base).href, { waitUntil: "domcontentloaded" });
+      const header = page.locator(".mz-panel-header");
+      const profile = header.getByRole("button", { name: "Profil menyusi" });
+      const nav = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" });
+      await profile.waitFor();
+      assert.equal(await header.locator(".mz-desktop-workspaces").count(), 0);
+      assert.equal(await nav.isVisible(), false);
+      await profile.click();
+      await nav.getByRole("link", { name: "Buxgalteriya", exact: true }).waitFor();
+      console.log((isApk ? "Android shell" : "mobile web") + ": existing profile navigation preserved");
     } finally {
       await context.close();
     }

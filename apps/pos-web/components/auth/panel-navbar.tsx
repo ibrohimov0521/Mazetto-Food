@@ -181,9 +181,9 @@ export function PanelNavbar({
 
       {isDesktopShell ? (
         <>
-          <PanelSwitcher compact user={user} staffMode />
-          <h1 className="mz-desktop-role">{title ?? "Boshqaruv"}</h1>
-          <div className="min-w-0 flex-1" />
+          <h1 className="sr-only">{title ?? "Boshqaruv"}</h1>
+          <PanelSwitcher desktopTabs user={user} staffMode />
+          <div className="mz-desktop-header-spacer min-w-0 flex-1" />
         </>
       ) : (
         <>
