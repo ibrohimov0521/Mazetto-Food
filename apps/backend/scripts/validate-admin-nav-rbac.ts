@@ -82,7 +82,7 @@ const items: NavItem[] = adminNavGroups.flatMap((group) => group.items);
 
 assert.equal(
   items.length,
-  31,
+  32,
   `nav elementlari soni kutilganidan farq qiladi: ${items.length}`,
 );
 
@@ -90,6 +90,12 @@ assert.equal(
 // amali bo'lgani uchun Cheklar yonidan bevosita ochiladi.
 assert.ok(!items.some((item) => item.href === "/admin/tables"));
 assert.ok(items.some((item) => item.href === "/admin/printers"));
+
+const equipment = adminNavGroups.find((group) => group.id === "equipment");
+assert.deepEqual(equipment?.items.slice(0, 2).map((item) => item.href), [
+  "/admin/devices",
+  "/admin/tv-devices",
+]);
 
 /*
  * Ruxsat matritsasi (`lib/route-access.ts`) — endi guardlarning yagona manbai.
