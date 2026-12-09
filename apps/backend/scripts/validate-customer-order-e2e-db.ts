@@ -1252,8 +1252,8 @@ async function proveOrderCashStockPrint(
   );
   await assert.rejects(
     new ReceiptsService(prisma).deleteReceipts([receipt.id], actor),
-    /Chop navbatida yoki tekshiruvda turgan chekni o'chirib bo'lmaydi/,
-    "an unresolved printer job must prevent receipt deletion",
+    /tarixda qolishi shart/,
+    "an issued financial receipt remains immutable even while its print job is pending",
   );
   assert.equal(
     await prisma.receipt.count({ where: { id: receipt.id } }),
