@@ -143,12 +143,12 @@ assert.match(panelNavbar, /<PanelSwitcher/);
 assert.match(panelSwitcher, /getAccessiblePanels\(user\)/);
 assert.match(
   panelSwitcher,
-  /if \(panels\.length === 0 \|\| \(!compact && panels\.length === 1\)\) return null;/,
+  /if \(panels\.length === 0 \|\| \(!desktopTabs && panels\.length === 1\)\) return null;/,
 );
 assert.match(panelSwitcher, /<Link/);
 assert.match(panelSwitcher, /href={panel\.href}/);
 assert.match(panelSwitcher, /aria-current={isActive \? "page" : undefined}/);
-assert.doesNotMatch(panelSwitcher, /<select/);
+assert.doesNotMatch(panelSwitcher, /<(?:select|details|summary)\b/);
 for (const href of [
   "/shift",
   "/pos",
