@@ -963,6 +963,7 @@ function PosTerminal() {
                 {filteredProducts.map((product, index) => {
                   const lines = cartByProduct.get(product.id);
                   const firstLine = lines?.[0];
+                  const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
                   return (
                     <div className={styles.posProductTile} key={product.id}>
                       <button
@@ -974,35 +975,48 @@ function PosTerminal() {
                       >
                         <div className={styles.productImage}>
                           <CatalogProductImage src={product.imageUrl} eager={index < 4} />
-                          <span className={styles.productAdd} aria-hidden="true">
-                            <Plus size={20} />
-                          </span>
                         </div>
                         <div className={styles.productInfo}>
                           <h2>{product.name}</h2>
                           <p>{money(basePrice(product))}</p>
                         </div>
                       </button>
-                      {firstLine ? (
-                        <div className={styles.posProductOverlay}>
+                      <div className={styles.posProductOverlay}>
+                        <div className={styles.posProductStepper} role="group" aria-label={`${product.name}: savat miqdori`}>
+                          {firstLine ? (
+                            <>
+                              <button
+                                aria-label={`${product.name}: savatdan bittani ayirish`}
+                                disabled={isSubmitting}
+                                type="button"
+                                onClick={(event) => {
+                                  if (submissionLock.current) return;
+                                  if (lines?.length === 1) {
+                                    if (quantity === 1 && event.currentTarget === document.activeElement) {
+                                      event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
+                                    }
+                                    changeQuantity(firstLine.key, -1);
+                                  } else {
+                                    setRemoveFromProductId(product.id);
+                                  }
+                                }}
+                              >
+                                <Minus aria-hidden="true" size={16} />
+                              </button>
+                              <output className={styles.posProductCount} aria-label="Savatdagi son">{quantity}</output>
+                            </>
+                          ) : null}
                           <button
-                            className={styles.posProductRemove}
-                            aria-label={`${product.name}: savatdan bittani ayirish`}
+                            aria-label={`${product.name}: savatga bittani qo'shish`}
+                            data-pos-increase=""
                             disabled={isSubmitting}
+                            onClick={() => addProduct(product)}
                             type="button"
-                            onClick={() => {
-                              if (submissionLock.current) return;
-                              if (lines?.length === 1) {
-                                changeQuantity(firstLine.key, -1);
-                              } else {
-                                setRemoveFromProductId(product.id);
-                              }
-                            }}
                           >
-                            <Minus aria-hidden="true" size={18} />
+                            <Plus aria-hidden="true" size={17} />
                           </button>
                         </div>
-                      ) : null}
+                      </div>
                     </div>
                   );
                 })}

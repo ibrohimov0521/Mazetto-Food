@@ -1602,38 +1602,67 @@
 }
 .posProductTile > .product {
   width: 100%;
+  padding-bottom: 44px;
 }
 .posProductOverlay {
   position: absolute;
-  inset: 1px 1px auto;
-  aspect-ratio: 16 / 10;
+  inset: 1px;
   pointer-events: none;
   z-index: 2;
 }
-.posProductRemove {
+.posProductStepper {
+  --pos-stepper-face: 40px;
   position: absolute;
-  left: 2px;
-  bottom: 2px;
+  right: 6px;
+  bottom: 4px;
+  display: grid;
+  grid-auto-flow: column;
+  align-items: center;
+  color: #07373a;
+  isolation: isolate;
+  pointer-events: none;
+}
+.posProductStepper::before {
+  position: absolute;
+  inset: calc((44px - var(--pos-stepper-face)) / 2) 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffe886, #ffda3f);
+  box-shadow: 0 2px 0 #b29428, 0 3px 8px #003b3f32;
+  content: "";
+  z-index: -1;
+}
+.posProductStepper > button {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  color: #07373a;
+  border-radius: 8px;
   background: transparent;
+  color: inherit;
   pointer-events: auto;
-  isolation: isolate;
 }
-.posProductRemove::before {
-  position: absolute;
-  inset: 6px;
-  content: "";
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 2px 0 #cddfd5, 0 8px 18px #003b3f2e;
-  z-index: -1;
+.posProductStepper > button:hover:not(:disabled) > svg,
+.posProductStepper > button:active:not(:disabled) > svg {
+  stroke-width: 3;
 }
-.posProductRemove:hover::before {
-  background: #e0ece4;
+.posProductStepper > button:focus-visible {
+  outline: 2px solid #004f55;
+  outline-offset: -4px;
+}
+.posProductStepper > button:disabled {
+  opacity: .55;
+}
+.posProductCount {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: var(--pos-stepper-face);
+  padding-inline: 4px;
+  border-inline: 1px solid #07373a22;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 .posRemovalOptions {
   display: grid;
@@ -3891,9 +3920,23 @@
     gap: 6px;
     padding-top: 2px;
   }
-  .productImage,
-  .posProductOverlay {
+  .productImage {
     aspect-ratio: 16 / 9;
+  }
+  .posProductTile > .product {
+    padding-bottom: 38px;
+  }
+  .posProductStepper {
+    --pos-stepper-face: 30px;
+    right: 4px;
+    bottom: 2px;
+  }
+  .posProductStepper::before {
+    border-radius: 7px;
+  }
+  .posProductCount {
+    min-width: 24px;
+    font-size: 13px;
   }
   .productInfo {
     padding: 6px 8px;
