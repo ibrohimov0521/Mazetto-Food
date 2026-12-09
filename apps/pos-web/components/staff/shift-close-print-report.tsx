@@ -54,10 +54,12 @@ export function ShiftClosePrintReport({
   shift,
   autoPrint = false,
   fallbackOrders,
+  compact = false,
 }: {
   shift: ReportShift;
   autoPrint?: boolean;
   fallbackOrders?: ShiftCloseOrder[];
+  compact?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -115,6 +117,7 @@ export function ShiftClosePrintReport({
             reportShift,
             orders,
             requestId,
+            compact,
           );
           const response = await desktopApi.request({
             path: "/desktop/prints/shift-report",
@@ -142,7 +145,7 @@ export function ShiftClosePrintReport({
           }
         }
       }
-      await printShiftReport(shiftReportHtml(reportShift, orders));
+      await printShiftReport(shiftReportHtml(reportShift, orders, compact));
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -153,7 +156,7 @@ export function ShiftClosePrintReport({
       printing.current = false;
       setBusy(false);
     }
-  }, [shift, fallbackOrders]);
+  }, [shift, fallbackOrders, compact]);
   useEffect(() => {
     if (!autoPrint || autoPrinted.current === shift.id) return;
     autoPrinted.current = shift.id;
@@ -168,7 +171,7 @@ export function ShiftClosePrintReport({
         onClick={() => void print()}
       >
         <Printer size={18} />
-        {busy ? "Hisobot tayyorlanmoqda..." : "Smena hisobotini chop etish"}
+        {busy ? "Hisobot tayyorlanmoqda..." : compact ? "Buyurtmalar hisobotini chop etish" : "Smena hisobotini chop etish"}
       </button>
       {notice && (
         <p className={styles.success} role="status">
@@ -177,7 +180,7 @@ export function ShiftClosePrintReport({
       )}
       {error && (
         <p className={styles.error} role="alert">
-          {error} Smena yopilgan, qayta yopish shart emas.
+          {error}{!compact && " Smena yopilgan, qayta yopish shart emas."}
         </p>
       )}
     </div>

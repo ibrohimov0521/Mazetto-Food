@@ -26,6 +26,7 @@ import { InventoryModule } from "./modules/inventory/inventory.module";
 import { KitchenModule } from "./modules/kitchen/kitchen.module";
 import { MaintenanceModule } from "./modules/maintenance/maintenance.module";
 import { MenuModule } from "./modules/menu/menu.module";
+import { OperationsHistoryModule } from "./modules/operations-history/operations-history.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { PlatformAgentModule } from "./modules/platform-monitoring/platform-agent.module";
@@ -96,6 +97,7 @@ import { RedisService } from "./redis/redis.service";
     MenuModule,
     ProductsModule,
     OrdersModule,
+    OperationsHistoryModule,
     PaymentsModule,
     PlatformAgentModule,
     ReceiptsModule,

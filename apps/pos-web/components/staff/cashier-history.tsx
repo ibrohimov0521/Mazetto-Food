@@ -1,12 +1,14 @@
 "use client";
 
+import { ShiftAuditPanel } from "../admin/operations-audit-panel";
 import { SearchInput } from "../ui/search-input";
 
+import { ReceiptReprintPicker } from "./receipt-reprint-picker";
 import { StaffSelect } from "./staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Ban, ChevronDown, Printer, RefreshCw } from "lucide-react";
+import { Ban, ChevronDown, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth/auth-provider";
 import { Select } from "../admin-ui/form";
 import { CashierWorkspaceNavigation } from "./staff-panel-navigation";
@@ -114,7 +116,6 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   const orderRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState("");
-  const [reprintingId, setReprintingId] = useState("");
   const [message, setMessage] = useState("");
   const [cancelTarget, setCancelTarget] = useState<{
     itemId: string;
@@ -353,25 +354,6 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     (!hasIssuedReceiptOrPayment(orderDetail) || isReceiptCorrectionAdmin(user));
   const canRefundPayments = hasPermission(user, "PAYMENT_REFUND");
 
-  async function reprint(receiptId: string) {
-    setReprintingId(receiptId);
-    setMessage("");
-    setError("");
-    try {
-      await apiFetch(`/receipts/${encodeURIComponent(receiptId)}/reprint`, {
-        method: "POST",
-        signal: AbortSignal.timeout(12000),
-      });
-      setMessage("Chek qayta chop etish navbatiga qo'shildi.");
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Chek chop etilmadi.",
-      );
-    } finally {
-      setReprintingId("");
-    }
-  }
-
   async function cancelItem() {
     if (
       !canCancelItems ||
@@ -472,8 +454,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           </div>
         </div>
 
-        {shift?.status === "CLOSED" && (
-          <ShiftClosePrintReport key={shift.id} shift={shift} />
+        {shift && (
+          <ShiftClosePrintReport key={"report-" + shift.id} shift={shift} compact />
         )}
         <div className={styles.historyControls}>
           <label className={styles.field}>
@@ -540,6 +522,10 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
             Izlash
           </button>
         </div>
+
+        {administrative && shift && hasPermission(user, "ADMIN_ACCESS") && canViewBranch && hasPermission(user, "AUDIT_VIEW") ? (
+          <ShiftAuditPanel id={shift.id} key={"audit-" + shift.id} />
+        ) : null}
 
         {shift ? (
           <section className={styles.stats} aria-label="Smena xulosasi">
@@ -837,18 +823,12 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
                         receipt.documentType === "RECEIPT",
                     )
                     .map((receipt) => (
-                      <button
-                        className={styles.secondary}
-                        disabled={reprintingId === receipt.id}
+                      <ReceiptReprintPicker
+                        buttonClass={styles.secondary ?? ""}
                         key={receipt.id}
-                        onClick={() => void reprint(receipt.id)}
-                        type="button"
-                      >
-                        <Printer size={16} />
-                        {reprintingId === receipt.id
-                          ? "Navbatga qo'shilmoqda..."
-                          : `Chekni qayta chiqarish · ${receipt.receiptNumber}`}
-                      </button>
+                        label={`Chekni qayta chiqarish · ${receipt.receiptNumber}`}
+                        receiptId={receipt.id}
+                      />
                     ))}
                 </div>
               ) : null}

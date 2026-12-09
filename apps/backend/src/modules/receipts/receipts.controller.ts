@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { normalizeIdempotencyKey } from "../../common/idempotency/idempotency-key";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { ListReceiptsDto } from "./dto/list-receipts.dto";
-import { ClaimPrintJobDto, CompletePrintJobDto, FailPrintJobDto, ListPrintJobsDto } from "./dto/print-job.dto";
+import { CancelPrintJobsDto, ClaimPrintJobDto, CompletePrintJobDto, FailPrintJobDto, ListPrintJobsDto } from "./dto/print-job.dto";
+import { ReprintReceiptDto } from "./dto/reprint-receipt.dto";
 import { ReceiptsService } from "./receipts.service";
 
 @Controller("receipts")
@@ -34,6 +36,12 @@ export class ReceiptsController {
   listPrintJobs(@Query() query: ListPrintJobsDto, @CurrentUser() user: AuthenticatedUser) {
     return this.receiptsService.listPrintJobs(query, user);
   }
+  @Post("print-jobs/cancel")
+  @Permissions(PERMISSIONS.RECEIPT_PRINT)
+  cancelPrintJobs(@Body() body: CancelPrintJobsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.receiptsService.cancelPrintJobs(body.ids, user);
+  }
+
   @Post("print-jobs/claim")
   @Permissions(PERMISSIONS.RECEIPT_PRINT)
   claimPrintJob(
@@ -41,6 +49,7 @@ export class ReceiptsController {
     @Body() body: ClaimPrintJobDto,
     @CurrentUser() user: AuthenticatedUser,
     @Headers("x-mazetto-device-id") deviceId: string | undefined,
+    @Headers("x-mazetto-targeted-reprint") targetedReprint: string | undefined,
   ) {
     return this.receiptsService.claimPrintJob(
       branchId,
@@ -50,6 +59,7 @@ export class ReceiptsController {
       body.acceptUnassigned,
       body.unassignedRoutes,
       deviceId,
+      targetedReprint === "1",
     );
   }
 
@@ -92,7 +102,16 @@ export class ReceiptsController {
   }
   @Post(":id/reprint")
   @Permissions(PERMISSIONS.RECEIPT_PRINT)
-  reprint(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+  reprint(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: ReprintReceiptDto,
+    @Headers("idempotency-key") key: string | undefined,
+  ) {
+    if (body?.target !== undefined) {
+      return this.receiptsService.reprintReceipt(id, user, body.target, normalizeIdempotencyKey(key));
+    }
+    if (key !== undefined) throw new BadRequestException("Qayta chop etish printerini tanlang.");
     return this.receiptsService.reprintReceipt(id, user);
   }
 

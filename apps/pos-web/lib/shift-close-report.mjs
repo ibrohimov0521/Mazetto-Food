@@ -49,7 +49,7 @@ const date = (value) => {
   });
 };
 
-export function shiftReportHtml(shift, orders) {
+export function shiftReportHtml(shift, orders, compact = false) {
   const groups = groupShiftOrders(orders);
   const meta = [
     ["Filial", shift.branch?.name ?? "-"],
@@ -61,12 +61,12 @@ export function shiftReportHtml(shift, orders) {
     ["Farq", money(shift.cashDifference)],
     ["Smena savdo tushumi", money(shift.salesTotal)],
   ];
-  const sections = groups.map((group) => `
+  const sections = groups.filter((group) => !compact || group.orders.length).map((group) => `
     <section><h2>${escape(group.label)}: ${group.orders.length}</h2>
-    <table><thead><tr><th>Buyurtma / tarkibi</th><th>Summa</th></tr></thead><tbody>
+    <table><thead><tr><th>${compact ? "Buyurtma" : "Buyurtma / tarkibi"}</th><th>Summa</th></tr></thead><tbody>
     ${group.orders.map((order) => `<tr data-order-id="${escape(order.id)}"><td>
       <b>#${escape(order.displayOrderNumber ?? order.orderNumber)}</b> <small>${escape(date(order.createdAt))}</small>
-      <div>${(order.items ?? []).map((item) => escape(item.quantity + " x " + item.productName + (item.status === "CANCELLED" ? " (bekor qilingan)" : ""))).join(", ") || "Mahsulot yo'q"}</div>
+      ${compact ? "" : `<div>${(order.items ?? []).map((item) => escape(item.quantity + " x " + item.productName + (item.status === "CANCELLED" ? " (bekor qilingan)" : ""))).join(", ") || "Mahsulot yo'q"}</div>`}
       </td><td>${escape(money(order.total))}</td></tr>`).join("")}
     </tbody></table><p class="subtotal">${escape(group.label)} jami: <b>${escape(money(group.total))}</b></p></section>`).join("");
   return `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>Smena #${escape(shift.shiftNumber)}</title>
@@ -83,15 +83,16 @@ export function shiftReportHtml(shift, orders) {
     thead { display: table-header-group; } tr { break-inside: avoid; }
     small { display: block; } .subtotal, footer { break-inside: avoid; text-align: right; }
     footer { border-top: 2px solid #000; margin-top: 10px; padding-top: 5px; }
-  </style></head><body><h1>Smena #${escape(shift.shiftNumber)} hisoboti</h1>
+  </style></head><body><h1>Smena #${escape(shift.shiftNumber)} ${compact ? "buyurtmalari" : "hisoboti"}</h1>
+  ${compact && !shift.closedAt ? "<p><b>Ochiq smena: yakuniy hisobot emas.</b></p>" : ""}
   ${shift.pendingSync ? "<p><b>Oflayn nusxa: server tasdig'i kutilmoqda. Ro'yxat to'liq bo'lmasligi mumkin.</b></p>" : ""}
   <dl>${meta.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>
-  ${sections}<footer><b>Buyurtmalar soni: ${orders.length}</b><br>
+  ${compact && !orders.length ? "<p>Bu smenada buyurtma yo'q.</p>" : sections}<footer><b>Buyurtmalar soni: ${orders.length}</b><br>
   Buyurtmalar summasi (bekor qilinganlar bilan): <b>${escape(money(sumAmounts(orders.map((order) => order.total))))}</b>
   <p>Buyurtma summasi va smena tushumi alohida hisoblanadi.</p></footer></body></html>`;
 }
 
-export function createShiftReportPrintPayload(shift, orders, requestId) {
+export function createShiftReportPrintPayload(shift, orders, requestId, compact = false) {
   const branchId = shift?.branch?.id;
   if (
     !shift?.id ||
@@ -105,6 +106,7 @@ export function createShiftReportPrintPayload(shift, orders, requestId) {
 
   return {
     documentType: "SHIFT_REPORT",
+    ...(compact ? { reportFormat: "COMPACT_ORDERS" } : {}),
     requestId: String(requestId ?? "").slice(0, 100),
     branchId,
     shift: {
@@ -131,7 +133,7 @@ export function createShiftReportPrintPayload(shift, orders, requestId) {
       status: order.status,
       createdAt: order.createdAt ?? null,
       total: order.total,
-      items: (order.items ?? []).map((item) => ({
+      items: (compact ? [] : (order.items ?? [])).map((item) => ({
         productName: item.productName,
         quantity: item.quantity,
         status: item.status ?? null,

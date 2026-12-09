@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -19,6 +19,7 @@ import {
   tashkentDateEndUtc,
   tashkentDateStartUtc,
 } from "../../lib/tashkent-date-range.mjs";
+import { ReceiptReprintPicker } from "../staff/receipt-reprint-picker";
 import { useAuth } from "../auth/auth-provider";
 import { hasPermission } from "../../lib/auth";
 import { Badge } from "../admin-ui/badge";
@@ -121,6 +122,7 @@ type PrintJob = {
   printedAt?: string | null;
   submittedAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
   branch: { id: string; name: string; code: string };
   receipt: { id: string; receiptNumber: string; total: string; content?: unknown; order?: { orderNumber: string; displayOrderNumber?: string | null } | null };
   printer?: { id: string; name: string; type: string; metadata?: unknown } | null;
@@ -130,6 +132,16 @@ type PrintJob = {
 const printJobStatusLabels: Record<PrintJob["status"], string> = {
   PENDING: "Navbatda", PROCESSING: "Printerda", PRINTED: "Eski chop holati", SUBMITTED: "Drayver qabul qildi", DEAD_LETTER: "Xato bilan to'xtadi", CANCELLED: "Bekor qilingan",
 };
+
+function canRemovePrintJob(job: PrintJob): boolean {
+  return job.status === "PENDING" || job.status === "DEAD_LETTER";
+}
+
+function canRetryPrintJob(job: PrintJob): boolean {
+  return canRemovePrintJob(job) ||
+    (job.status === "PROCESSING" && Boolean(job.leaseExpiresAt) &&
+      new Date(job.leaseExpiresAt!).getTime() <= Date.now());
+}
 
 function printJobTone(status: PrintJob["status"]): "success" | "warning" | "danger" | "info" | "neutral" {
   if (status === "SUBMITTED") return "info";
@@ -152,7 +164,6 @@ export function AdminReceiptsPage() {
   const [detail, setDetail] = useState<ReceiptDetail | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
-  const [isMarking, setIsMarking] = useState(false);
   const showBranchFilter = canSwitchBranch(user);
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -163,6 +174,10 @@ export function AdminReceiptsPage() {
   const [offset, setOffset] = useSavedListState<number>("receipts.offset", 0);
   const [printJobStatus, setPrintJobStatus] = useSavedListState<string>("receipts.printJobStatus", "");
   const [busyPrintJobId, setBusyPrintJobId] = useState<string | null>(null);
+  const [printSelection, setPrintSelection] = useState<string[]>([]);
+  const [confirmRemovePrintIds, setConfirmRemovePrintIds] = useState<string[]>([]);
+  const [isRemovingPrintJobs, setIsRemovingPrintJobs] = useState(false);
+  const printQueueMutation = useRef(false);
   const [selectedReceiptIds, setSelectedReceiptIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -238,22 +253,28 @@ export function AdminReceiptsPage() {
       const params = new URLSearchParams({ limit: "25" });
       if (branchId) params.set("branchId", branchId);
       if (printJobStatus) params.set("status", printJobStatus);
+      else params.set("excludeCancelled", "1");
       return apiFetch<PrintJob[]>(`/receipts/print-jobs?${params.toString()}`);
     },
     [branchId, printJobStatus],
     "Chop navbatini yuklab bo'lmadi.",
   );
   const printJobs = printJobData ?? [];
+  const visibleRemovableIds = new Set(printJobs.filter(canRemovePrintJob).map((job) => job.id));
+  const selectedPrintIds = printSelection.filter((id) => visibleRemovableIds.has(id));
+  const printQueueBusy = isRemovingPrintJobs || busyPrintJobId !== null;
   const printJobColumns: DataTableColumn<PrintJob>[] = [
     { key: "receipt", header: "Chek", primary: true, render: (job) => <div className="min-w-0"><p className="font-semibold text-mz-text">{job.receipt.receiptNumber}</p><p className="truncate text-[13px] text-mz-text-muted">{job.receipt.order?.displayOrderNumber ?? job.receipt.order?.orderNumber ?? "Buyurtma"} · {job.branch.name}</p>{job.lastError ? <p className="mt-1 max-w-80 truncate text-[12px] text-mz-danger" title={job.lastError}>{job.lastError}</p> : null}</div> },
     { key: "status", header: "Holat", render: (job) => <Badge tone={printJobTone(job.status)} withDot>{printJobStatusLabels[job.status]}</Badge> },
     { key: "attempts", header: "Urinish", hideOnMobile: true, render: (job) => `${job.attemptCount}/${job.maxAttempts}` },
     { key: "printer", header: "Printer", hideOnMobile: true, render: (job) => job.printer?.name ?? "Zaxira printer" },
     { key: "agent", header: "Agent", hideOnMobile: true, render: (job) => job.attempts[0]?.agentId ?? "—" },
-    { key: "next", header: "Holat vaqti", hideOnMobile: true, render: (job) => job.status === "SUBMITTED" ? formatDateTime(job.submittedAt) : job.status === "PRINTED" && job.printedAt ? formatDateTime(job.printedAt) : formatDateTime(job.nextAttemptAt) },
+    { key: "next", header: "Holat vaqti", hideOnMobile: true, render: (job) => job.status === "CANCELLED" ? formatDateTime(job.updatedAt) : job.status === "SUBMITTED" ? formatDateTime(job.submittedAt) : job.status === "PRINTED" && job.printedAt ? formatDateTime(job.printedAt) : formatDateTime(job.nextAttemptAt) },
   ];
 
   async function retryPrintJob(job: PrintJob): Promise<void> {
+    if (!canMarkPrinted || printQueueMutation.current || !canRetryPrintJob(job)) return;
+    printQueueMutation.current = true;
     setBusyPrintJobId(job.id);
     try {
       await apiFetch(`/receipts/print-jobs/${job.id}/retry`, { method: "POST" });
@@ -264,24 +285,36 @@ export function AdminReceiptsPage() {
       showToast(caught instanceof Error ? caught.message : "Chop ishini qayta yuborib bo'lmadi.", "danger");
     } finally {
       setBusyPrintJobId(null);
+      printQueueMutation.current = false;
     }
   }
 
+  async function removeSelectedPrintJobs(): Promise<void> {
+    if (!canMarkPrinted || printQueueMutation.current || isPrintJobsLoading ||
+      !confirmRemovePrintIds.length || !confirmRemovePrintIds.every((id) => visibleRemovableIds.has(id))) return;
 
-  async function reprintReceipt(): Promise<void> {
-    if (!detail) return;
-    setIsMarking(true);
+    const ids = [...confirmRemovePrintIds];
+    printQueueMutation.current = true;
+    setIsRemovingPrintJobs(true);
     try {
-      setDetail(await apiFetch<ReceiptDetail>(`/receipts/${detail.id}/reprint`, { method: "POST" }));
-      showToast("Chek chop navbatiga qayta yuborildi.", "success");
-      await Promise.all([load(), reloadPrintJobs()]);
+      const result = await apiFetch<{ count: number }>("/receipts/print-jobs/cancel", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      setPrintSelection([]);
+      showToast(result.count + " ta ish chop navbatidan olib tashlandi.", "success");
+      await Promise.all([reloadPrintJobs(), load()]);
     } catch (caught) {
       if (caught instanceof SessionExpiredError) return;
-      showToast(caught instanceof Error ? caught.message : "Qayta chop etib bo'lmadi.", "danger");
+      showToast(caught instanceof Error ? caught.message : "Chop ishlarini navbatdan olib tashlab bo‘lmadi.", "danger");
+      await reloadPrintJobs();
     } finally {
-      setIsMarking(false);
+      setConfirmRemovePrintIds([]);
+      setIsRemovingPrintJobs(false);
+      printQueueMutation.current = false;
     }
   }
+
 
   async function deleteSelectedReceipts(): Promise<void> {
     if (!canMarkPrinted || !selectedReceiptIds.length ||
@@ -450,15 +483,97 @@ export function AdminReceiptsPage() {
         />
       </StatGrid>
 
-      <Card>
+      <Card id="admin-print-queue">
         <CardHeader
-          actions={<Button onClick={() => void reloadPrintJobs()} size="sm" variant="secondary">Yangilash</Button>}
+          actions={<Button disabled={printQueueBusy || isPrintJobsLoading} onClick={() => void reloadPrintJobs()} size="sm" variant="secondary">Yangilash</Button>}
           description="Drayver qabul qilgani qog'oz chiqqanini bildirmaydi; natijani printerdan tekshiring."
           title="Chop navbati"
         />
-        <FilterBar><div className="w-56"><FormField label="Navbat holati">{(props) => <Select {...props} value={printJobStatus} onChange={(event) => setPrintJobStatus(event.target.value)}><option value="">Barcha holatlar</option><option value="PENDING">Navbatda</option><option value="PROCESSING">Printerda</option><option value="SUBMITTED">Drayver qabul qildi</option><option value="PRINTED">Eski chop holati</option><option value="DEAD_LETTER">Xato bilan to'xtadi</option></Select>}</FormField></div></FilterBar>
-        {printJobsError ? <ErrorState message={printJobsError} onRetry={() => void reloadPrintJobs()} /> : <DataTable caption="Chop etish ishlari" columns={printJobColumns} emptyDescription="Yangi chek yaratilganda u shu yerda ko‘rinadi." emptyTitle="Chop navbati bo‘sh" getRowKey={(job) => job.id} isLoading={isPrintJobsLoading} rowActions={(job) => job.status === "DEAD_LETTER" || job.status === "PENDING" || (job.status === "PROCESSING" && Boolean(job.leaseExpiresAt) && new Date(job.leaseExpiresAt!).getTime() <= Date.now()) ? <RowAction icon="send" label={busyPrintJobId === job.id ? "Qayta yuborilmoqda" : `${job.receipt.receiptNumber} — qayta navbatga yuborish`} onClick={() => void retryPrintJob(job)} /> : null} rows={printJobs} />}
+        <FilterBar>
+          <div className="w-56 max-w-full">
+            <FormField label="Navbat holati">
+              {(props) => (
+                <Select
+                  {...props}
+                  disabled={printQueueBusy}
+                  value={printJobStatus}
+                  onChange={(event) => {
+                    setPrintSelection([]);
+                    setPrintJobStatus(event.target.value);
+                  }}
+                >
+                  <option value="">Bekor qilinganlardan tashqari</option>
+                  <option value="PENDING">Navbatda</option>
+                  <option value="PROCESSING">Printerda</option>
+                  <option value="SUBMITTED">Drayver qabul qildi</option>
+                  <option value="PRINTED">Eski chop holati</option>
+                  <option value="DEAD_LETTER">Xato bilan to&apos;xtadi</option>
+                  <option value="CANCELLED">Bekor qilingan (tarix)</option>
+                </Select>
+              )}
+            </FormField>
+          </div>
+        </FilterBar>
+        {canMarkPrinted && !printJobsError && selectedPrintIds.length ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-mz-border px-3 py-2">
+            <span aria-live="polite" className="text-sm text-mz-text-muted">{selectedPrintIds.length} ta chop ishi tanlandi</span>
+            <Button
+              disabled={printQueueBusy || isPrintJobsLoading}
+              onClick={() => setConfirmRemovePrintIds(selectedPrintIds)}
+              size="sm"
+              variant="ghost"
+            >
+              Navbatdan olib tashlash
+            </Button>
+            <Button disabled={printQueueBusy} onClick={() => setPrintSelection([])} size="sm" variant="ghost">Tanlovni tozalash</Button>
+          </div>
+        ) : null}
+        {printJobsError ? <ErrorState message={printJobsError} onRetry={() => void reloadPrintJobs()} /> : (
+          <DataTable
+            caption="Chop etish ishlari"
+            columns={printJobColumns}
+            emptyDescription="Yangi chek yaratilganda u shu yerda ko‘rinadi."
+            emptyTitle="Chop navbati bo‘sh"
+            getRowKey={(job) => job.id}
+            isLoading={isPrintJobsLoading}
+            selectable={canMarkPrinted && visibleRemovableIds.size > 0}
+            selectedKeys={selectedPrintIds}
+            onSelectionChange={(ids) => { if (!printQueueBusy && !isPrintJobsLoading) setPrintSelection(ids); }}
+            selectionDisabled={(job) => printQueueBusy || !canRemovePrintJob(job)}
+            selectionLabel="Chop ishini tanlash"
+            {...(canMarkPrinted ? { rowActions: (job: PrintJob) => (
+              !printQueueBusy && canRetryPrintJob(job) ? (
+                <RowAction icon="send" label={job.receipt.receiptNumber + " - qayta navbatga yuborish"} onClick={() => void retryPrintJob(job)} />
+              ) : null
+            ) } : {})}
+            rows={printJobs}
+          />
+        )}
       </Card>
+      <Modal
+        title="Chop navbatidan olib tashlash"
+        isOpen={confirmRemovePrintIds.length > 0}
+        dismissOnBackdrop={false}
+        onClose={() => { if (!isRemovingPrintJobs) setConfirmRemovePrintIds([]); }}
+        footer={
+          <>
+            <Button disabled={isRemovingPrintJobs} onClick={() => setConfirmRemovePrintIds([])} variant="ghost">Ortga</Button>
+            <Button
+              disabled={isPrintJobsLoading || !confirmRemovePrintIds.every((id) => visibleRemovableIds.has(id))}
+              isLoading={isRemovingPrintJobs}
+              onClick={() => void removeSelectedPrintJobs()}
+              variant="danger"
+            >
+              Navbatdan olib tashlash
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-mz-text">
+          {confirmRemovePrintIds.length} ta chop ishi bekor qilinadi. Cheklar va buyurtmalar o‘chirilmaydi.
+          {" "}Bekor qilingan ishlar tarixda qoladi. Bu amal printerga allaqachon yuborilgan ishni to‘xtatmaydi.
+        </p>
+      </Modal>
       <Card>
         <CardHeader
           actions={canMarkPrinted && receipts.every((receipt) => receipt.documentType === "KITCHEN") && selectedReceiptIds.length ? <Button onClick={() => void deleteSelectedReceipts()} size="sm" variant="danger">{selectedReceiptIds.length} ta o'chirish</Button> : undefined}
@@ -493,6 +608,7 @@ export function AdminReceiptsPage() {
                   <Select
                     {...props}
                     onChange={(event) => {
+                      setPrintSelection([]);
                       setBranchId(event.target.value);
                       setOffset(0);
                     }}
@@ -616,9 +732,16 @@ export function AdminReceiptsPage() {
               </ButtonLink>
             ) : null}
             {canMarkPrinted && detail ? (
-              <Button isLoading={isMarking} onClick={() => void reprintReceipt()} size="lg">
-                Qayta chop etish
-              </Button>
+              <ReceiptReprintPicker<ReceiptDetail>
+                buttonClass="flex min-h-11 items-center gap-2 rounded-mz-control bg-mz-primary px-3 text-sm font-semibold text-mz-primary-fg hover:bg-mz-primary-hover focus-visible:outline-2 focus-visible:outline-mz-focus"
+                key={detail.id}
+                label="Qayta chop etish"
+                onQueued={(queued) => {
+                  setDetail(queued);
+                  void Promise.all([load(), reloadPrintJobs()]);
+                }}
+                receiptId={detail.id}
+              />
             ) : null}
           </>
         }

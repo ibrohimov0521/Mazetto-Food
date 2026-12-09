@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Printer, RotateCcw } from "lucide-react";
+import { ReceiptReprintPicker } from "./receipt-reprint-picker";
+import { hasPermission } from "../../lib/auth";
 import { useAuth } from "../auth/auth-provider";
 import {
   StaffEmpty,
@@ -20,7 +22,9 @@ type Receipt = {
   total: string;
   printed: boolean;
   printedAt?: string | null;
+  reprintJobId?: string;
   printJobs?: {
+    id?: string;
     status: "PENDING" | "PROCESSING" | "PRINTED" | "SUBMITTED" | "DEAD_LETTER" | "CANCELLED";
     printedAt?: string | null;
     submittedAt?: string | null;
@@ -63,8 +67,8 @@ type Receipt = {
   };
 };
 
-function receiptOutputState(receipt: Receipt) {
-  const jobs = receipt.printJobs ?? [];
+function receiptOutputState(receipt: Receipt, reprintJobId: string | null) {
+  const jobs = (receipt.printJobs ?? []).filter((job) => reprintJobId === null || job.id === reprintJobId);
   if (jobs.some((job) => job.status === "PENDING" || job.status === "PROCESSING")) {
     return { label: "Printer navbatida", tone: "waiting", note: "Printer holati tekshirilmoqda." };
   }
@@ -77,21 +81,24 @@ function receiptOutputState(receipt: Receipt) {
   if (jobs.some((job) => job.status === "DEAD_LETTER")) {
     return { label: "Printerda xato", tone: "waiting", note: "Navbatdagi xatoni ko'rib, printer sozlamasini tekshiring." };
   }
-  if (receipt.printed) {
+  if (jobs.some((job) => job.status === "CANCELLED")) {
+    return { label: "Chop bekor qilingan", tone: "waiting", note: "" };
+  }
+  if (reprintJobId === null && receipt.printed) {
     return { label: "Qo'lda belgilangan", tone: "ready", note: "Bu tizimdagi belgi; qog'ozni ko'z bilan tekshiring." };
   }
   return { label: "Tasdiq yo'q", tone: "waiting", note: "" };
 }
 
 export function ReceiptPreview({ id, administrative = false }: { id: string; administrative?: boolean }) {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMarking, setIsMarking] = useState(false);
   const [printNotice, setPrintNotice] = useState<string | null>(null);
-  const [isWaitingForPrint, setIsWaitingForPrint] = useState(false);
-  const markLock = useRef(false);
+  const [waitingJobId, setWaitingJobId] = useState<string | null>(null);
+  const [latestReprintId, setLatestReprintId] = useState<string | null>(null);
+  const isWaitingForPrint = waitingJobId !== null;
 
   const describe = useCallback(
     (caught: unknown, fallback: string): string => {
@@ -129,7 +136,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
   }, [load]);
 
   useEffect(() => {
-    if (!isWaitingForPrint || !receipt || receipt.printed) return;
+    if (!waitingJobId) return;
     let active = true;
     let attempts = 0;
     let timer: number | undefined;
@@ -142,38 +149,29 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
         });
         if (!active) return;
         setReceipt(latest);
-        const jobs = latest.printJobs ?? [];
-        const hasActiveJobs = jobs.some((job) => job.status === "PENDING" || job.status === "PROCESSING");
-        if (latest.printed) {
-          setPrintNotice("Chop holati belgilandi. Qog'ozni printerdan tekshiring.");
-          setIsWaitingForPrint(false);
+        const status = latest.printJobs?.find((job) => job.id === waitingJobId)?.status;
+        if (status === "SUBMITTED" || status === "PRINTED") {
+          setPrintNotice("Printer drayveri chekni qabul qildi. Qog‘oz chiqqanini tekshiring.");
+          setWaitingJobId(null);
           return;
         }
-        if (!hasActiveJobs && jobs.some((job) => job.status === "SUBMITTED")) {
-          setPrintNotice("Printer drayveri chekni qabul qildi. Qog'oz chiqqanini tekshiring.");
-          setIsWaitingForPrint(false);
-          return;
-        }
-        if (!hasActiveJobs && jobs.some((job) => job.status === "PRINTED")) {
-          setPrintNotice("Eski printer holati olindi. Qog'oz chiqqanini printerdan tekshiring.");
-          setIsWaitingForPrint(false);
-          return;
-        }
-        if (!hasActiveJobs && jobs.some((job) => job.status === "DEAD_LETTER")) {
-          setPrintNotice("Printer ishini bajara olmadi. Navbatdagi xatoni va printerni tekshiring.");
-          setIsWaitingForPrint(false);
+        if (status === "DEAD_LETTER" || status === "CANCELLED") {
+          setPrintNotice(status === "CANCELLED"
+            ? "Qayta chop etish navbatdan bekor qilindi."
+            : "Printer ishni bajara olmadi. Printer navbatidagi xatoni tekshiring.");
+          setWaitingJobId(null);
           return;
         }
       } catch (caught) {
         if (caught instanceof SessionExpiredError) {
           setError(describe(caught, "Chek holati tekshirilmayapti."));
-          setIsWaitingForPrint(false);
+          setWaitingJobId(null);
           return;
         }
       }
       if (attempts >= 15) {
-        setPrintNotice("Chek printerga yuborilgani hozircha tasdiqlanmadi. Printer navbatini tekshiring.");
-        setIsWaitingForPrint(false);
+        setPrintNotice("Chek printerga yuborilgani hozircha tasdiqlanmadi. Printer navbati va Windows ilovasi yangilanganini tekshiring.");
+        setWaitingJobId(null);
         return;
       }
       timer = window.setTimeout(() => void poll(), 2000);
@@ -183,28 +181,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       active = false;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [describe, id, isWaitingForPrint, receipt?.printed]);
-  async function queueReprint() {
-    if (markLock.current) return;
-    markLock.current = true;
-    setIsMarking(true);
-    setError(null);
-    try {
-      const queued = await apiFetch<Receipt>("/receipts/" + id + "/reprint", {
-        method: "POST",
-        signal: AbortSignal.timeout(12000),
-      });
-      setReceipt(queued);
-      setIsWaitingForPrint(true);
-      setPrintNotice("Chek navbatga qabul qilindi; printer tasdig'i kutilmoqda.");
-    } catch (caught) {
-      setError(describe(caught, "Chek printer navbatiga yuborilmadi."));
-    } finally {
-      markLock.current = false;
-      setIsMarking(false);
-    }
-  }
-
+  }, [describe, id, waitingJobId]);
   function printInBrowser() {
     window.print();
   }
@@ -219,7 +196,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       : isRefund
         ? "TO'LOV QAYTARILDI"
       : "MIJOZ CHEKI";
-  const outputState = receipt ? receiptOutputState(receipt) : null;
+  const outputState = receipt ? receiptOutputState(receipt, latestReprintId) : null;
   const reason = isCancellation
     ? receipt?.content?.cancellationReason
     : isRefund
@@ -381,15 +358,21 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
               {outputState?.note ? <p className={styles.muted}>{outputState.note}</p> : null}
               {printNotice ? <p className={styles.note} role="status">{printNotice}</p> : null}
               <div className={styles.receiptActions}>
-                <button
-                  className={`${styles.primary} ${styles.full}`}
-                  disabled={isMarking || isWaitingForPrint}
-                  onClick={() => void queueReprint()}
-                  type="button"
-                >
-                  <Printer size={19} aria-hidden="true" />
-                  {isMarking ? "Navbatga yuborilmoqda..." : isWaitingForPrint ? "Printer javobi kutilmoqda..." : "Printerga yuborish"}
-                </button>
+                {hasPermission(user, "RECEIPT_PRINT") ? (
+                  <ReceiptReprintPicker<Receipt>
+                    buttonClass={`${styles.primary} ${styles.full}`}
+                    disabled={isWaitingForPrint}
+                    key={receipt.id}
+                    label={isWaitingForPrint ? "Printer javobi kutilmoqda…" : "Printerga yuborish"}
+                    onQueued={(queued) => {
+                      setReceipt(queued);
+                      setWaitingJobId(queued.reprintJobId ?? null);
+                      setLatestReprintId(queued.reprintJobId ?? null);
+                      setPrintNotice("");
+                    }}
+                    receiptId={receipt.id}
+                  />
+                ) : null}
                 <button className={styles.button + " " + styles.full} onClick={printInBrowser} type="button">
                   <Printer size={18} aria-hidden="true" />
                   Brauzerda chop etish

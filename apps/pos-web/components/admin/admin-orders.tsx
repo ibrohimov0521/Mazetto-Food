@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderAuditPanel } from "./operations-audit-panel";
 import { SearchInput } from "../ui/search-input";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1478,6 +1479,10 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
               />
             </CardBody>
           </Card>
+
+          {hasPermission(user, "ADMIN_ACCESS") && hasPermission(user, "ORDER_VIEW") ? (
+            <OrderAuditPanel id={order.id} revision={realtimeUpdatedAt?.getTime() ?? order.version} />
+          ) : null}
 
           {hasPermission(user, "ORDER_SEND_KITCHEN") ? (
             <Card>

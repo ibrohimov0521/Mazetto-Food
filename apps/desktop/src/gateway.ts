@@ -209,6 +209,12 @@ export class DesktopGateway {
     const method = (request.method ?? "GET").toUpperCase();
     const targetUrl = `${this.upstreamApiUrl}${url.pathname.slice("/api/v1".length)}${url.search}`;
     const isRealtimeCatchUp = url.pathname === "/api/v1/realtime/events";
+    const isPrivateHistory = url.pathname.startsWith("/api/v1/operations-history/");
+    if (isPrivateHistory) response.setHeader("Cache-Control", "private, no-store");
+    const privateHistoryUnavailable = () => this.sendJson(response, 503, {
+      success: false,
+      error: { code: "ONLINE_REQUIRED", message: "Audit tarixini ko‘rish uchun internet kerak." },
+    });
     const authorization = headerValue(request.headers.authorization);
     const authScope = DesktopStore.mutationScope(authorization);
     const cacheScope = DesktopStore.authScope(authorization);
@@ -263,6 +269,7 @@ export class DesktopGateway {
         this.markOffline(
           new Error("Upstream returned HTTP " + upstream.status),
         );
+        if (isPrivateHistory) return privateHistoryUnavailable();
         const cached =
           method === "GET" && !isRealtimeCatchUp
             ? this.store.getCachedResponse(cacheKey)
@@ -507,6 +514,7 @@ export class DesktopGateway {
       if (
         method === "GET" &&
         !isRealtimeCatchUp &&
+        !isPrivateHistory &&
         upstream.ok &&
         contentType.includes("application/json")
       ) {
@@ -523,6 +531,7 @@ export class DesktopGateway {
 
       const optimistic =
         method === "GET" &&
+        !isPrivateHistory &&
         upstream.ok &&
         contentType.includes("application/json")
           ? applyOptimisticProjection(
@@ -543,6 +552,7 @@ export class DesktopGateway {
       if (error !== KNOWN_OFFLINE_ERROR) {
         this.markOffline(error);
       }
+      if (isPrivateHistory) return privateHistoryUnavailable();
       const cached =
         method === "GET" && !isRealtimeCatchUp
           ? this.store.getCachedResponse(cacheKey)

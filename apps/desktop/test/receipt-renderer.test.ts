@@ -657,3 +657,24 @@ test("receipt item quantities use uppercase X, the exact separator and two extra
   assert.match(html, /<strong class="item-quantity">2X<\/strong> --- Lavash &amp; pishloq/);
   assert.match(html, /\.takeaway-label \{ font-size: 19px; font-weight: 700;/);
 });
+
+test("compact selected shift report fits thermal layout without empty groups or product details", () => {
+  const html = printableReceiptHtml({
+    documentType: "SHIFT_REPORT",
+    content: {
+      reportFormat: "COMPACT_ORDERS",
+      shift: { shiftNumber: 89, openedAt: "2026-12-09T14:30:00Z" },
+      orders: [{
+        id: "pending", orderNumber: "P-5", status: "PREPARING", total: "19000",
+        items: [{ productName: "Should not appear", quantity: "2" }],
+      }],
+    },
+  }, { paperFormat: "ROLL", paperWidthMm: 58 });
+
+  assert.match(html, /width:52mm/);
+  assert.match(html, /Smena #89 buyurtmalari/);
+  assert.match(html, /Ochiq smena: yakuniy hisobot emas/);
+  assert.match(html, /Jarayonda: 1/);
+  assert.match(html, /#P-5/);
+  assert.doesNotMatch(html, /Should not appear|Buyurtma \/ tarkibi|Topshirilgan \/ yakunlangan: 0/);
+});

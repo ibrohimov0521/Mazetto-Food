@@ -64,6 +64,7 @@ type PrintJob = {
   } | null;
 };
 const ALLOW_LOCAL_REPRINT_KEY = "__bestteamAllowLocalReprint";
+const REPRINT_TARGET_KEY = "__bestteamReprintTarget";
 
 export type PrintableReceipt = {
   receiptNumber?: string;
@@ -340,6 +341,7 @@ export class DesktopPrintWorker {
               "/receipts/print-jobs/claim",
               {
                 method: "POST",
+                headers: { "x-mazetto-targeted-reprint": "1" },
                 body: JSON.stringify({ agentId: this.agentId, ...body }),
               },
             );
@@ -420,7 +422,11 @@ export class DesktopPrintWorker {
         (await this.request<PrintableReceipt>(
           `/receipts/${encodeURIComponent(job.receiptId)}`,
         ));
-      const route = receiptRoute(receipt);
+      const target = job.payload?.[REPRINT_TARGET_KEY];
+      if ((target === "KITCHEN" || target === "RECEIPT") && !job.printer) {
+        throw new Error("Qayta chop etish uchun tanlangan printer endi mavjud emas");
+      }
+      const route = target === "KITCHEN" || target === "RECEIPT" ? target : receiptRoute(receipt);
 
       const metadata = job.printer?.metadata ?? {};
       const host =
@@ -1249,7 +1255,7 @@ function printableReceiptFromJob(job: PrintJob): PrintableReceipt | null {
   if (!documentType) return null;
   const content = Object.fromEntries(
     Object.entries(job.payload).filter(
-      ([key]) => key !== ALLOW_LOCAL_REPRINT_KEY,
+      ([key]) => key !== ALLOW_LOCAL_REPRINT_KEY && key !== REPRINT_TARGET_KEY,
     ),
   );
   return {

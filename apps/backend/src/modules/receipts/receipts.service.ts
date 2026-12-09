@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { resolveBranchScope } from "../../common/auth/access-scope";
 import {
@@ -13,6 +13,10 @@ import type { ListPrintJobsDto } from "./dto/print-job.dto";
 import {
   lockReceiptPrintQueue,
   queuePrintJobsForReceipt,
+  queueTargetedReprint,
+  REPRINT_JOB_PREFIX,
+  REPRINT_TARGET_KEY,
+  type ReceiptReprintTarget,
 } from "./receipt-writer";
 import { writeAuditLog } from "../audit/audit-write";
 
@@ -115,9 +119,13 @@ export class ReceiptsService {
       where: {
         branch: { tenantId },
         ...(branchId ? { branchId } : {}),
-        ...(query.status ? { status: query.status } : {}),
+        ...(query.status
+          ? { status: query.status }
+          : query.excludeCancelled === "1" ? { status: { not: "CANCELLED" } } : {}),
       },
-      orderBy: [{ status: "asc" }, { nextAttemptAt: "asc" }, { createdAt: "asc" }],
+      orderBy: query.status === "CANCELLED"
+        ? [{ updatedAt: "desc" }, { id: "desc" }]
+        : [{ status: "asc" }, { nextAttemptAt: "asc" }, { createdAt: "asc" }],
       take: query.limit,
       select: {
         id: true,
@@ -130,11 +138,56 @@ export class ReceiptsService {
         printedAt: true,
         submittedAt: true,
         createdAt: true,
+        updatedAt: true,
         branch: { select: { id: true, name: true, code: true } },
         receipt: { select: { id: true, receiptNumber: true, total: true, content: true, order: { select: { orderNumber: true, displayOrderNumber: true } } } },
         printer: { select: { id: true, name: true, type: true, metadata: true } },
         attempts: { orderBy: { startedAt: "desc" }, take: 1, select: { agentId: true, outcome: true, startedAt: true, completedAt: true } },
       },
+    });
+  }
+
+  async cancelPrintJobs(ids: string[], user: AuthenticatedUser) {
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 ||
+        ids.some((id) => typeof id !== "string" || !id.trim() || id.length > 128) ||
+        new Set(ids).size !== ids.length) {
+      throw new BadRequestException("1 dan 100 tagacha turli chop ishini tanlang.");
+    }
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const scope = { branch: { tenantId }, ...(branchId ? { branchId } : {}) };
+
+    return this.prisma.$transaction(async (tx) => {
+      const jobs = await tx.printJob.findMany({
+        where: { ...scope, id: { in: ids } },
+        select: { id: true, status: true, branchId: true, receiptId: true, updatedAt: true },
+      });
+      if (jobs.length !== ids.length) throw new NotFoundException("Tanlangan chop ishlaridan biri topilmadi.");
+      if (jobs.some((job) => job.status !== "PENDING" && job.status !== "DEAD_LETTER")) {
+        throw new ConflictException("Faqat navbatdagi yoki xato bilan to‘xtagan ishlarni olib tashlash mumkin.");
+      }
+
+      // Compare-and-set lets the printer claim win if it changes any selected job first.
+      // The transaction rolls back all changes on a conflict, including any partial update.
+      const cancelled = await tx.printJob.updateMany({
+        where: {
+          ...scope,
+          OR: jobs.map(({ id, status, updatedAt }) => ({ id, status, updatedAt })),
+        },
+        data: { status: "CANCELLED", leaseToken: null, leaseExpiresAt: null },
+      });
+      if (cancelled.count !== ids.length) {
+        throw new ConflictException("Chop navbati o‘zgardi. Ro‘yxatni yangilang va qayta tanlang.");
+      }
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "PRINT_JOBS_CANCELLED",
+        entity: "PrintJob",
+        metadata: {
+          jobs: jobs.map(({ id, status, branchId, receiptId }) => ({ id, previousStatus: status, branchId, receiptId })),
+        },
+      });
+      return { count: cancelled.count, ids };
     });
   }
 
@@ -232,6 +285,7 @@ export class ReceiptsService {
           orderBy: { createdAt: "desc" },
           take: 10,
           select: {
+            id: true,
             status: true,
             printedAt: true,
             submittedAt: true,
@@ -292,7 +346,7 @@ export class ReceiptsService {
   }
 
 
-  async reprintReceipt(id: string, user: AuthenticatedUser) {
+  async reprintReceipt(id: string, user: AuthenticatedUser, target?: ReceiptReprintTarget, key?: string) {
     const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
     const scope = { branch: { tenantId }, ...(branchId ? { branchId } : {}) };
     const receipt = await this.prisma.receipt.findFirst({
@@ -300,16 +354,47 @@ export class ReceiptsService {
       select: { id: true, branchId: true, content: true },
     });
     if (!receipt) throw new NotFoundException("Receipt not found");
-    await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.receipt.updateMany({
-        where: { id: receipt.id, branchId: receipt.branchId, ...scope },
-        data: { printed: false, printedAt: null },
+    if (target === undefined) {
+      // Released clients previously sent no body. Their normal route remains unchanged.
+      await this.prisma.$transaction(async (tx) => {
+        await lockReceiptPrintQueue(tx, receipt.id);
+        const updated = await tx.receipt.updateMany({
+          where: { id: receipt.id, ...scope, branchId: receipt.branchId },
+          data: { printed: false, printedAt: null },
+        });
+        if (updated.count !== 1) throw new NotFoundException("Receipt not found");
+        await queuePrintJobsForReceipt(tx, receipt, { allowLocalReprint: true });
       });
-      if (updated.count !== 1) throw new NotFoundException("Receipt not found");
-      await queuePrintJobsForReceipt(tx, receipt, { allowLocalReprint: true });
+      return this.getReceipt(id, user);
+    }
+    if (!key || (target !== "KITCHEN" && target !== "RECEIPT")) throw new BadRequestException("Qayta chop etish printerini tanlang.");
+    const jobId = REPRINT_JOB_PREFIX + createHash("sha256")
+      .update(JSON.stringify([tenantId, receipt.id, user.id, key])).digest("hex");
+    await this.prisma.$transaction(async (tx) => {
+      await lockReceiptPrintQueue(tx, receipt.id);
+      const existing = await tx.printJob.findUnique({ where: { id: jobId }, select: { payload: true } });
+      if (existing) {
+        if (!isObject(existing.payload) || existing.payload[REPRINT_TARGET_KEY] !== target) {
+          throw new ConflictException("Bu qayta chop etish so‘rovi boshqa printerga yuborilgan.");
+        }
+        return;
+      }
+      const active = await tx.printJob.findFirst({
+        where: { receiptId: receipt.id, status: { in: ["PENDING", "PROCESSING"] } },
+        select: { id: true },
+      });
+      if (active) throw new ConflictException("Bu chek printer navbatida. Dublikat chiqmasligi uchun avval shu ish natijasini tekshiring.");
+      // A copy has its own queue state; never erase the original receipt's print history.
+      const scopedReceipt = await tx.receipt.findFirst({
+        where: { id: receipt.id, ...scope, branchId: receipt.branchId },
+        select: { id: true, branchId: true, content: true },
+      });
+      if (!scopedReceipt) throw new NotFoundException("Receipt not found");
+      await queueTargetedReprint(tx, scopedReceipt, target, jobId);
     });
-    return this.getReceipt(id, user);
+    return { ...await this.getReceipt(id, user), reprintJobId: jobId };
   }
+
   async claimPrintJob(
     branchId: string | undefined,
     agentId: string,
@@ -318,6 +403,7 @@ export class ReceiptsService {
     acceptUnassigned = false,
     unassignedRoutes?: string[],
     deviceId?: string,
+    targetedReprint = false,
   ) {
     const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const device = deviceId?.trim()
@@ -348,6 +434,7 @@ export class ReceiptsService {
     if (acceptUnassigned && (!unassignedRoutes || unassignedRoutes.length > 0)) {
       targetFilters.push({
         printerId: null,
+        NOT: { id: { startsWith: REPRINT_JOB_PREFIX } },
         ...(unassignedRoutes
           ? {
               OR: unassignedRoutes.map((route) => ({
@@ -368,6 +455,7 @@ export class ReceiptsService {
         branchId: scopedBranchId,
         branch: { tenantId },
         AND: [
+          ...(targetedReprint ? [] : [{ NOT: { id: { startsWith: REPRINT_JOB_PREFIX } } }]),
           { OR: targetFilters },
           {
             OR: [
@@ -656,10 +744,12 @@ export class ReceiptsService {
       if (retried.count !== 1) {
         throw new BadRequestException("Print job state changed; refresh and retry");
       }
-      await tx.receipt.update({
-        where: { id: job.receiptId },
-        data: { printed: false, printedAt: null },
-      });
+      if (!id.startsWith(REPRINT_JOB_PREFIX)) {
+        await tx.receipt.update({
+          where: { id: job.receiptId },
+          data: { printed: false, printedAt: null },
+        });
+      }
       await writeAuditLog(tx, {
         tenantId,
         userId: user.id,

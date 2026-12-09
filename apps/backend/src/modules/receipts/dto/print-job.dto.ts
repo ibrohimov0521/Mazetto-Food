@@ -1,4 +1,4 @@
-import { ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
 import { Type } from "class-transformer";
 
 export class ClaimPrintJobDto {
@@ -41,6 +41,17 @@ export class FailPrintJobDto extends CompletePrintJobDto {
   @IsIn(["FAILED", "AMBIGUOUS"])
   outcome?: "FAILED" | "AMBIGUOUS";
 }
+export class CancelPrintJobsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(128, { each: true })
+  ids!: string[];
+}
+
 const printJobStatuses = ["PENDING", "PROCESSING", "PRINTED", "SUBMITTED", "DEAD_LETTER", "CANCELLED"] as const;
 
 export class ListPrintJobsDto {
@@ -51,6 +62,10 @@ export class ListPrintJobsDto {
   @IsOptional()
   @IsIn(printJobStatuses)
   status?: (typeof printJobStatuses)[number];
+
+  @IsOptional()
+  @IsIn(["1"])
+  excludeCancelled?: "1";
 
   @IsOptional()
   @Type(() => Number)

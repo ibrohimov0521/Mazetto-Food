@@ -1,0 +1,92 @@
+.section {
+  container: cash-handover / inline-size;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.heading > svg {
+  flex: none;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.field {
+  min-inline-size: 0;
+  gap: 4px;
+}
+
+.form .control {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 44px;
+  min-block-size: 44px;
+  font-size: 1rem;
+}
+
+.section .form [data-mz-staff-select].control {
+  min-block-size: 44px;
+  font-size: 1rem;
+}
+
+.actions {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.actions .control {
+  padding-inline: 7px;
+  font-size: 0.875rem;
+}
+
+.actions .control svg,
+.status svg {
+  flex: none;
+}
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--mz-night-bad, #a52230);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.status svg {
+  margin-block-start: 2px;
+}
+
+@container cash-handover (max-width: 335px) {
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container cash-handover (min-width: 640px) {
+  .form {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(250px, auto);
+  }
+
+  .actions {
+    grid-column: auto;
+  }
+}

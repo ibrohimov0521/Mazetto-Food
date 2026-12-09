@@ -2471,3 +2471,50 @@ test("incomplete local receipts are rejected before printing", async () => {
   assert.equal(printCalls, 0);
   assert.match(failures[0] ?? "", /Chek mazmuni to'liq emas/);
 });
+
+test("targeted reprint sends the original content to exactly the selected Windows queue", async () => {
+  for (const target of ["KITCHEN", "RECEIPT"] as const) {
+    const devices = [
+      { name: "Kitchen Test", displayName: "Kitchen Test", roles: ["KITCHEN"] },
+      { name: "Cashier Test", displayName: "Cashier Test", roles: ["RECEIPT"] },
+    ];
+    const expected = devices.find((printer) => printer.roles.includes(target))!.name;
+    const prints: string[] = [];
+    let claimed = false;
+    const worker = new DesktopPrintWorker({
+      apiUrl: "https://api.example.test/api/v1",
+      printerHost: null,
+      agentId: "desktop-device-1",
+      deviceId: "device-1",
+      systemPrinters: devices,
+      printSystem: async (device, printed) => {
+        prints.push(device);
+        assert.equal(printed.content?.documentType, "RECEIPT");
+        assert.equal(printed.content?.__bestteamReprintTarget, undefined);
+      },
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/printers")) return jsonResponse([]);
+        if (url.endsWith("/print-jobs/claim")) {
+          assert.equal(new Headers(init?.headers).get("x-mazetto-targeted-reprint"), "1");
+          if (claimed) return jsonResponse(null);
+          claimed = true;
+          return jsonResponse({
+            id: "reprint-fixture", receiptId: "receipt-a", leaseToken: "lease-a",
+            payload: {
+              documentType: "RECEIPT", orderNumber: "M-1",
+              items: [{ name: "Lavash", quantity: "1", total: "36000" }],
+              __bestteamAllowLocalReprint: true, __bestteamReprintTarget: target,
+            },
+            receipt: { orderId: "order-a" }, printer: { name: expected, metadata: {} },
+          });
+        }
+        if (url.endsWith("/dispatching") || url.endsWith("/complete")) return jsonResponse({});
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    });
+    worker.setAuthorization("Bearer test-token");
+    await worker.tick();
+    assert.deepEqual(prints, [expected]);
+  }
+});

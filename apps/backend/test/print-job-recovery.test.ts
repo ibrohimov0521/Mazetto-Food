@@ -33,9 +33,16 @@ test("kitchen-only agent leaves receipt jobs for another printer", async () => {
   );
 
   assert.equal(job, null);
-  assert.deepEqual((where?.AND as { OR: unknown[] }[])[0]?.OR, [
-    { printerId: null, OR: [{ receipt: { documentType: "KITCHEN" } }] },
-  ]);
+  const conditions = where?.AND as { NOT?: unknown; OR?: unknown[] }[];
+  const explicitReprintExclusion = { id: { startsWith: "reprint-" } };
+  assert.deepEqual(conditions.find((clause) => clause.NOT)?.NOT, explicitReprintExclusion);
+  assert.deepEqual(conditions.find((clause) => clause.OR?.some((entry) =>
+    typeof entry === "object" && entry !== null && "printerId" in entry,
+  ))?.OR, [{
+    printerId: null,
+    NOT: explicitReprintExclusion,
+    OR: [{ receipt: { documentType: "KITCHEN" } }],
+  }]);
 });
 
 test("server printer dispatch marker requires the current active lease", async () => {

@@ -1,4 +1,4 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
 import { OrderType, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { kitchenRoutedItems } from "../menu/product-printer-routing";
@@ -73,6 +73,10 @@ export async function allocateReceiptNumber(
   throw new BadRequestException("Unable to allocate a receipt number");
 }
 
+export type ReceiptReprintTarget = "KITCHEN" | "RECEIPT";
+export const REPRINT_JOB_PREFIX = "reprint-";
+export const REPRINT_TARGET_KEY = "__bestteamReprintTarget";
+
 function routeMatches(
   printer: { type: string; metadata: Prisma.JsonValue | null },
   route: ReceiptPrintRoute,
@@ -114,10 +118,7 @@ export async function queuePrintJobsForReceipt(
   await lockReceiptPrintQueue(tx, receipt.id);
   const route = receiptPrintRoute(receipt.content);
   const payload = options.allowLocalReprint
-    ? {
-        ...jsonObject(receipt.content),
-        __bestteamAllowLocalReprint: true,
-      }
+    ? { ...jsonObject(receipt.content), __bestteamAllowLocalReprint: true } as Prisma.InputJsonObject
     : (receipt.content ?? {});
   const printers = await tx.printer.findMany({
     where: { branchId: receipt.branchId, isActive: true },
@@ -161,6 +162,47 @@ export async function queuePrintJobsForReceipt(
       printerId: printer.id,
       payload,
     })),
+  });
+}
+
+/**
+ * Manual reprints never fan out or fall back to an unassigned queue.
+ * The caller holds the receipt queue lock, and marks its state in the same transaction.
+ */
+export async function queueTargetedReprint(
+  tx: TransactionClient,
+  receipt: { id: string; branchId: string; content: Prisma.JsonValue | null },
+  target: ReceiptReprintTarget,
+  jobId: string,
+): Promise<void> {
+  if (!durablePrintJobsEnabled()) throw new ConflictException("Printer navbati hozir o‘chiq.");
+  const printerLabel = target === "KITCHEN" ? "oshxona printeri" : "kassa printeri";
+  const where = { branchId: receipt.branchId, isActive: true };
+  const select = { id: true, type: true, metadata: true } as const;
+  const printers = (await tx.printer.findMany({ where, select })).filter(printer => routeMatches(printer, target));
+  if (printers.length !== 1) {
+    throw new ConflictException(printers.length === 0
+      ? `Filial uchun faol ${printerLabel} topilmadi.`
+      : `Filialda bir nechta ${printerLabel} bor. Sozlamadan ushbu yo‘nalish uchun bitta printerni belgilang.`);
+  }
+  const printer = printers[0]!;
+  await lockPrinterPrintQueue(tx, printer.id);
+  const current = (await tx.printer.findMany({ where, select })).filter(entry => routeMatches(entry, target));
+  if (current.length !== 1 || current[0]?.id !== printer.id) {
+    throw new ConflictException("Printer sozlamasi o‘zgardi. Qayta urinib ko‘ring.");
+  }
+  await tx.printJob.create({
+    data: {
+      id: jobId,
+      branchId: receipt.branchId,
+      receiptId: receipt.id,
+      printerId: printer.id,
+      payload: {
+        ...jsonObject(receipt.content),
+        __bestteamAllowLocalReprint: true,
+        [REPRINT_TARGET_KEY]: target,
+      } as Prisma.InputJsonObject,
+    },
   });
 }
 
