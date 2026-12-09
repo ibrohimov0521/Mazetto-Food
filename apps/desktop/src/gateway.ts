@@ -133,8 +133,12 @@ export class DesktopGateway {
       this.probeRetryTimer = null;
     }
     if (server) {
-      server.close();
-      await once(server, "close");
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error && (error as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") reject(error);
+          else resolve();
+        });
+      });
     }
 
     while (this.backgroundTasks.size > 0) {

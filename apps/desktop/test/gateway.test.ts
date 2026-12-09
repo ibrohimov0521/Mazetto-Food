@@ -47,6 +47,29 @@ function cachePosCatalog(
   });
 }
 
+test("gateway shuts down cleanly when its address is already in use", { timeout: 5_000 }, async () => {
+  const store = new DesktopStore(":memory:");
+  const occupied = createServer();
+  await new Promise<void>((resolve) => occupied.listen(0, "127.0.0.1", resolve));
+  const address = occupied.address();
+  assert.ok(address && typeof address !== "string");
+  const gateway = new DesktopGateway({
+    host: "127.0.0.1",
+    port: address.port,
+    upstreamApiUrl: "http://127.0.0.1:1/api/v1",
+    store,
+  });
+
+  try {
+    await assert.rejects(gateway.start(), { code: "EADDRINUSE" });
+    await gateway.stop();
+    assert.ok(occupied.listening, "A failed startup must not stop the existing listener");
+  } finally {
+    await new Promise<void>((resolve) => occupied.close(() => resolve()));
+    store.close();
+  }
+});
+
 test("gateway serves the last successful JSON snapshot when upstream is offline", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mazetto-gateway-"));
   const store = new DesktopStore(join(directory, "test.sqlite"));

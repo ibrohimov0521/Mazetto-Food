@@ -1694,7 +1694,7 @@
   padding: 8px 9px 9px;
   background: linear-gradient(180deg, var(--mz-night-surface, #ffffff) 0%, var(--mz-night-subtle, #f4faf6) 100%);
 }
-.productInfo h2 {
+.productInfo :is(h2, h3) {
   min-height: 0;
   font-size: 13px;
   line-height: 1.25;
@@ -4158,4 +4158,28 @@
   .shell[data-mz-staff-controls] .payPrimary {
     min-block-size: 3rem;
   }
+}
+
+.posCategoryHeading {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding-block-end: 5px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.posCategoryHeading:first-child { margin-top: 0; }
+
+@media (min-width: 768px) and (max-height: 760px) {
+  .posBody { grid-template-columns: minmax(0, 1fr) clamp(240px, 29vw, 320px); }
+  .posBody .catalog { padding: 8px 10px; }
+  .posBody .catalogBar { margin-bottom: 6px; }
+  .posBody .categoryNav { padding-bottom: 6px; }
+  .posBody .productImage { aspect-ratio: 2 / 1; max-height: 96px; }
+}
+/* Below the sidebar's grid breakpoint, its block parent does not stretch the terminal. */
+@media (min-width: 768px) {
+  .terminal .staffMain { height: 100%; }
+  .posBody { grid-template-rows: minmax(0, 1fr); }
 }

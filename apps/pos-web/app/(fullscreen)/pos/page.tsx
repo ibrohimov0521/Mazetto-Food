@@ -3,7 +3,7 @@
 import { SearchInput } from "../../../components/ui/search-input";
 
 import { StaffSelect } from "../../../components/staff/staff-select";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
 import {
@@ -35,6 +35,7 @@ import {
   getApiFreshnessScope,
   isApiResponseCached,
 } from "../../../lib/offline-freshness.mjs";
+import { groupCashierProducts } from "../../../lib/pos-catalog-groups";
 import { sanitizeCashInput } from "../../../lib/cash-entry.mjs";
 import {
   canSubmitPosCheckout,
@@ -366,6 +367,16 @@ function PosTerminal() {
         (!normalized || product.name.toLowerCase().includes(normalized)),
     );
   }, [activeMiniCategoryId, categoryId, catalog, query]);
+  const productGroups = useMemo(
+    () => categoryId === "ALL"
+      ? groupCashierProducts(catalog?.categories ?? [], filteredProducts)
+      : [{ id: categoryId, name: null, products: filteredProducts }],
+    [catalog, categoryId, filteredProducts],
+  );
+  const productGrid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (productGrid.current) productGrid.current.scrollTop = 0;
+  }, [categoryId, activeMiniCategoryId, query]);
   const total = cart.reduce((sum, line) => sum + lineTotal(line), 0);
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const received = Number(cashReceived || 0);
@@ -949,67 +960,72 @@ function PosTerminal() {
               </nav>
             ) : null}
             {filteredProducts.length ? (
-              <div className={styles.productGrid}>
-                {filteredProducts.map((product, index) => {
-                  const lines = cartByProduct.get(product.id);
-                  const firstLine = lines?.[0];
-                  const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
-                  return (
-                    <div className={styles.posProductTile} key={product.id}>
-                      <button
-                        className={styles.product}
-                        onClick={() => addProduct(product)}
-                        disabled={isSubmitting}
-                        aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
-                        type="button"
-                      >
-                        <div className={styles.productImage}>
-                          <CatalogProductImage src={product.imageUrl} eager={index < 4} />
-                        </div>
-                        <div className={styles.productInfo}>
-                          <h2>{product.name}</h2>
-                          <p>{money(basePrice(product))}</p>
-                        </div>
-                      </button>
-                      <div className={styles.posProductOverlay}>
-                        <div className={styles.posProductStepper} role="group" aria-label={`${product.name}: savat miqdori`}>
-                          {firstLine ? (
-                            <>
-                              <button
-                                aria-label={`${product.name}: savatdan bittani ayirish`}
-                                disabled={isSubmitting}
-                                type="button"
-                                onClick={(event) => {
-                                  if (submissionLock.current) return;
-                                  if (lines?.length === 1) {
-                                    if (quantity === 1 && event.currentTarget === document.activeElement) {
-                                      event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
-                                    }
-                                    changeQuantity(firstLine.key, -1);
-                                  } else {
-                                    setRemoveFromProductId(product.id);
-                                  }
-                                }}
-                              >
-                                <Minus aria-hidden="true" size={16} />
-                              </button>
-                              <output className={styles.posProductCount} aria-label="Savatdagi son">{quantity}</output>
-                            </>
-                          ) : null}
-                          <button
-                            aria-label={`${product.name}: savatga bittani qo'shish`}
-                            data-pos-increase=""
-                            disabled={isSubmitting}
-                            onClick={() => addProduct(product)}
-                            type="button"
-                          >
-                            <Plus aria-hidden="true" size={17} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className={styles.productGrid} ref={productGrid}>
+                {productGroups.map((group, groupIndex) => (
+                  <Fragment key={group.id === null ? "other" : `category-${group.id}`}>
+                    {group.name ? <h2 className={styles.posCategoryHeading}>{group.name}</h2> : null}
+                    {group.products.map((product, index) => {
+                        const lines = cartByProduct.get(product.id);
+                        const firstLine = lines?.[0];
+                        const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
+                        return (
+                          <div className={styles.posProductTile} key={product.id}>
+                            <button
+                              className={styles.product}
+                              onClick={() => addProduct(product)}
+                              disabled={isSubmitting}
+                              aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
+                              type="button"
+                            >
+                              <div className={styles.productImage}>
+                                <CatalogProductImage src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
+                              </div>
+                              <div className={styles.productInfo}>
+                                <h3>{product.name}</h3>
+                                <p>{money(basePrice(product))}</p>
+                              </div>
+                            </button>
+                            <div className={styles.posProductOverlay}>
+                              <div className={styles.posProductStepper} role="group" aria-label={`${product.name}: savat miqdori`}>
+                                {firstLine ? (
+                                  <>
+                                    <button
+                                      aria-label={`${product.name}: savatdan bittani ayirish`}
+                                      disabled={isSubmitting}
+                                      type="button"
+                                      onClick={(event) => {
+                                        if (submissionLock.current) return;
+                                        if (lines?.length === 1) {
+                                          if (quantity === 1 && event.currentTarget === document.activeElement) {
+                                            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
+                                          }
+                                          changeQuantity(firstLine.key, -1);
+                                        } else {
+                                          setRemoveFromProductId(product.id);
+                                        }
+                                      }}
+                                    >
+                                      <Minus aria-hidden="true" size={16} />
+                                    </button>
+                                    <output className={styles.posProductCount} aria-label="Savatdagi son">{quantity}</output>
+                                  </>
+                                ) : null}
+                                <button
+                                  aria-label={`${product.name}: savatga bittani qo'shish`}
+                                  data-pos-increase=""
+                                  disabled={isSubmitting}
+                                  onClick={() => addProduct(product)}
+                                  type="button"
+                                >
+                                  <Plus aria-hidden="true" size={17} />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                    })}
+                  </Fragment>
+                ))}
               </div>
             ) : (
               <StaffEmpty title="Mahsulot topilmadi">
