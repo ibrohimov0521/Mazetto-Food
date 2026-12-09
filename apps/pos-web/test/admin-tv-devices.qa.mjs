@@ -64,6 +64,18 @@ try {
       const page = await context.newPage();
       const noOverflow = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await page.goto(new URL("/admin/devices", base).href);
+      await page.getByRole("heading", { name: "Qurilmalar", exact: true }).waitFor();
+      assert.equal(await page.getByRole("heading", { name: "Mazetto TV" }).count(), 0);
+      if (width < 768) await page.getByRole("button", { name: "Menyuni ochish" }).click();
+      const sidebar = page.locator("#admin-sidebar");
+      const desktopLink = sidebar.getByRole("link", { name: "Desktop qurilmalar", exact: true });
+      const tvLink = sidebar.getByRole("link", { name: "Televizorlar", exact: true });
+      assert.equal(await desktopLink.getAttribute("aria-current"), "page");
+      assert.equal(await tvLink.getAttribute("href"), "/admin/tv-devices");
+      await tvLink.click();
+      await page.waitForURL("**/admin/tv-devices");
+      await page.getByRole("heading", { name: "Televizorlar", exact: true }).waitFor();
+      if (width >= 768) assert.equal(await tvLink.getAttribute("aria-current"), "page");
       await page.getByRole("heading", { name: "Mazetto TV" }).waitFor();
       await page.getByText("Hali televizor ulanmagan.").waitFor();
       if (process.env.MAZETTO_TV_QA_APK_HREF) {

@@ -294,6 +294,13 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
       },
       {
+        label: "Televizorlar",
+        icon: "monitor",
+        href: "/admin/tv-devices",
+        permission: "DEVICE_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
+      },
+      {
         label: "Printerlar",
         icon: "printer",
         href: "/admin/printers",
