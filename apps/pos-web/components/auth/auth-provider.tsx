@@ -15,7 +15,6 @@ import {
   getStaffLoginApiBaseUrl,
   getStaffSessionApiBaseUrl,
   getPrimaryRedirect,
-  isKitchenTvAccount,
   type AuthSession,
   type AuthUser,
 } from "../../lib/auth";
@@ -135,12 +134,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refreshToken = session?.tokens.refreshToken;
 
     if (session) {
-      await fetch(`${getStaffSessionApiBaseUrl(session)}/auth/logout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-        credentials: "include",
-      }).catch(() => undefined);
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 4000);
+      try {
+        await fetch(`${getStaffSessionApiBaseUrl(session)}/auth/logout`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+          credentials: "include",
+          signal: controller.signal,
+        });
+      } catch {
+        // Clear the local session even if the server cannot be reached.
+      } finally {
+        window.clearTimeout(timeout);
+      }
     }
 
     // Sessiyani tozalash login'ga yo'naltirishni ham ishga tushiradi (yuqoridagi subscribe).
@@ -163,7 +171,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 async function getLoginRedirect(session: AuthSession): Promise<string> {
   const fallbackRedirect = getPrimaryRedirect(session.user);
-  if (isKitchenTvAccount(session.user)) return fallbackRedirect;
 
   if (
     typeof window !== "undefined" &&

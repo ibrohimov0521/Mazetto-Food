@@ -69,7 +69,10 @@ test("each feature can be disabled without changing unrelated features", async (
     const desired = new Set(allCodes);
     desired.delete(code);
     if (code === "CUSTOMER_WEB") desired.delete("WEB_ORDERS");
-    if (code === "KITCHEN_DISPLAY") desired.delete("TV_DISPLAY");
+    if (code === "KITCHEN_DISPLAY") {
+      desired.delete("TV_DISPLAY");
+      desired.delete("TV_DEVICE_DISPLAY");
+    }
     const result = await service.replace(
       "tenant-a",
       [...desired],

@@ -37,7 +37,7 @@ try {
     await context.route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
       if (path.startsWith("/kitchen/")) assert.equal(route.request().method(), "GET", "overview does not write to kitchen");
-      const data = path === "/kitchen/orders" ? queue : path === "/kitchen/tv-display" ? { enabled: false } : [];
+      const data = path === "/kitchen/orders" ? queue : [];
       await route.fulfill({ json: { success: true, data } });
     });
     const page = await context.newPage();

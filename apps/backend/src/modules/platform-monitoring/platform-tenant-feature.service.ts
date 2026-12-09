@@ -31,7 +31,7 @@ export class PlatformTenantFeatureService {
     if (enabled.has("WEB_ORDERS") && !enabled.has("CUSTOMER_WEB")) {
       throw new BadRequestException("Saytdan buyurtma uchun mijozlar sayti ham yoqilgan bo‘lishi kerak.");
     }
-    if (enabled.has("TV_DISPLAY") && !enabled.has("KITCHEN_DISPLAY")) {
+    if ((enabled.has("TV_DISPLAY") || enabled.has("TV_DEVICE_DISPLAY")) && !enabled.has("KITCHEN_DISPLAY")) {
       throw new BadRequestException("Televizor rejimi uchun oshxona paneli ham yoqilgan bo‘lishi kerak.");
     }
 

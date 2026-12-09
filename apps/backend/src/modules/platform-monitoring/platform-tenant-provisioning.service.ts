@@ -53,7 +53,7 @@ export class PlatformTenantProvisioningService {
     if (enabledCodes.length !== dto.enabledFeatureCodes.length) throw new BadRequestException("Bir xil funksiyani takroran yubormang.");
     const featureSet = new Set(enabledCodes as TenantFeatureCode[]);
     if (featureSet.has("WEB_ORDERS") && !featureSet.has("CUSTOMER_WEB")) throw new BadRequestException("Saytdan buyurtma uchun mijozlar sayti ham yoqilgan bo‘lishi kerak.");
-    if (featureSet.has("TV_DISPLAY") && !featureSet.has("KITCHEN_DISPLAY")) throw new BadRequestException("Televizor rejimi uchun oshxona paneli ham yoqilgan bo‘lishi kerak.");
+    if ((featureSet.has("TV_DISPLAY") || featureSet.has("TV_DEVICE_DISPLAY")) && !featureSet.has("KITCHEN_DISPLAY")) throw new BadRequestException("Televizor rejimi uchun oshxona paneli ham yoqilgan bo‘lishi kerak.");
     const requestedFeatures = new Set<TenantFeatureCode>(enabledCodes as TenantFeatureCode[]);
 
     const passwordHash = await hash(dto.ownerPassword, 12);

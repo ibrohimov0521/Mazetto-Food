@@ -241,6 +241,7 @@ model Branch {
   cashTransactions         CashTransaction[]
   cashTransfers            CashTransfer[]
   devices                  Device[]
+  televisionDevices        TvDevice[]
   employees                Employee[]
   expenses                 Expense[]
   expenseCategories        ExpenseCategory[]
@@ -267,6 +268,7 @@ model Branch {
   @@index([tenantId, isActive])
   @@index([isActive, acceptsOrders])
   @@index([sortOrder])
+  @@unique([tenantId, id])
   @@map("branches")
 }
 
@@ -295,6 +297,8 @@ model RestaurantTenant {
   customerVerificationChallenges CustomerVerificationChallenge[]
   telegramBotUsers               TelegramBotUser[]
   settings                       Setting[]
+  tvPairings                     TvPairing[]
+  tvDisplaySettings              TvDisplaySettings?
   orders                         Order[]
 
   @@index([status, createdAt])
@@ -2140,4 +2144,54 @@ model Setting {
   @@id([tenantId, key])
   @@index([tenantId, isPublic])
   @@map("settings")
+}
+
+model TvDevice {
+  id           String   @id @default(cuid())
+  tenantId     String
+  branchId     String
+  name         String
+  tokenHash    String   @unique
+  soundEnabled Boolean  @default(true)
+  lastSeenAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Composite FK makes a cross-tenant branch assignment impossible at the database layer.
+  branch  Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  pairing TvPairing?
+
+  @@index([tenantId, branchId, revokedAt])
+  @@map("tv_devices")
+}
+
+model TvPairing {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  tokenHash String   @unique
+  deviceTokenHash String
+  expiresAt DateTime
+  deviceId  String?  @unique
+  createdAt DateTime @default(now())
+
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device TvDevice?        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@index([expiresAt])
+  @@map("tv_pairings")
+}
+
+model TvDisplaySettings {
+  tenantId String   @id
+  telegram Boolean  @default(false)
+  web      Boolean  @default(true)
+  pos      Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tv_display_settings")
 }
