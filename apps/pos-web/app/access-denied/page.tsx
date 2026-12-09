@@ -1,9 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useAuth } from "../../components/auth/auth-provider";
 
 export default function AccessDeniedPage() {
   const router = useRouter();
+  const { isReady, session, logout } = useAuth();
+  const [leaving, setLeaving] = useState(false);
+
+  async function returnToLogin() {
+    if (leaving) return;
+    setLeaving(true);
+    if (session) await logout();
+    router.replace("/login");
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-mz-surface px-6">
@@ -19,9 +30,10 @@ export default function AccessDeniedPage() {
         <button
           className="mt-8 rounded-mz-control bg-mz-accent px-5 py-3 text-sm font-semibold text-white shadow-mz-card transition hover:bg-mz-accent"
           type="button"
-          onClick={() => router.replace("/login")}
+          disabled={!isReady || leaving}
+          onClick={() => void returnToLogin()}
         >
-          Login sahifasiga qaytish
+          {session ? "Hisobdan chiqish" : "Login sahifasiga qaytish"}
         </button>
       </section>
     </main>

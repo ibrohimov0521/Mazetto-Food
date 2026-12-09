@@ -18,7 +18,7 @@ const featureCatalog = [
   { code: "TELEGRAM_ORDERS", name: "Telegram buyurtmalari", description: "Telegram bot orqali buyurtmalar.", group: "Kanallar" },
   { code: "INVENTORY", name: "Ombor va retseptlar", description: "Qoldiq, kirim-chiqim va retseptlar.", group: "Ish jarayonlari" },
   { code: "KITCHEN_DISPLAY", name: "Oshxona paneli", description: "Oshxona navbati va buyurtma holatlari.", group: "Ish jarayonlari" },
-  { code: "TV_DISPLAY", name: "Televizor rejimi", description: "Oshxona panelini katta ekran va masofadan o‘qishga mos ko‘rsatish.", group: "Ish jarayonlari" },
+  { code: "TV_DEVICE_DISPLAY", name: "Mazetto TV", description: "6 xonali kod orqali ulanadigan filial buyurtma ekrani.", group: "Ish jarayonlari" },
   { code: "DELIVERY", name: "Yetkazib berish", description: "Kuryer va yetkazib berish oqimi.", group: "Ish jarayonlari" },
   { code: "TABLE_SERVICE", name: "Zal va ofitsiant", description: "Stollar va ofitsiant buyurtmalari.", group: "Ish jarayonlari" },
   { code: "MULTI_BRANCH", name: "Bir nechta filial", description: "Bitta restoran uchun qo‘shimcha filiallar.", group: "Tashkilot" },
@@ -75,8 +75,11 @@ export function TenantOnboardingModal({ onClose, onCreated }: { onClose: () => v
       if (checked) next.add(code); else next.delete(code);
       if (code === "WEB_ORDERS" && checked) next.add("CUSTOMER_WEB");
       if (code === "CUSTOMER_WEB" && !checked) next.delete("WEB_ORDERS");
-      if (code === "TV_DISPLAY" && checked) next.add("KITCHEN_DISPLAY");
-      if (code === "KITCHEN_DISPLAY" && !checked) next.delete("TV_DISPLAY");
+      if ((code === "TV_DISPLAY" || code === "TV_DEVICE_DISPLAY") && checked) next.add("KITCHEN_DISPLAY");
+      if (code === "KITCHEN_DISPLAY" && !checked) {
+        next.delete("TV_DISPLAY");
+        next.delete("TV_DEVICE_DISPLAY");
+      }
       return [...next];
     });
   }
@@ -194,8 +197,11 @@ export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
       if (checked) next.add(code); else next.delete(code);
       if (code === "WEB_ORDERS" && checked) next.add("CUSTOMER_WEB");
       if (code === "CUSTOMER_WEB" && !checked) next.delete("WEB_ORDERS");
-      if (code === "TV_DISPLAY" && checked) next.add("KITCHEN_DISPLAY");
-      if (code === "KITCHEN_DISPLAY" && !checked) next.delete("TV_DISPLAY");
+      if ((code === "TV_DISPLAY" || code === "TV_DEVICE_DISPLAY") && checked) next.add("KITCHEN_DISPLAY");
+      if (code === "KITCHEN_DISPLAY" && !checked) {
+        next.delete("TV_DISPLAY");
+        next.delete("TV_DEVICE_DISPLAY");
+      }
       return [...next];
     });
   }
@@ -210,13 +216,14 @@ export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
       setError(caught instanceof Error ? caught.message : "Funksiyalar saqlanmadi.");
     } finally { setSaving(false); }
   }
-  const groups = [...new Set(features.map((feature) => feature.group))];
+  const visibleFeatures = features.filter((feature) => feature.code !== "TV_DISPLAY" || feature.isEnabled);
+  const groups = [...new Set(visibleFeatures.map((feature) => feature.group))];
   return <section className="section tenant-feature-panel">
     <div className="section-head"><div><h2>Restoran funksiyalari</h2><p className="muted">Saqlangan sozlamalar yangi so‘rovlardan boshlab API’da tekshiriladi.</p></div><button className="button primary" type="button" onClick={() => void save()} disabled={loading || saving || !dirty}><Save size={15} />{saving ? "Saqlanmoqda..." : "O‘zgarishlarni saqlash"}</button></div>
     {error && <div className="alert" role="alert">{error}</div>}{notice && <div className="alert" role="status">{notice}</div>}
     {loading ? <p className="muted">Funksiyalar yuklanmoqda...</p> : <>
       <div className="tenant-core-feature"><Check size={16} /><span><strong>Kassa, POS, smena va buyurtmalar tarixi</strong><small>Asosiy imkoniyatlar. O‘chirib bo‘lmaydi.</small></span></div>
-      <div className="tenant-feature-groups">{groups.map((group) => <fieldset className="tenant-feature-group" key={group}><legend>{group}</legend>{features.filter((feature) => feature.group === group).map((feature) => <label className="tenant-feature-option" key={feature.code}><input type="checkbox" checked={draft.includes(feature.code)} onChange={(event) => toggle(feature.code, event.target.checked)} /><span><strong>{feature.name}</strong><small>{feature.description}</small></span></label>)}</fieldset>)}</div>
+      <div className="tenant-feature-groups">{groups.map((group) => <fieldset className="tenant-feature-group" key={group}><legend>{group}</legend>{visibleFeatures.filter((feature) => feature.group === group).map((feature) => <label className="tenant-feature-option" key={feature.code}><input type="checkbox" checked={draft.includes(feature.code)} onChange={(event) => toggle(feature.code, event.target.checked)} /><span><strong>{feature.name}</strong><small>{feature.description}</small></span></label>)}</fieldset>)}</div>
       <p className="muted">Saytni yoqish bilan hosting, DNS, server routing va TLS avtomatik yaratilmaydi.</p>
     </>}
   </section>;

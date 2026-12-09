@@ -5,6 +5,7 @@ export const TENANT_FEATURES = [
   { code: "INVENTORY", name: "Ombor va retseptlar", description: "Ombor qoldig‘i, kirim-chiqim va retseptlar.", group: "Ish jarayonlari" },
   { code: "KITCHEN_DISPLAY", name: "Oshxona paneli", description: "Oshxona buyurtmalari navbati va holatlari.", group: "Ish jarayonlari" },
   { code: "TV_DISPLAY", name: "Televizor rejimi", description: "Oshxona panelini katta ekran va masofadan o‘qishga mos ko‘rsatish.", group: "Ish jarayonlari" },
+  { code: "TV_DEVICE_DISPLAY", name: "Mazetto TV", description: "6 xonali kod orqali ulanadigan filial buyurtma ekrani.", group: "Ish jarayonlari" },
   { code: "DELIVERY", name: "Yetkazib berish", description: "Yetkazib berish, kuryer va manzil oqimlari.", group: "Ish jarayonlari" },
   { code: "TABLE_SERVICE", name: "Zal va ofitsiant", description: "Zal stollari va ofitsiant buyurtmalari.", group: "Ish jarayonlari" },
   { code: "MULTI_BRANCH", name: "Bir nechta filial", description: "Bitta restoran ostida qo‘shimcha filiallar.", group: "Tashkilot" },

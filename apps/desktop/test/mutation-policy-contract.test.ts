@@ -67,3 +67,17 @@ function normalizeRoute(prefix: string, path: string): string {
     .replace(/:([A-Za-z0-9_]+)/g, "$1-sample");
   return `/${route}`;
 }
+
+test("TV credentials and administration never enter the offline queue", () => {
+  const routes = [
+    ["POST", "pairing/start"],
+    ["POST", "pairing/claim"],
+    ["POST", "admin"],
+    ["PATCH", "admin/settings"],
+    ["PATCH", "admin/device-id"],
+    ["DELETE", "admin/device-id"],
+  ] as const;
+  for (const [method, path] of routes) {
+    assert.equal(classifyOfflineMutation(method, `/api/v1/tv-devices/${path}`), "online-only");
+  }
+});

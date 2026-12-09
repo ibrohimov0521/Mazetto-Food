@@ -173,12 +173,6 @@ const roleDefinitions = [
     ],
   },
   {
-    code: "KITCHEN_TV",
-    name: "Oshxona TV",
-    description: "Branch order numbers only; no staff or administration permissions.",
-    permissions: [],
-  },
-  {
     code: "COURIER",
     name: "Courier",
     description:
@@ -219,7 +213,6 @@ const branchScopedRoleCodes = new Set([
   "CASHIER",
   "WAITER",
   "KITCHEN",
-  "KITCHEN_TV",
   "COURIER",
 ]);
 

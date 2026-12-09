@@ -990,9 +990,6 @@ export class StaffService {
     }
 
     const roles = await this.findRoleScopes(roleCodes);
-    if (roleCodes.includes("KITCHEN_TV") && roleCodes.length !== 1) {
-      throw new BadRequestException("Oshxona TV hisobi boshqa rollar bilan biriktirilmaydi.");
-    }
     const hasCustomRole = roles.some((role) => !role.isSystem);
 
     if (!actor.roles.includes("SUPER_ADMIN") && hasCustomRole) {

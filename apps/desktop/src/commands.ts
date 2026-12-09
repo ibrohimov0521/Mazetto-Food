@@ -112,6 +112,8 @@ const registry: OfflineCommandDefinition[] = [
 ];
 
 const onlineOnlyMutationPatterns = [
+  // Pairing codes, device credentials and revocations depend on live server state.
+  /^\/api\/v1\/tv-devices(?:\/|$)/,
   /^\/api\/v1\/(?:auth|customer|telegram|uploads)(?:\/|$)/,
   /^\/api\/v1\/(?:branches|customers|devices|expenses|homepage|inventory|menu|notifications|platform|printers|recipes|roles|settings|staff|suppliers)(?:\/|$)/,
   /^\/api\/v1\/(?:tables|halls)(?:\/|$)/,

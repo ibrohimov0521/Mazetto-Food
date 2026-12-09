@@ -3,8 +3,8 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
   Optional,
+  NotFoundException,
 } from "@nestjs/common";
 import {
   KitchenTicketStatus,
@@ -25,7 +25,6 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normalizePaginationOffset } from "../../common/utils/pagination-offset";
 import { PrismaService } from "../../prisma/prisma.service";
 import { kitchenRoutedItems } from "../menu/product-printer-routing";
-import { SettingsService } from "../settings/settings.service";
 import {
   MAX_ACTIVE_KITCHEN_TICKETS,
   trimKitchenQueue,
@@ -36,7 +35,7 @@ import {
   orderStateForLegacyStatus,
   recordOrderEvent,
 } from "../orders/order-events";
-import { readKitchenTvBoard } from "./kitchen-tv-board";
+import { SettingsService } from "../settings/settings.service";
 import { KitchenGateway } from "./kitchen.gateway";
 import { sumNetCollectedPayments } from "../payments/refund-ledger";
 import { orderStatusAfterKitchenHandoff } from "./kitchen-status-sync";
@@ -119,20 +118,6 @@ export class KitchenService {
     private readonly gateway: KitchenGateway,
     @Optional() private readonly settings?: SettingsService,
   ) {}
-
-  tvBoard(user: AuthenticatedUser) {
-    return readKitchenTvBoard(this.prisma, this.settings, user);
-  }
-
-  async tvDisplayAvailability(user: AuthenticatedUser): Promise<{ enabled: boolean }> {
-    this.requireEmployee(user);
-    const scope = await resolveRestaurantScope(this.prisma, user);
-    const feature = await this.prisma.tenantFeature.findUnique({
-      where: { tenantId_code: { tenantId: scope.tenantId, code: "TV_DISPLAY" } },
-      select: { isEnabled: true },
-    });
-    return { enabled: feature?.isEnabled === true };
-  }
 
   async listOrders(user: AuthenticatedUser) {
     return (await this.listOrdersWithOverflow(user)).items;

@@ -17,6 +17,7 @@ import { BranchesModule } from "./modules/branches/branches.module";
 import { CashRegisterModule } from "./modules/cash-register/cash-register.module";
 import { CustomersModule } from "./modules/customers/customers.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { TvDevicesModule } from "./modules/tv-devices/tv-devices.module";
 import { DevicesModule } from "./modules/devices/devices.module";
 import { EmployeesModule } from "./modules/employees/employees.module";
 import { ExpensesModule } from "./modules/expenses/expenses.module";
@@ -104,6 +105,7 @@ import { RedisService } from "./redis/redis.service";
     HomepageModule,
     DashboardModule,
     DevicesModule,
+    TvDevicesModule,
     ReportsModule,
     StaffModule,
     InventoryModule,
