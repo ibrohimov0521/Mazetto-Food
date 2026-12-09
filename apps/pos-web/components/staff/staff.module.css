@@ -1602,11 +1602,11 @@
 }
 .posProductTile > .product {
   width: 100%;
+  padding-bottom: 44px;
 }
 .posProductOverlay {
   position: absolute;
-  inset: 1px 1px auto;
-  aspect-ratio: 16 / 10;
+  inset: 1px;
   pointer-events: none;
   z-index: 2;
 }
@@ -3920,9 +3920,11 @@
     gap: 6px;
     padding-top: 2px;
   }
-  .productImage,
-  .posProductOverlay {
+  .productImage {
     aspect-ratio: 16 / 9;
+  }
+  .posProductTile > .product {
+    padding-bottom: 38px;
   }
   .posProductStepper {
     --pos-stepper-face: 30px;
