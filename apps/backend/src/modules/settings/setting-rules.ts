@@ -96,6 +96,9 @@ const SETTING_RULES = {
   },
   // POS kassasida yaratilgan buyurtmalar oshxona navbatida ko'rinsinmi.
   kitchen_pos_orders_enabled: BOOL(false),
+  kitchen_tv_dine_in: BOOL(true),
+  kitchen_tv_takeaway: BOOL(true),
+  kitchen_tv_telegram: BOOL(false),
   // Har bir buyurtma manbasi va Toshkent sanasi uchun boshlang'ich raqam.
   order_display_number_start: INT(1, 1_000_000, 101),
   // Yetkazish darvozasi. `false` — mijoz checkout'da yetkazishni tanlay

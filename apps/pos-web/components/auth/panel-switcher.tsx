@@ -41,7 +41,7 @@ export function PanelSwitcher({
         )
     : accessible;
 
-  if (panels.length <= 1) return null;
+  if (panels.length === 0 || (!compact && panels.length === 1)) return null;
 
   const isDark = variant === "dark";
 

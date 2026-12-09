@@ -11,6 +11,7 @@ export type MazettoRole =
   | "CASHIER"
   | "WAITER"
   | "KITCHEN"
+  | "KITCHEN_TV"
   | "COURIER"
   | "ACCOUNTANT";
 
@@ -54,6 +55,7 @@ export const roleLabels: Record<MazettoRole, string> = {
   CASHIER: "Kassir",
   WAITER: "Ofitsiant",
   KITCHEN: "Oshxona",
+  KITCHEN_TV: "Oshxona TV",
   COURIER: "Kuryer",
   ACCOUNTANT: "Buxgalter",
 };
@@ -67,6 +69,7 @@ export const roleRedirects: Record<MazettoRole, string> = {
   CASHIER: "/shift",
   WAITER: "/waiter",
   KITCHEN: "/kitchen",
+  KITCHEN_TV: "/kitchen/tv",
   COURIER: "/courier",
   ACCOUNTANT: "/accounting",
 };
@@ -141,7 +144,12 @@ export function getStaffSessionApiBaseUrl(session: AuthSession): string {
   return session.staffAuthSameOrigin === true ? getStaffLoginApiBaseUrl() : getApiBaseUrl();
 }
 
+export function isKitchenTvAccount(user: AuthUser | null): boolean {
+  return user?.roles.includes("KITCHEN_TV") === true;
+}
+
 export function getPrimaryRedirect(user: AuthUser): string {
+  if (isKitchenTvAccount(user)) return "/kitchen/tv";
   const orderedRoles: MazettoRole[] = [
     "SUPER_ADMIN",
     "ADMIN",
@@ -210,8 +218,9 @@ export function isStaffWorkspacePath(pathname: string): boolean {
 // Mirrors direct-entry page permissions (including non-launcher subroutes).
 // Only these UI routes are mounted; API authorization remains on the server.
 export function canAccessStaffWorkspace(user: AuthUser | null, pathname: string): boolean {
-  if (!hasAssignedStaffBranch(user)) return false;
   const path = pathname.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  if (isKitchenTvAccount(user)) return path === "/kitchen/tv";
+  if (!hasAssignedStaffBranch(user)) return false;
 
   switch (path) {
     case "/shift":

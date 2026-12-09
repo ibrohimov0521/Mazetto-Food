@@ -523,6 +523,78 @@ html:has(.mz-panel-header[data-desktop="true"]) {
   width: 26px;
   height: 26px;
 }
+/* Windows has one top bar. The admin sidebar begins below it instead of
+   shifting the common controls to the right. Browser and APK retain their layout. */
+.mz-admin .mz-content:has(> .mz-panel-header[data-desktop="true"]) {
+  padding-block-start: var(--mz-header-h);
+}
+.mz-admin .mz-content > .mz-panel-header[data-desktop="true"] {
+  position: fixed;
+  inset-inline: 0;
+}
+header.mz-panel-header[data-desktop="true"].mz-shell-surface {
+  font-family: Arial, Helvetica, sans-serif;
+  background: var(--mz-night-header, #003e43);
+  box-shadow: 0 4px 16px #002e321c;
+}
+.mz-panel-header[data-desktop="true"] .mz-desktop-sidebar-slot {
+  display: block;
+  width: 32px;
+  flex-shrink: 0;
+}
+.mz-panel-header[data-desktop="true"] button.mz-panel-drawer-toggle {
+  width: 32px;
+  height: 36px;
+}
+.mz-panel-header[data-desktop="true"] .mz-desktop-role {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mz-panel-header[data-desktop="true"] .mz-desktop-branch {
+  inline-size: 110px;
+  flex-shrink: 0;
+  justify-content: center;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .mz-admin:has(> .mz-content > .mz-panel-header[data-desktop="true"]) #admin-sidebar {
+    inset-block-start: var(--mz-header-h);
+    background-image: none;
+  }
+  .mz-admin:has(> .mz-content > .mz-panel-header[data-desktop="true"]) .mz-admin-sidebar-brand {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .mz-panel-header[data-desktop="true"] {
+    gap: 4px;
+  }
+  .mz-panel-header[data-desktop="true"] .mz-panel-runtime-status {
+    display: flex;
+  }
+  .mz-panel-header[data-desktop="true"] .mz-panel-runtime-status > button {
+    justify-content: center;
+    width: 30px;
+    padding-inline: 0;
+  }
+  .mz-panel-header[data-desktop="true"] .mz-panel-runtime-status > button > span:not([aria-hidden]),
+  .mz-panel-header[data-desktop="true"] .mz-desktop-workspace-picker > summary > :not(:first-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mz-panel-header[data-desktop="true"] .mz-panel-runtime-status > span {
+    display: none;
+  }
+}
+
 .mz-desktop-workspace-picker {
   position: relative;
   flex-shrink: 0;

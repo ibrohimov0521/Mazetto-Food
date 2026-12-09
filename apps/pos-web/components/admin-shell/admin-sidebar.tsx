@@ -105,7 +105,7 @@ export function AdminSidebar({
       }}
     >
       <div
-        className="flex shrink-0 items-center justify-between border-b border-mz-shell-border px-3"
+        className="mz-admin-sidebar-brand flex shrink-0 items-center justify-between border-b border-mz-shell-border px-3"
         style={{ height: "var(--mz-header-h)" }}
       >
         <Link

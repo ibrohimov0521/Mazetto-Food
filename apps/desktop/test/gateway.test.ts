@@ -294,6 +294,8 @@ test("offline mode refuses to queue sensitive staff actions even with idempotenc
   const blockedActions = [
     "/api/v1/payments/payment-1/refund",
     "/api/v1/cash-register/transfers/transfer-1/accept",
+    "/api/v1/cash-register/transfers/transfer-1/count-variance",
+    "/api/v1/shifts/handover-variances/evidence-1/review",
     "/api/v1/courier/orders/order-1/assign",
     "/api/v1/shifts/shift-1/force-close",
     "/api/v1/receipts/receipt-1/reprint",

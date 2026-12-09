@@ -34,6 +34,7 @@ import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import { useToast } from "../admin-ui/toast";
 import { moneyCell, numberCell } from "./admin-report-views";
 import { CashTransferDetailButton } from "../staff/cash-transfer-detail";
+import { HandoverVariancePanel } from "./handover-variance-panel";
 import { ShiftClosePrintReport } from "../staff/shift-close-print-report";
 
 /*
@@ -528,6 +529,11 @@ export function AdminShiftsPage() {
   return (
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
+
+      {canForceHandover && hasPermission(user, "SHIFT_VIEW_BRANCH") && (
+        <HandoverVariancePanel key={showBranchFilter ? branchId : user?.branchId}
+          branchId={(showBranchFilter ? branchId : user?.branchId) ?? ""} />
+      )}
 
       <StatGrid>
         <InfoBox

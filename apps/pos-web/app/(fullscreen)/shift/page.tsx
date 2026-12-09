@@ -35,12 +35,14 @@ import { readAllShiftOrders } from "../../../lib/shift-close-report.mjs";
 
 type CashTransfer = {
   id: string;
+  recountReason?: string;
   amount: string;
   reason?: string | null;
   createdAt: string;
   fromShift?: {
     employee?: { firstName: string; lastName?: string | null } | null;
   } | null;
+  toShiftId?: string | null;
   toShift?: {
     employee?: { firstName: string; lastName?: string | null } | null;
   } | null;
@@ -100,6 +102,13 @@ function ShiftConsole() {
   const canTrade = hasPermission(user, "POS_USE");
   const canReceive = Boolean(user?.roles.some(role => ["CASHIER", "BRANCH_MANAGER", "SUPER_ADMIN"].includes(role))) && hasPermission(user, "CASH_TRANSACTION_CREATE");
   const [transferConfirmation, setTransferConfirmation] = useState<{ transfer: CashTransfer; action: "accept" | "reject" } | null>(null);
+  const [transferCount, setTransferCount] = useState("");
+  const [transferVarianceRecorded, setTransferVarianceRecorded] = useState(false);
+  const countedTransferAmount = /^\d{1,10}(?:[.,]\d{1,2})?$/.test(transferCount.trim())
+    ? Number(transferCount.trim().replace(",", ".")) : null;
+  const transferDifference = countedTransferAmount !== null && transferConfirmation?.action === "accept"
+    ? (Math.round(countedTransferAmount * 100) - Math.round(Number(transferConfirmation.transfer.amount) * 100)) / 100
+    : null;
   const [shift, setShift] = useState<Shift | null>(null);
   const [closedShift, setClosedShift] = useState<Shift | null>(null);
   const [closedShiftOrders, setClosedShiftOrders] = useState<ShiftSummaryOrder[]>([]);
@@ -114,6 +123,7 @@ function ShiftConsole() {
     user && (user.roles.includes("SUPER_ADMIN") || !user.branchId),
   );
   const [closingCash, setClosingCash] = useState("");
+  const [varianceNote, setVarianceNote] = useState("");
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -145,6 +155,7 @@ function ShiftConsole() {
     "Smenani yopishdan oldin pul topshiruvi qabul qilinishi yoki rad etilishi kerak. Internet aloqasi tiklangach, topshiruvni hal qiling.";
   const closingValue = Number(closingCash || 0);
   const difference = closingValue - expectedCash;
+  const needsVarianceNote = Math.abs(difference) >= 0.005;
   const closingValid =
     closingCash !== "" && Number.isFinite(closingValue) && closingValue >= 0;
   const openingValid =
@@ -259,27 +270,35 @@ function ShiftConsole() {
       });
   }, [needsBranchChoice]);
 
-  async function processTransfer(id: string, action: "accept" | "reject") {
-    if (saving.current) return;
+  async function processTransfer(id: string, action: "accept" | "reject" | "count-variance") {
+    if (saving.current || (action !== "reject" && countedTransferAmount === null)) return;
+    if (action === "accept" && transferDifference !== 0) return;
+    if (action === "count-variance" && (transferDifference === 0 || transferDifference === null || transferVarianceRecorded)) return;
     saving.current = true;
     setIsSaving(true);
     setError(null);
     try {
-      const fingerprint = JSON.stringify({ transferId: id, action });
+      const transferBody = action === "reject" ? {} : { countedAmount: countedTransferAmount };
+      const fingerprint = JSON.stringify({ transferId: id, action, ...transferBody });
       transferResolutionIntent.current = getIdempotencyIntent(
         transferResolutionIntent.current,
         fingerprint,
         "cash-transfer-resolution",
       );
-      await apiFetch("/cash-register/transfers/" + id + "/" + action, {
+      const result = await apiFetch<{ varianceRecorded?: boolean }>("/cash-register/transfers/" + id + "/" + action, {
         method: "POST",
         headers: {
           "Idempotency-Key": transferResolutionIntent.current.key,
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify(transferBody),
         signal: AbortSignal.timeout(15000),
       });
       transferResolutionIntent.current = null;
+      if (action === "count-variance") {
+        if (!result.varianceRecorded) throw new Error("Tafovut qayd etilgani tasdiqlanmadi.");
+        setTransferVarianceRecorded(true);
+        return;
+      }
       await loadShift();
       setTransferConfirmation(null);
     } catch (caught) {
@@ -334,7 +353,7 @@ function ShiftConsole() {
   }
 
   async function closeShift() {
-    if (!shift || saving.current || !closingValid) return;
+    if (!shift || saving.current || !closingValid || (needsVarianceNote && !varianceNote.trim())) return;
     if (hasUnresolvedCashTransfer) {
       setIsConfirmingClose(false);
       setError(closeBlockedByTransfer);
@@ -344,10 +363,11 @@ function ShiftConsole() {
     setIsSaving(true);
     setError(null);
     try {
-      const fingerprint = JSON.stringify({
-        shiftId: shift.id,
+      const closeBody = {
         closingBalance: closingValue,
-      });
+        ...(needsVarianceNote ? { varianceNote: varianceNote.trim() } : {}),
+      };
+      const fingerprint = JSON.stringify({ shiftId: shift.id, ...closeBody });
       shiftCloseIntent.current = getIdempotencyIntent(
         shiftCloseIntent.current,
         fingerprint,
@@ -358,7 +378,7 @@ function ShiftConsole() {
         {
           method: "POST",
           headers: { "Idempotency-Key": shiftCloseIntent.current.key },
-          body: JSON.stringify({ closingBalance: closingValue }),
+          body: JSON.stringify(closeBody),
           signal: AbortSignal.timeout(15000),
         },
       );
@@ -367,6 +387,7 @@ function ShiftConsole() {
       setClosedShiftOrders(closingOrders ?? []);
       setShift(null);
       setClosingCash("");
+      setVarianceNote("");
       setIsConfirmingClose(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Smena yopilmadi");
@@ -470,6 +491,9 @@ function ShiftConsole() {
                           {transfer.reason ?? "Naqd topshirish"} -{" "}
                           {dateTime(transfer.createdAt)}
                         </span>
+                        {transfer.recountReason && (
+                          <p className={styles.muted}>Rahbar qayta sanashni so'radi: {transfer.recountReason}</p>
+                        )}
                       </div>
                       <div className={styles.historyAmount}>
                         <strong>{money(transfer.amount)}</strong>
@@ -477,7 +501,12 @@ function ShiftConsole() {
                         <button
                           className={styles.primary}
                           disabled={isSaving}
-                          onClick={() => setTransferConfirmation({ transfer, action: "accept" })}
+                          onClick={() => {
+                            setError(null);
+                            setTransferCount("");
+                            setTransferVarianceRecorded(false);
+                            setTransferConfirmation({ transfer, action: "accept" });
+                          }}
                           type="button"
                         >
                           <Check size={16} />
@@ -552,7 +581,10 @@ function ShiftConsole() {
                     inputMode="numeric"
                     value={closingCash}
                     placeholder="0"
-                    onChange={(event) => setClosingCash(event.target.value)}
+                    onChange={(event) => {
+                      setClosingCash(event.target.value);
+                      setVarianceNote("");
+                    }}
                     disabled={isSaving}
                   />
                 </label>
@@ -702,6 +734,21 @@ function ShiftConsole() {
               <strong>{differenceText(difference)}</strong>
             </div>
           </div>
+          {needsVarianceNote && (
+            <label className={styles.field}>
+              <span>{difference < 0 ? "Kamomad sababi" : "Ortiqcha naqd sababi"}</span>
+              <textarea
+                className={styles.input}
+                disabled={isSaving}
+                maxLength={500}
+                onChange={(event) => setVarianceNote(event.target.value)}
+                required
+                rows={2}
+                value={varianceNote}
+              />
+              <small className={styles.muted}>Sabab noma’lum bo‘lsa, qayta sanash natijasini yozing.</small>
+            </label>
+          )}
           {loadingClosingOrders ? (
             <p className={styles.muted}>Smenadagi buyurtmalar yuklanmoqda...</p>
           ) : closingOrdersError ? (
@@ -726,7 +773,7 @@ function ShiftConsole() {
             <button
               className={styles.primary}
               data-keyboard-primary
-              disabled={isSaving || loadingClosingOrders || !closingOrders || Boolean(closingOrdersError)}
+              disabled={isSaving || loadingClosingOrders || !closingOrders || Boolean(closingOrdersError) || (needsVarianceNote && !varianceNote.trim())}
               onClick={() => void closeShift()}
               type="button"
             >
@@ -736,14 +783,55 @@ function ShiftConsole() {
           </div>
         </StaffDialog>
       )}
-      {transferConfirmation && <StaffDialog busy={isSaving} title={transferConfirmation.action === "reject" ? "Pul topshirishni rad etish" : "Naqd pulni qabul qilish"} onClose={() => { if (!isSaving) setTransferConfirmation(null); }}>
-        <p>{transferConfirmation?.transfer.fromShift?.employee?.firstName} - <strong>{money(transferConfirmation?.transfer.amount ?? 0)}</strong></p>
-        <p className={styles.muted}>{transferConfirmation?.action === "reject" ? "Summa xodim kassasiga qaytariladi." : "Pulni sanab olganingizni tasdiqlang. Summa umumiy kassangizga qo'shiladi."}</p>
-        {error && <p className={styles.error} role="alert">{error}</p>}
-        <button className={styles.primary} data-keyboard-primary disabled={isSaving} type="button" onClick={() => transferConfirmation && void processTransfer(transferConfirmation.transfer.id, transferConfirmation.action)}><Check size={16} />{isSaving ? "Saqlanmoqda..." : "Tasdiqlash"}</button>
-      </StaffDialog>}
+      {transferConfirmation && (
+        <StaffDialog
+          busy={isSaving}
+          title={transferConfirmation.action === "reject" ? "Pul topshirishni rad etish" : "Naqd pulni qabul qilish"}
+          onClose={() => { if (!isSaving) setTransferConfirmation(null); }}
+        >
+          <p>{transferConfirmation.transfer.fromShift?.employee?.firstName} · <strong>{transferMoney(transferConfirmation.transfer.amount)}</strong></p>
+          {transferConfirmation.action === "reject" ? (
+            <p className={styles.muted}>Summa xodim kassasiga qaytariladi.</p>
+          ) : (
+            <>
+              <label className={styles.field}>
+                <span>Sanalgan naqd summa</span>
+                <input className={styles.input} inputMode="decimal" maxLength={13} disabled={isSaving}
+                  value={transferCount} onChange={(event) => { setTransferCount(event.target.value); setTransferVarianceRecorded(false); setError(null); }} />
+              </label>
+              {transferDifference !== null && (
+                <p className={transferDifference === 0 ? styles.muted : styles.error} role="status">
+                  {transferDifference === 0 ? "Mos" : (transferDifference < 0 ? "Kamomad: " : "Ortiqcha: ") + transferMoney(Math.abs(transferDifference))}{transferDifference !== 0 ? ". Kirim qilinmaydi. Qayta sanang." : ""}
+                </p>
+              )}
+            </>
+          )}
+          {transferConfirmation.action === "accept" && transferDifference !== null && transferDifference !== 0 && (
+            !transferConfirmation.transfer.toShiftId ? (
+              <p>Qayd etish uchun topshiriqqa qabul qiluvchi biriktirilishi kerak.</p>
+            ) : transferVarianceRecorded ? (
+              <p role="status">Tafovut qayd etildi. Kassaga kirim qilinmadi.</p>
+            ) : (
+              <button className={styles.secondary} disabled={isSaving} type="button"
+                onClick={() => void processTransfer(transferConfirmation.transfer.id, "count-variance")}>
+                Tafovutni qayd etish
+              </button>
+            )
+          )}
+          {error && <p className={styles.error} role="alert">{error}</p>}
+          <button className={styles.primary} data-keyboard-primary
+            disabled={isSaving || (transferConfirmation.action === "accept" && transferDifference !== 0)}
+            type="button" onClick={() => void processTransfer(transferConfirmation.transfer.id, transferConfirmation.action)}>
+            <Check size={16} />{isSaving ? "Saqlanmoqda..." : "Tasdiqlash"}
+          </button>
+        </StaffDialog>
+      )}
     </StaffShell>
   );
+}
+
+function transferMoney(value: number | string) {
+  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(Number(value)) + " so\x27m";
 }
 
 function money(value: number | string) {

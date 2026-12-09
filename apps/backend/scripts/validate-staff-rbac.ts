@@ -135,13 +135,16 @@ assert.doesNotMatch(posPage, /\/admin\/printers/);
 assert.match(kitchenPage, /PermissionGuard permission="KITCHEN_VIEW"/);
 assert.doesNotMatch(printersPage, /"CASHIER"/);
 
-// Ish joylari ruxsat bo'yicha filtrlanadi; bitta ish joyi uchun tanlagich
+// Ish joylari ruxsat bo'yicha filtrlanadi; brauzerda bitta ish joyi uchun tanlagich
 // ko'rsatilmaydi. Yon panel faqat joriy rol amallariga xizmat qiladi.
 assert.match(staffShell, /showSidebar = sidebar && Boolean\(actions\)/);
 assert.match(staffShell, /<PanelNavbar/);
 assert.match(panelNavbar, /<PanelSwitcher/);
 assert.match(panelSwitcher, /getAccessiblePanels\(user\)/);
-assert.match(panelSwitcher, /if \(panels\.length <= 1\)/);
+assert.match(
+  panelSwitcher,
+  /if \(panels\.length === 0 \|\| \(!compact && panels\.length === 1\)\) return null;/,
+);
 assert.match(panelSwitcher, /<Link/);
 assert.match(panelSwitcher, /href={panel\.href}/);
 assert.match(panelSwitcher, /aria-current={isActive \? "page" : undefined}/);

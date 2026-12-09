@@ -2,6 +2,8 @@ import { Body, Controller, Get, Headers, Param, Post, Query } from "@nestjs/comm
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { IsIn, IsString, MaxLength } from "class-validator";
+import { varianceDecisions } from "./handover-variance-review";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { ListShiftsDto } from "./dto/list-shifts.dto";
@@ -14,6 +16,19 @@ import {
 } from "./dto/shift.dto";
 import { ShiftsService } from "./shifts.service";
 
+class HandoverVarianceReviewDto {
+  @IsString()
+  @MaxLength(100)
+  branchId!: string;
+
+  @IsIn(varianceDecisions)
+  decision!: (typeof varianceDecisions)[number];
+
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}
+
 @Controller("shifts")
 export class ShiftsController {
   constructor(private readonly shiftsService: ShiftsService) {}
@@ -25,6 +40,25 @@ export class ShiftsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.shiftsService.listShifts(query, user);
+  }
+
+  @Get("handover-variances")
+  @Permissions(PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.CASH_HANDOVER_FORCE)
+  listHandoverVariances(
+    @Query("branchId") branchId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.shiftsService.listHandoverVariances(user, branchId);
+  }
+
+  @Post("handover-variances/:id/review")
+  @Permissions(PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.CASH_HANDOVER_FORCE)
+  reviewHandoverVariance(
+    @Param("id") id: string,
+    @Body() input: HandoverVarianceReviewDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.shiftsService.reviewHandoverVariance(user, id, input);
   }
 
   @Post("open")

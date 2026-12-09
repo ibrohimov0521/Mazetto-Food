@@ -17,7 +17,7 @@ import type { AuthUser } from "../../lib/auth";
  * Eslatma: bu UX qatlami. Haqiqiy cheklov backend'ning branch-scope resolver'ida.
  */
 
-export function BranchScopeBadge({ user }: { user: AuthUser | null }) {
+export function BranchScopeBadge({ user, desktop = false }: { user: AuthUser | null; desktop?: boolean }) {
   if (!user) {
     return null;
   }
@@ -26,7 +26,7 @@ export function BranchScopeBadge({ user }: { user: AuthUser | null }) {
 
   return (
     <span
-      className="hidden items-center gap-2 rounded-mz-pill border border-mz-shell-border bg-mz-shell-raised px-3 py-1.5 text-xs font-semibold text-mz-shell-fg sm:inline-flex"
+      className={`hidden items-center gap-2 rounded-mz-pill border border-mz-shell-border bg-mz-shell-raised px-3 py-1.5 text-xs font-semibold text-mz-shell-fg sm:inline-flex ${desktop ? "mz-desktop-branch" : ""}`}
       title={
         isGlobal
           ? "Global ko'rish huquqi — barcha filiallar"

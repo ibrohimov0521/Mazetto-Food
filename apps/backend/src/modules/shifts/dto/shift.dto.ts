@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from "class-validator";
 
 export class OpenShiftDto {
@@ -35,6 +37,11 @@ export class CloseShiftDto {
   @IsNumber()
   @Min(0)
   closingBalance!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  varianceNote?: string;
 }
 
 export class ForceCloseShiftDto {
@@ -69,6 +76,15 @@ export class CreateCashTransactionDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+export class AcceptCashTransferDto {
+  // Optional until the legacy deployed clients have been upgraded.
+  @ValidateIf((_object: AcceptCashTransferDto, value: unknown) => value !== undefined)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9_999_999_999.99)
+  countedAmount?: number;
 }
 
 export class CreateCashTransferDto {

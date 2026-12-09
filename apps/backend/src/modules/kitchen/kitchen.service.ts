@@ -36,6 +36,7 @@ import {
   orderStateForLegacyStatus,
   recordOrderEvent,
 } from "../orders/order-events";
+import { readKitchenTvBoard } from "./kitchen-tv-board";
 import { KitchenGateway } from "./kitchen.gateway";
 import { sumNetCollectedPayments } from "../payments/refund-ledger";
 import { orderStatusAfterKitchenHandoff } from "./kitchen-status-sync";
@@ -118,6 +119,10 @@ export class KitchenService {
     private readonly gateway: KitchenGateway,
     @Optional() private readonly settings?: SettingsService,
   ) {}
+
+  tvBoard(user: AuthenticatedUser) {
+    return readKitchenTvBoard(this.prisma, this.settings, user);
+  }
 
   async tvDisplayAvailability(user: AuthenticatedUser): Promise<{ enabled: boolean }> {
     this.requireEmployee(user);

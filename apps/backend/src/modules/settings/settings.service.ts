@@ -41,6 +41,9 @@ const CACHE_TTL_SECONDS = 60;
 const IMMEDIATE_SETTING_KEYS = new Set<SettingKey>([
   "cashier_payment_methods",
   "kitchen_pos_orders_enabled",
+  "kitchen_tv_dine_in",
+  "kitchen_tv_takeaway",
+  "kitchen_tv_telegram",
   "order_display_number_start",
 ]);
 type SettingReadClient = Pick<Prisma.TransactionClient, "setting">;

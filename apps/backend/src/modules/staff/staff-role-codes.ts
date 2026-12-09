@@ -5,6 +5,7 @@ export type StaffRoleCode =
   | "CASHIER"
   | "WAITER"
   | "KITCHEN"
+  | "KITCHEN_TV"
   | "COURIER"
   | "ACCOUNTANT";
 
@@ -14,5 +15,6 @@ export const branchScopedStaffRoles = new Set<StaffRoleCode>([
   "CASHIER",
   "WAITER",
   "KITCHEN",
+  "KITCHEN_TV",
   "COURIER",
 ]);

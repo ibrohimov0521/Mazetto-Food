@@ -8,6 +8,7 @@ import {
 } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import {
+  AcceptCashTransferDto,
   CloseShiftDto,
   CreateCashTransactionDto,
   CreateCashTransferDto,
@@ -128,6 +129,7 @@ export class CashRegisterController {
   @Permissions(PERMISSIONS.CASH_TRANSACTION_CREATE)
   acceptTransfer(
     @Param("id") id: string,
+    @Body() body: AcceptCashTransferDto,
     @CurrentUser() user: AuthenticatedUser,
     @Headers("idempotency-key") idempotencyKey: string | undefined,
     @CorrelationId() correlationId: string,
@@ -135,6 +137,23 @@ export class CashRegisterController {
     return this.cashRegisterService.acceptTransfer(id, user, {
       ...(idempotencyKey ? { idempotencyKey } : {}),
       correlationId,
+      ...(body?.countedAmount !== undefined ? { countedAmount: body.countedAmount } : {}),
+    });
+  }
+
+  @Post("transfers/:id/count-variance")
+  @Permissions(PERMISSIONS.CASH_TRANSACTION_CREATE)
+  recordTransferVariance(
+    @Param("id") id: string,
+    @Body() body: AcceptCashTransferDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers("idempotency-key") idempotencyKey: string | undefined,
+    @CorrelationId() correlationId: string,
+  ) {
+    return this.cashRegisterService.recordTransferVariance(id, user, {
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      correlationId,
+      ...(body?.countedAmount !== undefined ? { countedAmount: body.countedAmount } : {}),
     });
   }
 
