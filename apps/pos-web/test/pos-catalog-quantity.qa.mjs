@@ -52,21 +52,45 @@ try {
       await page.goto(new URL("/pos", base).href, { waitUntil: "domcontentloaded" });
       const product = (name) => page.getByRole("button", { name: new RegExp(`^${name}, .*qo'shish$`) });
       const decrement = (name) => page.getByRole("button", { name: `${name}: savatdan bittani ayirish` });
+      const increment = (name) => page.getByRole("button", { name: `${name}: savatga bittani qo'shish` });
+      const quantity = (name) => page.getByRole("group", { name: `${name}: savat miqdori` }).locator("output");
+      const waitForQuantity = async (name, count) => {
+        await page.getByRole("group", { name: `${name}: savat miqdori` }).locator("output").filter({ hasText: new RegExp(`^${count}$`) }).waitFor();
+      };
       const tap = (target) => touch ? target.tap() : target.click();
       const lavash = product("Lavash");
       const minus = decrement("Lavash");
       await lavash.waitFor({ timeout: 45_000 });
+      const plus = increment("Lavash");
       assert.equal(await minus.count(), 0);
-      await tap(lavash.getByRole("heading", { name: "Lavash" }));
-      await minus.waitFor();
-      const plus = lavash.locator("[aria-hidden=true]").first();
       await tap(plus);
-      const hit = await minus.boundingBox();
-      assert.ok(hit && hit.height >= 44 && hit.width >= 44 && hit.x >= 0 && hit.x + hit.width <= width);
+      await waitForQuantity("Lavash", 1);
+      const [left, count, right] = await Promise.all([minus.boundingBox(), quantity("Lavash").boundingBox(), plus.boundingBox()]);
+      assert.ok(left && count && right);
+      assert.equal(left.x + left.width, count.x);
+      assert.equal(count.x + count.width, right.x);
+      assert.equal(left.y, right.y);
+      assert.ok(left.height >= 44 && left.width >= 44 && right.height >= 44 && right.width >= 44);
+      assert.ok(left.x >= 0 && right.x + right.width <= width);
+      assert.equal(count.height, touch ? 30 : 40);
+      await tap(lavash.getByRole("heading", { name: "Lavash" }));
+      await waitForQuantity("Lavash", 2);
+      await tap(plus);
+      await waitForQuantity("Lavash", 3);
       await tap(minus);
-      await minus.waitFor();
+      await waitForQuantity("Lavash", 2);
       await tap(minus);
+      await waitForQuantity("Lavash", 1);
+      if (touch) {
+        await tap(minus);
+      } else {
+        await minus.focus();
+        await minus.press("Enter");
+        assert.equal(await plus.evaluate((el) => el === document.activeElement), true);
+      }
       await minus.waitFor({ state: "hidden" });
+      assert.equal(await quantity("Lavash").count(), 0);
+      assert.equal(await plus.count(), 1);
 
       const dialog = page.getByRole("dialog");
       await tap(product("Pizza"));
@@ -74,6 +98,7 @@ try {
       await tap(product("Pizza"));
       await dialog.getByRole("radio", { name: /Katta/ }).check();
       await dialog.getByRole("button", { name: "Qo'shish", exact: true }).click();
+      await waitForQuantity("Pizza", 2);
       await tap(decrement("Pizza"));
       await dialog.getByRole("heading", { name: /qaysi qatordan/ }).waitFor();
       assert.equal(await dialog.getByRole("button", { name: /Kichik.*1 ta/ }).count(), 1);
@@ -83,6 +108,7 @@ try {
         const draft = JSON.parse(sessionStorage.getItem("mazetto.pos.cart.qa-shift") ?? "{}");
         return draft.lines?.length === 1 && draft.lines[0].variantId === "small" && draft.lines[0].quantity === 1;
       });
+      await waitForQuantity("Pizza", 1);
       await tap(decrement("Pizza"));
       await decrement("Pizza").waitFor({ state: "hidden" });
       assert.equal(await dialog.count(), 0);
@@ -95,7 +121,7 @@ try {
       await decrement("Burger").waitFor({ state: "hidden" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
       assert.deepEqual(errors, []);
-      console.log(`${width}px ${touch ? "touch" : "desktop"}: card and plus add, minus has no bubbling, zero hides, chosen variant removed, required modifier preserved`);
+      console.log(`${width}px ${touch ? "touch" : "desktop"}: single adjacent −/count/+ control, mobile face, 44px targets, keyboard focus, variant totals, zero state`);
     } finally {
       await context.close();
     }
