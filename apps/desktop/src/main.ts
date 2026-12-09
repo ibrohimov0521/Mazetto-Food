@@ -319,7 +319,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
     },
   });
 
-  installDisplayMenu(mainWindow);
+  installDisplayMenu(mainWindow, new URL(targetUiUrl).origin);
   mainWindow.webContents.setUserAgent(
     `${mainWindow.webContents.getUserAgent()} MAZETTO-Desktop/${app.getVersion()}`,
   );
@@ -366,7 +366,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
   }
 }
 
-function installDisplayMenu(window: BrowserWindow): void {
+function installDisplayMenu(window: BrowserWindow, rendererOrigin: string): void {
   let scale = parseDesktopScale(store?.getSetting("display_scale"));
   const apply = () => {
     if (window.isDestroyed()) return;
@@ -400,10 +400,42 @@ function installDisplayMenu(window: BrowserWindow): void {
     }))],
   }]);
   Menu.setApplicationMenu(menu);
+  if (process.platform === "win32") {
+    const checkSender = (event: Electron.IpcMainInvokeEvent) => {
+      const frame = event.senderFrame;
+      if (window.isDestroyed() || event.sender !== window.webContents
+        || !frame || frame !== window.webContents.mainFrame
+        || new URL(frame.url).origin !== rendererOrigin) {
+        throw new Error("Desktop scale is only available in the Mazetto window");
+      }
+    };
+    const status = () => ({
+      value: scale,
+      options: ["auto", ...desktopScaleOptions],
+    });
+    ipcMain.handle("desktop:display:status", (event) => {
+      checkSender(event);
+      return status();
+    });
+    ipcMain.handle("desktop:display:set", (event, value: unknown) => {
+      checkSender(event);
+      if (value !== "auto" && !desktopScaleOptions.some((option) => option === value)) {
+        throw new RangeError("Invalid desktop scale");
+      }
+      choose(value as DesktopScale);
+      const radio = menu.items[0]?.submenu?.items[value === "auto" ? 0 : desktopScaleOptions.indexOf(value as (typeof desktopScaleOptions)[number]) + 1];
+      if (radio) radio.checked = true;
+      return status();
+    });
+  }
   window.on("resize", apply);
   screen.on("display-metrics-changed", apply);
   window.once("closed", () => {
     screen.removeListener("display-metrics-changed", apply);
+    if (process.platform === "win32") {
+      ipcMain.removeHandler("desktop:display:status");
+      ipcMain.removeHandler("desktop:display:set");
+    }
   });
   window.webContents.on("did-finish-load", apply);
   apply();

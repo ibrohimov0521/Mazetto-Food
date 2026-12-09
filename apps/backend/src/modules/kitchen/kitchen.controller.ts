@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Patch, Query } from "@nestjs/common";
+import { Body, Controller, Get, Header, Param, Patch, Query } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { IdempotencyKey } from "../../common/decorators/idempotency-key.decorator";
 import { RequiresTenantFeature } from "../../common/decorators/tenant-feature.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import {
@@ -26,6 +27,13 @@ export class KitchenController {
   @Permissions(PERMISSIONS.KITCHEN_VIEW)
   listOrders(@CurrentUser() user: AuthenticatedUser) {
     return this.kitchenService.listOrdersWithOverflow(user);
+  }
+
+  @Get("tv-board")
+  @Header("Cache-Control", "no-store")
+  @Roles("KITCHEN_TV")
+  tvBoard(@CurrentUser() user: AuthenticatedUser) {
+    return this.kitchenService.tvBoard(user);
   }
 
   @Get("tv-display")

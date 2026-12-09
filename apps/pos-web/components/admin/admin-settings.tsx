@@ -74,7 +74,7 @@ const SETTING_LABELS: Record<
     title: string;
     hint: string;
     impact?: string;
-    group?: "cashier-payments" | "kitchen-orders" | "order-numbering";
+    group?: "cashier-payments" | "kitchen-orders" | "kitchen-tv" | "order-numbering";
   }
 > = {
   customer_code_ttl_minutes: {
@@ -132,6 +132,21 @@ const SETTING_LABELS: Record<
     title: "Ichki buyurtmalarni oshxonada ko'rsatish",
     hint: "O'chirilsa, kassa va ofitsiant panelida yaratilgan buyurtmalar oshxona navbati va tarixida ko'rinmaydi. Sayt va Telegram buyurtmalari qoladi. Chop etish sozlamasi o'zgarmaydi: oshxona uchun belgilangan mahsulotlar printerga yuboriladi.",
     group: "kitchen-orders",
+  },
+  kitchen_tv_dine_in: {
+    title: "Oshxona TV: Zaldagi buyurtmalar",
+    hint: "Zalda iste’mol qilinadigan buyurtmalarni televizorda ko‘rsatadi. Oshxonaning ish paneliga ta’sir qilmaydi.",
+    group: "kitchen-tv",
+  },
+  kitchen_tv_takeaway: {
+    title: "Oshxona TV: Olib ketish (soboy)",
+    hint: "Telegramdan tashqari olib ketish buyurtmalarini televizorda ko‘rsatadi.",
+    group: "kitchen-tv",
+  },
+  kitchen_tv_telegram: {
+    title: "Oshxona TV: Telegram orqali olib ketish",
+    hint: "Faqat Telegramdan kelgan olib ketish buyurtmalari. Yetkazib berish TVda chiqmaydi.",
+    group: "kitchen-tv",
   },
   order_display_number_start: {
     title: "Buyurtma raqamining boshlanishi",
@@ -306,13 +321,16 @@ export function AdminSettings() {
       kitchenOrders: rows.filter(
         (row) => SETTING_LABELS[row.key]?.group === "kitchen-orders",
       ),
+      kitchenTv: rows.filter(
+        (row) => SETTING_LABELS[row.key]?.group === "kitchen-tv",
+      ),
       orderNumbers: rows.filter(
         (row) => SETTING_LABELS[row.key]?.group === "order-numbering",
       ),
       internal: rows.filter(
         (row) =>
           !row.affectsCustomer &&
-          !["cashier-payments", "kitchen-orders", "order-numbering"].includes(
+          !["cashier-payments", "kitchen-orders", "kitchen-tv", "order-numbering"].includes(
             SETTING_LABELS[row.key]?.group ?? "",
           ),
       ),
@@ -399,6 +417,16 @@ export function AdminSettings() {
         rows={groups.kitchenOrders}
         savingKey={savingKey}
         title="Oshxona buyurtmalari"
+      />
+
+      <SettingsGroup
+        title="Oshxona TV"
+        description="Faqat filialdagi TV hisobiga ta’sir qiladi. Yetkazib beriladigan buyurtmalar televizorda chiqmaydi."
+        drafts={drafts}
+        onDraftChange={(key, value) => setDrafts((previous) => ({ ...previous, [key]: value }))}
+        onSave={requestSave}
+        rows={groups.kitchenTv}
+        savingKey={savingKey}
       />
 
       <SettingsGroup

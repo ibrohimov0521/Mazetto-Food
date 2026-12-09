@@ -40,10 +40,19 @@ import type {
   OpenShiftDto,
 } from "./dto/shift.dto";
 import { countOrdersForShifts } from "./shift-order-count";
+import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
 @Injectable()
 export class ShiftsService {
+  listHandoverVariances(user: AuthenticatedUser, branchId: string) {
+    return listHandoverVariances(this.prisma, user, branchId);
+  }
+
+  reviewHandoverVariance(user: AuthenticatedUser, id: string, input: Parameters<typeof reviewHandoverVariance>[3]) {
+    return reviewHandoverVariance(this.prisma, user, id, input);
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly idempotency?: IdempotencyService,
@@ -469,6 +478,7 @@ export class ShiftsService {
     context?: { idempotencyKey?: string; correlationId?: string },
   ) {
     const employeeId = user.employeeId;
+    const varianceNote = dto.varianceNote?.trim() || undefined;
 
     if (!employeeId) {
       throw new ForbiddenException(
@@ -504,6 +514,7 @@ export class ShiftsService {
         shiftId: id,
         employeeId: currentShift.employeeId,
         closingBalance: dto.closingBalance,
+        ...(varianceNote ? { varianceNote } : {}),
       });
 
       if (!this.idempotency) {
@@ -559,7 +570,7 @@ export class ShiftsService {
               throw new BadRequestException("Shift is already closed");
             }
 
-            await assertBranchBelongsToActor(tx, user, shift.branchId);
+            const tenantId = await assertBranchBelongsToActor(tx, user, shift.branchId);
             await this.assertEmployeeInBranch(tx, employeeId, shift.branchId);
             this.assertCanOperateShift(user, shift.employeeId);
 
@@ -623,6 +634,25 @@ export class ShiftsService {
                 createdById: user.id,
               },
             });
+
+            if (!cashDifference.isZero()) {
+              await writeAuditLog(tx, {
+                tenantId,
+                userId: user.id,
+                action: "SHIFT_CASH_VARIANCE_RECORDED",
+                entity: "Shift",
+                entityId: id,
+                metadata: {
+                  branchId: shift.branchId,
+                  employeeId: shift.employeeId,
+                  expectedCash: expectedCash.toString(),
+                  countedCash: closingBalance.toString(),
+                  variance: cashDifference.toString(),
+                  kind: cashDifference.isNegative() ? "SHORTAGE" : "OVERAGE",
+                  note: varianceNote ?? null,
+                },
+              });
+            }
 
             const closedShift = await tx.shift.findUniqueOrThrow({
               where: { id },
@@ -1426,7 +1456,7 @@ export class ShiftsService {
     });
     if (!receiverShift) return [];
     await assertBranchBelongsToActor(this.prisma, user, receiverShift.branchId);
-    return this.prisma.cashTransfer.findMany({
+    const transfers = await this.prisma.cashTransfer.findMany({
       where: {
         status: CashTransferStatus.PENDING,
         fromShift: { employeeId: { not: employeeId } },
@@ -1441,12 +1471,32 @@ export class ShiftsService {
       orderBy: { createdAt: "asc" },
       take: 100,
     });
+    const assignedIds = transfers.filter((transfer) => transfer.toShiftId === receiverShift.id).map((transfer) => transfer.id);
+    if (!assignedIds.length) return transfers.map((transfer) => ({ ...transfer, recountReason: undefined }));
+    const reviews = await this.prisma.auditLog.findMany({
+      where: { tenantId: scope.tenantId, entity: "CashTransfer", entityId: { in: assignedIds },
+        action: "CASH_TRANSFER_VARIANCE_REVIEW", metadata: { path: ["branchId"], equals: receiverShift.branchId } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const latest = new Map<string, Prisma.JsonObject>();
+    for (const review of reviews) {
+      if (review.entityId && !latest.has(review.entityId) && review.metadata &&
+          typeof review.metadata === "object" && !Array.isArray(review.metadata)) {
+        latest.set(review.entityId, review.metadata);
+      }
+    }
+    return transfers.map((transfer) => {
+      const review = latest.get(transfer.id);
+      const recountReason = review?.decision === "REQUEST_RECOUNT" && typeof review.reason === "string"
+        ? review.reason : undefined;
+      return { ...transfer, recountReason };
+    });
   }
 
   async acceptCashTransfer(
     id: string,
     user: AuthenticatedUser,
-    context?: { idempotencyKey?: string; correlationId?: string },
+    context?: { idempotencyKey?: string; correlationId?: string; countedAmount?: number; recordVarianceOnly?: boolean },
   ) {
     this.assertCashReceiver(user);
     const employeeId = user.employeeId;
@@ -1456,12 +1506,25 @@ export class ShiftsService {
       );
     }
 
+    const { countedAmount, recordVarianceOnly } = context ?? {};
+    if (recordVarianceOnly && countedAmount === undefined) {
+      throw new BadRequestException("Sanalgan naqd summa kiritilishi shart.");
+    }
+    const counted = countedAmount === undefined ? null : new Prisma.Decimal(countedAmount);
+    if (counted && (!counted.isFinite() || counted.lt(0) || counted.gt("9999999999.99") || counted.decimalPlaces() > 2)) {
+      throw new BadRequestException("Sanalgan naqd summa noto\x27g\x27ri.");
+    }
+
     const scope = await resolveRestaurantScope(this.prisma, user);
     const idempotencyKey = context?.idempotencyKey
       ? normalizeIdempotencyKey(context.idempotencyKey)
       : undefined;
     const requestHash = idempotencyKey
-      ? hashCanonicalJson({ transferId: id, action: "ACCEPT" })
+      ? hashCanonicalJson({
+          transferId: id,
+          action: recordVarianceOnly ? "RECORD_VARIANCE" : "ACCEPT",
+          ...(counted ? { countedAmount: counted.toFixed(2) } : {}),
+        })
       : undefined;
     let decision: Awaited<ReturnType<IdempotencyService["start"]>> | undefined;
 
@@ -1482,6 +1545,25 @@ export class ShiftsService {
 
       if (decision.kind === "REPLAY") {
         const resourceId = decision.record.resourceId;
+        if (decision.record.resourceType === "CASH_TRANSFER_VARIANCE" && resourceId) {
+          const evidence = await this.prisma.auditLog.findFirst({
+            where: {
+              id: resourceId,
+              userId: user.id,
+              tenantId: scope.tenantId,
+              entity: "CashTransfer",
+              entityId: id,
+              action: { in: ["CASH_TRANSFER_COUNT_SHORTAGE", "CASH_TRANSFER_COUNT_OVERAGE"] },
+              ...(scope.branchId
+                ? { metadata: { path: ["branchId"], equals: scope.branchId } }
+                : {}),
+            },
+            select: { action: true },
+          });
+          if (!evidence) throw new NotFoundException("Previous count is unavailable");
+          if (recordVarianceOnly) return { id, status: "PENDING" as const, varianceRecorded: true };
+          throw this.cashTransferVarianceError(evidence.action === "CASH_TRANSFER_COUNT_SHORTAGE");
+        }
         if (decision.record.resourceType !== "CASH_TRANSFER" || !resourceId) {
           throw new BadRequestException(
             "Previous cash transfer acceptance did not complete",
@@ -1524,7 +1606,7 @@ export class ShiftsService {
       }
 
       await this.assertEmployeeInBranch(tx, employeeId, cashierShift.branchId);
-      await assertBranchBelongsToActor(tx, user, cashierShift.branchId);
+      const tenantId = await assertBranchBelongsToActor(tx, user, cashierShift.branchId);
       await tx.$queryRawUnsafe(
         'SELECT "id" FROM "shifts" WHERE "id" = $1 FOR UPDATE',
         cashierShift.id,
@@ -1566,6 +1648,71 @@ export class ShiftsService {
         );
       }
 
+      if (counted) {
+        const declared = new Prisma.Decimal(transfer.amount);
+        if (!counted.eq(declared)) {
+          const shortage = counted.lt(declared);
+          const action = shortage ? "CASH_TRANSFER_COUNT_SHORTAGE" : "CASH_TRANSFER_COUNT_OVERAGE";
+          const metadata = {
+            branchId: transfer.branchId,
+            fromShiftId: transfer.fromShiftId,
+            receiverShiftId: cashierShift.id,
+            declaredAmount: declared.toFixed(2),
+            countedAmount: counted.toFixed(2),
+            varianceAmount: counted.minus(declared).toFixed(2),
+            currency: "UZS",
+          };
+          // An unassigned transfer has no confirmed receiver for the evidence
+          // trail. Existing callers can still use the usual mismatch error.
+          if (!transfer.toShiftId) {
+            if (recordVarianceOnly) throw new BadRequestException("Tafovutni qayd etish uchun qabul qiluvchi biriktirilishi shart.");
+            return { kind: "VARIANCE" as const, shortage };
+          }
+          const existing = !idempotencyKey
+            ? await tx.auditLog.findFirst({
+                where: {
+                  tenantId,
+                  userId: user.id,
+                  action,
+                  entity: "CashTransfer",
+                  entityId: transfer.id,
+                  AND: [
+                    { metadata: { path: ["receiverShiftId"], equals: cashierShift.id } },
+                    { metadata: { path: ["countedAmount"], equals: metadata.countedAmount } },
+                  ],
+                },
+                select: { id: true },
+              })
+            : null;
+          const evidence = existing ?? await writeAuditLog(tx, {
+            tenantId,
+            userId: user.id,
+            action,
+            entity: "CashTransfer",
+            entityId: transfer.id,
+            metadata,
+          });
+          // Commit evidence but do not post cash. The HTTP error is raised
+          // after the transaction, not inside it (which would roll it back).
+          return { kind: "VARIANCE" as const, shortage, evidenceId: evidence.id };
+        }
+        if (recordVarianceOnly) throw new BadRequestException("Sanalgan summa mos. Tafovut aniqlanmadi.");
+        await writeAuditLog(tx, {
+          tenantId,
+          userId: user.id,
+          action: "CASH_TRANSFER_COUNT_MATCHED",
+          entity: "CashTransfer",
+          entityId: transfer.id,
+          metadata: {
+            branchId: transfer.branchId,
+            fromShiftId: transfer.fromShiftId,
+            receiverShiftId: cashierShift.id,
+            declaredAmount: declared.toFixed(2),
+            countedAmount: counted.toFixed(2),
+          },
+        });
+      }
+
       await tx.cashTransaction.create({
         data: {
           branchId: cashierShift.branchId,
@@ -1579,7 +1726,7 @@ export class ShiftsService {
         },
       });
 
-      return tx.cashTransfer.update({
+      const accepted = await tx.cashTransfer.update({
         where: { id },
         data: {
           status: CashTransferStatus.ACCEPTED,
@@ -1593,36 +1740,58 @@ export class ShiftsService {
           allocations: this.transferAllocationInclude(),
         },
       });
+      return { kind: "ACCEPTED" as const, accepted };
     };
 
+    let outcome: Awaited<ReturnType<typeof acceptTransfer>>;
     if (!decision || decision.kind !== "CLAIMED" || !requestHash) {
-      return this.prisma.$transaction(acceptTransfer);
-    }
-
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        const accepted = await acceptTransfer(tx);
-        await this.idempotency!.complete(
+      outcome = await this.prisma.$transaction(acceptTransfer);
+    } else {
+      try {
+        outcome = await this.prisma.$transaction(async (tx) => {
+          const result = await acceptTransfer(tx);
+          if (result.kind === "VARIANCE" && !result.evidenceId) {
+            throw this.cashTransferVarianceError(result.shortage);
+          }
+          await this.idempotency!.complete(
+            decision.record.id,
+            result.kind === "ACCEPTED" ? {
+              requestHash,
+              responseStatus: 200,
+              responseBody: { cashTransferId: result.accepted.id, status: "ACCEPTED" },
+              resourceType: "CASH_TRANSFER",
+              resourceId: result.accepted.id,
+            } : {
+              requestHash,
+              responseStatus: recordVarianceOnly ? 201 : 400,
+              responseBody: { cashTransferId: id, status: "PENDING" },
+              resourceType: "CASH_TRANSFER_VARIANCE",
+              resourceId: result.evidenceId,
+            },
+            tx,
+          );
+          return result;
+        });
+      } catch (error) {
+        await this.idempotency!.fail(
           decision.record.id,
-          {
-            requestHash,
-            responseStatus: 200,
-            responseBody: { cashTransferId: accepted.id, status: "ACCEPTED" },
-            resourceType: "CASH_TRANSFER",
-            resourceId: accepted.id,
-          },
-          tx,
-        );
-        return accepted;
-      });
-    } catch (error) {
-      await this.idempotency!.fail(
-        decision.record.id,
-        requestHash,
-        "CASH_TRANSFER_ACCEPT_FAILED",
-      ).catch(() => undefined);
-      throw error;
+          requestHash,
+          "CASH_TRANSFER_ACCEPT_FAILED",
+        ).catch(() => undefined);
+        throw error;
+      }
     }
+    if (outcome.kind === "VARIANCE") {
+      if (recordVarianceOnly) return { id, status: "PENDING" as const, varianceRecorded: true };
+      throw this.cashTransferVarianceError(outcome.shortage);
+    }
+    return outcome.accepted;
+  }
+
+  private cashTransferVarianceError(shortage: boolean): BadRequestException {
+    return new BadRequestException(shortage
+      ? "Kamomad bor. Pul kassaga kirim qilinmadi. Qayta sanang."
+      : "Ortiqcha pul bor. Pul kassaga kirim qilinmadi. Qayta sanang.");
   }
 
   async rejectCashTransfer(

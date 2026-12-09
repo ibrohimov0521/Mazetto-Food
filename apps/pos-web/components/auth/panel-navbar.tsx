@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { roleLabels } from "../../lib/auth";
 import type { AuthUser, MazettoRole } from "../../lib/auth";
 import { Icon } from "../admin-ui/icon";
 import { PanelSwitcher } from "./panel-switcher";
 import { BranchScopeBadge } from "../admin-shell/branch-scope-badge";
+import { DesktopScaleControl } from "./desktop-scale-control";
 import { DesktopStatusBadge } from "./desktop-status";
 import { DesktopUpdateBadge } from "./desktop-update";
 import { OwnPasswordDialog } from "./own-password-dialog";
@@ -82,6 +84,7 @@ export function PanelNavbar({
   className?: string;
   inert?: boolean;
 }) {
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDesktopShell, setIsDesktopShell] = useState(false);
   useEffect(() => {
@@ -130,7 +133,7 @@ export function PanelNavbar({
           aria-controls={sidebarId}
           aria-expanded={isMobileOpen}
           aria-label={isMobileOpen ? "Menyuni yopish" : "Menyuni ochish"}
-          className={`grid size-11 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg ${hasSidebar ? "lg:hidden" : ""}`}
+          className={`mz-panel-drawer-toggle grid size-11 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg ${hasSidebar ? "lg:hidden" : ""}`}
           title={isMobileOpen ? "Menyuni yopish" : "Menyuni ochish"}
           onClick={onToggleMobile}
           type="button"
@@ -157,6 +160,7 @@ export function PanelNavbar({
         </button>
       )}
 
+      {isDesktopShell && !hasSidebar && <span className="mz-desktop-sidebar-slot" aria-hidden="true" />}
       <div className="mz-panel-heading">
           <img
             className="mz-panel-logo"
@@ -172,12 +176,13 @@ export function PanelNavbar({
             width={28}
             height={28}
           />
-          <h1>{title ?? "Boshqaruv"}</h1>
+          {!isDesktopShell && <h1>{title ?? "Boshqaruv"}</h1>}
       </div>
 
       {isDesktopShell ? (
         <>
-          <PanelSwitcher compact user={user} staffMode={Boolean(title)} />
+          <PanelSwitcher compact user={user} staffMode />
+          <h1 className="mz-desktop-role">{title ?? "Boshqaruv"}</h1>
           <div className="min-w-0 flex-1" />
         </>
       ) : (
@@ -186,11 +191,13 @@ export function PanelNavbar({
           <div className="min-w-0 flex-1 xl:hidden" />
         </>
       )}
+
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
         <DesktopUpdateBadge compact={isDesktopShell} />
       </div>
-      <BranchScopeBadge user={user} />
+      {isDesktopShell && <DesktopScaleControl />}
+      <BranchScopeBadge user={user} desktop={isDesktopShell} />
 
       <div className="relative shrink-0" ref={menuRef}>
         <button

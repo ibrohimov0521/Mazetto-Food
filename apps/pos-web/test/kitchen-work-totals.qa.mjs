@@ -57,11 +57,11 @@ try {
     const box = await list.boundingBox();
     const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
     assert.ok(box && box.x >= 0 && box.x + box.width <= viewportWidth + 1);
-    await page.getByRole("textbox", { name: "Buyurtma yoki taom qidirish" }).fill("QA-2");
+    await page.getByRole("searchbox", { name: "Buyurtma yoki taom qidirish" }).fill("QA-2");
     assert.equal(await list.getByRole("listitem").count(), 1);
     assert.match(await list.innerText(), /3 ta/);
-    await page.getByRole("textbox", { name: "Buyurtma yoki taom qidirish" }).fill("no match");
-    assert.equal(await page.getByText("Tayyorlanadigan taom yo‘q.").isVisible(), true);
+    await page.getByRole("searchbox", { name: "Buyurtma yoki taom qidirish" }).fill("no match");
+    assert.equal(await page.getByText(/Tayyorlanadigan taom yo.q\./).isVisible(), true);
     assert.deepEqual(pageErrors, []);
     console.log(`Kitchen work totals ${width}px: passed`);
     await context.close();

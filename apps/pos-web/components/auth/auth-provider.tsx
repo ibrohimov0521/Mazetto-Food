@@ -15,6 +15,7 @@ import {
   getStaffLoginApiBaseUrl,
   getStaffSessionApiBaseUrl,
   getPrimaryRedirect,
+  isKitchenTvAccount,
   type AuthSession,
   type AuthUser,
 } from "../../lib/auth";
@@ -162,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 async function getLoginRedirect(session: AuthSession): Promise<string> {
   const fallbackRedirect = getPrimaryRedirect(session.user);
+  if (isKitchenTvAccount(session.user)) return fallbackRedirect;
 
   if (
     typeof window !== "undefined" &&

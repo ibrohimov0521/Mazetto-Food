@@ -1484,11 +1484,19 @@
   flex: 1;
 }
 .catalog {
-  padding: 20px 22px;
+  padding: 0 22px 20px;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.posCatalogControls {
+  min-width: 0;
+  padding: 20px 22px 0;
+}
+.posBody .posCartToggle {
+  display: none;
+  white-space: nowrap;
 }
 .catalogBar {
   display: flex;
@@ -1959,8 +1967,9 @@
   .posBody {
     grid-template-columns: minmax(0, 1fr) 320px;
   }
+  .posCatalogControls { padding: 16px 16px 0; }
   .catalog {
-    padding: 16px;
+    padding: 0 16px 16px;
   }
   .productGrid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -2093,10 +2102,12 @@
     display: block;
     flex: auto;
   }
+  .posCatalogControls { padding: 14px 14px 0; }
   .catalog {
-    padding: 14px;
+    padding: 0 14px 14px;
     display: block;
   }
+  .posCatalogControls[data-hidden="true"],
   .catalog[data-hidden="true"],
   .receipt[data-hidden="true"] {
     display: none;
@@ -3911,8 +3922,9 @@
   .mobilePosNav {
     padding: 4px 10px 0;
   }
+  .posCatalogControls { padding: 8px 10px 0; }
   .catalog {
-    padding: 8px 10px;
+    padding: 0 10px 8px;
   }
   .catalogBar {
     margin-bottom: 6px;
@@ -4173,7 +4185,8 @@
 
 @media (min-width: 768px) and (max-height: 760px) {
   .posBody { grid-template-columns: minmax(0, 1fr) clamp(240px, 29vw, 320px); }
-  .posBody .catalog { padding: 8px 10px; }
+  .posBody .posCatalogControls { padding: 8px 10px 0; }
+  .posBody .catalog { padding: 0 10px 8px; }
   .posBody .catalogBar { margin-bottom: 6px; }
   .posBody .categoryNav { padding-bottom: 6px; }
   .posBody .productImage { aspect-ratio: 2 / 1; max-height: 96px; }
@@ -4181,5 +4194,13 @@
 /* Below the sidebar's grid breakpoint, its block parent does not stretch the terminal. */
 @media (min-width: 768px) {
   .terminal .staffMain { height: 100%; }
-  .posBody { grid-template-rows: minmax(0, 1fr); }
+  .posBody { grid-template-rows: auto minmax(0, 1fr); }
+  .posBody .posCatalogControls { grid-area: 1 / 1; }
+  .posBody .catalog { grid-area: 2 / 1; }
+  .posBody .receipt { grid-area: 1 / 2 / 3 / 3; }
+  .posBody[data-desktop-cart="true"] .posCatalogControls { grid-column: 1 / -1; }
+  .posBody[data-desktop-cart="true"] .receipt { grid-row: 2; }
+  .posBody[data-desktop-cart="true"] .posCartToggle { display: inline-flex; flex-shrink: 0; }
+  .posBody[data-desktop-cart="true"][data-cart-collapsed="true"] { grid-template-columns: minmax(0, 1fr); }
+  .posBody[data-desktop-cart="true"][data-cart-collapsed="true"] .receipt { display: none; }
 }

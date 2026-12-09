@@ -149,86 +149,125 @@ test("shift opening replay returns its shift without a second opening ledger row
   assert.equal(openingRows, 1);
 });
 
-test("shift close replay does not add another closing ledger row", async () => {
-  let transactionActive = false;
-  let closeWrites = 0;
-  let closingRows = 0;
-  const shiftState: Record<string, unknown> = {
-    id: "shift-a",
-    branchId: "branch-a",
-    employeeId: "employee-a",
-    status: "OPEN",
-    openingBalance: new Prisma.Decimal(5_000),
-    closingBalance: null,
-  };
-  const tx = {
-    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
-    branch: { findFirst: async () => ({ id: "branch-a" }) },
-    employee: { findFirst: async () => ({ id: "employee-a" }) },
-    shift: {
-      findUnique: async () => ({ ...shiftState }),
-      findUniqueOrThrow: async () => ({ ...shiftState }),
-      updateMany: async ({ data }: { data: Record<string, unknown> }) => {
-        closeWrites += 1;
-        Object.assign(shiftState, data);
-        return { count: 1 };
+for (const sample of [
+  { balance: 5_000, kind: null, note: undefined },
+  { balance: 4_800, kind: "SHORTAGE", note: "  Recounted twice  " },
+  { balance: 5_150, kind: "OVERAGE", note: undefined },
+]) {
+  test(`shift close ${sample.kind ?? "MATCH"} records each row once`, async () => {
+    let transactionActive = false;
+    let closeWrites = 0;
+    let closingRows = 0;
+    const auditEntries: Record<string, unknown>[] = [];
+    const shiftState: Record<string, unknown> = {
+      id: "shift-a",
+      branchId: "branch-a",
+      employeeId: "employee-a",
+      status: "OPEN",
+      openingBalance: new Prisma.Decimal(5_000),
+      closingBalance: null,
+    };
+    const tx = {
+      restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+      branch: { findFirst: async () => ({ id: "branch-a" }) },
+      employee: { findFirst: async () => ({ id: "employee-a" }) },
+      shift: {
+        findUnique: async () => ({ ...shiftState }),
+        findUniqueOrThrow: async () => ({ ...shiftState }),
+        updateMany: async ({ data }: { data: Record<string, unknown> }) => {
+          closeWrites += 1;
+          Object.assign(shiftState, data);
+          return { count: 1 };
+        },
       },
-    },
-    cashTransfer: { findFirst: async () => null },
-    payment: { findMany: async () => [] },
-    order: { count: async () => 0 },
-    cashTransaction: {
-      findMany: async () => [],
-      create: async () => {
-        closingRows += 1;
-        return { id: "closing-row-a" };
+      cashTransfer: { findFirst: async () => null },
+      payment: { findMany: async () => [] },
+      order: { count: async () => 0 },
+      cashTransaction: {
+        findMany: async () => [],
+        create: async () => {
+          closingRows += 1;
+          return { id: "closing-row-a" };
+        },
       },
-    },
-    $queryRawUnsafe: async () => [],
-  };
-  const prisma = {
-    restaurantTenant: tx.restaurantTenant,
-    branch: {
-      findFirst: tx.branch.findFirst,
-      findUnique: async () => ({ tenantId: "tenant-a" }),
-    },
-    employee: tx.employee,
-    shift: {
-      findUnique: async () => ({ ...shiftState }),
-      findFirst: async ({ where }: { where: { status?: string } }) =>
-        where.status === "CLOSED" ? { ...shiftState } : null,
-    },
-    $transaction: async <T>(
-      callback: (database: typeof tx) => Promise<T>,
-    ) => {
-      transactionActive = true;
-      try {
-        return await callback(tx);
-      } finally {
-        transactionActive = false;
-      }
-    },
-  };
-  const idempotency = createIdempotency(() => transactionActive, tx);
-  const service = new ShiftsService(prisma as never, idempotency as never);
-  const dto = { closingBalance: 5_000 };
-  const context = {
-    idempotencyKey: "shift-close-key-a",
-    correlationId: "shift-close-request-a",
-  };
+      auditLog: {
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          assert.equal(transactionActive, true);
+          auditEntries.push(data);
+        },
+      },
+      $queryRawUnsafe: async () => [],
+    };
+    const prisma = {
+      restaurantTenant: tx.restaurantTenant,
+      branch: {
+        findFirst: tx.branch.findFirst,
+        findUnique: async () => ({ tenantId: "tenant-a" }),
+      },
+      employee: tx.employee,
+      shift: {
+        findUnique: async () => ({ ...shiftState }),
+        findFirst: async ({ where }: { where: { status?: string } }) =>
+          where.status === "CLOSED" ? { ...shiftState } : null,
+      },
+      $transaction: async <T>(
+        callback: (database: typeof tx) => Promise<T>,
+      ) => {
+        transactionActive = true;
+        try {
+          return await callback(tx);
+        } finally {
+          transactionActive = false;
+        }
+      },
+    };
+    const idempotency = createIdempotency(() => transactionActive, tx);
+    const service = new ShiftsService(prisma as never, idempotency as never);
+    const dto = { closingBalance: sample.balance, ...(sample.note ? { varianceNote: sample.note } : {}) };
+    const context = {
+      idempotencyKey: "shift-close-key-a",
+      correlationId: "shift-close-request-a",
+    };
 
-  const first = await service.closeShift("shift-a", dto, cashier, context);
-  const replay = await service.closeShift("shift-a", dto, cashier, context);
+    const first = await service.closeShift("shift-a", dto, cashier, context);
+    const replay = await service.closeShift("shift-a", dto, cashier, context);
 
-  assert.equal(first.status, "CLOSED");
-  assert.deepEqual(replay, first);
-  assert.equal(closeWrites, 1);
-  assert.equal(closingRows, 1);
+    assert.equal(first.status, "CLOSED");
+    assert.deepEqual(replay, first);
+    assert.equal(auditEntries.length, sample.kind ? 1 : 0);
+    if (sample.kind) {
+      assert.deepEqual(auditEntries[0], {
+        tenantId: "tenant-a",
+        userId: "cashier-a",
+        action: "SHIFT_CASH_VARIANCE_RECORDED",
+        entity: "Shift",
+        entityId: "shift-a",
+        metadata: {
+          branchId: "branch-a",
+          employeeId: "employee-a",
+          expectedCash: "5000",
+          countedCash: String(sample.balance),
+          variance: String(sample.balance - 5_000),
+          kind: sample.kind,
+          note: sample.note?.trim() ?? null,
+        },
+      });
+    }
+    assert.equal(closeWrites, 1);
+    assert.equal(closingRows, 1);
 
-  await assert.rejects(
-    service.closeShift("shift-a", { closingBalance: 6_000 }, cashier, context),
-    /different request/,
-  );
-  assert.equal(closeWrites, 1);
-  assert.equal(closingRows, 1);
-});
+    await assert.rejects(
+      service.closeShift("shift-a", { closingBalance: 6_000 }, cashier, context),
+      /different request/,
+    );
+    if (sample.note) {
+      await assert.rejects(
+        service.closeShift("shift-a", { ...dto, varianceNote: "Different note" }, cashier, context),
+        /different request/,
+      );
+    }
+    assert.equal(auditEntries.length, sample.kind ? 1 : 0);
+    assert.equal(closeWrites, 1);
+    assert.equal(closingRows, 1);
+  });
+}

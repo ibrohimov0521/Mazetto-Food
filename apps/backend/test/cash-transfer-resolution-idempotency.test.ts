@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { ConflictException } from "@nestjs/common";
 import test from "node:test";
+import { validate } from "class-validator";
+import { AcceptCashTransferDto } from "../src/modules/shifts/dto/shift.dto";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { ShiftsService } from "../src/modules/shifts/shifts.service";
 
@@ -18,6 +20,8 @@ const cashier: AuthenticatedUser = {
 function createFixture() {
   let transactionActive = false;
   let ledgerWrites = 0;
+  type Evidence = { action: string; tenantId: string; metadata: Record<string, string> };
+  const evidence: (Evidence & { id: string })[] = [];
   let record:
     | {
         id: string;
@@ -61,6 +65,21 @@ function createFixture() {
       }),
     },
     $queryRawUnsafe: async () => [{ id: "locked" }],
+    auditLog: {
+      create: async ({ data }: { data: Evidence }) => {
+        assert.equal(transactionActive, true);
+        assert.equal(data.tenantId, "tenant-a");
+        const row = { ...data, id: `audit-${evidence.length + 1}` };
+        evidence.push(row);
+        return row;
+      },
+      findFirst: async ({ where }: {
+        where: { id?: string; action: string; AND?: { metadata: { path: [string]; equals: string } }[] };
+      }) => where.id
+        ? evidence.find((row) => row.id === where.id)
+        : evidence.find((row) => row.action === where.action && where.AND?.every(({ metadata }) =>
+          row.metadata[metadata.path[0]] === metadata.equals)),
+    },
     cashTransaction: {
       create: async () => {
         ledgerWrites += 1;
@@ -77,6 +96,7 @@ function createFixture() {
   };
   const prisma = {
     restaurantTenant: tx.restaurantTenant,
+    auditLog: tx.auditLog,
     branch: {
       findFirst: tx.branch.findFirst,
       findUnique: async () => ({ tenantId: "tenant-a" }),
@@ -150,6 +170,13 @@ function createFixture() {
   const service = new ShiftsService(prisma as never, idempotency as never);
   return {
     service,
+    evidence,
+    get auditWrites() {
+      return evidence.length;
+    },
+    get status() {
+      return finalTransfer.status;
+    },
     get ledgerWrites() {
       return ledgerWrites;
     },
@@ -218,4 +245,74 @@ test("cash transfer rejection replay creates only one source refund ledger row",
     /different request/,
   );
   assert.equal(fixture.ledgerWrites, 1);
+});
+
+test("checked cash handover records count and ledger only once", async () => {
+  const fixture = createFixture();
+  const context = { idempotencyKey: "checked-transfer-a", countedAmount: 2000 };
+  const first = await fixture.service.acceptCashTransfer("transfer-a", cashier, context);
+  const replay = await fixture.service.acceptCashTransfer("transfer-a", cashier, context);
+  assert.deepEqual(first, replay);
+  await assert.rejects(fixture.service.acceptCashTransfer("transfer-a", cashier, { ...context, countedAmount: 2001 }), /different request/);
+  assert.equal(fixture.ledgerWrites, 1);
+  assert.equal(fixture.auditWrites, 1);
+});
+
+test("shortage, overage and zero are not posted and leave the handover pending", async () => {
+  for (const [countedAmount, error] of [[0, /Kamomad/], [1999.99, /Kamomad/], [2000.01, /Ortiqcha/]] as const) {
+    const fixture = createFixture();
+    await assert.rejects(fixture.service.acceptCashTransfer("transfer-a", cashier, { countedAmount }), error);
+    assert.equal(fixture.ledgerWrites, 0);
+    assert.equal(fixture.auditWrites, 1);
+    const [row] = fixture.evidence;
+    assert.ok(row);
+    assert.equal(row.action, countedAmount > 2000
+      ? "CASH_TRANSFER_COUNT_OVERAGE" : "CASH_TRANSFER_COUNT_SHORTAGE");
+    assert.equal(row.metadata.countedAmount, countedAmount.toFixed(2));
+    assert.equal(row.metadata.varianceAmount, (countedAmount - 2000).toFixed(2));
+    await assert.rejects(fixture.service.acceptCashTransfer("transfer-a", cashier, { countedAmount }), error);
+    assert.equal(fixture.auditWrites, 1);
+    assert.equal(fixture.status, "PENDING");
+    await fixture.service.acceptCashTransfer("transfer-a", cashier, { countedAmount: 2000 });
+    assert.equal(fixture.ledgerWrites, 1);
+  }
+});
+
+test("keyed mismatch replay returns the same rejection without duplicating evidence", async () => {
+  const fixture = createFixture();
+  const context = { idempotencyKey: "variance-transfer-a", countedAmount: 2000.01 };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await assert.rejects(fixture.service.acceptCashTransfer("transfer-a", cashier, context), /Ortiqcha/);
+  }
+  await assert.rejects(
+    fixture.service.acceptCashTransfer("transfer-a", cashier, { ...context, countedAmount: 2000 }),
+    /different request/,
+  );
+  assert.equal(fixture.auditWrites, 1);
+  assert.equal(fixture.status, "PENDING");
+  assert.equal(fixture.ledgerWrites, 0);
+});
+
+test("an explicit variance report confirms evidence but never accepts cash", async () => {
+  const fixture = createFixture();
+  await assert.rejects(fixture.service.acceptCashTransfer("transfer-a", cashier, {
+    countedAmount: 2000, recordVarianceOnly: true,
+  }), /Sanalgan summa mos/);
+  assert.equal(fixture.ledgerWrites, 0);
+  assert.equal(fixture.auditWrites, 0);
+  const context = { idempotencyKey: "report-transfer-a", countedAmount: 1999.99, recordVarianceOnly: true };
+  const result = await fixture.service.acceptCashTransfer("transfer-a", cashier, context);
+  assert.deepEqual(result, { id: "transfer-a", status: "PENDING", varianceRecorded: true });
+  assert.deepEqual(await fixture.service.acceptCashTransfer("transfer-a", cashier, context), result);
+  assert.equal(fixture.ledgerWrites, 0);
+  assert.equal(fixture.auditWrites, 1);
+});
+
+test("optional counted handover amount rejects malformed explicit values", async () => {
+  const dto = new AcceptCashTransferDto();
+  assert.deepEqual(await validate(dto), []);
+  for (const countedAmount of [null, "2000", -1, 0.001, Infinity, 10_000_000_000]) {
+    assert.ok((await validate(Object.assign(new AcceptCashTransferDto(), { countedAmount }))).length > 0);
+  }
+  assert.deepEqual(await validate(Object.assign(new AcceptCashTransferDto(), { countedAmount: 0 })), []);
 });

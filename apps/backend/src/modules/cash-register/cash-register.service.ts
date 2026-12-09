@@ -160,9 +160,17 @@ export class CashRegisterService {
   acceptTransfer(
     id: string,
     user: AuthenticatedUser,
-    context?: { idempotencyKey?: string; correlationId?: string },
+    context?: { idempotencyKey?: string; correlationId?: string; countedAmount?: number },
   ) {
     return this.shiftsService.acceptCashTransfer(id, user, context);
+  }
+
+  recordTransferVariance(
+    id: string,
+    user: AuthenticatedUser,
+    context: { idempotencyKey?: string; correlationId?: string; countedAmount?: number },
+  ) {
+    return this.shiftsService.acceptCashTransfer(id, user, { ...context, recordVarianceOnly: true });
   }
 
   rejectTransfer(

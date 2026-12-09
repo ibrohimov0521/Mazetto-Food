@@ -1,0 +1,53 @@
+.board {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #0b201f;
+  color: #f2f9f6;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.column {
+  min-width: 0;
+  padding: clamp(0.65rem, 2.2vw, 2.75rem);
+  --tv-accent: #ffdb55;
+}
+.ready {
+  background: #0d2b25;
+  --tv-accent: #82ecb5;
+}
+.column h1 {
+  margin: 0;
+  padding-bottom: 0.35em;
+  border-bottom: 3px solid var(--tv-accent);
+  color: var(--tv-accent);
+  font-size: clamp(1.45rem, 4vw, 4.8rem);
+  line-height: 1.06;
+}
+.orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: clamp(0.35rem, 1vw, 1.35rem);
+  margin: clamp(0.6rem, 2vw, 1.7rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.orders li {
+  min-width: 0;
+  padding: 0.55em 0.2em;
+  border: 1px solid #ffffff2b;
+  border-radius: 0.22em;
+  color: inherit;
+  background: #ffffff0c;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: clamp(1.2rem, 3vw, 4.25rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.empty {
+  margin-top: 1rem;
+  color: #97b3a9;
+  font-size: clamp(1.8rem, 5vw, 5rem);
+}

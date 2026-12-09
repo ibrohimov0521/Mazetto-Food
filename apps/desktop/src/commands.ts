@@ -117,7 +117,9 @@ const onlineOnlyMutationPatterns = [
   /^\/api\/v1\/(?:tables|halls)(?:\/|$)/,
   /^\/api\/v1\/payments$/,
   /^\/api\/v1\/payments\/[^/]+\/refund$/,
-  /^\/api\/v1\/cash-register\/transfers\/[^/]+\/(?:accept|reject)$/,
+  // Cash variance evidence and manager decisions require current server state.
+  /^\/api\/v1\/cash-register\/transfers\/[^/]+\/(?:accept|reject|count-variance)$/,
+  /^\/api\/v1\/shifts\/handover-variances\/[^/]+\/review$/,
   /^\/api\/v1\/orders$/,
   /^\/api\/v1\/orders\/bulk$/,
   /^\/api\/v1\/orders\/bulk\/status$/,

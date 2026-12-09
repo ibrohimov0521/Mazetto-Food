@@ -1,3 +1,4 @@
+import { IdempotencyService } from "../src/common/idempotency/idempotency.service";
 import "reflect-metadata";
 import { assertDisposableLoopbackDatabase } from "./isolated-db-target";
 import assert from "node:assert/strict";
@@ -108,7 +109,7 @@ async function main() {
         name: "QA customer",
       },
     });
-    const shifts = new ShiftsService(prisma);
+    const shifts = new ShiftsService(prisma, new IdempotencyService(prisma));
     const cash = new CashRegisterService(prisma, shifts);
     const settings = new SettingsService(prisma, {
       getClient: () => null,
@@ -562,10 +563,66 @@ async function main() {
       () => shifts.closeShift(sourceShift.id, { closingBalance: 0 }, worker),
       /hali tasdiqlanmagan/,
     );
-    const accepted = await Promise.allSettled([
-      shifts.acceptCashTransfer(transfer.id, receiver),
-      shifts.acceptCashTransfer(transfer.id, receiver),
+    for (const countedAmount of [0, 59999.99, 60000.01]) {
+      await assert.rejects(
+        () => shifts.acceptCashTransfer(transfer.id, receiver, { countedAmount }),
+        /Kamomad|Ortiqcha/,
+      );
+    }
+    const report = { countedAmount: 60000.02, recordVarianceOnly: true, idempotencyKey: "qa-explicit-count-variance" };
+    const reported = await shifts.acceptCashTransfer(transfer.id, receiver, report);
+    assert.deepEqual(reported, { id: transfer.id, status: "PENDING", varianceRecorded: true });
+    assert.deepEqual(await shifts.acceptCashTransfer(transfer.id, receiver, report), reported);
+    await assert.rejects(() => shifts.acceptCashTransfer(transfer.id, receiver, {
+      countedAmount: 60000, recordVarianceOnly: true,
+    }), /Sanalgan summa mos/);
+    assert.equal(await balance(receiver), 0);
+    assert.equal((await prisma.cashTransfer.findUniqueOrThrow({ where: { id: transfer.id } })).status, "PENDING");
+
+    const queue = await shifts.listHandoverVariances(branchManager, branch.id);
+    const evidence = queue.find((item) => item.transferId === transfer.id && item.varianceAmount === "0.02");
+    assert.ok(evidence?.canReview);
+    const review = { branchId: branch.id, decision: "REQUEST_RECOUNT" as const, reason: "Qayta sanang" };
+    assert.ok(worker.employeeId);
+    for (const participant of [worker, receiver, { ...branchManager, employeeId: worker.employeeId }]) {
+      await assert.rejects(() => shifts.reviewHandoverVariance(participant, evidence.id, review), /qatnashgan/);
+    }
+    await assert.rejects(() => shifts.listHandoverVariances({ ...receiver, permissions: ["SHIFT_VIEW_BRANCH"] }, branch.id), /Missing required permission/);
+    const otherBranch = await prisma.branch.create({ data: { code: "CASHQAREVIEW" + id, name: "Other QA Branch" } });
+    await assert.rejects(() => shifts.listHandoverVariances(branchManager, otherBranch.id), /Boshqa filial/);
+    await assert.rejects(() => shifts.reviewHandoverVariance(branchManager, evidence.id, { ...review, reason: " " }), /izohni/);
+    const concurrent = await Promise.all([
+      shifts.reviewHandoverVariance(branchManager, evidence.id, review),
+      shifts.reviewHandoverVariance(branchManager, evidence.id, review),
     ]);
+    assert.equal(concurrent[0].id, concurrent[1].id);
+    await assert.rejects(() => shifts.reviewHandoverVariance(branchManager, evidence.id, { ...review, reason: "Different reason" }), /avval/);
+    assert.equal((await shifts.listPendingCashTransfers(receiver)).find((item) => item.id === transfer.id)?.recountReason, review.reason);
+    await shifts.reviewHandoverVariance(branchManager, evidence.id, { ...review, decision: "REVIEWED", reason: "Sanoq nazorat qilindi" });
+    assert.equal((await shifts.listPendingCashTransfers(receiver)).find((item) => item.id === transfer.id)?.recountReason, undefined);
+    const checked = (await shifts.listHandoverVariances(branchManager, branch.id)).find((item) => item.id === evidence.id);
+    assert.deepEqual(checked?.history.map((item) => item.decision), ["REQUEST_RECOUNT", "REVIEWED"]);
+    assert.equal(checked?.canReview, false);
+    assert.equal(await balance(receiver), 0);
+    assert.equal((await prisma.cashTransfer.findUniqueOrThrow({ where: { id: transfer.id } })).status, "PENDING");
+    await assert.rejects(() => shifts.closeShift(sourceShift.id, { closingBalance: 0 }, worker), /hali tasdiqlanmagan/);
+    const accepted = await Promise.allSettled([
+      shifts.acceptCashTransfer(transfer.id, receiver, { countedAmount: 60000 }),
+      shifts.acceptCashTransfer(transfer.id, receiver, { countedAmount: 60000 }),
+    ]);
+    const variance = await prisma.auditLog.findMany({
+      where: {
+        entity: "CashTransfer",
+        entityId: transfer.id,
+        action: { in: ["CASH_TRANSFER_COUNT_SHORTAGE", "CASH_TRANSFER_COUNT_OVERAGE"] },
+      },
+    });
+    assert.equal(variance.length, 4);
+    assert.deepEqual(variance.map((row) => (row.metadata as { varianceAmount: string }).varianceAmount).sort(),
+      ["-0.01", "-60000.00", "0.01", "0.02"]);
+    assert.equal(await prisma.auditLog.count({
+      where: { action: "CASH_TRANSFER_COUNT_MATCHED", entity: "CashTransfer", entityId: transfer.id },
+    }), 1);
     assert.equal(
       accepted.filter((result) => result.status === "fulfilled").length,
       1,

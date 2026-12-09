@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { KitchenTvWorkspaceGate } from "../components/auth/kitchen-tv-workspace-gate";
 import { AuthProvider } from "../components/auth/auth-provider";
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts";
 import { StaffAppearanceRuntime } from "../components/auth/staff-appearance";
@@ -53,8 +54,10 @@ export default function RootLayout({
       <body>
         <AuthProvider>
           <StaffAppearanceRuntime />
-          <KeyboardShortcuts />
-          {children}
+          <KitchenTvWorkspaceGate>
+            <KeyboardShortcuts />
+            {children}
+          </KitchenTvWorkspaceGate>
         </AuthProvider>
       </body>
     </html>

@@ -1,3 +1,4 @@
+/* global window */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -78,10 +79,13 @@ async function closeDesktop(desktop) {
   await ended;
   throw new Error("Normal window shutdown did not release the process");
 }
-function waitForUi(page) {
-  return packagedExecutable
-    ? page.locator('input[type="password"]').waitFor({ timeout: 25_000 })
-    : page.getByText("Loopback display test").waitFor({ timeout: 15_000 });
+async function waitForUi(page) {
+  if (packagedExecutable) {
+    await page.waitForURL("http://127.0.0.1:7360/login", { waitUntil: "load", timeout: 25_000 });
+    await page.locator('input[type="password"]').waitFor({ timeout: 25_000 });
+  } else {
+    await page.getByText("Loopback display test").waitFor({ timeout: 15_000 });
+  }
 }
 let desktop;
 try {
@@ -90,9 +94,14 @@ try {
   await waitForUi(page);
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 540));
   await assertZoom(desktop, 0.75);
-  await choose(desktop, "125%");
+  const scales = await page.evaluate(() => window.mazettoDesktop.display.getStatus());
+  assert.equal(scales.value, "auto");
+  assert.ok(scales.options.includes(125));
+  await assert.rejects(page.evaluate(() => window.mazettoDesktop.display.setScale(99)), /Invalid desktop scale/);
+  assert.equal((await page.evaluate(() => window.mazettoDesktop.display.setScale(125))).value, 125);
   await assertZoom(desktop, 1.25);
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForUi(page);
   await assertZoom(desktop, 1.25);
   const firstDesktop = desktop;
   desktop = undefined;
@@ -101,6 +110,7 @@ try {
   page = await desktop.firstWindow();
   await waitForUi(page);
   await assertZoom(desktop, 1.25);
+  assert.equal((await page.evaluate(() => window.mazettoDesktop.display.getStatus())).value, 125);
   assert.ok(await desktop.evaluate(({ Menu }) => {
     const entry = Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "125%");
     return entry?.checked;

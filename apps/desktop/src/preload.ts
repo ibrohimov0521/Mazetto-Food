@@ -17,6 +17,12 @@ type UpdateStatus = {
 };
 
 contextBridge.exposeInMainWorld("mazettoDesktop", {
+  ...(process.platform === "win32" ? {
+    display: {
+      getStatus: () => ipcRenderer.invoke("desktop:display:status"),
+      setScale: (value: number | "auto") => ipcRenderer.invoke("desktop:display:set", value),
+    },
+  } : {}),
   printer: {
     status: () => ipcRenderer.invoke("desktop:printer:status"),
     save: (input: { host: string; port: number }) =>

@@ -201,6 +201,12 @@ function PosTerminal() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<PosOrderResult | null>(null);
   const [mobileView, setMobileView] = useState("menu");
+  const [desktopShell, setDesktopShell] = useState(false);
+  const [cartCollapsed, setCartCollapsed] = useState(false);
+
+  useEffect(() => {
+    setDesktopShell(Boolean(window.mazettoDesktop) && window.navigator.userAgent.includes("MAZETTO-Desktop/"));
+  }, []);
   const [orderType, setOrderType] = useState<OrderType>("DINE_IN");
   const [payLater, setPayLater] = useState(false);
   const [tableId, setTableId] = useState("");
@@ -903,12 +909,8 @@ function PosTerminal() {
           </div>
         </div>
       ) : (
-        <div className={styles.posBody}>
-          <section
-            className={styles.catalog}
-            data-hidden={mobileView !== "menu"}
-            aria-label="Mahsulotlar katalogi"
-          >
+        <div className={styles.posBody} data-desktop-cart={desktopShell || undefined} data-cart-collapsed={cartCollapsed || undefined}>
+          <div className={styles.posCatalogControls} data-hidden={mobileView !== "menu"}>
             <div className={styles.catalogBar}>
               <SearchInput
                 className="flex-1"
@@ -921,6 +923,16 @@ function PosTerminal() {
               <span className={styles.muted}>
                 {filteredProducts.length} ta mahsulot
               </span>
+              {desktopShell && (
+                <button className={`${styles.button} ${styles.posCartToggle}`} type="button"
+                  aria-label={cartCollapsed ? "Savatni ochish" : "Savatni yopish"}
+                  aria-controls="pos-cart"
+                  aria-expanded={!cartCollapsed}
+                  onClick={() => setCartCollapsed((collapsed) => !collapsed)}>
+                  <ShoppingBag size={16} aria-hidden="true" />
+                  <span>{cartCollapsed ? `Savat (${itemCount})` : "Savatni yopish"}</span>
+                </button>
+              )}
             </div>
             <nav
               className={styles.categoryNav}
@@ -959,6 +971,8 @@ function PosTerminal() {
                 ))}
               </nav>
             ) : null}
+          </div>
+          <section className={styles.catalog} data-hidden={mobileView !== "menu"} aria-label="Mahsulotlar katalogi">
             {filteredProducts.length ? (
               <div className={styles.productGrid} ref={productGrid}>
                 {productGroups.map((group, groupIndex) => (
@@ -1034,6 +1048,7 @@ function PosTerminal() {
             )}
           </section>
           <aside
+            id="pos-cart"
             className={styles.receipt}
             data-hidden={mobileView !== "cart"}
             aria-label="Joriy buyurtma"

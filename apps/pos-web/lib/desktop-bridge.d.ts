@@ -79,6 +79,10 @@ type DesktopReceiptPrintProfile = {
 declare global {
   interface Window {
     mazettoDesktop?: {
+      display?: {
+        getStatus(): Promise<{ value: "auto" | number; options: Array<"auto" | number> }>;
+        setScale(value: "auto" | number): Promise<{ value: "auto" | number; options: Array<"auto" | number> }>;
+      };
       printer?: {
         status(): Promise<DesktopPrinterStatus>;
         save(input: {
