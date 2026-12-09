@@ -1030,13 +1030,16 @@ export class DesktopPrintWorker {
       ]);
     if (type === "bold")
       return Buffer.from([0x1b, 0x45, command.value ? 1 : 0]);
+    if (type === "text" && command.emphasis === "takeaway") {
+      // ESC/POS has integer scaling, not pixel sizes. Double only the height.
+      const label = wrapEscPosText(String(command.value ?? ""), columns).join("\n");
+      return Buffer.from(`\x1bE\x01\x1d!\x01${label}\n\x1d!\x00\x1bE\x00`, "utf8");
+    }
     if (type === "line") return Buffer.from("-".repeat(columns) + "\n", "utf8");
     if (type === "cut") return Buffer.from([0x1d, 0x56, 0x00]);
     if (type === "item") {
-      const lines = wrapEscPosText(
-        String(command.quantity ?? "") + "x " + String(command.name ?? ""),
-        columns,
-      );
+      const quantity = String(command.quantity ?? "").trim() + "X";
+      const lines = wrapEscPosText(quantity + " --- " + String(command.name ?? ""), columns);
       const total = String(command.total ?? "").trim();
       if (total)
         lines.push(...wrapEscPosPair(lines.pop() ?? "", total, columns));
@@ -1045,7 +1048,11 @@ export class DesktopPrintWorker {
       if (note) lines.push(...wrapEscPosText("Izoh: " + note, columns, "  "));
       for (const modifier of modifierNames(command.modifiers))
         lines.push(...wrapEscPosText("+ " + modifier, columns, "  "));
-      return Buffer.from(lines.join("\n") + "\n", "utf8");
+      const body = lines.join("\n");
+      // Raw ESC/POS has no +2 size step; keep native dimensions to preserve wrapping.
+      return Buffer.from(body.startsWith(quantity)
+        ? `\x1bE\x01${quantity}\x1bE\x00${body.slice(quantity.length)}\n`
+        : body + "\n", "utf8");
     }
     if (type === "payment")
       return Buffer.from(

@@ -12,7 +12,8 @@ const products = [{ id: "lavash", categoryId: categories[0].id, name: "Sinov Lav
 const user =  { id: "cashier", branchId: branch.id, employeeId: "employee", roles: ["CASHIER"], permissions: ["SHIFT_VIEW_OWN", "POS_USE"] };
 try {
   for (const scenario of [
-    { label: "Web", width: 1024, desktop: false, mobile: false },
+    { label: "Web workbook", width: 1440, desktop: false, mobile: false },
+    { label: "Web compact", width: 768, desktop: false, mobile: false },
     { label: "Mobile", width: 390, desktop: false, mobile: true },
     { label: "Windows", width: 800, desktop: true, mobile: false },
   ]) {
@@ -50,7 +51,6 @@ try {
       const toggle = page.locator("header").getByRole("button", { name: "Masshtab", exact: true });
       if (!scenario.desktop) {
         assert.equal(await toggle.count(), 0);
-        assert.equal(await page.getByRole("button", { name: "Savatni yopish" }).count(), 0);
       } else {
         await toggle.click();
         const select = page.getByRole("combobox", { name: "Ekran masshtabi" });
@@ -64,6 +64,12 @@ try {
         await select.waitFor({ state: "hidden" });
         assert.equal(await toggle.getAttribute("aria-expanded"), "false");
 
+      }
+      if (scenario.mobile) {
+        assert.equal(await page.getByRole("button", { name: "Savatni yopish" }).count(), 0);
+        await page.getByRole("button", { name: /^Buyurtma/ }).first().click();
+        await page.getByRole("complementary", { name: "Joriy buyurtma" }).waitFor();
+      } else {
         const categoriesBar = page.getByRole("navigation", { name: "Mahsulot kategoriyalari" });
         const receipt = page.getByRole("complementary", { name: "Joriy buyurtma" });
         const closeCart = page.getByRole("button", { name: "Savatni yopish" });
@@ -71,7 +77,7 @@ try {
         const nav = await categoriesBar.boundingBox();
         assert.ok(cart && nav && cart.y >= nav.y + nav.height - 1);
         assert.ok(nav.x + nav.width >= cart.x + cart.width - 20, JSON.stringify({ message:"category strip spans the cart column", nav, cart }));
-        await categoriesBar.getByRole("button", { name: "Sinov kategoriyasi 20" }).scrollIntoViewIfNeeded();
+        await categoriesBar.getByRole("button", { name: "Sinov kategoriyasi 20", exact: true }).scrollIntoViewIfNeeded();
         const initialScroll = await categoriesBar.evaluate((el) => el.scrollLeft);
         assert.ok(initialScroll > 0, "category strip can scroll horizontally above the cart");
 
@@ -87,7 +93,7 @@ try {
         await receipt.getByText("Sinov Lavash", { exact: true }).waitFor();
         assert.equal(await closeCart.getAttribute("aria-expanded"), "true");
       }
-      console.log(scenario.label + ": POS header scale visibility and interaction passed");
+      console.log(scenario.label + ": POS horizontal category strip and cart behavior passed");
     } finally {
       await context.close();
     }

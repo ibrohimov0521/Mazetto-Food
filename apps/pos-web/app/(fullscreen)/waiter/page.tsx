@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { PermissionGuard } from "../../../components/auth/permission-guard";
 import { useAuth } from "../../../components/auth/auth-provider";
+import { hasIssuedReceiptOrPayment, isReceiptCorrectionAdmin } from "../../../lib/issued-receipt-policy";
 import {
   StaffDialog,
   StaffShell,
@@ -416,6 +417,9 @@ function WaiterFloor() {
     openOrders[0] ??
     null;
   const menuEnabled = Boolean(currentOrder && isOrderEditable(currentOrder));
+  const canRemoveCurrentLine = Boolean(
+    currentOrder && (!hasIssuedReceiptOrPayment(currentOrder) || isReceiptCorrectionAdmin(user)),
+  );
   const productById = useMemo(
     () => new Map(products.map((product) => [product.id, product])),
     [products],
@@ -715,7 +719,7 @@ function WaiterFloor() {
     const next = lineQuantity(line) + delta;
 
     if (next < 1) {
-      setConfirmation({ kind: "remove", line });
+      if (canRemoveCurrentLine) setConfirmation({ kind: "remove", line });
       return;
     }
 
@@ -748,7 +752,7 @@ function WaiterFloor() {
   }
 
   async function removeLine(line: OrderLine) {
-    if (!currentOrder) {
+    if (!currentOrder || !canRemoveCurrentLine) {
       return;
     }
 
@@ -976,8 +980,9 @@ function WaiterFloor() {
                 onGoToMenu={() => setPane("menu")}
                 onEditLine={setEditTarget}
                 onChangeQuantity={changeLineQuantity}
+                canRemoveLine={canRemoveCurrentLine}
                 onRemoveLine={(line) =>
-                  setConfirmation({ kind: "remove", line })
+                  canRemoveCurrentLine && setConfirmation({ kind: "remove", line })
                 }
                 onSendKitchen={() => setConfirmation({ kind: "kitchen" })}
                 onRequestPayment={() => setConfirmation({ kind: "payment" })}

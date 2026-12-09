@@ -628,3 +628,32 @@ test("shift report keeps missing money distinct from zero and uses Tashkent time
   assert.match(html, /19:30/);
   assert.match(html, /Topshirilgan \/ yakunlangan jami: <b>Ma&#039;lumot yo&#039;q/);
 });
+
+test("only takeaway is bold and five pixels above the active document font", () => {
+  for (const type of ["RECEIPT", "KITCHEN", "CANCELLATION", "REFUND"] as const) {
+    const profile = defaultReceiptPrintProfile();
+    profile.documents[type].fontSizePx = 14;
+    const render = (orderType: string) => printableReceiptHtml(
+      { documentType: type, content: { orderType } },
+      { paperFormat: "ROLL", paperWidthMm: 58 }, profile,
+    );
+    assert.match(render("Olib ketish"), /\.takeaway-label \{ font-size: 19px; font-weight: 700;/);
+    assert.match(render("PICKUP"), /<strong class="takeaway-label">Olib ketish<\/strong>/);
+    assert.doesNotMatch(render("Zal"), /<strong class="takeaway-label">/);
+    assert.doesNotMatch(render("Yetkazib berish"), /<strong class="takeaway-label">/);
+    profile.documents[type].fields.orderType = false;
+    assert.doesNotMatch(render("TAKEAWAY"), /<strong class="takeaway-label">/);
+  }
+});
+
+test("receipt item quantities use uppercase X, the exact separator and two extra pixels", () => {
+  const profile = defaultReceiptPrintProfile();
+  profile.documents.RECEIPT.fontSizePx = 14;
+  const html = printableReceiptHtml(
+    { content: { orderType: "Olib ketish", items: [{ name: "Lavash & pishloq", quantity: 2 }] } },
+    { paperFormat: "ROLL", paperWidthMm: 58 }, profile,
+  );
+  assert.match(html, /\.item-quantity \{ font-size: 16px; font-weight: 700; \}/);
+  assert.match(html, /<strong class="item-quantity">2X<\/strong> --- Lavash &amp; pishloq/);
+  assert.match(html, /\.takeaway-label \{ font-size: 19px; font-weight: 700;/);
+});

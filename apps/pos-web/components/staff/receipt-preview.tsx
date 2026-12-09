@@ -325,7 +325,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                       receipt.order.orderNumber}
                   </b>
                 </div>
-                {receipt.content?.orderType ? <div className={styles.receiptRow}><span>Turi</span><b>{receipt.content.orderType}</b></div> : null}
+                {receipt.content?.orderType ? <div className={styles.receiptRow}><span>Turi</span>{/^(olib ketish|takeaway|pickup)$/i.test(receipt.content.orderType.trim()) ? <strong className={styles.receiptTakeaway}>Olib ketish</strong> : <b>{receipt.content.orderType}</b>}</div> : null}
                 <div className={styles.receiptRow}>
                   <span>Sana</span>
                   <b>{receipt.content?.dateTime ?? formatDateTime(receipt.createdAt)}</b>
@@ -337,7 +337,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                 {receiptItems.map((item) => (
                   <li className={styles.receiptRow} key={item.id}>
                     <span>
-                      {formatQuantity(item.quantity)} × {item.name}
+                      <strong className={styles.receiptItemQuantity}>{formatQuantity(item.quantity)}X</strong>{" --- "}{item.name}
                       {item.variant ? ` (${item.variant})` : ""}
                       {item.notes ? <small className="block">Izoh: {item.notes}</small> : null}
                       {modifierNames(item.modifiers).map((modifier) => <small className="block" key={modifier}>+ {modifier}</small>)}

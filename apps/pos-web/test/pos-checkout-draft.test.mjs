@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   buildPosCheckoutPayloadSignature,
   parsePosCheckoutDraft,
+  resolvePosCashReceived,
+  restorePosCashEntry,
   serializePosCheckoutDraft,
 } from "../lib/pos-checkout-draft.mjs";
 
@@ -123,4 +125,34 @@ test("invalid or malformed drafts are rejected without throwing", () => {
     ),
     null,
   );
+});
+
+test("cash defaults to the current total but preserves a same-total cash entry", () => {
+  assert.equal(resolvePosCashReceived(40_000, { value: "22000", total: 20_000 }), "40000");
+  assert.equal(resolvePosCashReceived(20_000, { value: "22000", total: 20_000 }), "22000");
+  assert.equal(resolvePosCashReceived(20_000, { value: "", total: 20_000 }), "");
+  assert.deepEqual(restorePosCashEntry({
+    cashReceived: "22000",
+    checkoutAttempt: { key: "retry", payloadSignature: '{"total":20000}' },
+  }), { value: "22000", total: 20_000 });
+  assert.equal(restorePosCashEntry({ cashReceived: "22000", checkoutAttempt: null }), null);
+});
+
+test("unit price overrides round-trip and are bound to the retry signature", () => {
+  const original = { productId: "p", quantity: 1, modifiers: [] };
+  const input = {
+    orderType: "TAKEAWAY", deferPayment: false, tableId: null, paymentCode: "CASH",
+    cashReceived: 40000, total: 40000, items: [original, original],
+  };
+  assert.notEqual(
+    buildPosCheckoutPayloadSignature({ ...input, items: [{ ...original, unitPriceOverride: 12000 }, { ...original, unitPriceOverride: 28000 }] }),
+    buildPosCheckoutPayloadSignature({ ...input, items: [{ ...original, unitPriceOverride: 13000 }, { ...original, unitPriceOverride: 27000 }] }),
+  );
+  for (const price of [0, 12000, 999_999_999]) {
+    const data = { version: 1, lines: [{ ...line, unitPriceOverride: price }] };
+    assert.equal(parsePosCheckoutDraft(JSON.stringify(data))?.lines[0].unitPriceOverride, price);
+  }
+  for (const price of [-1, 1.2, 1_000_000_000, "20000"]) {
+    assert.equal(parsePosCheckoutDraft(JSON.stringify({ version: 1, lines: [{ ...line, unitPriceOverride: price }] })), null);
+  }
 });
