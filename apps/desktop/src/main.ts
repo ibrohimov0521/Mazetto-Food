@@ -3,6 +3,8 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
+  screen,
   safeStorage,
   shell,
 } from "electron";
@@ -12,6 +14,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, isAbsolute, join } from "node:path";
+import { desktopScaleOptions, desktopWindowSize, desktopZoomFactor, parseDesktopScale, type DesktopScale } from "./display-scale.js";
 import { DesktopGateway } from "./gateway.js";
 import { offlineShellUrl } from "./offline-shell.js";
 import { DesktopStore } from "./store.js";
@@ -71,7 +74,7 @@ let deviceAuthToken: string | null = null;
 let printTimer: NodeJS.Timeout | null = null;
 let receiptLogoDataUrl: string | null | undefined;
 let shutdownStarted = false;
-let shutdownComplete = false;
+let reopenRequested = false;
 
 type UpdateStatus = {
   state:
@@ -102,10 +105,15 @@ let requestedInstaller: string | null = null;
 
 const hasLock = app.requestSingleInstanceLock();
 if (!hasLock) {
-  app.quit();
+  app.exit(0);
 } else {
   app.on("second-instance", () => {
+    if (shutdownStarted) {
+      if (!requestedInstaller) reopenRequested = true;
+      return;
+    }
     if (mainWindow) {
+      if (!mainWindow.isVisible()) mainWindow.show();
       if (mainWindow.isMinimized()) {
         mainWindow.restore();
       }
@@ -118,14 +126,14 @@ if (!hasLock) {
     .then(startDesktop)
     .catch((error) => {
       console.error("[desktop] startup failed", error);
+      beginDesktopShutdown(1);
+      dialog.showErrorBox("MAZETTO Desktop ochilmadi", "Ilovani qayta oching. Xato takrorlansa, texnik yordamga murojaat qiling.");
     });
 }
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+// Windows shuts down when the main window closes, even if printing still owns
+// a hidden window. On macOS, closing the last window keeps the app available.
+app.on("window-all-closed", () => {});
 
 app.on("activate", () => {
   if (!mainWindow && !shutdownStarted) {
@@ -135,11 +143,14 @@ app.on("activate", () => {
   }
 });
 
-// A renderer can cancel the window close while editing. Keep the runtime
-// available until all windows have accepted the quit.
+// This also handles OS quit requests. "will-quit" only fires after the
+// renderer has had the opportunity to keep an unsaved transaction open.
 app.on("will-quit", (event) => {
-  if (shutdownComplete) return;
   event.preventDefault();
+  beginDesktopShutdown();
+});
+
+function beginDesktopShutdown(exitCode = 0): void {
   if (shutdownStarted) return;
   shutdownStarted = true;
   void shutdownDesktop()
@@ -148,17 +159,18 @@ app.on("will-quit", (event) => {
     })
     .finally(async () => {
       const installer = requestedInstaller;
-      requestedInstaller = null;
       try {
         if (installer) await openUpdateInstaller(installer);
+        else if (reopenRequested) app.relaunch();
       } catch (error) {
-        console.error("[desktop] update fallback could not be opened", error);
+        console.error("[desktop] final handoff failed", error);
       } finally {
-        shutdownComplete = true;
-        app.quit();
+        // Starting app.quit() again here can leave Electron in its cancelled
+        // quit state. Exit once writes, printing and the local server drain.
+        app.exit(exitCode);
       }
     });
-});
+}
 
 async function shutdownDesktop(): Promise<void> {
   if (printTimer) {
@@ -293,10 +305,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
     "mazetto-m-icon-192-v2.png",
   );
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 960,
-    minHeight: 640,
+    ...desktopWindowSize(screen.getPrimaryDisplay().workAreaSize),
     backgroundColor: "#f3f8f6",
     show: false,
     icon,
@@ -310,7 +319,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
     },
   });
 
-  mainWindow.removeMenu();
+  installDisplayMenu(mainWindow);
   mainWindow.webContents.setUserAgent(
     `${mainWindow.webContents.getUserAgent()} MAZETTO-Desktop/${app.getVersion()}`,
   );
@@ -346,6 +355,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
+    if (process.platform !== "darwin" || requestedInstaller) beginDesktopShutdown();
   });
 
   try {
@@ -354,6 +364,49 @@ async function createWindow(uiUrl?: string): Promise<void> {
     await mainWindow.loadURL(offlineShellUrl(targetUiUrl, `http://127.0.0.1:${GATEWAY_PORT}/desktop/status`));
     mainWindow.show();
   }
+}
+
+function installDisplayMenu(window: BrowserWindow): void {
+  let scale = parseDesktopScale(store?.getSetting("display_scale"));
+  const apply = () => {
+    if (window.isDestroyed()) return;
+    const { width, height } = window.getContentBounds();
+    const zoom = desktopZoomFactor(scale, width, height);
+    if (Math.abs(window.webContents.getZoomFactor() - zoom) > 0.001) {
+      window.webContents.setZoomFactor(zoom);
+    }
+  };
+  const choose = (value: DesktopScale) => {
+    scale = value;
+    try {
+      store?.setSetting("display_scale", String(value));
+    } catch (error) {
+      console.error("[desktop] display preference could not be saved", error);
+    }
+    apply();
+  };
+  const menu = Menu.buildFromTemplate([{
+    label: "&Ko‘rinish",
+    submenu: [{
+      label: "Masshtab: ekranga moslash",
+      type: "radio",
+      checked: scale === "auto",
+      click: () => choose("auto"),
+    }, ...desktopScaleOptions.map((value) => ({
+      label: value === 100 ? "100% (asl o‘lcham)" : `${value}%`,
+      type: "radio" as const,
+      checked: scale === value,
+      click: () => choose(value),
+    }))],
+  }]);
+  Menu.setApplicationMenu(menu);
+  window.on("resize", apply);
+  screen.on("display-metrics-changed", apply);
+  window.once("closed", () => {
+    screen.removeListener("display-metrics-changed", apply);
+  });
+  window.webContents.on("did-finish-load", apply);
+  apply();
 }
 
 function openExternalLink(url: string): void {
@@ -393,7 +446,10 @@ function setupAutoUpdater(): void {
     }
 
     requestedInstaller = downloadedInstaller;
-    setImmediate(() => app.quit());
+    setImmediate(() => {
+      if (mainWindow) mainWindow.close();
+      else beginDesktopShutdown();
+    });
     return updateStatus;
   });
 
@@ -1106,6 +1162,7 @@ async function silentPrintReceipt(
       sandbox: true,
     },
   });
+  if (process.platform !== "darwin") window.removeMenu();
   try {
     await withTimeout(
       window.loadURL(

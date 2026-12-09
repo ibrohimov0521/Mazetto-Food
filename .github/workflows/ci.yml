@@ -75,6 +75,12 @@ jobs:
         shell: pwsh
         run: pnpm --filter mazetto-desktop exec electron-builder --win nsis --publish never
 
+      - name: Verify packaged desktop closes and reopens
+        shell: pwsh
+        run: |
+          $env:MAZETTO_DESKTOP_QA_EXECUTABLE = (Resolve-Path 'apps/desktop/release/win-unpacked/MAZETTO Desktop.exe').Path
+          node apps/desktop/test/display-scale.qa.mjs
+
       - name: Exercise in-place Windows upgrade when the installer changes
         shell: pwsh
         run: |
@@ -84,7 +90,7 @@ jobs:
             $candidate = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
             # Test the current published baseline for this release. Preserve
             # the legacy-recovery baseline for the initial 0.1.129 candidate.
-            $installed = if ($candidate -eq '0.1.132') { '0.1.131' } elseif ($candidate -eq '0.1.131') { '0.1.130' } elseif ($candidate -eq '0.1.130') { '0.1.129' } else { '0.1.127' }
+            $installed = if ($candidate -eq '0.1.133') { '0.1.132' } elseif ($candidate -eq '0.1.132') { '0.1.131' } elseif ($candidate -eq '0.1.131') { '0.1.130' } elseif ($candidate -eq '0.1.130') { '0.1.129' } else { '0.1.127' }
             ./apps/desktop/scripts/verify-windows-upgrade.ps1 -PreviousVersion $installed
           }
 

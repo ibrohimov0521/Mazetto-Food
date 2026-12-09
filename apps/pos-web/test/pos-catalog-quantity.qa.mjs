@@ -17,20 +17,24 @@ const shift = {
   id: "qa-shift", shiftNumber: 1, status: "OPEN", openedAt: "2026-12-08T10:00:00Z",
   openingBalance: "0", branch, employee: { id: user.employeeId, firstName: "QA" },
 };
-const category = { id: "qa-menu", name: "Menyu" };
+const category = { id: "qa-menu", name: "Asosiy taomlar" };
+const drinks = { id: "qa-drinks", name: "Ichimliklar" };
+const empty = { id: "qa-empty", name: "Bo‘sh toifa" };
 const baseProduct = { categoryId: category.id, isCombo: false, modifiers: [], variants: [], sellingPrice: "12000" };
 const plain = { ...baseProduct, id: "qa-plain", name: "Lavash" };
 const variant = { ...baseProduct, id: "qa-variant", name: "Pizza", variants: [
   { id: "small", name: "Kichik", isDefault: true, sellingPrice: "24000" },
   { id: "large", name: "Katta", isDefault: false, sellingPrice: "36000" },
 ]};
+const cola = { ...baseProduct, categoryId: drinks.id, id: "qa-cola", name: "Cola" };
+const other = { ...baseProduct, categoryId: "unlisted", id: "qa-other", name: "Sovg‘a" };
 const modified = { ...baseProduct, id: "qa-modifier", name: "Burger", modifiers: [
   { isRequired: true, minSelect: 1, maxSelect: 1, modifier: { id: "cheese", name: "Pishloq", price: "2000" } },
 ]};
 
 try {
-  for (const [width, touch] of [[320, true], [390, true], [1440, false]]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch });
+  for (const [width, height, touch] of [[320, 720, true], [390, 844, true], [800, 560, false], [1024, 640, false], [1440, 900, false]]) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
     try {
       await context.addInitScript((sessionUser) => {
         localStorage.setItem("mazetto.auth.session", JSON.stringify({
@@ -42,7 +46,7 @@ try {
         assert.ok(!path.endsWith("/pos/orders") || route.request().method() === "GET", "quantity controls never send an order");
         const data = path.endsWith("/cash-register/shift") ? shift
           : path.endsWith("/pos/catalog") ? {
-              branchId: branch.id, categories: [category], products: [plain, variant, modified], paymentMethods: [],
+              branchId: branch.id, categories: [category, drinks, empty], products: [cola, plain, other, variant, modified], paymentMethods: [],
             } : [];
         return route.fulfill({ json: { success: true, data } });
       });
@@ -61,6 +65,19 @@ try {
       const lavash = product("Lavash");
       const minus = decrement("Lavash");
       await lavash.waitFor({ timeout: 45_000 });
+      assert.deepEqual(
+        await page.locator('[class*="posCategoryHeading"]').allTextContents(),
+        ["Asosiy taomlar", "Ichimliklar", "Boshqa mahsulotlar"],
+      );
+      assert.deepEqual(await page.locator('[class*="productInfo"] h3').allTextContents(), ["Lavash", "Pizza", "Burger", "Cola", "Sovg‘a"]);
+      await tap(page.getByRole("button", { name: "Ichimliklar", exact: true }));
+      assert.deepEqual(await page.locator('[class*="productInfo"] h3').allTextContents(), ["Cola"]);
+      await tap(page.getByRole("button", { name: "Barchasi", exact: true }));
+      const search = page.getByLabel("Mahsulot qidirish");
+      await search.fill("cola");
+      assert.deepEqual(await page.locator('[class*="posCategoryHeading"]').allTextContents(), ["Ichimliklar"]);
+      assert.deepEqual(await page.locator('[class*="productInfo"] h3').allTextContents(), ["Cola"]);
+      await search.fill("");
       const plus = increment("Lavash");
       assert.equal(await minus.count(), 0);
       await tap(plus);
@@ -120,8 +137,12 @@ try {
       await tap(decrement("Burger"));
       await decrement("Burger").waitFor({ state: "hidden" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+      if (!touch) {
+        const checkout = await page.getByRole("button", { name: /To.lovga o.tish/i }).boundingBox();
+        assert.ok(checkout && checkout.y >= 0 && checkout.y + checkout.height <= height + 1, `checkout button stays inside ${width}x${height}: ${JSON.stringify(checkout)}`);
+      }
       assert.deepEqual(errors, []);
-      console.log(`${width}px ${touch ? "touch" : "desktop"}: single adjacent −/count/+ control, mobile face, 44px targets, keyboard focus, variant totals, zero state`);
+      console.log(`${width}x${height} ${touch ? "touch" : "desktop"}: grouped catalog, filters, cart steps, no horizontal overflow, desktop checkout fits`);
     } finally {
       await context.close();
     }
