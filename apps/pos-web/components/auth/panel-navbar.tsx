@@ -88,7 +88,7 @@ export function PanelNavbar({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDesktopShell, setIsDesktopShell] = useState(false);
   useEffect(() => {
-    setIsDesktopShell(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
+    setIsDesktopShell(Boolean(window.mazettoDesktop?.display || window.mazettoDesktop?.updates) || window.navigator.userAgent.includes("MAZETTO-Desktop/"));
   }, []);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
   const menuId = useId();
@@ -181,9 +181,9 @@ export function PanelNavbar({
 
       {isDesktopShell ? (
         <>
-          <PanelSwitcher compact user={user} staffMode />
-          <h1 className="mz-desktop-role">{title ?? "Boshqaruv"}</h1>
-          <div className="min-w-0 flex-1" />
+          <h1 className="sr-only">{title ?? "Boshqaruv"}</h1>
+          <PanelSwitcher desktopTabs user={user} staffMode />
+          <div className="mz-desktop-header-spacer min-w-0 flex-1" />
         </>
       ) : (
         <>
@@ -194,7 +194,7 @@ export function PanelNavbar({
 
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
-        <DesktopUpdateBadge compact={isDesktopShell} />
+        <DesktopUpdateBadge />
       </div>
       {isDesktopShell && <DesktopScaleControl />}
       <BranchScopeBadge user={user} desktop={isDesktopShell} />

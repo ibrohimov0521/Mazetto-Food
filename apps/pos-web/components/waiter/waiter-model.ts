@@ -45,6 +45,9 @@ export type TableOrder = {
   orderNumber: string;
   displayOrderNumber?: string | null;
   status: OrderStatus;
+  paymentStatus?: string | null;
+  payments?: { status: string }[];
+  receipts?: { documentType?: string | null }[];
   isSupplemental?: boolean;
   parentOrderId?: string | null;
   supplementNumber?: number | null;

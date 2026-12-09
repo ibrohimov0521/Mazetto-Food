@@ -224,6 +224,22 @@ test("gateway refuses an offline sale when its branch catalog is not cached", as
     assert.equal(store.summary().pendingCommands, 0);
     assert.equal(store.summary().pendingPrintJobs, 0);
     assert.equal(gateway.status().mode, "offline");
+    const manualPrice = await fetch(`http://127.0.0.1:${port}/api/v1/pos/orders`, {
+      method: "POST",
+      headers: {
+        Authorization: desktopJwt("cashier-http-sale", "branch-1"),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        idempotencyKey: "http-outage-manual-price",
+        items: [{ productId: "product-1", quantity: 1, unitPriceOverride: 10_000 }],
+        payments: [{ paymentMethodCode: "CASH", amount: 10_000 }],
+      }),
+    });
+    assert.equal(manualPrice.status, 409);
+    assert.match((await manualPrice.json()).error.message, /narx uchun internet kerak/i);
+    assert.equal(store.summary().pendingCommands, 0);
+    assert.equal(store.summary().pendingPrintJobs, 0);
   } finally {
     await gateway.stop();
     store.close();

@@ -149,6 +149,11 @@ export class ReceiptsService {
     });
     for (const receipt of receipts) resolveBranchScope(user, receipt.branchId);
     if (receipts.length !== uniqueIds.length) throw new NotFoundException("Tanlangan cheklarning biri topilmadi");
+    if (receipts.some((receipt) => receipt.documentType !== "KITCHEN")) {
+      throw new ConflictException(
+        "Savdo, qaytarish va bekor qilish cheklari tarixda qolishi shart; ularni o'chirib bo'lmaydi.",
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       for (const id of [...uniqueIds].sort()) await lockReceiptPrintQueue(tx, id);
       await tx.$queryRaw<Array<{ id: string }>>`
@@ -168,9 +173,12 @@ export class ReceiptsService {
           "Chop navbatida yoki tekshiruvda turgan chekni o'chirib bo'lmaydi. Navbat yakunlanishini kuting yoki chop xatosini tekshiring.",
         );
       }
-      await tx.receipt.deleteMany({
-        where: { id: { in: uniqueIds }, ...scope },
+      const deleted = await tx.receipt.deleteMany({
+        where: { id: { in: uniqueIds }, documentType: "KITCHEN", ...scope },
       });
+      if (deleted.count !== uniqueIds.length) {
+        throw new ConflictException("Cheklar ro'yxati o'zgardi; sahifani yangilang.");
+      }
       await writeAuditLog(tx, {
         tenantId,
         userId: user.id,
@@ -733,7 +741,7 @@ export class ReceiptsService {
         { type: "align", value: "left" },
         ...(!isKitchen ? [{ type: "text", value: `Chek: ${receipt.receiptNumber}` }] : []),
         { type: "text", value: `Buyurtma: ${displayOrderNumber}` },
-        ...(isKitchen && textValue(content.orderType) ? [{ type: "text", value: `Turi: ${formatReceiptOrderType(textValue(content.orderType)!)}` }] : []),
+        ...receiptOrderTypeCommands(textValue(content.orderType), isKitchen),
         { type: "line" },
         ...itemCommands,
         { type: "line" },
@@ -761,7 +769,15 @@ function objectArray(value: unknown): Record<string, unknown>[] {
   );
 }
 
+export function receiptOrderTypeCommands(value: string | null, isKitchen: boolean): Record<string, unknown>[] {
+  if (!value) return [];
+  const label = formatReceiptOrderType(value);
+  if (label === "Olib ketish") return [{ type: "text", value: label, emphasis: "takeaway" }];
+  return isKitchen ? [{ type: "text", value: `Turi: ${label}` }] : [];
+}
+
 function formatReceiptOrderType(value: string): string {
+  if (value === "Olib ketish" || value === "Zal" || value === "Yetkazib berish") return value;
   switch (value) {
     case "DELIVERY":
       return "Yetkazib berish";

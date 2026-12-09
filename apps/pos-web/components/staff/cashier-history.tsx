@@ -19,6 +19,7 @@ import {
 import styles from "./staff.module.css";
 import { apiFetch } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
+import { hasIssuedReceiptOrPayment, isReceiptCorrectionAdmin } from "../../lib/issued-receipt-policy";
 import { orderItemCancellationRefundPlan } from "../../lib/order-item-cancellation.mjs";
 import { formatMoney, orderStatusLabels } from "../../lib/order-display";
 
@@ -348,7 +349,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     hasPermission(user, "ORDER_UPDATE") &&
     shift?.status === "OPEN" &&
     orderDetail !== null &&
-    orderDetail.status !== "CANCELLED";
+    orderDetail.status !== "CANCELLED" &&
+    (!hasIssuedReceiptOrPayment(orderDetail) || isReceiptCorrectionAdmin(user));
   const canRefundPayments = hasPermission(user, "PAYMENT_REFUND");
 
   async function reprint(receiptId: string) {
@@ -372,6 +374,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
 
   async function cancelItem() {
     if (
+      !canCancelItems ||
       !orderDetail ||
       shift?.status !== "OPEN" ||
       !cancelTarget

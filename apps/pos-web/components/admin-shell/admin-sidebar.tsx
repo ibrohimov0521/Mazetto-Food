@@ -42,7 +42,7 @@ export function AdminSidebar({
     const ua = window.navigator.userAgent;
     const compact = window.matchMedia("(max-width: 1023px)");
     const touch = window.matchMedia("(pointer: coarse)");
-    const classify = () => setRuntime(ua.includes("MAZETTO-Desktop/") ? "desktop"
+    const classify = () => setRuntime(window.mazettoDesktop || ua.includes("MAZETTO-Desktop/") ? "desktop"
       : ua.includes("MazettoStaffAndroid/") ? "android"
         : /Android|Mobile|iPhone|iPad/i.test(ua) || touch.matches || compact.matches
           ? "mobile" : "browser");
@@ -232,7 +232,7 @@ export function AdminSidebar({
           <p className="shrink-0 border-t border-mz-shell-border p-2 text-xs text-mz-shell-fg">
             APK yuklash uchun admin panelini Chrome yoki boshqa Android brauzerida oching.
           </p>
-        ) : runtime && <AdminDownloads collapsed={isCollapsed} showWindows={runtime === "browser"} requireLink={runtime === "mobile"} />
+        ) : (runtime === "browser" || runtime === "mobile") && <AdminDownloads collapsed={isCollapsed} showWindows={runtime === "browser"} requireLink={runtime === "mobile"} />
       )}
     </aside>
   );

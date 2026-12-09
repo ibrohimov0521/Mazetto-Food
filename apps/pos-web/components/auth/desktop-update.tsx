@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 type UpdateStatus = Awaited<ReturnType<NonNullable<NonNullable<Window["mazettoDesktop"]>["updates"]>["getStatus"]>>;
 
-export function DesktopUpdateBadge({ compact = false }: { compact?: boolean }) {
+export function DesktopUpdateBadge() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [status, setStatus] = useState<UpdateStatus | null>(null);
@@ -36,8 +36,6 @@ export function DesktopUpdateBadge({ compact = false }: { compact?: boolean }) {
   if (!mounted || (!isDesktop && !bridge)) return null;
 
   const currentState = status?.state ?? "idle";
-  // Leave routine Desktop checks in Qurilma. Only show actionable updates here.
-  if (compact && bridge && ["idle", "up-to-date", "disabled"].includes(currentState)) return null;
   if (!bridge || currentState === "disabled") {
     return <span className="shrink-0 rounded-mz-pill border border-white/20 px-2 py-1 text-[10px] font-semibold text-white/80">Yangilash mavjud emas</span>;
   }

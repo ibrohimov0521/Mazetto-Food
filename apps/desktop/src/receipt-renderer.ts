@@ -98,6 +98,11 @@ export function printableReceiptHtml(
   const document = profile.documents[kind];
   const { fields } = document;
   const compact = document.density === "COMPACT";
+  const orderType = String(content.orderType ?? "");
+  const takeaway = /^(olib ketish|takeaway|pickup)$/i.test(orderType.trim());
+  const orderTypeHtml = fields.orderType && takeaway
+    ? '<strong class="takeaway-label">Olib ketish</strong>'
+    : fields.orderType ? escapeHtml(orderType) : "";
   const orderNotes =
     typeof content.orderNotes === "string" ? content.orderNotes.trim() : "";
   const kitchen = kind === "KITCHEN";
@@ -136,7 +141,7 @@ export function printableReceiptHtml(
       const price = !fields.itemPrices
         ? ""
         : `<strong>${escapeHtml(String(item.total ?? item.totalPrice ?? ""))}</strong>`;
-      return `<li><div><b>${escapeHtml(String(item.quantity ?? 1))}x ${name}${variant ? ` (${escapeHtml(String(variant))})` : ""}</b>${modifiers}${notes}</div>${price}</li>`;
+      return `<li><div><strong class="item-quantity">${escapeHtml(String(item.quantity ?? 1))}X</strong> --- ${name}${variant ? ` (${escapeHtml(String(variant))})` : ""}${modifiers}${notes}</div>${price}</li>`;
     })
     .join("");
   const paymentRows = payments
@@ -239,10 +244,12 @@ export function printableReceiptHtml(
       ul { list-style: none; padding: 0; margin: ${compact ? "1mm" : "2mm"} 0; border-bottom: 1px dashed #000; }
       li { display: flex; justify-content: space-between; gap: 3mm; padding: ${compact ? "0.8mm" : "2mm"} 0; border-top: 1px dotted #777; }
       li > div { flex: 1; }
+      .item-quantity { font-size: ${document.fontSizePx + 2}px; font-weight: 700; }
       small { display: block; font-weight: 400; margin: ${compact ? "0.5mm" : "1mm"} 0 0 4mm; overflow-wrap: anywhere; }
       .total { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; margin-top: ${compact ? "1.5mm" : "3mm"}; }
       .meta { display: flex; justify-content: space-between; gap: 2mm; margin-top: ${compact ? "1mm" : "2mm"}; }
       .meta span:last-child { text-align: right; }
+      .takeaway-label { font-size: ${document.fontSizePx + 5}px; font-weight: 700; overflow-wrap: anywhere; }
       .alert { font-weight: 800; font-size: 17px; margin-top: 2mm; overflow-wrap: anywhere; }
       .footer { text-align: center; margin-top: ${compact ? "2mm" : "4mm"}; }
       .order-note { margin: ${compact ? "1mm 0" : "1em 0"}; }
@@ -257,7 +264,7 @@ export function printableReceiptHtml(
       ${document.titleEnabled ? `<div class="document-title ${cancelled || refunded ? "alert" : ""}">${escapeHtml(heading)}</div>` : ""}
       ${fields.orderNumber ? `<h2>#${escapeHtml(String(content.displayOrderNumber ?? content.orderNumber ?? ""))}</h2>` : ""}
     </header>
-    ${(fields.orderType && content.orderType) || (fields.dateTime && dateTime) ? `<div class="meta"><span>${fields.orderType ? escapeHtml(String(content.orderType ?? "")) : ""}</span><span>${fields.dateTime ? escapeHtml(dateTime) : ""}</span></div>` : ""}
+    ${(fields.orderType && content.orderType) || (fields.dateTime && dateTime) ? `<div class="meta"><span>${orderTypeHtml}</span><span>${fields.dateTime ? escapeHtml(dateTime) : ""}</span></div>` : ""}
     ${customerLines ? `<div class="customer">${customerLines}</div>` : ""}
     ${reason ? `<p class="alert">Sabab: ${escapeHtml(String(reason))}</p>` : ""}
     <ul>${itemRows}</ul>

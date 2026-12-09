@@ -16,6 +16,7 @@ import {
   Matches,
   Min,
   ValidateNested,
+  ValidateIf,
 } from "class-validator";
 import { OrderItemModifierDto } from "./order-item.dto";
 
@@ -31,6 +32,13 @@ export class PosCheckoutItemDto {
   @IsPositive()
   @Max(99)
   quantity!: number;
+
+  /** One item's base unit price in whole so'm; modifiers are still priced by the server. */
+  @ValidateIf((_item, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(999_999_999)
+  unitPriceOverride?: number;
 
   @IsOptional()
   @IsArray()

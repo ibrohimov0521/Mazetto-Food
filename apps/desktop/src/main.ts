@@ -319,7 +319,8 @@ async function createWindow(uiUrl?: string): Promise<void> {
     },
   });
 
-  installDisplayMenu(mainWindow, new URL(targetUiUrl).origin);
+  if (process.platform === "win32") Menu.setApplicationMenu(null);
+  installDisplayControls(mainWindow, new URL(targetUiUrl).origin);
   mainWindow.webContents.setUserAgent(
     `${mainWindow.webContents.getUserAgent()} MAZETTO-Desktop/${app.getVersion()}`,
   );
@@ -366,7 +367,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
   }
 }
 
-function installDisplayMenu(window: BrowserWindow, rendererOrigin: string): void {
+function installDisplayControls(window: BrowserWindow, rendererOrigin: string): void {
   let scale = parseDesktopScale(store?.getSetting("display_scale"));
   const apply = () => {
     if (window.isDestroyed()) return;
@@ -385,21 +386,6 @@ function installDisplayMenu(window: BrowserWindow, rendererOrigin: string): void
     }
     apply();
   };
-  const menu = Menu.buildFromTemplate([{
-    label: "&Ko‘rinish",
-    submenu: [{
-      label: "Masshtab: ekranga moslash",
-      type: "radio",
-      checked: scale === "auto",
-      click: () => choose("auto"),
-    }, ...desktopScaleOptions.map((value) => ({
-      label: value === 100 ? "100% (asl o‘lcham)" : `${value}%`,
-      type: "radio" as const,
-      checked: scale === value,
-      click: () => choose(value),
-    }))],
-  }]);
-  Menu.setApplicationMenu(menu);
   if (process.platform === "win32") {
     const checkSender = (event: Electron.IpcMainInvokeEvent) => {
       const frame = event.senderFrame;
@@ -423,8 +409,6 @@ function installDisplayMenu(window: BrowserWindow, rendererOrigin: string): void
         throw new RangeError("Invalid desktop scale");
       }
       choose(value as DesktopScale);
-      const radio = menu.items[0]?.submenu?.items[value === "auto" ? 0 : desktopScaleOptions.indexOf(value as (typeof desktopScaleOptions)[number]) + 1];
-      if (radio) radio.checked = true;
       return status();
     });
   }

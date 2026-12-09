@@ -46,14 +46,6 @@ async function assertZoom(app, expected) {
   }
   assert.fail(`Expected zoom ${expected}, got ${await getWindowZoom(app)}`);
 }
-async function choose(app, name) {
-  await app.evaluate(({ BrowserWindow, Menu }, label) => {
-    const window = BrowserWindow.getAllWindows()[0];
-    const item = Menu.getApplicationMenu().items[0].submenu.items.find((entry) => entry.label === label);
-    if (!item) throw new Error(`Missing scale option: ${label}`);
-    item.click(item, window, {});
-  }, name);
-}
 async function closeDesktop(desktop) {
   const child = desktop.process();
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -96,7 +88,11 @@ try {
   await assertZoom(desktop, 0.75);
   const scales = await page.evaluate(() => window.mazettoDesktop.display.getStatus());
   assert.equal(scales.value, "auto");
+  assert.equal(scales.options.find((option) => typeof option === "number"), 50);
   assert.ok(scales.options.includes(125));
+  assert.equal(await desktop.evaluate(({ Menu }) => Menu.getApplicationMenu()), null);
+  assert.equal((await page.evaluate(() => window.mazettoDesktop.display.setScale(50))).value, 50);
+  await assertZoom(desktop, 0.5);
   await assert.rejects(page.evaluate(() => window.mazettoDesktop.display.setScale(99)), /Invalid desktop scale/);
   assert.equal((await page.evaluate(() => window.mazettoDesktop.display.setScale(125))).value, 125);
   await assertZoom(desktop, 1.25);
@@ -111,14 +107,11 @@ try {
   await waitForUi(page);
   await assertZoom(desktop, 1.25);
   assert.equal((await page.evaluate(() => window.mazettoDesktop.display.getStatus())).value, 125);
-  assert.ok(await desktop.evaluate(({ Menu }) => {
-    const entry = Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "125%");
-    return entry?.checked;
-  }));
+  assert.equal(await desktop.evaluate(({ Menu }) => Menu.getApplicationMenu()), null);
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 640));
-  await choose(desktop, "Masshtab: ekranga moslash");
+  await page.evaluate(() => window.mazettoDesktop.display.setScale("auto"));
   await assertZoom(desktop, 0.85);
-  await choose(desktop, "100% (asl o‘lcham)");
+  await page.evaluate(() => window.mazettoDesktop.display.setScale(100));
   await assertZoom(desktop, 1);
   await desktop.evaluate(async ({ BrowserWindow }) => {
     const hidden = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });

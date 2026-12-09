@@ -67,6 +67,7 @@ async function main(): Promise<void> {
 
     await proveCatalog(prisma, ordersService, fixture);
     await proveSimpleSale(prisma, ordersService, fixture);
+    await proveManualPrice(prisma, ordersService, fixture);
     await proveMultiVariantModifierAndSetSale(prisma, ordersService, fixture);
     await proveIdempotency(prisma, ordersService, fixture);
     await proveValidationFailures(ordersService, fixture);
@@ -281,6 +282,40 @@ async function proveSimpleSale(prisma: PrismaService, ordersService: OrdersServi
   assert.equal(result.order.type, OrderType.TAKEAWAY);
   assert.equal(result.order.paymentStatus, PaymentStatus.PAID);
   assert.equal(result.payment.change, "0.00");
+}
+
+async function proveManualPrice(prisma: PrismaService, ordersService: OrdersService, fixture: Fixture): Promise<void> {
+  const item = {
+    productId: fixture.products.simpleId,
+    quantity: 2,
+    unitPriceOverride: 10000,
+    modifiers: [{ modifierId: fixture.products.modifierId, quantity: 1 }],
+  };
+  const dto = { ...simpleDto(fixture, "manual-price", [item], 27000), offlineEstimatedTotal: 1 };
+  const result = await ordersService.createPosCheckout(dto, fixture.cashier);
+  await assertPosOrderGraph(prisma, result.order.id, fixture, { total: "26000", itemCount: 1 });
+  assert.equal(result.payment.change, "1000.00");
+  const line = await prisma.orderItem.findFirstOrThrow({ where: { orderId: result.order.id } });
+  assert.equal(line.unitPrice.toString(), "10000");
+  assert.equal(line.totalPrice.toString(), "26000");
+  const catalog = await prisma.product.findUniqueOrThrow({ where: { id: item.productId } });
+  assert.equal(catalog.sellingPrice.toString(), "12000");
+  const replay = await ordersService.createPosCheckout(dto, fixture.cashier);
+  assert.equal(replay.order.id, result.order.id);
+  const logs = await prisma.auditLog.findMany({ where: { entityId: line.id, action: "POS_ITEM_PRICE_OVERRIDE" } });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0]?.userId, fixture.cashier.id);
+  assert.deepEqual(logs[0]?.metadata, {
+    orderId: result.order.id,
+    branchId: fixture.branchId,
+    employeeId: fixture.cashier.employeeId,
+    productId: item.productId,
+    variantId: null,
+    catalogUnitPrice: "12000",
+    appliedUnitPrice: "10000",
+  });
+  await assert.rejects(() => ordersService.createPosCheckout({ ...dto, items: [{ ...item, unitPriceOverride: 12000 }] }, fixture.cashier), /different POS checkout/);
+  await assert.rejects(() => ordersService.createPosCheckout({ ...dto, idempotencyKey: dto.idempotencyKey + "-mismatch", payments: [{ amount: 1, paymentMethodCode: "CASH" }] }, fixture.cashier), /To'lov summasi/);
 }
 
 async function proveMultiVariantModifierAndSetSale(prisma: PrismaService, ordersService: OrdersService, fixture: Fixture): Promise<void> {

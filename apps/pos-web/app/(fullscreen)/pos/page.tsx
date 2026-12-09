@@ -12,6 +12,7 @@ import {
   BellRing,
   Minus,
   Plus,
+  Pencil,
   ReceiptText,
   ShoppingBag,
   Trash2,
@@ -45,6 +46,9 @@ import {
 import { readOfflinePosCatalogSnapshot } from "../../../lib/offline-pos-bootstrap.mjs";
 import {
   buildPosCheckoutPayloadSignature,
+  isPosUnitPriceOverride,
+  resolvePosCashReceived,
+  restorePosCashEntry,
   parsePosCheckoutDraft,
   serializePosCheckoutDraft,
 } from "../../../lib/pos-checkout-draft.mjs";
@@ -107,6 +111,7 @@ type CartLine = {
   variant?: Variant;
   modifiers: Modifier[];
   quantity: number;
+  unitPriceOverride?: number | undefined;
 };
 type OrderType = "TAKEAWAY" | "DINE_IN";
 type PosOrderResult = {
@@ -185,7 +190,10 @@ function PosTerminal() {
     setMiniCategoryId("");
   }
   const [query, setQuery] = useState("");
-  const [cashReceived, setCashReceived] = useState("");
+  const [cashEntry, setCashEntry] = useState<{ value: string; total: number } | null>(null);
+  const [priceLineKey, setPriceLineKey] = useState<string | null>(null);
+  const [priceInput, setPriceInput] = useState("");
+  const priceLine = cart.find((line) => line.key === priceLineKey);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
@@ -201,12 +209,8 @@ function PosTerminal() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<PosOrderResult | null>(null);
   const [mobileView, setMobileView] = useState("menu");
-  const [desktopShell, setDesktopShell] = useState(false);
   const [cartCollapsed, setCartCollapsed] = useState(false);
 
-  useEffect(() => {
-    setDesktopShell(Boolean(window.mazettoDesktop) && window.navigator.userAgent.includes("MAZETTO-Desktop/"));
-  }, []);
   const [orderType, setOrderType] = useState<OrderType>("DINE_IN");
   const [payLater, setPayLater] = useState(false);
   const [tableId, setTableId] = useState("");
@@ -385,7 +389,9 @@ function PosTerminal() {
   }, [categoryId, activeMiniCategoryId, query]);
   const total = cart.reduce((sum, line) => sum + lineTotal(line), 0);
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
+  const cashReceived = resolvePosCashReceived(total, cashEntry);
   const received = Number(cashReceived || 0);
+  const priceOverridesNeedNetwork = catalogOffline && cart.some((line) => line.unitPriceOverride !== undefined);
   const validCash =
     Number.isFinite(received) && received >= total && received >= 0;
   const change = Number.isFinite(received) ? Math.max(0, received - total) : 0;
@@ -407,7 +413,7 @@ function PosTerminal() {
    * qilish kartani bloklab qo'yardi.
    */
   const canSubmit = canSubmitPosCheckout({
-    catalogReady: catalog !== null,
+    catalogReady: catalog !== null && !priceOverridesNeedNetwork,
     hasItems: cart.length > 0,
     deferredPayment: deferPayment,
     paymentMethodCount: paymentMethods.length,
@@ -455,6 +461,7 @@ function PosTerminal() {
           productId: line.product.id,
           variantId: line.variant?.id ?? null,
           quantity: line.quantity,
+          unitPriceOverride: line.unitPriceOverride,
           modifiers: line.modifiers.map((modifier) => ({
             modifierId: modifier.modifier.id,
             quantity: modifier.quantity ?? 1,
@@ -515,7 +522,7 @@ function PosTerminal() {
     setPayLater(draft.payLater);
     setTableId(draft.tableId);
     setPaymentCode(draft.paymentCode);
-    setCashReceived(draft.cashReceived);
+    setCashEntry(restorePosCashEntry(draft));
     if (draft.checkoutAttempt) setCheckoutAttempt(draft.checkoutAttempt);
     const restored = draft.lines.flatMap((line) => {
       const product = catalog.products.find(
@@ -549,6 +556,7 @@ function PosTerminal() {
           ...(variant ? { variant } : {}),
           modifiers,
           quantity: line.quantity,
+          unitPriceOverride: line.unitPriceOverride,
         } satisfies CartLine,
       ];
     });
@@ -587,6 +595,7 @@ function PosTerminal() {
               ]),
             ),
             quantity: line.quantity,
+            unitPriceOverride: line.unitPriceOverride,
           })),
           checkoutAttempt: {
             key: checkoutAttempt.key,
@@ -662,35 +671,34 @@ function PosTerminal() {
     modifiers: Modifier[] = [],
   ) {
     if (submissionLock.current) return;
-    const key = [
-      product.id,
-      variant?.id ?? "base",
-      ...modifiers
-        .map((item) => `${item.modifier.id}:${item.quantity ?? 1}`)
-        .sort(),
-    ].join(":");
-    setCart((current) =>
-      current.some((line) => line.key === key)
-        ? current.map((line) =>
-            line.key === key ? { ...line, quantity: line.quantity + 1 } : line,
-          )
-        : [
-            ...current,
-            {
-              key,
-              product,
-              ...(variant ? { variant } : {}),
-              modifiers,
-              quantity: 1,
-            },
-          ],
-    );
+    setCashEntry(null);
+    const key = catalogCartLineKey(product, variant, modifiers);
+    const fallbackKey = `${key}:line:${createCheckoutKey()}`;
+    setCart((current) => {
+      const normalLine = current.find((line) =>
+        line.unitPriceOverride === undefined &&
+        catalogCartLineKey(line.product, line.variant, line.modifiers) === key,
+      );
+      if (normalLine) {
+        return current.map((line) =>
+          line.key === normalLine.key ? { ...line, quantity: line.quantity + 1 } : line,
+        );
+      }
+      return [...current, {
+        key: current.some((line) => line.key === key) ? fallbackKey : key,
+        product,
+        ...(variant ? { variant } : {}),
+        modifiers,
+        quantity: 1,
+      }];
+    });
     setSuccess(null);
     setError(null);
   }
 
   function changeQuantity(key: string, delta: number) {
     if (submissionLock.current) return;
+    setCashEntry(null);
     setCart((current) =>
       current
         .map((line) =>
@@ -703,11 +711,22 @@ function PosTerminal() {
     setSuccess(null);
   }
 
+  function setLinePrice(line: CartLine, price?: number) {
+    if (submissionLock.current) return;
+    if (price !== undefined && (!isPosUnitPriceOverride(price) || catalogOffline)) return;
+    setCashEntry(null);
+    const catalogPrice = Number(line.variant?.sellingPrice ?? line.product.sellingPrice);
+    setCart((current) => current.map((item) => item.key === line.key ? {
+      ...item,
+      unitPriceOverride: price === catalogPrice ? undefined : price,
+    } : item));
+    setPriceLineKey(null);
+    setError(null);
+  }
+
   function openCheckout() {
     if (!cart.length || isSubmitting) return;
     setError(null);
-    if (!deferPayment && isCashPayment && !cashReceived)
-      setCashReceived(String(total));
     setCheckoutOpen(true);
   }
 
@@ -716,6 +735,10 @@ function PosTerminal() {
     setError(null);
     if (!cart.length) {
       setError("Buyurtma bo'sh");
+      return;
+    }
+    if (priceOverridesNeedNetwork || (navigator.onLine === false && cart.some((line) => line.unitPriceOverride !== undefined))) {
+      setError("Qo‘lda narx belgilangan buyurtmani tasdiqlash uchun internetga ulaning.");
       return;
     }
     if (!deferPayment && isCashPayment && !validCash) {
@@ -749,6 +772,7 @@ function PosTerminal() {
                   ]),
                 ),
                 quantity: line.quantity,
+                unitPriceOverride: line.unitPriceOverride,
               })),
               checkoutAttempt: {
                 key: attempt.key,
@@ -787,6 +811,7 @@ function PosTerminal() {
             productId: line.product.id,
             variantId: line.variant?.id,
             quantity: line.quantity,
+            ...(line.unitPriceOverride === undefined ? {} : { unitPriceOverride: line.unitPriceOverride }),
             modifiers: line.modifiers.map((modifier) => ({
               modifierId: modifier.modifier.id,
               quantity: modifier.quantity ?? 1,
@@ -797,7 +822,7 @@ function PosTerminal() {
       setSuccess({ ...result, payLater: deferPayment });
       setCart([]);
       setPayLater(false);
-      setCashReceived("");
+      setCashEntry(null);
       setTableId("");
       setCheckoutOpen(false);
       // Mobil'da keyingi mijoz uchun darhol menyuga qaytiladi.
@@ -909,7 +934,7 @@ function PosTerminal() {
           </div>
         </div>
       ) : (
-        <div className={styles.posBody} data-desktop-cart={desktopShell || undefined} data-cart-collapsed={cartCollapsed || undefined}>
+        <div className={styles.posBody} data-cart-collapsed={cartCollapsed || undefined}>
           <div className={styles.posCatalogControls} data-hidden={mobileView !== "menu"}>
             <div className={styles.catalogBar}>
               <SearchInput
@@ -923,16 +948,14 @@ function PosTerminal() {
               <span className={styles.muted}>
                 {filteredProducts.length} ta mahsulot
               </span>
-              {desktopShell && (
-                <button className={`${styles.button} ${styles.posCartToggle}`} type="button"
-                  aria-label={cartCollapsed ? "Savatni ochish" : "Savatni yopish"}
-                  aria-controls="pos-cart"
-                  aria-expanded={!cartCollapsed}
-                  onClick={() => setCartCollapsed((collapsed) => !collapsed)}>
-                  <ShoppingBag size={16} aria-hidden="true" />
-                  <span>{cartCollapsed ? `Savat (${itemCount})` : "Savatni yopish"}</span>
-                </button>
-              )}
+              <button className={`${styles.button} ${styles.posCartToggle}`} type="button"
+                aria-label={cartCollapsed ? "Savatni ochish" : "Savatni yopish"}
+                aria-controls="pos-cart"
+                aria-expanded={!cartCollapsed}
+                onClick={() => setCartCollapsed((collapsed) => !collapsed)}>
+                <ShoppingBag size={16} aria-hidden="true" />
+                <span>{cartCollapsed ? `Savat (${itemCount})` : "Savatni yopish"}</span>
+              </button>
             </div>
             <nav
               className={styles.categoryNav}
@@ -1102,7 +1125,19 @@ function PosTerminal() {
                           <Plus size={16} />
                         </button>
                       </div>
-                      <strong>{money(lineTotal(line))}</strong>
+                      <button
+                        className={styles.cartEditPrice}
+                        type="button"
+                        disabled={isSubmitting}
+                        aria-label={`${line.product.name}: narxni o‘zgartirish`}
+                        onClick={() => {
+                          setPriceLineKey(line.key);
+                          setPriceInput(String(line.unitPriceOverride ?? Number(line.variant?.sellingPrice ?? line.product.sellingPrice)));
+                        }}
+                      >
+                        <strong>{money(lineTotal(line))}</strong>
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
                 ))
@@ -1126,6 +1161,37 @@ function PosTerminal() {
             </div>
           </aside>
         </div>
+      )}
+      {priceLine && (
+        <StaffDialog title="Mahsulot narxini o‘zgartirish" onClose={() => setPriceLineKey(null)}>
+          <div className={styles.checkoutSheetBody}>
+            <strong>{priceLine.product.name}</strong>
+            <label className={styles.field}>
+              <span>1 dona narxi, so‘m</span>
+              <input
+                className={styles.input}
+                inputMode="numeric"
+                maxLength={9}
+                value={priceInput}
+                onChange={(event) => setPriceInput(sanitizeCashInput(event.target.value).slice(0, 9))}
+              />
+            </label>
+            <p className={styles.note}>Faqat shu savat qatoriga tegishli. Qo‘shimchalar narxi alohida hisoblanadi.</p>
+            {catalogOffline && <p className={styles.pendingSync} role="status">Qo‘lda narx belgilash uchun internetga ulaning.</p>}
+            <div className={styles.checkoutSheetActions}>
+              {priceLine.unitPriceOverride !== undefined && (
+                <button type="button" className={styles.secondary} onClick={() => setLinePrice(priceLine)}>Katalog narxini tiklash</button>
+              )}
+              <button
+                type="button"
+                className={styles.primary}
+                data-keyboard-primary
+                disabled={catalogOffline || priceInput === "" || !isPosUnitPriceOverride(Number(priceInput))}
+                onClick={() => setLinePrice(priceLine, Number(priceInput))}
+              >Narxni saqlash</button>
+            </div>
+          </div>
+        </StaffDialog>
       )}
       {catalog && checkoutOpen && (
         <StaffDialog
@@ -1166,7 +1232,6 @@ function PosTerminal() {
                   onClick={() => {
                     setOrderType("TAKEAWAY");
                     setPayLater(false);
-                    if (!cashReceived) setCashReceived(String(total));
                   }}
                   type="button"
                 >
@@ -1212,7 +1277,6 @@ function PosTerminal() {
                       disabled={isSubmitting}
                       onClick={() => {
                         setPayLater(false);
-                        if (!cashReceived) setCashReceived(String(total));
                       }}
                       type="button"
                     >
@@ -1287,7 +1351,7 @@ function PosTerminal() {
                     disabled={isSubmitting}
                     value={cashReceived}
                     onChange={(event) =>
-                      setCashReceived(sanitizeCashInput(event.target.value))
+                      setCashEntry({ value: sanitizeCashInput(event.target.value), total })
                     }
                   />
                 </label>
@@ -1300,6 +1364,9 @@ function PosTerminal() {
               </div>
             )}
 
+            {priceOverridesNeedNetwork && (
+              <p className={styles.pendingSync} role="alert">Qo‘lda narx belgilangan buyurtmani tasdiqlash uchun internetga ulaning yoki katalog narxini tiklang.</p>
+            )}
             {error && (
               <p className={styles.error} role="alert">
                 {error}
@@ -1576,9 +1643,15 @@ function basePrice(product: Product): number {
     )?.sellingPrice ?? product.sellingPrice,
   );
 }
+function catalogCartLineKey(product: Product, variant: Variant | undefined, modifiers: Modifier[]): string {
+  return [product.id, variant?.id ?? "base", ...modifiers
+    .map((item) => `${item.modifier.id}:${item.quantity ?? 1}`)
+    .sort()].join(":");
+}
+
 function lineTotal(line: CartLine): number {
   return (
-    (Number(line.variant?.sellingPrice ?? line.product.sellingPrice) +
+    ((line.unitPriceOverride ?? Number(line.variant?.sellingPrice ?? line.product.sellingPrice)) +
       line.modifiers.reduce(
         (sum, item) => sum + Number(item.modifier.price) * (item.quantity ?? 1),
         0,

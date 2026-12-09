@@ -648,6 +648,11 @@ async function main() {
         data: { code, name },
       });
       fixture.orderMutationPermissionIds.push(permission.id);
+      if (code === "ORDER_UPDATE") {
+        await prisma.rolePermission.create({
+          data: { roleId: role.id, permissionId: permission.id },
+        });
+      }
     }
     const kitchenViewPermission = await prisma.permission.create({
       data: { code: "KITCHEN_VIEW", name: "Disposable staging kitchen view" },
@@ -705,6 +710,9 @@ async function main() {
       },
     });
     fixture.paymentRefundPermissionId = paymentRefundPermission.id;
+    await prisma.rolePermission.create({
+      data: { roleId: role.id, permissionId: paymentRefundPermission.id },
+    });
     const tenantAOnlyPermission = await prisma.permission.create({
       data: {
         code: `QA_TENANT_A_ONLY_${suffix}`,
@@ -2143,11 +2151,51 @@ async function main() {
       },
     );
     assert.equal(foreignShiftDetail.status, 404);
+    // Use a distinct, active branch employee with tenant administrator rights,
+    // so the audit identifies the administrator, not the sale's cashier.
+    const correctionAdmin = await prisma.user.create({
+      data: {
+        email: "qa-receipt-admin-" + suffix + "@example.invalid",
+        passwordHash: await hash(password, 10),
+        isActive: true,
+      },
+    });
+    fixture.userIds.push(correctionAdmin.id);
+    await prisma.userRole.create({
+      data: { userId: correctionAdmin.id, roleId: role.id },
+    });
+    const correctionEmployee = await prisma.employee.create({
+      data: {
+        userId: correctionAdmin.id,
+        branchId: branchA.id,
+        employeeCode: "QA-RECEIPT-ADMIN-" + suffix,
+        firstName: "QA",
+        lastName: "Receipt Admin",
+        status: "ACTIVE",
+      },
+    });
+    fixture.employeeIds.push(correctionEmployee.id);
+    const correctionMembership = await prisma.tenantMembership.create({
+      data: {
+        tenantId: tenantA.id,
+        userId: correctionAdmin.id,
+        branchId: branchA.id,
+        status: "ACTIVE",
+      },
+    });
+    fixture.membershipIds.push(correctionMembership.id);
+    await prisma.tenantMembershipRole.create({
+      data: { membershipId: correctionMembership.id, roleId: role.id },
+    });
+    const correctionLogin = await login(tenantAHost, correctionAdmin.email);
+    assert.equal(correctionLogin.status, 201);
+    assert.ok(correctionLogin.body.data.user.roles.includes("SUPER_ADMIN"));
     const cancelHistoryItemKey = "qa-cancel-history-item-" + suffix;
     const cancelHistoryItemBody = {
       expectedVersion: historyCashOrder.version,
       shiftId: cashierShift.id,
-      reasonCode: "CASHIER_ITEM_CANCELLED",
+      reasonCode: "ADMIN_RECEIPT_ITEM_CANCELLED",
+      reason: "Staging receipt correction",
     };
     const cancelHistoryItemPath =
       "/orders/" +
@@ -2155,8 +2203,16 @@ async function main() {
       "/items/" +
       encodeURIComponent(historyItemId) +
       "/actions/cancel";
+    const deniedCancellation = await request(cancelHistoryItemPath, {
+      host: tenantAHost,
+      method: "POST",
+      headers: { ...cashierHeaders, "Idempotency-Key": cancelHistoryItemKey + "-denied" },
+      body: cancelHistoryItemBody,
+    });
+    assert.equal(deniedCancellation.status, 403);
+    assert.equal(await prisma.paymentRefund.count({ where: { orderItemId: historyItemId } }), 0);
     const cancelHistoryItemHeaders = {
-      ...cashierHeaders,
+      Authorization: "Bearer " + correctionLogin.body.data.tokens.accessToken,
       "Idempotency-Key": cancelHistoryItemKey,
     };
     const cancelHistoryItemResponse = await request(cancelHistoryItemPath, {
@@ -2198,7 +2254,10 @@ async function main() {
       select: { status: true, cancellationReason: true },
     });
     assert.equal(cancelledHistoryItem.status, "CANCELLED");
-    assert.equal(cancelledHistoryItem.cancellationReason, null);
+    assert.equal(cancelledHistoryItem.cancellationReason, "Staging receipt correction");
+    assert.equal(await prisma.orderEvent.count({
+      where: { orderId: historyCashOrder.id, actorId: correctionAdmin.id, eventType: "OrderItemCancelled" },
+    }), 1);
     const cancelledHistoryOrders = await request(
       "/cash-register/shift/" +
         encodeURIComponent(cashierShift.id) +

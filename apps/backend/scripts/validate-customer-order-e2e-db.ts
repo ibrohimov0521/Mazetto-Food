@@ -1252,8 +1252,8 @@ async function proveOrderCashStockPrint(
   );
   await assert.rejects(
     new ReceiptsService(prisma).deleteReceipts([receipt.id], actor),
-    /Chop navbatida yoki tekshiruvda turgan chekni o'chirib bo'lmaydi/,
-    "an unresolved printer job must prevent receipt deletion",
+    /tarixda qolishi shart/,
+    "an issued financial receipt remains immutable even while its print job is pending",
   );
   assert.equal(
     await prisma.receipt.count({ where: { id: receipt.id } }),
@@ -1360,6 +1360,7 @@ async function proveOrderCashStockPrint(
   const item = paidOrder.items[0]!;
   const refundActor = {
     ...actor,
+    roles: ["ADMIN"],
     permissions: [
       "PAYMENT_CREATE",
       "RECEIPT_PRINT",
@@ -1420,6 +1421,17 @@ async function proveOrderCashStockPrint(
     cancellationReason: "Step 8 online order item refund",
   };
 
+  await assert.rejects(
+    ordersService.updateItem(
+      paidOrder.id,
+      item.id,
+      cancellationDto,
+      { ...refundActor, roles: ["CASHIER"] },
+      cancellationContext(fixture.shift.id, "cashier-denied"),
+    ),
+    /faqat administrator/i,
+    "cashiers cannot remove items from an issued receipt",
+  );
   await assert.rejects(
     ordersService.updateItem(
       paidOrder.id,

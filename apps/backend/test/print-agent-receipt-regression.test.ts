@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { queuePrintJobsForReceipt } from "../src/modules/receipts/receipt-writer";
+import { receiptOrderTypeCommands } from "../src/modules/receipts/receipts.service";
 
 const receiptDto = readFileSync(
   "src/modules/receipts/dto/list-receipts.dto.ts",
@@ -121,6 +122,16 @@ test("receipt output is localized for order type, time and quantities", () => {
   assert.match(receiptService, /formatReceiptOrderType/);
   assert.match(receiptService, /formatReceiptDateTime/);
   assert.match(receiptService, /formatReceiptQuantity/);
+});
+
+test("takeaway emphasis reaches both receipt and kitchen print commands", () => {
+  for (const orderType of ["Olib ketish", "TAKEAWAY", "PICKUP"]) {
+    const expected = [{ type: "text", value: "Olib ketish", emphasis: "takeaway" }];
+    assert.deepEqual(receiptOrderTypeCommands(orderType, false), expected);
+    assert.deepEqual(receiptOrderTypeCommands(orderType, true), expected);
+  }
+  assert.deepEqual(receiptOrderTypeCommands("Zal", true), [{ type: "text", value: "Turi: Zal" }]);
+  assert.deepEqual(receiptOrderTypeCommands("DELIVERY", false), []);
 });
 
 test("receipt payload carries optional customer details for configurable fields", () => {

@@ -1,6 +1,6 @@
 /**
  * @typedef {{ key: string; payloadSignature: string }} PosCheckoutAttempt
- * @typedef {{ key: string; productId: string; variantId?: string | null; modifierIds: string[]; modifierQuantities?: Record<string, number>; quantity: number }} PosCartLineDraft
+ * @typedef {{ key: string; productId: string; variantId?: string | null; modifierIds: string[]; modifierQuantities?: Record<string, number>; quantity: number; unitPriceOverride?: number | undefined }} PosCartLineDraft
  * @typedef {{
  *   lines: PosCartLineDraft[];
  *   checkoutAttempt: PosCheckoutAttempt | null;
@@ -11,9 +11,34 @@
  *   cashReceived: string;
  * }} PosCheckoutDraft
  * @typedef {{ modifierId: string; quantity?: number }} PosCheckoutModifier
- * @typedef {{ productId: string; variantId?: string | null; quantity: number; modifiers: PosCheckoutModifier[] }} PosCheckoutItem
+ * @typedef {{ productId: string; variantId?: string | null; quantity: number; unitPriceOverride?: number | undefined; modifiers: PosCheckoutModifier[] }} PosCheckoutItem
  * @typedef {{ orderType: "TAKEAWAY" | "DINE_IN"; deferPayment: boolean; tableId: string | null; paymentCode: string | null; cashReceived: number | null; total: number; items: PosCheckoutItem[] }} PosCheckoutSignatureInput
  */
+
+export const MAX_POS_UNIT_PRICE = 999_999_999;
+
+/** @param {unknown} value @returns {value is number} */
+export function isPosUnitPriceOverride(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_POS_UNIT_PRICE;
+}
+
+/** @param {number} total @param {{value: string; total: number} | null} entry */
+export function resolvePosCashReceived(total, entry) {
+  return entry?.total === total ? entry.value : total > 0 ? String(total) : "";
+}
+
+/** @param {PosCheckoutDraft} draft */
+export function restorePosCashEntry(draft) {
+  if (!draft.checkoutAttempt) return null;
+  try {
+    const savedTotal = JSON.parse(draft.checkoutAttempt.payloadSignature)?.total;
+    return typeof savedTotal === "number" && Number.isFinite(savedTotal) && savedTotal >= 0
+      ? { value: draft.cashReceived, total: savedTotal }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** @param {unknown} value */
 function isCartLine(value) {
@@ -37,6 +62,7 @@ function isCartLine(value) {
             Number.isInteger(quantity) &&
             quantity > 0,
         ))) &&
+    (line.unitPriceOverride === undefined || isPosUnitPriceOverride(line.unitPriceOverride)) &&
     typeof line.quantity === "number" &&
     Number.isInteger(line.quantity) &&
     line.quantity > 0
@@ -114,6 +140,8 @@ export function buildPosCheckoutPayloadSignature(input) {
       item.modifiers
         .map((modifier) => [modifier.modifierId, modifier.quantity ?? 1])
         .sort(([left], [right]) => left.localeCompare(right)),
+      // Preserve retry signatures from earlier versions for ordinary checkout.
+      ...(item.unitPriceOverride === undefined ? [] : [item.unitPriceOverride]),
     ]),
   });
 }

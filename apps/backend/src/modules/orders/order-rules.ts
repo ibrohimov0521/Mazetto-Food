@@ -7,6 +7,8 @@ import {
 } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { assertPermission } from "../../common/auth/authorization";
+import { PERMISSIONS } from "../../common/auth/permissions";
 import { PosOrderStatus } from "./dto/order-status.dto";
 import type { CreatePosCheckoutDto } from "./dto/pos-checkout.dto";
 
@@ -40,6 +42,40 @@ export type ModifierSnapshot = {
  */
 export function createPosIdempotencyKey(idempotencyKey: string): string {
   return `POS_CHECKOUT:${idempotencyKey}`;
+}
+
+export function assertPosPriceOverrides(
+  dto: CreatePosCheckoutDto,
+  actor: AuthenticatedUser,
+): boolean {
+  const overrides = dto.items.filter(
+    (item) => item.unitPriceOverride !== undefined,
+  );
+  if (overrides.length === 0) return false;
+  assertPermission(actor, PERMISSIONS.POS_USE);
+  if (
+    dto.offlineDisplayOrderSequence !== undefined ||
+    dto.offlineDisplayOrderDate !== undefined ||
+    dto.offlineDisplayOrderNumber !== undefined
+  ) {
+    throw new BadRequestException(
+      "Qo'lda o'zgartirilgan narx uchun internet kerak.",
+    );
+  }
+  if (
+    overrides.some(
+      ({ unitPriceOverride: value }) =>
+        typeof value !== "number" ||
+        !Number.isSafeInteger(value) ||
+        value < 0 ||
+        value > 999_999_999,
+    )
+  ) {
+    throw new BadRequestException(
+      "Mahsulot narxini 0 dan 999 999 999 so'mgacha butun sonda kiriting.",
+    );
+  }
+  return true;
 }
 
 /*
@@ -275,6 +311,10 @@ export function createPosCheckoutRequestHash(
       productId: item.productId,
       variantId: item.variantId ?? null,
       quantity: new Prisma.Decimal(item.quantity).toFixed(3),
+      // Omit for old requests to retain their existing stored replay hash.
+      ...(item.unitPriceOverride !== undefined
+        ? { unitPriceOverride: item.unitPriceOverride }
+        : {}),
       notes: item.notes ?? null,
       modifiers: (item.modifiers ?? [])
         .map((modifier) => ({
