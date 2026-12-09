@@ -112,7 +112,7 @@ test("bulk receipt deletion preserves unfinished print jobs", async () => {
         id: "receipt-a",
         branchId: "branch-a",
         receiptNumber: "RCPT-1",
-        documentType: "RECEIPT",
+        documentType: "KITCHEN",
       }],
     },
     $transaction: async (callback: (tx: object) => Promise<unknown>) => callback({
@@ -296,4 +296,24 @@ test("receipt snapshots preserve explicit empty arrays and legacy fallback remai
   });
   assert.deepEqual(issuedSnapshotCommands.filter((command) => command.type === "item").map((command) => command.name), ["Issued item"]);
   assert.deepEqual(issuedSnapshotCommands.filter((command) => command.type === "payment").map((command) => command.method), ["CARD"]);
+});
+
+test("issued sales, refunds, and correction documents are never hard-deleted", async () => {
+  for (const documentType of ["RECEIPT", "REFUND:refund-id", "CANCELLATION"]) {
+    let transactionStarted = false;
+    const service = new ReceiptsService({
+      ...activeTenant,
+      receipt: {
+        findMany: async () => [{
+          id: "receipt-a",
+          branchId: "branch-a",
+          receiptNumber: "RCPT-1",
+          documentType,
+        }],
+      },
+      $transaction: async () => { transactionStarted = true; },
+    } as never);
+    await assert.rejects(service.deleteReceipts(["receipt-a"], owner), /tarixda qolishi shart/);
+    assert.equal(transactionStarted, false);
+  }
 });

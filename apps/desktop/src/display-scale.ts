@@ -1,4 +1,4 @@
-export const desktopScaleOptions = [75, 80, 85, 90, 95, 100, 110, 125, 150] as const;
+export const desktopScaleOptions = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 125, 150] as const;
 export type DesktopScale = "auto" | (typeof desktopScaleOptions)[number];
 
 export function parseDesktopScale(saved: string | null | undefined): DesktopScale {

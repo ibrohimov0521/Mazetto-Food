@@ -65,6 +65,7 @@ export function OrderPanel({
   onEditLine,
   onChangeQuantity,
   onRemoveLine,
+  canRemoveLine,
   onSendKitchen,
   onRequestPayment,
 }: {
@@ -86,6 +87,7 @@ export function OrderPanel({
   onEditLine: (line: OrderLine) => void;
   onChangeQuantity: (line: OrderLine, delta: number) => void;
   onRemoveLine: (line: OrderLine) => void;
+  canRemoveLine: boolean;
   onSendKitchen: () => void;
   onRequestPayment: () => void;
 }) {
@@ -231,7 +233,7 @@ export function OrderPanel({
                           >
                             <Pencil size={17} />
                           </button>
-                          <button
+                          {canRemoveLine && <button
                             className={`${styles.iconButton} ${styles.waiterRemove}`}
                             aria-label={`${line.productName} qatorini o'chirish`}
                             title={line.pendingSync ? "Sinxronlash kutilmoqda" : "O'chirish"}
@@ -240,7 +242,7 @@ export function OrderPanel({
                             type="button"
                           >
                             <Trash2 size={17} />
-                          </button>
+                          </button>}
                         </div>
                       </div>
 

@@ -19,7 +19,7 @@ const actor: AuthenticatedUser = {
   tenantId: "tenant-1",
   membershipId: "membership-1",
   isGlobalScope: false,
-  roles: ["BRANCH_MANAGER"],
+  roles: ["ADMIN"],
   permissions: ["ORDER_UPDATE", "PAYMENT_REFUND"],
 };
 
@@ -33,6 +33,7 @@ function createHarness(
     noPayments?: boolean;
     emptyAfterCancellation?: boolean;
     draft?: boolean;
+    issuedReceipt?: boolean;
   } = {},
 ) {
   const events: Record<string, unknown>[] = [];
@@ -125,6 +126,7 @@ function createHarness(
       ? PaymentStatus.PARTIALLY_REFUNDED
       : PaymentStatus.PENDING) as PaymentStatus,
     payments: options.noPayments ? [] : [payment],
+    receipts: options.issuedReceipt ? [{ id: "issued-sales-receipt" }] : [],
     items: [item, remainingItem],
   };
   const tx = {
@@ -302,7 +304,7 @@ function createHarness(
   };
 }
 
-function cancelItem(service: OrdersService) {
+function cancelItem(service: OrdersService, user = actor) {
   return service.updateItem(
     "order-1",
     "item-1",
@@ -310,7 +312,7 @@ function cancelItem(service: OrdersService) {
       status: OrderItemStatus.CANCELLED,
       cancellationReason: "Mijoz bekor qildi",
     },
-    actor,
+    user,
     {
       shiftId: "shift-1",
       expectedVersion: 1,
@@ -469,4 +471,39 @@ test("item cancellation refuses a cash refund that would overdraw the shift", as
   assert.equal(state.item.status, OrderItemStatus.ACTIVE);
   assert.equal(state.refunds.length, 0);
   assert.equal(state.cashTransactions.length, 0);
+});
+
+test("cashiers and branch managers cannot remove a line after any payment or a sales receipt", async () => {
+  for (const roles of [["CASHIER"], ["BRANCH_MANAGER"]]) {
+    for (const options of [{ paymentAmount: 2500 }, { noPayments: true, issuedReceipt: true }]) {
+      const state = createHarness(options);
+      await assert.rejects(
+        cancelItem(state.service, { ...actor, roles }),
+        (error: unknown) => error instanceof Error &&
+          "getStatus" in error && typeof error.getStatus === "function" &&
+          error.getStatus() === 403,
+      );
+      assert.equal(state.item.status, OrderItemStatus.ACTIVE);
+      assert.equal(state.refunds.length, 0);
+      assert.equal(state.events.length, 0);
+    }
+  }
+});
+
+test("a cashier can still cancel an unpaid draft line", async () => {
+  const state = createHarness({ draft: true, noPayments: true });
+  await cancelItem(state.service, { ...actor, roles: ["CASHIER"], permissions: ["ORDER_UPDATE"] });
+  assert.equal(state.item.status, OrderItemStatus.CANCELLED);
+  assert.equal(state.refunds.length, 0);
+});
+
+test("an administrator from another branch cannot correct an issued receipt", async () => {
+  const state = createHarness();
+  await assert.rejects(
+    cancelItem(state.service, { ...actor, branchId: "other-branch" }),
+    /Boshqa filialga kirish huquqi/,
+  );
+  assert.equal(state.item.status, OrderItemStatus.ACTIVE);
+  assert.equal(state.refunds.length, 0);
+  assert.equal(state.events.length, 0);
 });

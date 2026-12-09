@@ -72,6 +72,7 @@ import {
   assertOrderCanChange,
   assertPosCheckoutQuantities,
   assertPosCheckoutType,
+  assertPosPriceOverrides,
   calculateItemTotal,
   createOrderNumber,
   createPosCheckoutRequestHash,
@@ -386,6 +387,7 @@ export class OrdersService {
     correlationId?: string,
     deviceHardwareId?: string,
   ) {
+    const hasOverrides = assertPosPriceOverrides(dto, user);
     const branchId = resolveRequiredBranchScope(user);
     const employeeId = requireEmployee(user);
     const idempotencyKey = createPosIdempotencyKey(dto.idempotencyKey);
@@ -581,6 +583,7 @@ export class OrdersService {
               },
             });
 
+            let checkoutSubtotal = new Prisma.Decimal(0);
             for (const item of dto.items) {
               const snapshot = await this.createItemSnapshot(
                 tx,
@@ -591,7 +594,21 @@ export class OrdersService {
                 },
               );
 
-              await tx.orderItem.create({
+              const unitPrice =
+                item.unitPriceOverride === undefined
+                  ? snapshot.unitPrice
+                  : new Prisma.Decimal(item.unitPriceOverride);
+              const totalPrice =
+                item.unitPriceOverride === undefined
+                  ? snapshot.totalPrice
+                  : calculateItemTotal(unitPrice, snapshot.quantity, snapshot.modifiers);
+              checkoutSubtotal = checkoutSubtotal.add(totalPrice);
+              if (hasOverrides && checkoutSubtotal.greaterThan("9999999999.99")) {
+                throw new BadRequestException(
+                  "Buyurtma summasi ruxsat etilgan chegaradan oshdi.",
+                );
+              }
+              const orderItem = await tx.orderItem.create({
                 data: {
                   orderId: order.id,
                   productId: item.productId,
@@ -600,12 +617,36 @@ export class OrdersService {
                   productName: snapshot.productName,
                   variantName: snapshot.variantName ?? null,
                   quantity: snapshot.quantity,
-                  unitPrice: snapshot.unitPrice,
-                  totalPrice: snapshot.totalPrice,
+                  unitPrice,
+                  totalPrice,
                   modifierSnapshot: snapshot.modifiers,
                   notes: item.notes ?? null,
                 },
               });
+              if (
+                item.unitPriceOverride !== undefined &&
+                !unitPrice.equals(snapshot.unitPrice)
+              ) {
+                await tx.auditLog.create({
+                  data: {
+                    userId: user.id,
+                    tenantId,
+                    action: "POS_ITEM_PRICE_OVERRIDE",
+                    entity: "OrderItem",
+                    entityId: orderItem.id,
+                    correlationId: correlationId ?? null,
+                    metadata: {
+                      orderId: order.id,
+                      branchId,
+                      employeeId,
+                      productId: item.productId,
+                      variantId: item.variantId ?? null,
+                      catalogUnitPrice: snapshot.unitPrice.toString(),
+                      appliedUnitPrice: unitPrice.toString(),
+                    },
+                  },
+                });
+              }
             }
 
             await recalculateOrderTotals(tx, order.id);
@@ -1193,6 +1234,8 @@ export class OrdersService {
       mutationContext,
       async (tx) => {
         const isCancelling = dto.status === OrderItemStatus.CANCELLED;
+        const canCorrectIssuedReceipt =
+          user.roles.includes("ADMIN") || user.roles.includes("SUPER_ADMIN");
         const lockInfo = await tx.order.findUnique({
           where: { id: orderId },
           select: { id: true, shiftId: true },
@@ -1210,11 +1253,36 @@ export class OrdersService {
               },
               orderBy: { createdAt: "asc" },
             },
+            receipts: {
+              where: { documentType: "RECEIPT" },
+              select: { id: true },
+              take: 1,
+            },
           },
         });
 
         if (!order) {
           throw new NotFoundException("Order not found");
+        }
+
+        // Inspect financial history while the order is locked. Kitchen tickets
+        // alone are not sales receipts and must not prevent draft corrections.
+        const isSettledPayment = (status: PaymentStatus) =>
+          status === PaymentStatus.SUCCESS ||
+          status === PaymentStatus.PAID ||
+          status === PaymentStatus.PARTIALLY_REFUNDED ||
+          status === PaymentStatus.REFUNDED;
+        const hasIssuedReceiptOrPayment =
+          Boolean(order.receipts?.length) ||
+          isSettledPayment(order.paymentStatus) ||
+          order.payments.some((payment) => isSettledPayment(payment.status));
+        if (isCancelling && hasIssuedReceiptOrPayment) {
+          await assertBranchBelongsToActor(tx, user, order.branchId);
+          if (!canCorrectIssuedReceipt) {
+            throw new ForbiddenException(
+              "Urilgan chekdan mahsulotni faqat administrator bekor qilishi mumkin.",
+            );
+          }
         }
 
         if (order.shiftId !== lockInfo.shiftId) {
@@ -1294,14 +1362,9 @@ export class OrdersService {
             payment.status === PaymentStatus.PAID ||
             payment.status === PaymentStatus.PARTIALLY_REFUNDED,
         );
-        const hasPaymentHistory = order.payments.some(
-          (payment) =>
-            payment.status !== PaymentStatus.PENDING &&
-            payment.status !== PaymentStatus.FAILED,
-        );
         if (
           !isCancelling &&
-          hasPaymentHistory &&
+          hasIssuedReceiptOrPayment &&
           (dto.quantity !== undefined || dto.modifiers !== undefined)
         ) {
           throw new BadRequestException(

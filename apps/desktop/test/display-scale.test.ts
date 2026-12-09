@@ -11,9 +11,10 @@ test("automatic fit uses both work area dimensions and preserves a readable lowe
 });
 
 test("manual scale is exact and invalid stored preferences default to auto", () => {
+  assert.equal(desktopZoomFactor(parseDesktopScale("50"), 800, 600), 0.5);
   assert.equal(desktopZoomFactor(parseDesktopScale("125"), 800, 600), 1.25);
   assert.equal(desktopZoomFactor(parseDesktopScale("100"), 800, 600), 1);
-  for (const value of [null, undefined, "auto", "0", "Infinity", "90.0", "120"]) {
+  for (const value of [null, undefined, "auto", "0", "Infinity", "49", "90.0", "120"]) {
     assert.equal(parseDesktopScale(value), "auto");
   }
 });

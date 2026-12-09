@@ -51,6 +51,7 @@ import {
   type KitchenTicketStatus,
 } from "./order-operations";
 import { receiptPrintState, type ReceiptPrintJobStatus } from "./receipt-print-state";
+import { IssuedOrderItemCorrection } from "./issued-order-item-correction";
 
 /*
  * Admin buyurtmalar moduli.
@@ -164,6 +165,7 @@ export type AdminOrder = {
   status: OrderStatus;
   orderState: AllowedOrderActions["orderState"];
   version: number;
+  shiftId?: string | null;
   paymentStatus: PaymentStatus;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -1517,6 +1519,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
               getRowKey={(item) => item.id}
               rows={order.items ?? []}
             />
+            <IssuedOrderItemCorrection order={order} user={user} onChanged={() => void load()} />
           </Card>
 
           {timelineUnavailable ? (

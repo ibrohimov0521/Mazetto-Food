@@ -4931,6 +4931,20 @@ function offlinePosOrderQueueError(
     return "Faol filial aniqlanmadi. Oflayn savdo navbatga olinmadi.";
   }
 
+  const source = parseJsonObject(Buffer.from(body).toString("utf8"));
+  if (!source) return "Oflayn savdo so'rovi noto'g'ri.";
+  const items = Array.isArray(source.items) ? source.items : [];
+  if (
+    items.some(
+      (item: unknown) =>
+        item !== null &&
+        typeof item === "object" &&
+        Object.hasOwn(item, "unitPriceOverride"),
+    )
+  ) {
+    return "Qo'lda o'zgartirilgan narx uchun internet kerak. Oflayn savdo navbatga olinmadi.";
+  }
+
   const posResponse = store.getLatestCachedResponse(
     cacheScope,
     "/api/v1/pos/catalog",
@@ -4968,8 +4982,6 @@ function offlinePosOrderQueueError(
   }
   const products = Array.isArray(catalog.products) ? catalog.products : [];
   const tables = Array.isArray(catalog.tables) ? catalog.tables : [];
-  const source = parseJsonObject(Buffer.from(body).toString("utf8"));
-  if (!source) return "Oflayn savdo so'rovi noto'g'ri.";
   const idempotencyKey = stringField(source, "idempotencyKey");
   const headerIdempotencyKey = headerValue(request.headers["idempotency-key"]);
   if (!idempotencyKey || idempotencyKey.trim().length > 160) {
@@ -4978,7 +4990,6 @@ function offlinePosOrderQueueError(
   if (headerIdempotencyKey && headerIdempotencyKey !== idempotencyKey) {
     return "Body va header ichidagi buyurtma kalitlari mos emas.";
   }
-  const items = Array.isArray(source.items) ? source.items : [];
   if (!items.length || items.length > 80) {
     return "Oflayn savdoda 1 dan 80 tagacha mahsulot bo'lishi kerak.";
   }

@@ -88,7 +88,7 @@ export function PanelNavbar({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDesktopShell, setIsDesktopShell] = useState(false);
   useEffect(() => {
-    setIsDesktopShell(window.navigator.userAgent.includes("MAZETTO-Desktop/"));
+    setIsDesktopShell(Boolean(window.mazettoDesktop?.display || window.mazettoDesktop?.updates) || window.navigator.userAgent.includes("MAZETTO-Desktop/"));
   }, []);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
   const menuId = useId();
@@ -194,7 +194,7 @@ export function PanelNavbar({
 
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
-        <DesktopUpdateBadge compact={isDesktopShell} />
+        <DesktopUpdateBadge />
       </div>
       {isDesktopShell && <DesktopScaleControl />}
       <BranchScopeBadge user={user} desktop={isDesktopShell} />

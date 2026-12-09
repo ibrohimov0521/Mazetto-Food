@@ -6,6 +6,7 @@ import {
   assertOrderCanChange,
   assertPosCheckoutQuantities,
   assertPosCheckoutType,
+  assertPosPriceOverrides,
   calculateItemTotal,
   createOrderNumber,
   createPosCheckoutRequestHash,
@@ -40,6 +41,34 @@ function checkout(
     ...overrides,
   } as CreatePosCheckoutDto;
 }
+
+test("manual POS price admits only an authorized whole-so'm override while online", () => {
+  const cashier: AuthenticatedUser = { id: "c", roles: ["CASHIER"], permissions: ["POS_USE"] };
+  const make = (value: number) => checkout({ items: [{ productId: "p1", quantity: 1, unitPriceOverride: value }] });
+  assert.equal(assertPosPriceOverrides(checkout(), cashier), false);
+  assert.equal(assertPosPriceOverrides({ ...make(0), offlineEstimatedTotal: 999 }, cashier), true);
+  for (const amount of [-1, 1.5, Infinity, 1_000_000_000, "0", null]) {
+    assert.throws(() => assertPosPriceOverrides(make(amount as number), cashier), BadRequestException);
+  }
+  assert.throws(() => assertPosPriceOverrides({
+    ...make(8000), offlineDisplayOrderSequence: 1,
+  }, cashier), BadRequestException);
+  assert.throws(() => assertPosPriceOverrides(make(8000), {
+    ...cashier, roles: ["KITCHEN"], permissions: [],
+  }), ForbiddenException);
+});
+
+test("idempotency distinguishes zero and manually edited POS prices", () => {
+  const normal = checkout();
+  const make = (unitPriceOverride: number) => ({
+    ...normal,
+    items: [{ ...normal.items[0]!, unitPriceOverride }],
+  });
+  const hash = (dto: CreatePosCheckoutDto) => createPosCheckoutRequestHash(dto, "b", "e");
+  assert.notEqual(hash(normal), hash(make(0)));
+  assert.notEqual(hash(make(3000)), hash(make(4000)));
+  assert.equal(hash(make(3000)), hash({ ...make(3000), offlineEstimatedTotal: 99999 }));
+});
 
 test("idempotentlik kaliti prefikslanadi", () => {
   /*

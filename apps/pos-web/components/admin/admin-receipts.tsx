@@ -284,7 +284,8 @@ export function AdminReceiptsPage() {
   }
 
   async function deleteSelectedReceipts(): Promise<void> {
-    if (!selectedReceiptIds.length) return;
+    if (!canMarkPrinted || !selectedReceiptIds.length ||
+      selectedReceiptIds.some((id) => !receipts.some((receipt) => receipt.id === id && receipt.documentType === "KITCHEN"))) return;
     if (!window.confirm(`${selectedReceiptIds.length} ta chekni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
     try {
       await apiFetch("/receipts/bulk", { method: "DELETE", body: JSON.stringify({ ids: selectedReceiptIds }) });
@@ -297,6 +298,7 @@ export function AdminReceiptsPage() {
   }
 
   async function deleteReceipt(receipt: Receipt): Promise<void> {
+    if (!canMarkPrinted || receipt.documentType !== "KITCHEN") return;
     if (!window.confirm(`${receipt.receiptNumber} chekini bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
     try {
       await apiFetch("/receipts/bulk", { method: "DELETE", body: JSON.stringify({ ids: [receipt.id] }) });
@@ -459,7 +461,7 @@ export function AdminReceiptsPage() {
       </Card>
       <Card>
         <CardHeader
-          actions={canMarkPrinted && selectedReceiptIds.length ? <Button onClick={() => void deleteSelectedReceipts()} size="sm" variant="danger">{selectedReceiptIds.length} ta o'chirish</Button> : undefined}
+          actions={canMarkPrinted && receipts.every((receipt) => receipt.documentType === "KITCHEN") && selectedReceiptIds.length ? <Button onClick={() => void deleteSelectedReceipts()} size="sm" variant="danger">{selectedReceiptIds.length} ta o'chirish</Button> : undefined}
           description="Cheklar, brauzer chop etishi va ishonchli printer navbati"
           title="Cheklar"
         />
@@ -564,7 +566,7 @@ export function AdminReceiptsPage() {
                 icon="externalLink"
                 label={`${receipt.receiptNumber} — buyurtmani ochish`}
               />
-              {canMarkPrinted ? <RowAction
+              {canMarkPrinted && receipt.documentType === "KITCHEN" ? <RowAction
                 icon="trash"
                 label={`${receipt.receiptNumber} — bazadan butunlay o'chirish`}
                 onClick={() => void deleteReceipt(receipt)}
@@ -573,7 +575,7 @@ export function AdminReceiptsPage() {
             </>
           )}
           rows={receipts}
-          selectable={canMarkPrinted}
+          selectable={canMarkPrinted && receipts.length > 0 && receipts.every((receipt) => receipt.documentType === "KITCHEN")}
           selectedKeys={selectedReceiptIds}
           onSelectionChange={setSelectedReceiptIds}
         />
@@ -606,6 +608,11 @@ export function AdminReceiptsPage() {
                 variant="secondary"
               >
                 Brauzerda chop etish
+              </ButtonLink>
+            ) : null}
+            {detail && hasPermission(user, "ORDER_VIEW") ? (
+              <ButtonLink href={`/admin/orders/${encodeURIComponent(detail.orderId)}`} variant="secondary">
+                Buyurtmani ochish
               </ButtonLink>
             ) : null}
             {canMarkPrinted && detail ? (

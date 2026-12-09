@@ -376,7 +376,8 @@ function renderCommands(commands: Array<Record<string, unknown>>): string {
   return commands
     .map((command) => {
       if (command.type === "item") {
-        return `${command.quantity} x ${command.name} = ${command.total}`;
+        const total = String(command.total ?? "").trim();
+        return `${command.quantity}X --- ${command.name}${total ? ` = ${total}` : ""}`;
       }
 
       if (command.type === "payment") {
@@ -482,6 +483,14 @@ function toEscPosText(commands: Array<Record<string, unknown>>): string {
       }
 
       const line = renderCommands([command]);
+      if (line && command.type === "item") {
+        const quantity = `${command.quantity}X`;
+        return `\x1bE\x01${quantity}\x1bE\x00${line.slice(quantity.length)}\n`;
+      }
+      if (line && command.type === "text" && command.emphasis === "takeaway") {
+        // Raw ESC/POS scales in steps; keep the normal width, then restore size and weight.
+        return `\x1bE\x01\x1d!\x01${line}\n\x1d!\x00\x1bE\x00`;
+      }
       return line ? `${line}\n` : "";
     })
     .join("");
