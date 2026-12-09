@@ -109,3 +109,11 @@ test("rejects an invalid backup path and a non-main SHA", () => {
     /Full release SHA/,
   );
 });
+
+test("bundles only changed backend and POS after backup and migration proof", () => {
+  const both = { phase: "backend-pos", apps: "backend pos-web customer-web" };
+  assert.deepEqual(validateManualRelease(input(both)), { mode: "migration-release" });
+  assert.throws(() => validateManualRelease(input({ ...both, apps: "pos-web" })), /requires both/);
+  assert.throws(() => validateManualRelease(input({ ...both, migrationsApplied: false })), /Apply and verify/);
+  assert.throws(() => validateManualRelease(input({ ...both, targetedRedeploy: true })), /not a targeted redeploy/);
+});
