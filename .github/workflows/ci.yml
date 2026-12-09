@@ -1,6 +1,6 @@
 # ── MAZETTO FOOD — CI ────────────────────────────────────────────────────────
 #
-# Har bir PR va `main` ga har bir push'da yuradi. Bitta `verify` checki:
+# Har bir PR va main ga har bir pushda yuradi. Linux to'liq tekshiruvi:
 #
 #   1. install        pnpm install --frozen-lockfile
 #   2. migrate        migratsiyalar toza PostgreSQL 18 ga qo'llanadi
@@ -12,7 +12,8 @@
 # Branch protection shu `verify` ni `main` uchun majburiy qiladi — u yashil
 # bo'lmaguncha PR merge qilinmaydi. Relizdan oldin server'da
 # `pnpm release:gate` aynan o'sha commit'ning `verify` natijasini so'raydi.
-# `verify` Windows desktop installer build tugashini ham kutadi, ammo nashr qilmaydi.
+# Linux tekshiruvi va Windows installer build parallel yuradi, installer nashr qilinmaydi.
+# Majburiy verify faqat ikkala job ham muvaffaqiyatli tugaganda yashil bo'ladi.
 # Batafsil: docs/CI_CD.md.
 #
 # Deploy alohida: deploy.yml shu check yashil tugagach, yangi migratsiyasi
@@ -94,16 +95,8 @@ jobs:
             ./apps/desktop/scripts/verify-windows-upgrade.ps1 -PreviousVersion $installed
           }
 
-  verify:
-    # Bu nom branch protection'dagi majburiy check nomi va release gate ham
-    # uni qidiradi. O'zgartirilsa ikkalasini ham yangilang, aks holda PR'lar
-    # "Expected — Waiting for status to be reported" da qotib qoladi.
-    #
-    # Shu sababli `paths-ignore` ham YO'Q: faqat hujjat o'zgargan PR'da check
-    # umuman yurmasa, majburiy check hech qachon kelmaydi va PR bloklanadi.
-    needs: windows-desktop-package
-    name: verify
-    if: always()
+  linux-verify:
+    name: linux-verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -129,9 +122,6 @@ jobs:
       TURBO_TELEMETRY_DISABLED: "1"
 
     steps:
-      - name: Require Windows desktop package
-        if: needs.windows-desktop-package.result != 'success'
-        run: exit 1
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -241,3 +231,25 @@ jobs:
           cat backend.log
           kill "$pid" || true
           exit 1
+
+  verify:
+    # Keep this exact check name for main branch protection and release:gate.
+    # always() runs the gate even if a dependency fails, is skipped, or is canceled.
+    name: verify
+    needs: [linux-verify, windows-desktop-package]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require successful Linux and Windows verification
+        shell: bash
+        env:
+          LINUX_RESULT: ${{ needs.linux-verify.result }}
+          WINDOWS_RESULT: ${{ needs.windows-desktop-package.result }}
+        run: |
+          echo "Linux verification: $LINUX_RESULT"
+          echo "Windows desktop package: $WINDOWS_RESULT"
+          if [[ "$LINUX_RESULT" != success || "$WINDOWS_RESULT" != success ]]; then
+            echo "::error::Linux verification and Windows packaging must both succeed"
+            exit 1
+          fi
