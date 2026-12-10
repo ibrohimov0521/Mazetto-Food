@@ -119,3 +119,21 @@ test("report does not turn missing or blank shift amounts into zero", () => {
   assert.match(html, /Farq<\/dt><dd>Ma&#39;lumot yo&#39;q/);
   assert.match(html, /Smena savdo tushumi<\/dt><dd>0 so&#39;m/);
 });
+test("compact report shows only selected-shift order rows and nonempty groups", () => {
+  const shift = { id: "selected", shiftNumber: 23, branch: { id: "branch", name: "Sergeli" } };
+  const orders = [
+    { id: "picked", orderNumber: "Q-1", status: "PREPARING", total: "4000", items: [{ productName: "Private & long menu name", quantity: 10 }] },
+    { id: "cancelled", orderNumber: "Q-2", status: "CANCELLED", total: "5000", items: [] },
+  ];
+  const html = shiftReportHtml(shift, orders, true);
+  assert.match(html, /Smena #23 buyurtmalari/);
+  assert.match(html, /Ochiq smena: yakuniy hisobot emas/);
+  assert.match(html, /#Q-1/);
+  assert.match(html, /#Q-2/);
+  assert.match(html, /Buyurtmalar soni: 2/);
+  assert.doesNotMatch(html, /Private|Buyurtma \/ tarkibi|Topshirilgan \/ yakunlangan: 0/);
+  assert.match(shiftReportHtml({ ...shift, closedAt: "2026-12-09T16:00:00Z" }, [], true), /Bu smenada buyurtma yo'q/);
+  const payload = createShiftReportPrintPayload(shift, orders, "print-1", true);
+  assert.equal(payload.reportFormat, "COMPACT_ORDERS");
+  assert.deepEqual(payload.orders.map(({ id, items }) => [id, items]), [["picked", []], ["cancelled", []]]);
+});

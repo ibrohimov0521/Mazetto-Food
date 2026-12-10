@@ -209,6 +209,7 @@ test("reprint aborts before queueing if the tenant-scoped receipt update loses i
       },
     },
     $transaction: async (callback: (tx: object) => Promise<unknown>) => callback({
+      $executeRaw: async () => 1,
       receipt: {
         updateMany: async (args: { where: unknown }) => {
           updateWhere = args.where;

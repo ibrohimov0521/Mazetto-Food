@@ -1078,9 +1078,7 @@ function ShiftDetailModal({
           >
             Smena buyurtmalarini ko'rish
           </Link>
-          {shift.status === "CLOSED" && (
-            <ShiftClosePrintReport key={shift.id} shift={shift} autoPrint={autoPrintShiftId === shift.id} />
-          )}
+          <ShiftClosePrintReport key={shift.id} shift={shift} compact autoPrint={autoPrintShiftId === shift.id} />
 
           {/*
            * Uchta ALOHIDA blok — MONEY_PATH: "expected, actual and

@@ -1,12 +1,13 @@
 "use client";
 
 import { StaffSelect } from "./staff-select";
-import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, Clock3 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, Check, Clock3, Info } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
 import { StaffDialog } from "./staff-shell";
 import styles from "./staff.module.css";
+import handover from "./cash-handover.module.css";
 import { CashTransferDetailButton } from "./cash-transfer-detail";
 
 export type OutgoingTransfer = {
@@ -57,6 +58,9 @@ export function CashHandover({
   const [error, setError] = useState("");
   const lock = useRef(false);
   const idempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+  const statusId = useId();
+  const receiverLabelId = useId();
+  const hasReceiver = receivers.length > 0;
   const value = Number(amount);
   const receiver = receivers.find(
     (candidate) => candidate.shiftId === receiverShiftId,
@@ -66,7 +70,7 @@ export function CashHandover({
     Number.isFinite(value) &&
     value > 0 &&
     value <= balance &&
-    receiverShiftId !== "";
+    receiver !== undefined;
 
   useEffect(() => {
     if (!receivers.some((candidate) => candidate.shiftId === receiverShiftId)) {
@@ -113,43 +117,32 @@ export function CashHandover({
 
   return (
     <section
-      className={styles.shiftSummary}
+      className={`${styles.shiftSummary} ${handover.section}`}
       aria-label="Pul topshirish"
       key={shiftId}
     >
-      <div className={styles.toolbar}>
+      <div className={handover.heading}>
         <div>
           <h2 className={styles.pageHeading}>Kassirga pul topshirish</h2>
           <p className={styles.muted}>
             Kassada mavjud: <strong>{money(balance)}</strong>
           </p>
         </div>
-        <ArrowUpRight size={24} />
+        <ArrowUpRight aria-hidden="true" size={20} />
       </div>
-      <div
-        style={{
-          display: "flex",
-          gap: 12,
-          flexWrap: "wrap",
-          alignItems: "end",
-          marginTop: 16,
-        }}
-      >
-        <label
-          className={styles.field}
-          style={{ flex: "1 1 260px", minWidth: 0 }}
-        >
-          Qabul qiluvchi kassir
+      <div className={handover.form}>
+        <label className={`${styles.field} ${handover.field}`}>
+          <span id={receiverLabelId}>Qabul qiluvchi kassir</span>
           <StaffSelect
-            className={styles.input}
+            aria-labelledby={receiverLabelId}
+            className={`${styles.input} ${handover.control}`}
             value={receiverShiftId}
-            disabled={busy || receivers.length === 0}
+            disabled={busy || !hasReceiver}
+            aria-describedby={!hasReceiver ? statusId : undefined}
             onChange={(event) => setReceiverShiftId(event.target.value)}
           >
             <option value="">
-              {receivers.length === 0
-                ? "Ochiq kassir smenasi topilmadi"
-                : "Kassirni tanlang"}
+              {hasReceiver ? "Kassirni tanlang" : "Kassir mavjud emas"}
             </option>
             {receivers.map((candidate) => (
               <option key={candidate.shiftId} value={candidate.shiftId}>
@@ -159,13 +152,10 @@ export function CashHandover({
             ))}
           </StaffSelect>
         </label>
-        <label
-          className={styles.field}
-          style={{ flex: "1 1 220px", minWidth: 0 }}
-        >
+        <label className={`${styles.field} ${handover.field}`}>
           Topshirish summasi
           <input
-            className={styles.input}
+            className={`${styles.input} ${handover.control}`}
             type="number"
             inputMode="numeric"
             min="1"
@@ -173,38 +163,46 @@ export function CashHandover({
             step="1"
             placeholder="0"
             value={amount}
-            disabled={busy}
+            disabled={busy || !hasReceiver}
+            aria-describedby={!hasReceiver ? statusId : undefined}
             onChange={(event) => setAmount(event.target.value)}
           />
         </label>
-        <button
-          className={styles.secondary}
-          type="button"
-          disabled={busy || balance <= 0}
-          onClick={() => setAmount(String(balance))}
-        >
-          Barcha naqd
-        </button>
-        <button
-          className={styles.primary}
-          type="button"
-          disabled={!valid || busy}
-          onClick={() => setConfirming(true)}
-        >
-          <ArrowUpRight size={18} />
-          Topshirish
-        </button>
+        <div className={handover.actions}>
+          <button
+            className={`${styles.secondary} ${handover.control}`}
+            data-mz-keep-size=""
+            type="button"
+            disabled={busy || !hasReceiver || balance <= 0}
+            onClick={() => setAmount(String(balance))}
+          >
+            Barcha naqd
+          </button>
+          <button
+            className={`${styles.primary} ${handover.control}`}
+            data-mz-keep-size=""
+            type="button"
+            disabled={!valid || busy}
+            onClick={() => setConfirming(true)}
+          >
+            <ArrowUpRight aria-hidden="true" size={18} />
+            Topshirish
+          </button>
+        </div>
       </div>
       {error && !confirming && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      {receivers.length === 0 && balance > 0 && !error && (
-        <p className={styles.error} role="status">
-          Pul topshirish uchun shu filialda ochiq kassir smenasi bo'lishi kerak.
-        </p>
-      )}
+      <p className={handover.status} id={statusId} role="status">
+        {!hasReceiver ? (
+          <>
+            <Info aria-hidden="true" size={15} />
+            <span>Shu filialda ochiq kassir smenasi yo'q.</span>
+          </>
+        ) : null}
+      </p>
       {transfers.length > 0 && (
         <div className={styles.historyList} style={{ marginTop: 18 }}>
           {transfers.map((transfer) => (
