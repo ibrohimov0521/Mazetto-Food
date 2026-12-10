@@ -128,6 +128,9 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
       ${OrIf} $R7 == "0.1.121"
       ${OrIf} $R7 == "0.1.127"
       ${OrIf} $R7 == "0.1.128"
+      ${OrIf} $R7 == "0.2.0"
+      ${OrIf} $R7 == "0.2.1"
+      ${OrIf} $R7 == "0.2.2"
         ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
           System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
           Pop $R9
@@ -144,7 +147,9 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
             Quit
           ${EndIf}
 
-          ; Preserve the known affected versions without invoking their uninstallers.
+          ; Preserve the affected default installs without invoking their uninstallers.
+          ; The old registered executable and uninstaller move together; do not
+          ; touch the separate AppData directory, even if the new install fails.
           ; Rename within the same user directory. This also refuses files
           ; Windows still has open. Application data lives in AppData separately.
           SetOutPath "$TEMP"
