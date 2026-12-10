@@ -18,3 +18,13 @@ export function isMazettoFoodHost(hostname) {
     normalizedHostname.endsWith("." + platformRootDomain)
   );
 }
+
+// Telegram WebViews can reject a cross-origin request even when the storefront
+// itself loads. Route their authenticated requests through the existing Next API
+// rewrite. Ordinary storefront requests keep their existing API host.
+export function resolveCustomerApiRequestUrl(path, defaultBaseUrl) {
+  if (/^\/telegram\/mini-app\/(?:menu|cart(?:\/(?:view|quantity))?|checkout\/(?:options|quote|confirm|orders|tracking))$/.test(path)) {
+    return "/api/v1" + path;
+  }
+  return defaultBaseUrl + path;
+}

@@ -1,6 +1,6 @@
 import { orderStatusLabel as sharedOrderStatusLabel } from "../../common/utils/order-status-label";
 import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
-import { CustomerOrderType, EmployeeStatus, KitchenTicketStatus, OrderStatus, Prisma } from "@prisma/client";
+import { CustomerOrderType, EmployeeStatus, KitchenTicketStatus, OrderSource, OrderStatus, Prisma } from "@prisma/client";
 import { KitchenService, type KitchenStaffAction } from "../kitchen/kitchen.service";
 import { kitchenStatusForOrder } from "../kitchen/kitchen-status-sync";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -40,6 +40,7 @@ type StaffOrderForMessage = {
   deliveryAddress: string | null;
   deliveryLocation: Prisma.JsonValue | null;
   type: string;
+  source: OrderSource;
   status: OrderStatus;
   acceptedAt?: Date | null;
   cancelledAt?: Date | null;
@@ -83,13 +84,13 @@ type TelegramResponse = {
   };
 };
 type NewOrderDeliveryResult =
+  | "ignored"
   | "sent"
   | "failed"
   | "skipped"
   | { kind: "retryable"; retryAfterSeconds: number | null };
 type OutboxDeliveryResult =
   | NewOrderDeliveryResult
-  | "ignored"
   | { kind: "rejected"; reason: string };
 
 class TelegramRequestError extends Error {
@@ -246,6 +247,8 @@ export class TelegramOrderNotificationService {
         this.logger.warn(`Telegram notification skipped: order ${orderId} was not found`);
         return "skipped";
       }
+      // Use the persisted origin for both live sends and retries of queued work.
+      if (order.source === OrderSource.POS) return "ignored";
 
       const response = await this.telegramRequest(
         "sendMessage",
@@ -394,7 +397,8 @@ export class TelegramOrderNotificationService {
       if (!order) {
         return { kind: "rejected", reason: "Staff-status order was not found." };
       }
-      if (!order.staffTelegramMessageId) return "ignored";
+      // Legacy POS group messages must not be edited or recreated on refresh.
+      if (order.source === OrderSource.POS || !order.staffTelegramMessageId) return "ignored";
 
       try {
         await this.renderStoredStaffOrderMessage(order);
@@ -776,7 +780,7 @@ export class TelegramOrderNotificationService {
     try {
       await this.enqueueMessage(order.id, async () => {
         const latest = await this.findOrderForMessage(order.id);
-        if (!latest) return;
+        if (!latest || latest.source === OrderSource.POS) return;
         if (latest.staffTelegramMessageId) {
           await this.renderStoredStaffOrderMessage(latest);
           if (callback.message?.message_id && callback.message.message_id !== latest.staffTelegramMessageId) {

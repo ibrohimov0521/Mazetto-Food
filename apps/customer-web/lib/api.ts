@@ -3,6 +3,7 @@ import { customerServerErrorMessage } from "./api-error-reference.mjs";
 import {
   getMazettoFoodCustomerApiBaseUrl,
   isMazettoFoodHost,
+  resolveCustomerApiRequestUrl,
 } from "./mazetto-food-host.mjs";
 import {
   fetchPublicDataWithRetry,
@@ -91,7 +92,7 @@ async function requestApi<T>(path: string, init?: ApiFetchInit): Promise<T> {
   const startedAt = Date.now();
 
   try {
-    const requestUrl = `${getApiBaseUrl()}${path}`;
+    const requestUrl = resolveCustomerApiRequestUrl(path, getApiBaseUrl());
     const requestOptions = {
       ...requestInit,
       cache: requestInit.cache ?? "no-store",
