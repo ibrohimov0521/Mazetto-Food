@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getMazettoFoodCustomerApiBaseUrl,
   isMazettoFoodHost,
+  resolveCustomerApiRequestUrl,
 } from "../lib/mazetto-food-host.mjs";
 
 test("production customer domains use the verified restaurant API host", () => {
@@ -36,4 +37,20 @@ test("Mazetto restaurant subdomains use same-origin tenant API proxy", () => {
     getMazettoFoodCustomerApiBaseUrl("www.oqtepa.mazetto.uz"),
     null,
   );
+});
+
+test("Telegram Mini App uses the storefront origin for every supported operation", () => {
+  const direct = "https://api.mazettofood.uz/api/v1";
+  for (const action of [
+    "menu", "cart", "cart/view", "cart/quantity", "checkout/options",
+    "checkout/quote", "checkout/confirm", "checkout/orders", "checkout/tracking",
+  ]) {
+    const path = "/telegram/mini-app/" + action;
+    assert.equal(resolveCustomerApiRequestUrl(path, direct), "/api/v1" + path);
+  }
+  for (const path of [
+    "/customer/menu/products", "/telegram/mini-app/other", "/telegram/webhook",
+  ]) {
+    assert.equal(resolveCustomerApiRequestUrl(path, direct), direct + path);
+  }
 });
