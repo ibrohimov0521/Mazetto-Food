@@ -148,8 +148,8 @@ try {
       await dialog.getByRole("button", { name: "Qo'shish", exact: true }).click();
       await page.waitForFunction(() => {
         const line = JSON.parse(sessionStorage.getItem("mazetto.pos.cart.qa-shift") ?? "{}").lines?.[0];
-        const extras = Object.fromEntries(line?.modifiers?.map((entry) => [entry.modifierId, entry.quantity]) ?? []);
-        return extras["no-cucumber"] === 1 && extras.sauce === 2 && extras.cheese === 1;
+        const extras = line?.modifierQuantities;
+        return extras?.["no-cucumber"] === 1 && extras.sauce === 2 && extras.cheese === 1;
       });
       await tap(decrement("Burger"));
       await decrement("Burger").waitFor({ state: "hidden" });
