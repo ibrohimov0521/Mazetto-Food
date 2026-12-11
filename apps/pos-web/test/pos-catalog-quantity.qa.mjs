@@ -30,6 +30,8 @@ const cola = { ...baseProduct, categoryId: drinks.id, id: "qa-cola", name: "Cola
 const other = { ...baseProduct, categoryId: "unlisted", id: "qa-other", name: "Sovg‘a" };
 const modified = { ...baseProduct, id: "qa-modifier", name: "Burger", modifiers: [
   { isRequired: true, minSelect: 1, maxSelect: 1, modifier: { id: "cheese", name: "Pishloq", price: "2000" } },
+  { isRequired: false, minSelect: 0, maxSelect: 1, modifier: { id: "no-cucumber", name: "Bodiringsiz", price: "0" } },
+  { isRequired: false, minSelect: 0, maxSelect: 3, modifier: { id: "sauce", name: "Sous", price: "1000" } },
 ]};
 
 try {
@@ -132,8 +134,23 @@ try {
 
       await tap(product("Burger"));
       await dialog.getByText("Pishloq (majburiy)", { exact: true }).waitFor();
-      assert.equal(await dialog.getByRole("button", { name: "Pishloqni kamaytirish" }).isEnabled(), false);
+      const required = dialog.getByRole("checkbox", { name: /Pishloq/ });
+      assert.equal(await required.isChecked(), true);
+      assert.equal(await required.isEnabled(), false);
+      const withoutCucumber = dialog.getByRole("checkbox", { name: /Bodiringsiz/ });
+      assert.equal(await withoutCucumber.isChecked(), false);
+      assert.equal(await dialog.getByRole("button", { name: /Bodiringsiz/ }).count(), 0);
+      await withoutCucumber.check();
+      await withoutCucumber.uncheck();
+      await withoutCucumber.check();
+      await dialog.getByRole("button", { name: /Sousni ko.paytirish/ }).click();
+      await dialog.getByRole("button", { name: /Sousni ko.paytirish/ }).click();
       await dialog.getByRole("button", { name: "Qo'shish", exact: true }).click();
+      await page.waitForFunction(() => {
+        const line = JSON.parse(sessionStorage.getItem("mazetto.pos.cart.qa-shift") ?? "{}").lines?.[0];
+        const extras = Object.fromEntries(line?.modifiers?.map((entry) => [entry.modifierId, entry.quantity]) ?? []);
+        return extras["no-cucumber"] === 1 && extras.sauce === 2 && extras.cheese === 1;
+      });
       await tap(decrement("Burger"));
       await decrement("Burger").waitFor({ state: "hidden" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));

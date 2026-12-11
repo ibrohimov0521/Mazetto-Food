@@ -129,6 +129,31 @@ export function ItemDialog({
               draft.modifierQuantities[id] ??
               (draft.modifierIds.includes(id) ? 1 : 0);
 
+            if (maximum === 1) {
+              return (
+                <label className={styles.choice} key={id}>
+                  <input
+                    type="checkbox"
+                    checked={quantity > 0}
+                    disabled={busy || minimum >= 1}
+                    onChange={(event) =>
+                      changeModifierQuantity(
+                        id,
+                        Number(event.currentTarget.checked) - quantity,
+                        minimum,
+                        1,
+                      )
+                    }
+                  />
+                  <span>
+                    {entry.modifier.name}
+                    {entry.isRequired ? " (majburiy)" : ""}
+                  </span>
+                  <strong>{formatMoney(entry.modifier.price)}</strong>
+                </label>
+              );
+            }
+
             return (
               <div className={styles.choice} key={id}>
                 <span>
