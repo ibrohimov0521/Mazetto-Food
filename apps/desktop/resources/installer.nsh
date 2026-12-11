@@ -131,6 +131,7 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
       ${OrIf} $R7 == "0.2.0"
       ${OrIf} $R7 == "0.2.1"
       ${OrIf} $R7 == "0.2.2"
+      ${OrIf} $R7 == "0.2.3"
         ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
           System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
           Pop $R9

@@ -124,13 +124,21 @@ test("receipt output is localized for order type, time and quantities", () => {
   assert.match(receiptService, /formatReceiptQuantity/);
 });
 
-test("takeaway emphasis reaches both receipt and kitchen print commands", () => {
-  for (const orderType of ["Olib ketish", "TAKEAWAY", "PICKUP"]) {
-    const expected = [{ type: "text", value: "Olib ketish", emphasis: "takeaway" }];
+test("hall and takeaway use the same emphasis on receipt and kitchen commands", () => {
+  const orderTypes = [
+    ["Olib ketish", "Olib ketish"],
+    ["TAKEAWAY", "Olib ketish"],
+    ["PICKUP", "Olib ketish"],
+    ["Zal", "Zal"],
+    ["Zalda", "Zalda"],
+    ["DINE_IN", "Zal"],
+  ] as const;
+  for (const [orderType, label] of orderTypes) {
+    const expected = [{ type: "text", value: label, emphasis: "takeaway" }];
     assert.deepEqual(receiptOrderTypeCommands(orderType, false), expected);
     assert.deepEqual(receiptOrderTypeCommands(orderType, true), expected);
   }
-  assert.deepEqual(receiptOrderTypeCommands("Zal", true), [{ type: "text", value: "Turi: Zal" }]);
+  assert.deepEqual(receiptOrderTypeCommands("DELIVERY", true), [{ type: "text", value: "Turi: Yetkazib berish" }]);
   assert.deepEqual(receiptOrderTypeCommands("DELIVERY", false), []);
 });
 

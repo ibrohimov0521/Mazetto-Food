@@ -862,19 +862,26 @@ function objectArray(value: unknown): Record<string, unknown>[] {
 export function receiptOrderTypeCommands(value: string | null, isKitchen: boolean): Record<string, unknown>[] {
   if (!value) return [];
   const label = formatReceiptOrderType(value);
-  if (label === "Olib ketish") return [{ type: "text", value: label, emphasis: "takeaway" }];
+  if (label === "Olib ketish" || label === "Zal" || label === "Zalda") {
+    // Existing printer workers use this wire value for bold/double-height text.
+    return [{ type: "text", value: label, emphasis: "takeaway" }];
+  }
   return isKitchen ? [{ type: "text", value: `Turi: ${label}` }] : [];
 }
 
 function formatReceiptOrderType(value: string): string {
-  if (value === "Olib ketish" || value === "Zal" || value === "Yetkazib berish") return value;
-  switch (value) {
+  switch (value.trim().toUpperCase()) {
     case "DELIVERY":
+    case "YETKAZIB BERISH":
       return "Yetkazib berish";
     case "DINE_IN":
+    case "ZAL":
       return "Zal";
+    case "ZALDA":
+      return "Zalda";
     case "TAKEAWAY":
     case "PICKUP":
+    case "OLIB KETISH":
       return "Olib ketish";
     default:
       return "Noma'lum";

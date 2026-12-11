@@ -629,7 +629,7 @@ test("shift report keeps missing money distinct from zero and uses Tashkent time
   assert.match(html, /Topshirilgan \/ yakunlangan jami: <b>Ma&#039;lumot yo&#039;q/);
 });
 
-test("only takeaway is bold and five pixels above the active document font", () => {
+test("hall and takeaway are equally bold and five pixels above the document font", () => {
   for (const type of ["RECEIPT", "KITCHEN", "CANCELLATION", "REFUND"] as const) {
     const profile = defaultReceiptPrintProfile();
     profile.documents[type].fontSizePx = 14;
@@ -637,12 +637,15 @@ test("only takeaway is bold and five pixels above the active document font", () 
       { documentType: type, content: { orderType } },
       { paperFormat: "ROLL", paperWidthMm: 58 }, profile,
     );
-    assert.match(render("Olib ketish"), /\.takeaway-label \{ font-size: 19px; font-weight: 700;/);
-    assert.match(render("PICKUP"), /<strong class="takeaway-label">Olib ketish<\/strong>/);
-    assert.doesNotMatch(render("Zal"), /<strong class="takeaway-label">/);
-    assert.doesNotMatch(render("Yetkazib berish"), /<strong class="takeaway-label">/);
+    assert.match(render("Olib ketish"), /\.order-type-emphasis \{ font-size: 19px; font-weight: 700;/);
+    assert.match(render("PICKUP"), /<strong class="order-type-emphasis">Olib ketish<\/strong>/);
+    assert.match(render("Zal"), /<strong class="order-type-emphasis">Zal<\/strong>/);
+    assert.match(render("Zalda"), /<strong class="order-type-emphasis">Zalda<\/strong>/);
+    assert.match(render("DINE_IN"), /<strong class="order-type-emphasis">Zal<\/strong>/);
+    assert.doesNotMatch(render("Yetkazib berish"), /<strong class="order-type-emphasis">/);
     profile.documents[type].fields.orderType = false;
-    assert.doesNotMatch(render("TAKEAWAY"), /<strong class="takeaway-label">/);
+    assert.doesNotMatch(render("TAKEAWAY"), /<strong class="order-type-emphasis">/);
+    assert.doesNotMatch(render("Zalda"), /<strong class="order-type-emphasis">/);
   }
 });
 
@@ -655,7 +658,7 @@ test("receipt item quantities use uppercase X, the exact separator and two extra
   );
   assert.match(html, /\.item-quantity \{ font-size: 16px; font-weight: 700; \}/);
   assert.match(html, /<strong class="item-quantity">2X<\/strong> --- Lavash &amp; pishloq/);
-  assert.match(html, /\.takeaway-label \{ font-size: 19px; font-weight: 700;/);
+  assert.match(html, /\.order-type-emphasis \{ font-size: 19px; font-weight: 700;/);
 });
 
 test("compact selected shift report fits thermal layout without empty groups or product details", () => {

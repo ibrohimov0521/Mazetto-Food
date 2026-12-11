@@ -2906,7 +2906,7 @@
   font-size: calc(1em + 2px);
   font-weight: 700;
 }
-.receiptTakeaway {
+.receiptOrderTypeEmphasis {
   font-size: calc(1em + 5px);
   font-weight: 700;
   overflow-wrap: anywhere;
