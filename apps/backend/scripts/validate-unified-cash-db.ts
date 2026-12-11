@@ -1183,6 +1183,41 @@ async function main() {
       }),
       1,
     );
+    const mixedCashier = await actor("MixedCashier", ["CASHIER"]);
+    const mixedShift = await shifts.openShift({ openingBalance: 0 }, mixedCashier);
+    const mixedTenders = [
+      { paymentMethodCode: "CASH", amount: 4000 },
+      { paymentMethodCode: "CARD", amount: 6000 },
+    ];
+    const mixedInput = {
+      idempotencyKey: "qa-mixed-checkout-" + id,
+      items: posInput.items,
+      payments: mixedTenders,
+      cashReceived: 4000,
+    };
+    const mixedSale = await orders.createPosCheckout(mixedInput, mixedCashier);
+    assert.equal((await orders.createPosCheckout(mixedInput, mixedCashier)).order.id, mixedSale.order.id);
+    const mixedOrder = await online("TAKEAWAY", 10000);
+    const mixedCollection = {
+      idempotencyKey: "qa-mixed-collection-" + id,
+      orderId: mixedOrder.order.id,
+      shiftId: mixedShift.id,
+      payments: mixedTenders,
+    };
+    await payments.processOrderPayment(mixedCollection, mixedCashier);
+    await payments.processOrderPayment(mixedCollection, mixedCashier);
+    for (const orderId of [mixedSale.order.id, mixedOrder.order.id]) {
+      const tenders = await prisma.payment.findMany({ where: { orderId }, orderBy: { methodCode: "asc" } });
+      assert.deepEqual(tenders.map(({ methodCode, amount }) => [methodCode, amount.toNumber()]), [
+        ["CARD", 6000], ["CASH", 4000],
+      ]);
+      assert.equal(await prisma.cashTransaction.count({ where: { orderId, type: "SALE" } }), 1);
+    }
+    assert.equal(await balance(mixedCashier), 8000);
+    const mixedClose = await shifts.closeShift(mixedShift.id, { closingBalance: 8000 }, mixedCashier);
+    assert.equal(mixedClose.cashTotal.toNumber(), 8000);
+    assert.equal(mixedClose.terminalTotal.toNumber(), 12000);
+    assert.equal(mixedClose.salesTotal.toNumber(), 20000);
     console.info(
       "PASS: POS/pickup/delivery/waiter cash, ownership, rollback, duplicate/race protection, concurrent refund bounds, idempotent retries, cross-shift refund access and replay, transfers, disabled-provider protection, full ledger balance, closing and idempotent permission migration",
     );

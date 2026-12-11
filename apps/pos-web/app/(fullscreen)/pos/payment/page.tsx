@@ -9,10 +9,8 @@ import { useRouter } from "next/navigation";
 import {
   Banknote,
   Check,
-  Plus,
   ReceiptText,
   RotateCcw,
-  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import { PermissionGuard } from "../../../../components/auth/permission-guard";
@@ -32,6 +30,8 @@ import {
   paymentMethodLabel,
   type PaymentMethodCode,
 } from "../../../../components/payment/payment-methods";
+import { PartialCashFields } from "../../../../components/payment/partial-cash-fields";
+import { PARTIAL_CASH, canSplitCashAndCard, splitCashAndCard } from "../../../../lib/partial-cash-payment.mjs";
 import { calculateOutstandingPaymentBalance } from "../../../../lib/payment-balance.mjs";
 import {
   apiFetch,
@@ -74,7 +74,7 @@ type Order = {
 };
 type Shift = { id: string; status: string; shiftNumber?: number } | null;
 type PaymentMethodOption = { code: PaymentMethodCode; name: string };
-type Tender = { code: PaymentMethodCode; amount: string };
+type PaymentChoice = PaymentMethodCode | typeof PARTIAL_CASH;
 type ProcessResult = {
   offlineReceiptQueued?: boolean;
   order?: {
@@ -121,9 +121,8 @@ function PaymentTerminal() {
   const [offset, setOffset] = useState(0);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [tenders, setTenders] = useState<Tender[]>([
-    { code: "CASH", amount: "" },
-  ]);
+  const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>("CASH");
+  const [partialCash, setPartialCash] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [currentShift, setCurrentShift] = useState<Shift>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -222,7 +221,11 @@ function PaymentTerminal() {
         payable.unshift(requestedOrder);
       }
       setOrders(payable);
-      setPaymentMethods(nextPaymentMethods);
+      setPaymentMethods((current) =>
+        current.length === nextPaymentMethods.length &&
+        current.every((method, index) => method.code === nextPaymentMethods[index]?.code)
+          ? current : nextPaymentMethods,
+      );
       setCurrentShift(shift);
       setUpdatedAt(new Date());
       setSelectedOrderId((current) =>
@@ -298,73 +301,49 @@ function PaymentTerminal() {
   const outstandingLabel = paymentBalanceValid
     ? formatMoney(outstanding)
     : "Tekshirish kerak";
-  const isSplit = tenders.length > 1;
-
-  /*
-   * Bitta tender rejimida summa har doim qoldiqqa teng: backend bittadan
-   * ortiq tender bo'lsa aniq tenglikni talab qiladi, ortiq summani esa
-   * har qanday holatda rad etadi. Shuning uchun kassir summani emas,
-   * USULNI tanlaydi.
-   */
+  const isSplit = paymentChoice === PARTIAL_CASH;
+  const partialAllowed = canSplitCashAndCard(enabledPaymentMethods);
+  const split = useMemo(
+    () => isSplit && partialAllowed ? splitCashAndCard(outstanding, partialCash) : null,
+    [isSplit, partialAllowed, outstanding, partialCash],
+  );
   const payload = useMemo<{ code: PaymentMethodCode; amount: number }[]>(() => {
-    if (!isSplit) {
-      const code = tenders[0]?.code ?? "CASH";
-      return outstanding > 0 ? [{ code, amount: outstanding }] : [];
+    if (paymentChoice === PARTIAL_CASH) {
+      return split ? [{ code: "CASH", amount: split.cash }, { code: "CARD", amount: split.card }] : [];
     }
-
-    return tenders.map((tender) => ({
-      code: tender.code,
-      amount: Number(tender.amount || 0),
-    }));
-  }, [isSplit, outstanding, tenders]);
+    return outstanding > 0 ? [{ code: paymentChoice, amount: outstanding }] : [];
+  }, [outstanding, paymentChoice, split]);
 
   const payloadTotal = payload.reduce((sum, item) => sum + item.amount, 0);
-  const cashDue = payload
-    .filter((item) => item.code === "CASH")
-    .reduce((sum, item) => sum + item.amount, 0);
-  /*
-   * Naqd ulushi bo'lmasa kiritilgan qiymat butunlay e'tiborsiz qoldiriladi:
-   * aks holda kassir naqddan kartaga o'tganda eski summa "qaytim" bo'lib
-   * ko'rinib qolardi.
-   */
-  const cash = resolveCash(cashDue > 0 ? cashReceived : "", cashDue);
+  const cashDue = payload.find((item) => item.code === "CASH")?.amount ?? 0;
+  const cash = resolveCash(!isSplit && cashDue > 0 ? cashReceived : "", cashDue);
   const needsShift = payload.length > 0;
   const shiftMissing = needsShift && currentShift?.status !== "OPEN";
-  const splitMismatch =
-    paymentBalanceValid &&
-    isSplit &&
-    Math.round(payloadTotal) !== Math.round(outstanding);
   const canSubmit =
     !!selectedOrder &&
     paymentBalanceValid &&
     outstanding > 0 &&
     payload.length > 0 &&
-    enabledPaymentMethods.length > 0 &&
     payload.every((item) => enabledPaymentMethods.includes(item.code)) &&
-    payload.every((item) => item.amount > 0) &&
-    !splitMismatch &&
     cash.valid &&
     !shiftMissing &&
     !isSubmitting;
 
-  // Buyurtma almashsa tenderlar va naqd maydoni tozalanadi.
+  // Never carry one order's tender choice and cash into another order.
   useEffect(() => {
-    setTenders([{ code: enabledPaymentMethods[0] ?? "CASH", amount: "" }]);
+    setPaymentChoice("CASH");
+    setPartialCash("");
     setCashReceived("");
     setSubmitError(null);
-  }, [enabledPaymentMethods, selectedOrderId]);
+    setConfirmOpen(false);
+  }, [selectedOrderId]);
 
   useEffect(() => {
-    const fallbackCode = enabledPaymentMethods[0];
-    if (!fallbackCode) return;
-    setTenders((current) =>
-      current.map((tender) =>
-        enabledPaymentMethods.includes(tender.code)
-          ? tender
-          : { ...tender, code: fallbackCode },
-      ),
-    );
-  }, [enabledPaymentMethods]);
+    const fallback = enabledPaymentMethods[0];
+    if (fallback && paymentChoice !== PARTIAL_CASH && !enabledPaymentMethods.includes(paymentChoice)) {
+      setPaymentChoice(fallback);
+    }
+  }, [enabledPaymentMethods, paymentChoice]);
 
   /*
    * Kalitni yangilash sharti: buyurtma, qoldiq yoki YUBORILADIGAN tender
@@ -375,8 +354,8 @@ function PaymentTerminal() {
   useEffect(() => {
     const attempt = JSON.stringify({
       orderId: selectedOrderId,
-      outstanding: Math.round(outstanding),
-      payload: payload.map((item) => [item.code, Math.round(item.amount)]),
+      outstanding,
+      payload: payload.map((item) => [item.code, item.amount]),
     });
 
     if (attemptRef.current !== attempt) {
@@ -385,52 +364,10 @@ function PaymentTerminal() {
     }
   }, [outstanding, payload, selectedOrderId]);
 
-  function updateTender(index: number, patch: Partial<Tender>) {
-    setSubmitError(null);
-    setTenders((current) =>
-      current.map((tender, candidateIndex) =>
-        candidateIndex === index ? { ...tender, ...patch } : tender,
-      ),
-    );
-  }
-
-  function addTender() {
-    if (enabledPaymentMethods.length < 2) return;
-    setSubmitError(null);
-    setTenders((current) => {
-      /*
-       * Birinchi tender rejimida summa yashirin (qoldiqqa teng) edi —
-       * aralash rejimga o'tganda uni ko'rinadigan qiymatga aylantiramiz,
-       * aks holda yig'indi noto'g'ri hisoblanadi.
-       */
-      const normalized =
-        current.length === 1 && current[0]
-          ? [{ ...current[0], amount: String(Math.round(outstanding)) }]
-          : current;
-      const used = normalized.reduce(
-        (sum, tender) => sum + Number(tender.amount || 0),
-        0,
-      );
-      const rest = Math.max(0, Math.round(outstanding - used));
-      return [
-        ...normalized,
-        { code: enabledPaymentMethods[1]!, amount: rest ? String(rest) : "" },
-      ];
-    });
-  }
-
-  function removeTender(index: number) {
-    setSubmitError(null);
-    setTenders((current) =>
-      current.length > 1
-        ? current.filter((_, candidateIndex) => candidateIndex !== index)
-        : current,
-    );
-  }
-
   function resetForNextOrder() {
     setCompletion(null);
-    setTenders([{ code: enabledPaymentMethods[0] ?? "CASH", amount: "" }]);
+    setPaymentChoice(enabledPaymentMethods[0] ?? "CASH");
+    setPartialCash("");
     setCashReceived("");
     setSubmitError(null);
     void loadOrders();
@@ -441,6 +378,10 @@ function PaymentTerminal() {
       return;
     }
 
+    if (isSplit && navigator.onLine === false) {
+      setSubmitError("Qisman naqd to‘lov uchun internetga ulaning.");
+      return;
+    }
     submissionLock.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
@@ -483,7 +424,8 @@ function PaymentTerminal() {
           latestReceipt?.id ??
           (offlineQueued ? null : await findReceiptId(order.id)),
       });
-      setTenders([{ code: "CASH", amount: "" }]);
+      setPaymentChoice("CASH");
+      setPartialCash("");
       setCashReceived("");
       await loadOrders();
     } catch (caught) {
@@ -626,124 +568,53 @@ function PaymentTerminal() {
                 </div>
 
                 <div className={styles.payPanel}>
-                  <div className={styles.payOrdersHead}>
-                    <h3 className={styles.subheading}>To'lov usuli</h3>
-                    {enabledPaymentMethods.length > 1 ? (
-                      <button
-                        className={styles.button}
-                        disabled={
-                          isSubmitting ||
-                          !paymentBalanceValid ||
-                          outstanding <= 0
-                        }
-                        onClick={addTender}
-                        type="button"
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                        Aralash to'lov
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div className={styles.payTenders}>
-                    {tenders.map((tender, index) => (
-                      <div
-                        className={styles.payTenderRow}
-                        key={`tender-${index}`}
-                      >
-                        <label className={styles.field}>
-                          <span>Usul {isSplit ? index + 1 : ""}</span>
-                          {enabledPaymentMethods.length === 1 ? (
-                            <strong className={styles.payTenderSelect}>
-                              {paymentMethodLabel(tender.code)}
-                            </strong>
-                          ) : (
-                            <StaffSelect
-                              className={styles.payTenderSelect}
-                              aria-label={`To'lov usuli ${index + 1}`}
-                              disabled={isSubmitting}
-                              value={tender.code}
-                              onChange={(event) =>
-                                updateTender(index, {
-                                  code: event.target.value as PaymentMethodCode,
-                                })
-                              }
-                            >
-                              {enabledPaymentMethods.map((code) => (
-                                <option key={code} value={code}>
-                                  {paymentMethodLabel(code)}
-                                </option>
-                              ))}
-                            </StaffSelect>
-                          )}
-                        </label>
-                        {isSplit ? (
-                          <>
-                            <label className={styles.field}>
-                              <span>Summa</span>
-                              <input
-                                className={styles.input}
-                                inputMode="numeric"
-                                type="number"
-                                min="0"
-                                step="1"
-                                disabled={isSubmitting}
-                                value={tender.amount}
-                                onChange={(event) =>
-                                  updateTender(index, {
-                                    amount: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                            <button
-                              className={styles.payRemove}
-                              disabled={isSubmitting || tenders.length <= 1}
-                              onClick={() => removeTender(index)}
-                              type="button"
-                            >
-                              <Trash2 size={17} aria-hidden="true" />
-                              <span>O'chirish</span>
-                            </button>
-                          </>
-                        ) : (
-                          <div className={styles.payFixedAmount}>
-                            <span>Summa</span>
-                            <strong>{outstandingLabel}</strong>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {payload.some((item) => item.code !== "CASH") ? (
-                    <p className={styles.note}>
-                      Naqd bo'lmagan to'lovni terminal ma'lumotidan tekshiring.
-                      Tizim provayder orqali avtomatik tasdiqlamaydi.
-                    </p>
-                  ) : null}
-
-                  {isSplit ? (
-                    <div className={styles.paySummary}>
-                      <div className={styles.paySummaryRow}>
-                        <span>Kiritilgan</span>
-                        <b>{formatMoney(payloadTotal)}</b>
-                      </div>
-                      <div className={styles.paySummaryRow}>
-                        <span>Qoldiq</span>
-                        <b>{outstandingLabel}</b>
-                      </div>
+                  <h3 className={styles.subheading}>To'lov usuli</h3>
+                  <div className={styles.payTenderRow}>
+                    <label className={styles.field}>
+                      <span>Usul</span>
+                      {enabledPaymentMethods.length === 1 && !isSplit ? (
+                        <strong className={styles.payTenderSelect}>{paymentMethodLabel(paymentChoice)}</strong>
+                      ) : (
+                        <StaffSelect
+                          aria-label="To'lov usuli 1"
+                          className={styles.payTenderSelect}
+                          disabled={isSubmitting}
+                          value={paymentChoice}
+                          onChange={(event) => {
+                            setSubmitError(null);
+                            setPaymentChoice(event.target.value as PaymentChoice);
+                            setCashReceived("");
+                          }}
+                        >
+                          {enabledPaymentMethods.map((code) => (
+                            <option key={code} value={code}>{paymentMethodLabel(code)}</option>
+                          ))}
+                          {partialAllowed || isSplit ? (
+                            <option disabled={!partialAllowed} value={PARTIAL_CASH}>Qisman naqd</option>
+                          ) : null}
+                        </StaffSelect>
+                      )}
+                    </label>
+                    <div className={styles.payFixedAmount}>
+                      <span>Summa</span>
+                      <strong>{outstandingLabel}</strong>
                     </div>
+                  </div>
+                  {isSplit ? (
+                    partialAllowed ? (
+                      <PartialCashFields value={partialCash} card={split?.card ?? null} onChange={(next) => {
+                        setSubmitError(null);
+                        setPartialCash(next);
+                      }} disabled={isSubmitting} />
+                    ) : (
+                      <p className={styles.note}>Qisman naqd uchun Naqd va Karta faol bo‘lishi kerak.</p>
+                    )
+                  ) : null}
+                  {(isSplit || paymentChoice === "CARD") ? (
+                    <p className={styles.note}>Karta qismini terminalda tasdiqlagandan keyin to‘lovni qabul qiling.</p>
                   ) : null}
 
-                  {splitMismatch ? (
-                    <p className={styles.note}>
-                      Aralash to'lovda summalar yig'indisi qoldiqqa aniq teng
-                      bo'lishi shart: {outstandingLabel}.
-                    </p>
-                  ) : null}
-
-                  {cashDue > 0 ? (
+                  {cashDue > 0 && !isSplit ? (
                     <CashChangePanel
                       cashDue={cashDue}
                       value={cashReceived}

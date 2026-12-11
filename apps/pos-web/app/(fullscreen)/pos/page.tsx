@@ -56,6 +56,8 @@ import { useStaffRealtime } from "../../../lib/use-staff-realtime";
 import { AddonIcon } from "../../../components/addon-icon";
 import { CatalogProductImage } from "../../../components/catalog-product-image";
 import { paymentMethodLabel } from "../../../components/payment/payment-methods";
+import { PartialCashFields } from "../../../components/payment/partial-cash-fields";
+import { PARTIAL_CASH, canSplitCashAndCard, splitCashAndCard } from "../../../lib/partial-cash-payment.mjs";
 import { CashierWorkspaceNavigation } from "../../../components/staff/staff-panel-navigation";
 
 type Variant = {
@@ -215,6 +217,7 @@ function PosTerminal() {
   const [payLater, setPayLater] = useState(false);
   const [tableId, setTableId] = useState("");
   const [paymentCode, setPaymentCode] = useState(cashMethodCode);
+  const [partialCash, setPartialCash] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [newOnlineOrders, setNewOnlineOrders] = useState(0);
   const [onlineOrdersError, setOnlineOrdersError] = useState(false);
@@ -404,6 +407,11 @@ function PosTerminal() {
     name: paymentMethodLabel(method.code),
   }));
   const isCashPayment = paymentCode === cashMethodCode;
+  const isPartialCash = paymentCode === PARTIAL_CASH;
+  const partialAllowed = canSplitCashAndCard(paymentMethods.map(({ code }) => code));
+  const split = isPartialCash && partialAllowed ? splitCashAndCard(total, partialCash) : null;
+  const settledCash = isPartialCash ? split?.cash ?? null : isCashPayment ? received : null;
+  const draftCash = isPartialCash ? partialCash : cashReceived;
   const tables = catalog?.tables ?? [];
   const isDineIn = orderType === "DINE_IN";
   const deferPayment = isDineIn && payLater;
@@ -419,7 +427,7 @@ function PosTerminal() {
     paymentMethodCount: paymentMethods.length,
     isCashPayment,
     validCash,
-  });
+  }) && (deferPayment || !isPartialCash || split !== null);
 
   /*
    * Server tanlagan usulni bilmasa (masalan sozlamadan o'chirilgan),
@@ -427,7 +435,7 @@ function PosTerminal() {
    * yuborib, faqat serverdan xato olardi.
    */
   useEffect(() => {
-    if (paymentMethods.some((method) => method.code === paymentCode)) return;
+    if (paymentCode === PARTIAL_CASH || paymentMethods.some((method) => method.code === paymentCode)) return;
     setPaymentCode(paymentMethods[0]?.code ?? "");
   }, [paymentMethods, paymentCode]);
 
@@ -455,7 +463,7 @@ function PosTerminal() {
         deferPayment,
         tableId: isDineIn ? tableId : null,
         paymentCode: deferPayment ? null : paymentCode,
-        cashReceived: !deferPayment && isCashPayment ? received : null,
+        cashReceived: deferPayment ? null : settledCash,
         total,
         items: cart.map((line) => ({
           productId: line.product.id,
@@ -474,8 +482,8 @@ function PosTerminal() {
       tableId,
       isDineIn,
       paymentCode,
-      isCashPayment,
-      received,
+      settledCash,
+      total,
       cart,
     ],
   );
@@ -522,7 +530,8 @@ function PosTerminal() {
     setPayLater(draft.payLater);
     setTableId(draft.tableId);
     setPaymentCode(draft.paymentCode);
-    setCashEntry(restorePosCashEntry(draft));
+    if (draft.paymentCode === PARTIAL_CASH) setPartialCash(draft.cashReceived);
+    else setCashEntry(restorePosCashEntry(draft));
     if (draft.checkoutAttempt) setCheckoutAttempt(draft.checkoutAttempt);
     const restored = draft.lines.flatMap((line) => {
       const product = catalog.products.find(
@@ -605,7 +614,7 @@ function PosTerminal() {
           payLater,
           tableId: isDineIn ? tableId : "",
           paymentCode,
-          cashReceived,
+          cashReceived: draftCash,
         }),
       );
     } catch {
@@ -620,7 +629,7 @@ function PosTerminal() {
     payLater,
     tableId,
     paymentCode,
-    cashReceived,
+    draftCash,
   ]);
 
   /*
@@ -745,6 +754,10 @@ function PosTerminal() {
       setError("Qabul qilingan naqd summani tekshiring");
       return;
     }
+    if (!deferPayment && isPartialCash && (!split || navigator.onLine === false)) {
+      setError("Qisman naqd uchun summani tekshiring va internetga ulaning.");
+      return;
+    }
     submissionLock.current = true;
     setIsSubmitting(true);
     const attempt =
@@ -782,7 +795,7 @@ function PosTerminal() {
               payLater,
               tableId: isDineIn ? tableId : "",
               paymentCode,
-              cashReceived,
+              cashReceived: draftCash,
             }),
           );
         } catch {
@@ -804,9 +817,11 @@ function PosTerminal() {
            * sifatida qaytariladi — ortiqcha pul daromad deb yozilmaydi.
            */
           ...(!deferPayment
-            ? { payments: [{ paymentMethodCode: paymentCode, amount: total }] }
+            ? { payments: split
+                ? [{ paymentMethodCode: "CASH", amount: split.cash }, { paymentMethodCode: "CARD", amount: split.card }]
+                : [{ paymentMethodCode: paymentCode, amount: total }] }
             : {}),
-          ...(!deferPayment && isCashPayment ? { cashReceived: received } : {}),
+          ...(!deferPayment && settledCash !== null ? { cashReceived: settledCash } : {}),
           items: cart.map((line) => ({
             productId: line.product.id,
             variantId: line.variant?.id,
@@ -820,6 +835,8 @@ function PosTerminal() {
         }),
       });
       setSuccess({ ...result, payLater: deferPayment });
+      setPartialCash("");
+      if (isPartialCash) setPaymentCode(cashMethodCode);
       setCart([]);
       setPayLater(false);
       setCashEntry(null);
@@ -1305,7 +1322,7 @@ function PosTerminal() {
             {!deferPayment && paymentMethods.length > 0 ? (
               <div className={styles.checkoutSheetSection}>
                 <span className={styles.checkoutLabel}>To'lov turi</span>
-                {paymentMethods.length === 1 ? (
+                {paymentMethods.length === 1 && !isPartialCash ? (
                   <strong>{paymentMethodLabel(paymentCode)}</strong>
                 ) : (
                   <StaffSelect
@@ -1320,8 +1337,18 @@ function PosTerminal() {
                         {paymentMethodLabel(method.code)}
                       </option>
                     ))}
+                    {partialAllowed || isPartialCash ? (
+                      <option disabled={!partialAllowed} value={PARTIAL_CASH}>Qisman naqd</option>
+                    ) : null}
                   </StaffSelect>
                 )}
+                {isPartialCash ? (
+                  partialAllowed ? (
+                    <PartialCashFields value={partialCash} card={split?.card ?? null} onChange={setPartialCash} disabled={isSubmitting} />
+                  ) : (
+                    <p className={styles.note}>Qisman naqd uchun Naqd va Karta faol, internet ulangan bo‘lishi kerak.</p>
+                  )
+                ) : null}
                 {!isCashPayment ? (
                   <p className={styles.note}>
                     Naqd bo'lmagan to'lovni terminal ma'lumotidan tekshiring.
