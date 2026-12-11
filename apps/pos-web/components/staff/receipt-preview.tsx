@@ -197,6 +197,10 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
         ? "TO'LOV QAYTARILDI"
       : "MIJOZ CHEKI";
   const outputState = receipt ? receiptOutputState(receipt, latestReprintId) : null;
+  const orderType = receipt?.content?.orderType?.trim() ?? "";
+  const takeaway = /^(olib ketish|takeaway|pickup)$/i.test(orderType);
+  const dineIn = /^(zal|zalda|dine_in)$/i.test(orderType);
+  const orderTypeLabel = takeaway ? "Olib ketish" : /^dine_in$/i.test(orderType) ? "Zal" : orderType;
   const reason = isCancellation
     ? receipt?.content?.cancellationReason
     : isRefund
@@ -302,7 +306,14 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                       receipt.order.orderNumber}
                   </b>
                 </div>
-                {receipt.content?.orderType ? <div className={styles.receiptRow}><span>Turi</span>{/^(olib ketish|takeaway|pickup)$/i.test(receipt.content.orderType.trim()) ? <strong className={styles.receiptTakeaway}>Olib ketish</strong> : <b>{receipt.content.orderType}</b>}</div> : null}
+                {orderTypeLabel ? (
+                  <div className={styles.receiptRow}>
+                    <span>Turi</span>
+                    {takeaway || dineIn
+                      ? <strong className={styles.receiptOrderTypeEmphasis}>{orderTypeLabel}</strong>
+                      : <b>{orderTypeLabel}</b>}
+                  </div>
+                ) : null}
                 <div className={styles.receiptRow}>
                   <span>Sana</span>
                   <b>{receipt.content?.dateTime ?? formatDateTime(receipt.createdAt)}</b>

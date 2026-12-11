@@ -99,10 +99,17 @@ export function printableReceiptHtml(
   const { fields } = document;
   const compact = document.density === "COMPACT";
   const orderType = String(content.orderType ?? "");
-  const takeaway = /^(olib ketish|takeaway|pickup)$/i.test(orderType.trim());
-  const orderTypeHtml = fields.orderType && takeaway
-    ? '<strong class="takeaway-label">Olib ketish</strong>'
-    : fields.orderType ? escapeHtml(orderType) : "";
+  const normalizedOrderType = orderType.trim();
+  const takeaway = /^(olib ketish|takeaway|pickup)$/i.test(normalizedOrderType);
+  const dineIn = /^(zal|zalda|dine_in)$/i.test(normalizedOrderType);
+  const orderTypeLabel = takeaway
+    ? "Olib ketish"
+    : /^dine_in$/i.test(normalizedOrderType) ? "Zal" : orderType;
+  const orderTypeHtml = fields.orderType
+    ? takeaway || dineIn
+      ? '<strong class="order-type-emphasis">' + escapeHtml(orderTypeLabel) + '</strong>'
+      : escapeHtml(orderTypeLabel)
+    : "";
   const orderNotes =
     typeof content.orderNotes === "string" ? content.orderNotes.trim() : "";
   const kitchen = kind === "KITCHEN";
@@ -249,7 +256,7 @@ export function printableReceiptHtml(
       .total { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; margin-top: ${compact ? "1.5mm" : "3mm"}; }
       .meta { display: flex; justify-content: space-between; gap: 2mm; margin-top: ${compact ? "1mm" : "2mm"}; }
       .meta span:last-child { text-align: right; }
-      .takeaway-label { font-size: ${document.fontSizePx + 5}px; font-weight: 700; overflow-wrap: anywhere; }
+      .order-type-emphasis { font-size: ${document.fontSizePx + 5}px; font-weight: 700; overflow-wrap: anywhere; }
       .alert { font-weight: 800; font-size: 17px; margin-top: 2mm; overflow-wrap: anywhere; }
       .footer { text-align: center; margin-top: ${compact ? "2mm" : "4mm"}; }
       .order-note { margin: ${compact ? "1mm 0" : "1em 0"}; }

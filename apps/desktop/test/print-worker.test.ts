@@ -1787,7 +1787,7 @@ test("A4 paper cannot fall through to the default TCP printer", async () => {
   assert.equal(socketWrites, 0);
   assert.match(failure, /A4 format/);
 });
-test("virtual ESC/POS printer receives cancellation once and job completes", async () => {
+test("virtual ESC/POS printer receives bold, double-height hall label in a cancellation job once", async () => {
   const chunks: Buffer[] = [];
   const server = createServer((socket) => {
     socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
@@ -1865,7 +1865,7 @@ test("virtual ESC/POS printer receives cancellation once and job completes", asy
               { type: "bold", value: true },
               { type: "text", value: "BUYURTMA BEKOR QILINDI" },
               { type: "bold", value: false },
-              { type: "text", value: "Olib ketish", emphasis: "takeaway" },
+              { type: "text", value: "Zalda", emphasis: "takeaway" },
               {
                 type: "item",
                 quantity: "1",
@@ -1903,7 +1903,7 @@ test("virtual ESC/POS printer receives cancellation once and job completes", asy
   assert.equal(receiptRequests, 1);
   assert.deepEqual([...payload.subarray(0, 2)], [0x1b, 0x40]);
   assert.match(payload.toString("utf8"), /BUYURTMA BEKOR QILINDI/);
-  assert.ok(payload.includes(Buffer.from("\x1bE\x01\x1d!\x01Olib ketish\n\x1d!\x00\x1bE\x00", "utf8")));
+  assert.ok(payload.includes(Buffer.from("\x1bE\x01\x1d!\x01Zalda\n\x1d!\x00\x1bE\x00", "utf8")));
   assert.ok(payload.includes(Buffer.from("1X\x1bE\x00 --- Achchiq katta lavash\nqo'shimcha pishloq", "utf8")));
   assert.ok(
     payload.includes(
