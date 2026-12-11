@@ -86,6 +86,7 @@ type SalesReport = {
     unassignedPaymentCount: number;
     unassignedAmount: string;
   };
+  courierBreakdown?: SalesReport["cashierBreakdown"];
   cashierBreakdown: {
     cashier: {
       id: string;
@@ -1006,6 +1007,19 @@ function SalesReportBody({
           />
         </Card>
       </div>
+
+      {report.courierBreakdown?.length ? (
+        <Card>
+          <CardHeader title="Kuryerlar" description="Kassada boshlangan buyurtmalardan kuryer qabul qilgan to‘lovlar" />
+          <DataTable
+            caption="Kuryer kesimi"
+            columns={cashierColumns.map((column) => column.key === "cashier" ? { ...column, header: "Kuryer" } : column)}
+            emptyTitle="Kuryer to‘lovi yo‘q"
+            getRowKey={(row) => row.cashier.id}
+            rows={report.courierBreakdown}
+          />
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader

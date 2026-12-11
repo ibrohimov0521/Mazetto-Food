@@ -1,4 +1,4 @@
-import { OrderSource, Prisma } from "@prisma/client";
+import { OrderSource, OrderType, Prisma } from "@prisma/client";
 
 export function kitchenPosOrderVisibilityWhere(
   showPosOrders: boolean,
@@ -8,10 +8,11 @@ export function kitchenPosOrderVisibilityWhere(
     : {
         NOT: {
           source: OrderSource.POS,
+          type: { not: OrderType.DELIVERY },
         },
       };
 }
 
-export function isKitchenPosOrder(order: { source: OrderSource }): boolean {
-  return order.source === OrderSource.POS;
+export function isKitchenPosOrder(order: { source: OrderSource; type?: OrderType }): boolean {
+  return order.source === OrderSource.POS && order.type !== OrderType.DELIVERY;
 }

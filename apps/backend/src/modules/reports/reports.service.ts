@@ -54,6 +54,7 @@ export class ReportsService {
           paidAt: true,
           methodCode: true,
           acceptedById: true,
+          collectionRole: true,
           revenueRecords: { where: { source: "ORDER" }, select: { shiftId: true } },
           method: { select: { id: true, code: true, name: true } },
           order: {
@@ -161,11 +162,13 @@ export class ReportsService {
     );
     const sourceBreakdown = this.sourceBreakdown(payments);
     const branchBreakdown = this.branchBreakdown(payments);
-    const cashierAttribution = await this.cashierBreakdown(
-      payments,
-      tenantId,
-      branchId,
-    );
+    // The employee's open drawer can be shared between their roles.
+    // Classify by the operation which accepted the money, not the drawer type.
+    const collectedByCourier = (payment: ReportPayment) => payment.collectionRole === "COURIER";
+    const [cashierAttribution, courierAttribution] = await Promise.all([
+      this.cashierBreakdown(payments.filter((payment) => !collectedByCourier(payment)), tenantId, branchId),
+      this.cashierBreakdown(payments.filter(collectedByCourier), tenantId, branchId),
+    ]);
     const shiftBreakdown = this.shiftBreakdown(shifts, payments);
     const topProducts = this.topProducts(orderItems);
     const categorySales = this.categorySales(orderItems);
@@ -198,6 +201,7 @@ export class ReportsService {
       sourceBreakdown,
       branchBreakdown,
       cashierBreakdown: cashierAttribution.rows,
+      courierBreakdown: courierAttribution.rows,
       cashierAttribution: {
         basis: "PAYMENT_ACCEPTOR" as const,
         unassignedPaymentCount: cashierAttribution.unassignedPaymentCount,
@@ -779,6 +783,7 @@ type ReportPayment = Prisma.PaymentGetPayload<{
     paidAt: true;
     methodCode: true;
     acceptedById: true;
+    collectionRole: true;
     revenueRecords: { select: { shiftId: true } };
     method: { select: { id: true; code: true; name: true } };
     order: {

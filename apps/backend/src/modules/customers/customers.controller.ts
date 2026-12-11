@@ -324,6 +324,14 @@ export class CustomersAdminController {
     return this.customersService.listOnlineOrders(query, user);
   }
 
+  @Get("courier/payment-methods")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  listCourierPaymentMethods(@CurrentUser() user: AuthenticatedUser) {
+    return this.courierService.listCollectionMethods(user);
+  }
+
   @Get("courier/orders")
   @RequiresTenantFeature("DELIVERY")
   @Permissions(PERMISSIONS.COURIER_DELIVERY_VIEW)

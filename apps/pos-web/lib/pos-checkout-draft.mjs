@@ -4,15 +4,16 @@
  * @typedef {{
  *   lines: PosCartLineDraft[];
  *   checkoutAttempt: PosCheckoutAttempt | null;
- *   orderType: "TAKEAWAY" | "DINE_IN";
+ *   orderType: "TAKEAWAY" | "DINE_IN" | "DELIVERY";
  *   payLater: boolean;
+ *   delivery?: {name: string; phone: string; address: string};
  *   tableId: string;
  *   paymentCode: string;
  *   cashReceived: string;
  * }} PosCheckoutDraft
  * @typedef {{ modifierId: string; quantity?: number }} PosCheckoutModifier
  * @typedef {{ productId: string; variantId?: string | null; quantity: number; unitPriceOverride?: number | undefined; modifiers: PosCheckoutModifier[] }} PosCheckoutItem
- * @typedef {{ orderType: "TAKEAWAY" | "DINE_IN"; deferPayment: boolean; tableId: string | null; paymentCode: string | null; cashReceived: number | null; total: number; items: PosCheckoutItem[] }} PosCheckoutSignatureInput
+ * @typedef {{ orderType: "TAKEAWAY" | "DINE_IN" | "DELIVERY"; deferPayment: boolean; tableId: string | null; paymentCode: string | null; cashReceived: number | null; total: number; delivery?: {name: string; phone: string; address: string; expectedFee: number}; items: PosCheckoutItem[] }} PosCheckoutSignatureInput
  */
 
 export const MAX_POS_UNIT_PRICE = 999_999_999;
@@ -103,11 +104,19 @@ export function parsePosCheckoutDraft(raw) {
       typeof attempt.payloadSignature === "string"
         ? { key: attempt.key, payloadSignature: attempt.payloadSignature }
         : null;
+    const orderType = parsed.orderType === "DINE_IN" || parsed.orderType === "DELIVERY" ? parsed.orderType : "TAKEAWAY";
+    const delivery = parsed.delivery;
     return {
       lines: parsed.lines,
       checkoutAttempt,
-      orderType: parsed.orderType === "DINE_IN" ? "DINE_IN" : "TAKEAWAY",
-      payLater: parsed.orderType === "DINE_IN" && parsed.payLater === true,
+      orderType,
+      payLater: orderType !== "TAKEAWAY" && parsed.payLater === true,
+      ...(orderType === "DELIVERY" && delivery &&
+        typeof delivery.name === "string" && delivery.name.length <= 120 &&
+        typeof delivery.phone === "string" && delivery.phone.length <= 32 &&
+        typeof delivery.address === "string" && delivery.address.length <= 500
+        ? { delivery: { name: delivery.name, phone: delivery.phone, address: delivery.address } }
+        : {}),
       tableId: typeof parsed.tableId === "string" ? parsed.tableId : "",
       paymentCode:
         typeof parsed.paymentCode === "string" ? parsed.paymentCode : "CASH",
@@ -133,6 +142,7 @@ export function buildPosCheckoutPayloadSignature(input) {
     paymentCode: input.paymentCode,
     cashReceived: input.cashReceived,
     total: input.total,
+    ...(input.delivery ? { delivery: input.delivery } : {}),
     items: input.items.map((item) => [
       item.productId,
       item.variantId ?? null,

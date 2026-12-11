@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import {
   OrderStatus,
+  OrderSource,
   Prisma,
   ShiftStatus,
 } from "@prisma/client";
@@ -92,6 +93,18 @@ const COURIER_STATUS_RESULT_INCLUDE = {
   },
 } satisfies Prisma.CustomerOrderInclude;
 
+function withCourierContact<T extends {
+  customer?: { name: string; phone: string } | null;
+  order: { customerName?: string | null; customerPhone?: string | null };
+}>(delivery: T) {
+  return {
+    ...delivery,
+    customer: delivery.customer ?? (delivery.order.customerPhone
+      ? { name: delivery.order.customerName || "Mijoz", phone: delivery.order.customerPhone }
+      : null),
+  };
+}
+
 /*
  * KURYER domeni: yetkazish ro'yxatlari, holat o'zgartirish va admin
  * nazorati.
@@ -115,6 +128,12 @@ export class CustomerCourierService {
     private readonly paymentsService: PaymentsService,
     @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
+
+  async listCollectionMethods(user: AuthenticatedUser) {
+    requireEmployee(user);
+    const methods = await this.paymentsService.listPaymentMethods(user);
+    return methods.filter(({ code }) => code === "CASH" || code === "CARD");
+  }
 
   async listCourierDeliveryOrders(
     query: ListCourierOrdersDto,
@@ -222,7 +241,8 @@ export class CustomerCourierService {
       },
     });
 
-    return customerOrders.map((customerOrder) => {
+    return customerOrders.map((entry) => {
+      const customerOrder = withCourierContact(entry);
       const { payments, ...order } = customerOrder.order;
       const paidTotal = sumNetCollectedPayments(payments);
       const outstanding = order.total.sub(paidTotal);
@@ -325,7 +345,7 @@ export class CustomerCourierService {
     });
 
     return customerOrders.map((customerOrder) =>
-      withDeliveryDistance(withDerivedCustomerOrderStatus(customerOrder)),
+      withDeliveryDistance(withDerivedCustomerOrderStatus(withCourierContact(customerOrder))),
     );
   }
 
@@ -469,6 +489,11 @@ export class CustomerCourierService {
         }
 
         if (existing.order.status !== nextStatus) {
+          if (nextStatus === OrderStatus.CANCELLED &&
+              existing.order.source === OrderSource.POS &&
+              sumNetCollectedPayments(existing.order.payments).greaterThan(0)) {
+            throw new BadRequestException("To‘langan yetkazishni bekor qilishdan oldin pulni qaytarish kerak.");
+          }
           if (
             existing.order.status === OrderStatus.SERVED &&
             nextStatus === OrderStatus.READY
@@ -487,9 +512,19 @@ export class CustomerCourierService {
             );
           }
           if (nextStatus === OrderStatus.COMPLETED) {
+            const posDelivery = existing.order.source === OrderSource.POS;
+            if (posDelivery && (existing.order.status !== OrderStatus.SERVED ||
+                existing.order.servedById !== employeeId)) {
+              throw new BadRequestException("Avval buyurtmani o‘zingiz olib, yo‘lga chiqing.");
+            }
             const paidTotal = sumNetCollectedPayments(existing.order.payments);
             const outstanding = existing.order.total.sub(paidTotal);
             if (outstanding.greaterThan(0)) {
+              // Existing terminal clients explicitly send CASH but may not send
+              // the amount. In that case use the locked order's exact balance.
+              if (posDelivery && (dto.paymentMethodCode !== "CASH" && dto.paymentMethodCode !== "CARD")) {
+                throw new BadRequestException("To‘lov turini va olingan summani tasdiqlang.");
+              }
               if (dto.amount !== undefined && !outstanding.equals(dto.amount)) {
                 throw new BadRequestException(
                   "Buyurtmani yakunlash uchun qolgan summa to'liq qabul qilinishi kerak",
@@ -506,7 +541,7 @@ export class CustomerCourierService {
               });
               if (!courierShift)
                 throw new BadRequestException(
-                  "Naqd pulni yig'ishdan oldin xodim smenasi ochiq bo'lishi shart",
+                  "To‘lovni qabul qilishdan oldin xodim smenasi ochiq bo‘lishi shart",
                 );
               if (dto.shiftId && dto.shiftId !== courierShift.id)
                 throw new ForbiddenException(
@@ -531,6 +566,12 @@ export class CustomerCourierService {
                 undefined,
                 tx,
               );
+              if (dto.paymentMethodCode) {
+                await tx.customerOrder.update({
+                  where: { id: customerOrderId },
+                  data: { paymentMethod: dto.paymentMethodCode },
+                });
+              }
             }
           }
 

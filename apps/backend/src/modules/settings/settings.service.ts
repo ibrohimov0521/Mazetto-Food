@@ -188,7 +188,7 @@ export class SettingsService {
     tenantId: string,
     client?: SettingReadClient,
   ): Promise<string | undefined> {
-    if (IMMEDIATE_SETTING_KEYS.has(key)) {
+    if (IMMEDIATE_SETTING_KEYS.has(key) || (key === "customer_delivery_fee" && client)) {
       return this.readImmediateSetting(key, tenantId, client);
     }
 

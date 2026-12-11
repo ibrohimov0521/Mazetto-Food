@@ -1,3 +1,4 @@
+import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import {
   OrderItemStatus,
@@ -106,10 +107,8 @@ export function assertPosCheckoutQuantities(dto: CreatePosCheckoutDto): void {
 /*
  * Kassa buyurtma turi.
  *
- * `DELIVERY` ataylab rad etiladi: yetkazish narxi mijoz koordinatasiga
- * bog'liq (1 km ichida bepul, undan keyin sozlamadagi narx), bu endpoint
- * esa manzil ham, koordinata ham qabul qilmaydi. Turni qabul qilib,
- * narxni nolga qoldirish mijozdan KAM PUL olish degani bo'lardi.
+ * POS uses a text address and the configured flat delivery tariff.
+ * A delivery requires online verification before the order is written.
  *
  * Kassa zal buyurtmasi stolsiz ham olinadi: oshxona uni buyurtma
  * raqami bilan ajratadi. Stol berilsa filialga tegishliligi tekshiriladi.
@@ -118,18 +117,30 @@ export function assertPosCheckoutType(dto: CreatePosCheckoutDto): OrderType {
   const type = dto.type ?? OrderType.TAKEAWAY;
 
   if (type === OrderType.DELIVERY) {
-    throw new BadRequestException(
-      "Yetkazib berish buyurtmasi kassa checkout'ida qabul qilinmaydi",
-    );
+    if (
+      !dto.delivery || typeof dto.delivery.address !== "string" ||
+      dto.delivery.address.trim().length < 5 ||
+      !Number.isSafeInteger(dto.delivery.expectedFee) || dto.delivery.expectedFee < 0 ||
+      typeof dto.delivery.phone !== "string"
+    ) {
+      throw new BadRequestException("Yetkazish uchun telefon va aniq manzil kerak.");
+    }
+    normalizeCustomerPhone(dto.delivery.phone);
+    if (dto.offlineDisplayOrderSequence !== undefined ||
+        dto.offlineDisplayOrderDate !== undefined || dto.offlineDisplayOrderNumber !== undefined) {
+      throw new BadRequestException("Yetkazish buyurtmasi faqat jonli ulanishda qabul qilinadi.");
+    }
+  } else if (dto.delivery !== undefined) {
+    throw new BadRequestException("Manzil faqat yetkazish buyurtmasiga qo‘shiladi.");
   }
 
   if (type !== OrderType.DINE_IN && dto.tableId) {
     throw new BadRequestException("Stol faqat zal buyurtmasida tanlanadi");
   }
 
-  if (dto.payLater && type !== OrderType.DINE_IN) {
+  if (dto.payLater && type === OrderType.TAKEAWAY) {
     throw new BadRequestException(
-      "Keyin to'lash faqat zal buyurtmasida mumkin",
+      "Keyin to'lash faqat zal yoki yetkazish buyurtmasida mumkin",
     );
   }
   if (
@@ -306,6 +317,14 @@ export function createPosCheckoutRequestHash(
             left.paymentMethodCode.localeCompare(right.paymentMethodCode),
           )
       : null,
+    ...(dto.delivery ? {
+      delivery: {
+        name: dto.delivery.name?.trim() || null,
+        phone: normalizeCustomerPhone(dto.delivery.phone),
+        address: dto.delivery.address.trim(),
+        expectedFee: dto.delivery.expectedFee,
+      },
+    } : {}),
     notes: dto.notes ?? null,
     items: dto.items.map((item) => ({
       productId: item.productId,

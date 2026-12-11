@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { OrderSource } from "@prisma/client";
+import { OrderSource, OrderType } from "@prisma/client";
 import test from "node:test";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { KitchenService } from "../src/modules/kitchen/kitchen.service";
@@ -42,7 +42,7 @@ async function readKitchenQueries(showPosOrders: boolean | undefined) {
   return { queries, queue };
 }
 
-test("POS kitchen orders are hidden from queue and history by default", async () => {
+test("non-delivery POS kitchen orders are hidden from queue and history by default", async () => {
   const { queries, queue } = await readKitchenQueries(undefined);
 
   assert.equal(queries.length, 2);
@@ -50,6 +50,7 @@ test("POS kitchen orders are hidden from queue and history by default", async ()
   for (const query of queries) {
     assert.deepEqual(query.order?.NOT, {
       source: OrderSource.POS,
+      type: { not: OrderType.DELIVERY },
     });
   }
 });
@@ -96,7 +97,7 @@ test("POS ticket detail and actions honor the kitchen visibility setting", async
       if (enabled) {
         assert.equal("NOT" in (queries[0]?.order ?? {}), false);
       } else {
-        assert.deepEqual(queries[0]?.order?.NOT, { source: OrderSource.POS });
+        assert.deepEqual(queries[0]?.order?.NOT, { source: OrderSource.POS, type: { not: OrderType.DELIVERY } });
       }
     }
   }
