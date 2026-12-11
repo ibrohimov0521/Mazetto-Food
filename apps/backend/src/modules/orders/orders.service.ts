@@ -1,3 +1,4 @@
+import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { syncKitchenTickets } from "../kitchen/kitchen-status-sync";
 import {
   BadRequestException,
@@ -382,7 +383,25 @@ export class OrdersService {
       products,
       paymentMethods,
       tables,
+      deliveryFee: await this.posDeliveryFee(this.prisma, tenantId, branchId),
     };
+  }
+
+  private async posDeliveryFee(tx: TransactionClient, tenantId: string, branchId: string) {
+    if (!this.settings) return null;
+    const [feature, branch] = await Promise.all([
+      tx.tenantFeature.findUnique({
+        where: { tenantId_code: { tenantId, code: "DELIVERY" } },
+        select: { isEnabled: true },
+      }),
+      tx.branch.findFirst({
+        where: { id: branchId, tenantId, isActive: true, deliveryEnabled: true },
+        select: { id: true },
+      }),
+    ]);
+    return feature?.isEnabled && branch
+      ? await this.settings.getInt("customer_delivery_fee", tenantId, tx)
+      : null;
   }
 
   async createPosCheckout(
@@ -395,13 +414,14 @@ export class OrdersService {
     const branchId = resolveRequiredBranchScope(user);
     const employeeId = requireEmployee(user);
     const idempotencyKey = createPosIdempotencyKey(dto.idempotencyKey);
-    const requestHash = createPosCheckoutRequestHash(dto, branchId, employeeId);
     let kitchenTicket: Awaited<
       ReturnType<KitchenService["createTicketForOrder"]>
     > | null = null;
 
     assertPosCheckoutQuantities(dto);
     const orderType = assertPosCheckoutType(dto);
+    const requestHash = createPosCheckoutRequestHash(dto, branchId, employeeId);
+    const delivery = orderType === OrderType.DELIVERY ? dto.delivery! : null;
     const requestedTenders = normalizePosCheckoutTenders(dto);
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -429,10 +449,27 @@ export class OrdersService {
               );
             }
 
+            let deliveryFee = 0;
             if (orderType === OrderType.DINE_IN) {
               await assertTenantFeatureEnabled(tx, tenantId, "TABLE_SERVICE");
-            } else if (orderType === OrderType.DELIVERY) {
-              await assertTenantFeatureEnabled(tx, tenantId, "DELIVERY");
+            } else if (delivery) {
+              const tariff = await this.posDeliveryFee(tx, tenantId, branchId);
+              if (tariff === null) throw new ForbiddenException("Filialda yetkazib berish o‘chirilgan.");
+              if (tariff !== delivery.expectedFee) {
+                throw new ConflictException("Yetkazish tarifi o‘zgardi. Menyuni yangilang.");
+              }
+              deliveryFee = tariff;
+              if (dto.payLater) {
+                const methods = await this.enabledCashierPaymentMethods(tenantId, tx);
+                const configured = resolveEffectiveBranchPaymentMethods(
+                  await tx.paymentMethod.findMany({ where: { OR: [{ branchId }, { branchId: null }] } }),
+                  branchId,
+                );
+                if (!configured.some(({ code, isActive }) => isActive &&
+                    (code === "CASH" || code === "CARD") && methods.has(code))) {
+                  throw new BadRequestException("Yetkazilganda to‘lov olish uchun Naqd yoki Karta yoqilishi kerak.");
+                }
+              }
             }
 
             const offlineDisplayDate = dto.offlineDisplayOrderDate
@@ -554,18 +591,36 @@ export class OrdersService {
                 source: OrderSource.POS,
                 type: orderType,
                 tableId: dto.tableId ?? null,
+                ...(delivery ? {
+                  customerName: delivery.name?.trim() || null,
+                  customerPhone: normalizeCustomerPhone(delivery.phone),
+                  deliveryAddress: delivery.address.trim(),
+                  deliveryFeeTotal: new Prisma.Decimal(deliveryFee),
+                } : {}),
                 status: OrderStatus.NEW,
                 paymentStatus: PaymentStatus.PENDING,
                 createdById: employeeId,
                 acceptedById: employeeId,
                 notes: dto.notes ?? null,
-                kitchenComment:
-                  orderType === OrderType.DINE_IN
+                kitchenComment: delivery
+                  ? "POS yetkazib berish buyurtmasi"
+                  : orderType === OrderType.DINE_IN
                     ? "POS zal buyurtmasi"
                     : "POS olib ketish buyurtmasi",
               },
             });
 
+            if (delivery) {
+              await tx.customerOrder.create({
+                data: {
+                  orderId: order.id,
+                  branchId,
+                  type: "DELIVERY",
+                  deliveryAddress: delivery.address.trim(),
+                  paymentMethod: dto.payLater ? null : requestedTenders?.[0]?.paymentMethodCode ?? "CASH",
+                },
+              });
+            }
             const operation = await tx.paymentOperation.create({
               data: {
                 orderId: order.id,
@@ -744,6 +799,7 @@ export class OrdersService {
                     paymentOperationId: operation.id,
                     operationTenderIndex: index,
                     acceptedById: employeeId,
+                    ...(delivery ? { collectionRole: "CASHIER" as const } : {}),
                     createdById: user.id,
                     status: PaymentStatus.SUCCESS,
                     amount: tender.amount,
@@ -1540,7 +1596,7 @@ export class OrdersService {
               lockedPayments as RefundablePayment[],
               refundAmount,
             );
-            if (!order.shiftId) {
+            if (!order.shiftId || order.type === OrderType.DELIVERY) {
               const cashSales = await tx.cashTransaction.findMany({
                 where: {
                   branchId: order.branchId,
@@ -1908,6 +1964,12 @@ export class OrdersService {
           throw new BadRequestException(
             "Order must be confirmed before moving to preparation or service states",
           );
+        }
+
+        if (order.source === OrderSource.POS && order.type === OrderType.DELIVERY &&
+            (nextStatus === OrderStatus.SERVED || nextStatus === OrderStatus.COMPLETED) &&
+            (await tx.customerOrder.findUnique({ where: { orderId }, select: { id: true } }))) {
+          throw new BadRequestException("Yo‘lga chiqish va topshirishni kuryer panelidan tasdiqlang.");
         }
 
         if (nextStatus === OrderStatus.CANCELLED) {

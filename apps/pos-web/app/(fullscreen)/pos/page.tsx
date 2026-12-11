@@ -16,6 +16,7 @@ import {
   ReceiptText,
   ShoppingBag,
   Trash2,
+  Truck,
   Utensils,
 } from "lucide-react";
 import { PermissionGuard } from "../../../components/auth/permission-guard";
@@ -106,6 +107,7 @@ type Catalog = {
    */
   paymentMethods?: PaymentMethodOption[];
   tables?: PosTable[];
+  deliveryFee?: number | null;
 };
 type CartLine = {
   key: string;
@@ -115,10 +117,12 @@ type CartLine = {
   quantity: number;
   unitPriceOverride?: number | undefined;
 };
-type OrderType = "TAKEAWAY" | "DINE_IN";
+type OrderType = "TAKEAWAY" | "DINE_IN" | "DELIVERY";
+const emptyDelivery = { name: "", phone: "", address: "" };
 type PosOrderResult = {
   offlineQueued?: boolean;
   payLater?: boolean;
+  type?: OrderType;
   message?: string;
   order: {
     id?: string;
@@ -215,6 +219,7 @@ function PosTerminal() {
 
   const [orderType, setOrderType] = useState<OrderType>("DINE_IN");
   const [payLater, setPayLater] = useState(false);
+  const [delivery, setDelivery] = useState(emptyDelivery);
   const [tableId, setTableId] = useState("");
   const [paymentCode, setPaymentCode] = useState(cashMethodCode);
   const [partialCash, setPartialCash] = useState("");
@@ -390,7 +395,20 @@ function PosTerminal() {
   useEffect(() => {
     if (productGrid.current) productGrid.current.scrollTop = 0;
   }, [categoryId, activeMiniCategoryId, query]);
-  const total = cart.reduce((sum, line) => sum + lineTotal(line), 0);
+  const subtotal = cart.reduce((sum, line) => sum + lineTotal(line), 0);
+  const isDelivery = orderType === "DELIVERY";
+  const configuredDeliveryFee = catalog?.deliveryFee;
+  const deliveryFee = isDelivery && typeof configuredDeliveryFee === "number" ? configuredDeliveryFee : 0;
+  const total = subtotal + deliveryFee;
+  const deliveryPayload = useMemo(() => ({
+    name: delivery.name.trim(),
+    phone: delivery.phone.trim(),
+    address: delivery.address.trim(),
+    expectedFee: deliveryFee,
+  }), [delivery, deliveryFee]);
+  const deliveryOnline = typeof configuredDeliveryFee === "number" && !catalogOffline;
+  const deliveryDetailsReady = deliveryPayload.phone.replace(/\D/g, "").length >= 9 &&
+    deliveryPayload.address.length >= 5;
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const cashReceived = resolvePosCashReceived(total, cashEntry);
   const received = Number(cashReceived || 0);
@@ -414,14 +432,17 @@ function PosTerminal() {
   const draftCash = isPartialCash ? partialCash : cashReceived;
   const tables = catalog?.tables ?? [];
   const isDineIn = orderType === "DINE_IN";
-  const deferPayment = isDineIn && payLater;
+  const deferPayment = (isDineIn || isDelivery) && payLater;
+  const courierPaymentEnabled = paymentMethods.some((method) => method.code === cashMethodCode || method.code === "CARD");
+  const validDelivery = !isDelivery || (deliveryOnline && deliveryDetailsReady &&
+    (!deferPayment || courierPaymentEnabled));
   /*
    * Yuborish sharti to'lov usuliga QARAB o'zgaradi: naqd bo'lmaganda
    * "qabul qilingan naqd" degan tushuncha yo'q, shuning uchun uni talab
    * qilish kartani bloklab qo'yardi.
    */
   const canSubmit = canSubmitPosCheckout({
-    catalogReady: catalog !== null && !priceOverridesNeedNetwork,
+    catalogReady: catalog !== null && !priceOverridesNeedNetwork && validDelivery,
     hasItems: cart.length > 0,
     deferredPayment: deferPayment,
     paymentMethodCount: paymentMethods.length,
@@ -465,6 +486,7 @@ function PosTerminal() {
         paymentCode: deferPayment ? null : paymentCode,
         cashReceived: deferPayment ? null : settledCash,
         total,
+        ...(isDelivery ? { delivery: deliveryPayload } : {}),
         items: cart.map((line) => ({
           productId: line.product.id,
           variantId: line.variant?.id ?? null,
@@ -481,6 +503,8 @@ function PosTerminal() {
       deferPayment,
       tableId,
       isDineIn,
+      isDelivery,
+      deliveryPayload,
       paymentCode,
       settledCash,
       total,
@@ -528,6 +552,7 @@ function PosTerminal() {
 
     setOrderType(draft.orderType);
     setPayLater(draft.payLater);
+    setDelivery(draft.delivery ?? emptyDelivery);
     setTableId(draft.tableId);
     setPaymentCode(draft.paymentCode);
     if (draft.paymentCode === PARTIAL_CASH) setPartialCash(draft.cashReceived);
@@ -612,6 +637,7 @@ function PosTerminal() {
           },
           orderType,
           payLater,
+          ...(isDelivery ? { delivery } : {}),
           tableId: isDineIn ? tableId : "",
           paymentCode,
           cashReceived: draftCash,
@@ -630,6 +656,8 @@ function PosTerminal() {
     tableId,
     paymentCode,
     draftCash,
+    delivery,
+    isDelivery,
   ]);
 
   /*
@@ -750,6 +778,10 @@ function PosTerminal() {
       setError("Qo‘lda narx belgilangan buyurtmani tasdiqlash uchun internetga ulaning.");
       return;
     }
+    if (isDelivery && (!validDelivery || navigator.onLine === false)) {
+      setError("Yetkazish uchun internet, mijoz telefoni va aniq manzil kerak.");
+      return;
+    }
     if (!deferPayment && isCashPayment && !validCash) {
       setError("Qabul qilingan naqd summani tekshiring");
       return;
@@ -793,6 +825,7 @@ function PosTerminal() {
               },
               orderType,
               payLater,
+              ...(isDelivery ? { delivery } : {}),
               tableId: isDineIn ? tableId : "",
               paymentCode,
               cashReceived: draftCash,
@@ -809,7 +842,7 @@ function PosTerminal() {
           idempotencyKey: attempt.key,
           type: orderType,
           payLater: deferPayment,
-          offlineEstimatedTotal: total,
+          ...(isDelivery ? { delivery: deliveryPayload } : { offlineEstimatedTotal: total }),
           ...(isDineIn && tableId ? { tableId } : {}),
           /*
            * Bo'lak summasi buyurtma summasiga TENG yuboriladi. Mijoz
@@ -834,11 +867,13 @@ function PosTerminal() {
           })),
         }),
       });
-      setSuccess({ ...result, payLater: deferPayment });
+      setSuccess({ ...result, payLater: deferPayment, type: orderType });
       setPartialCash("");
       if (isPartialCash) setPaymentCode(cashMethodCode);
       setCart([]);
       setPayLater(false);
+      setDelivery(emptyDelivery);
+      if (isDelivery) setOrderType("DINE_IN");
       setCashEntry(null);
       setTableId("");
       setCheckoutOpen(false);
@@ -1212,7 +1247,7 @@ function PosTerminal() {
       )}
       {catalog && checkoutOpen && (
         <StaffDialog
-          title={isDineIn ? "Zal buyurtmasi" : "Olib ketish va to'lov"}
+          title={isDelivery ? "Yetkazib berish" : isDineIn ? "Zal buyurtmasi" : "Olib ketish va to'lov"}
           busy={isSubmitting}
           onClose={() => {
             setCheckoutOpen(false);
@@ -1236,7 +1271,10 @@ function PosTerminal() {
                   className={styles.segment}
                   aria-pressed={isDineIn}
                   disabled={isSubmitting}
-                  onClick={() => setOrderType("DINE_IN")}
+                  onClick={() => {
+                    if (isDelivery) setPayLater(false);
+                    setOrderType("DINE_IN");
+                  }}
                   type="button"
                 >
                   <Utensils size={16} />
@@ -1255,7 +1293,37 @@ function PosTerminal() {
                   <ShoppingBag size={16} />
                   Olib ketish
                 </button>
+                {(typeof configuredDeliveryFee === "number" || isDelivery) && (
+                  <button className={styles.segment} aria-pressed={isDelivery}
+                    disabled={isSubmitting || !deliveryOnline}
+                    onClick={() => { if (!isDelivery) setPayLater(false); setOrderType("DELIVERY"); }}
+                    type="button">
+                    <Truck size={16} /> Yetkazib berish
+                  </button>
+                )}
               </div>
+              {isDelivery && (
+                <div className={styles.checkoutSheetSection}>
+                  <label className={styles.checkoutTable}>
+                    <span>Mijoz ismi (ixtiyoriy)</span>
+                    <input className={styles.input} disabled={isSubmitting} maxLength={120}
+                      value={delivery.name} onChange={(event) => setDelivery({ ...delivery, name: event.target.value })} />
+                  </label>
+                  <label className={styles.checkoutTable}>
+                    <span>Mijoz telefoni</span>
+                    <input className={styles.input} disabled={isSubmitting} maxLength={32} type="tel"
+                      value={delivery.phone} onChange={(event) => setDelivery({ ...delivery, phone: event.target.value })} />
+                  </label>
+                  <label className={styles.checkoutTable}>
+                    <span>Yetkazish manzili</span>
+                    <input className={styles.input} disabled={isSubmitting} maxLength={500}
+                      value={delivery.address} onChange={(event) => setDelivery({ ...delivery, address: event.target.value })} />
+                  </label>
+                  <p className={styles.muted}>{deliveryOnline
+                    ? `Yetkazish tarifi: ${money(deliveryFee)}. Jami: ${money(total)}.`
+                    : "Yetkazish uchun jonli ulanish kerak."}</p>
+                </div>
+              )}
               {isDineIn && (
                 <label className={styles.checkoutTable}>
                   <span>
@@ -1278,7 +1346,7 @@ function PosTerminal() {
                   </StaffSelect>
                 </label>
               )}
-              {isDineIn ? (
+              {isDineIn || isDelivery ? (
                 <div className={styles.checkoutSheetSection}>
                   <span className={styles.checkoutLabel}>
                     To'lov qachon olinadi?
@@ -1297,24 +1365,25 @@ function PosTerminal() {
                       }}
                       type="button"
                     >
-                      Hozir to'lash
+                      {isDelivery ? "Hozir to‘lov olish" : "Hozir to'lash"}
                     </button>
                     <button
                       aria-pressed={payLater}
                       className={styles.segment}
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || (isDelivery && !courierPaymentEnabled)}
                       onClick={() => setPayLater(true)}
                       type="button"
                     >
-                      Chiqishda to'lash
+                      {isDelivery ? "Yetkazilganda to‘lov olish" : "Chiqishda to'lash"}
                     </button>
                   </div>
                 </div>
               ) : null}
               {deferPayment ? (
                 <p className={styles.muted}>
-                  Hozir faqat oshxona cheki chiqadi. Mijoz chiqayotganda to'lov
-                  kassada qabul qilinadi.
+                  {isDelivery
+                    ? "Hozir hech qanday pul yozilmaydi. Kuryer buyurtmani topshirganda to‘lov turini tanlaydi."
+                    : "Hozir faqat oshxona cheki chiqadi. Mijoz chiqayotganda to'lov kassada qabul qilinadi."}
                 </p>
               ) : null}
             </div>
@@ -1463,7 +1532,9 @@ function PosTerminal() {
           ) : null}
           {success.payLater ? (
             <p className={styles.muted} role="status">
-              To'lov hali olinmadi. Mijoz chiqayotganda kassada qabul qiling.
+              {success.type === "DELIVERY"
+                ? "To‘lov olinmadi. Kuryer yetkazilganda qabul qiladi."
+                : "To'lov hali olinmadi. Mijoz chiqayotganda kassada qabul qiling."}
             </p>
           ) : (
             <div className={styles.change} role="status">
@@ -1476,7 +1547,7 @@ function PosTerminal() {
             <strong>{money(success.order.total)}</strong>
           </div>
           <div className={styles.dialogActions} data-keyboard-actions>
-            {success.payLater && !success.offlineQueued && success.order.id ? (
+            {success.payLater && success.type !== "DELIVERY" && !success.offlineQueued && success.order.id ? (
               <button
                 className={styles.button}
                 onClick={() =>

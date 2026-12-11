@@ -380,16 +380,23 @@ test("tur berilmasa olib ketish hisoblanadi", () => {
   assert.equal(assertPosCheckoutType(checkout()), OrderType.TAKEAWAY);
 });
 
-test("kassada yetkazib berish rad etiladi", () => {
-  /*
-   * Yetkazish narxi mijoz koordinatasiga bog'liq, bu endpoint esa
-   * manzil qabul qilmaydi. Turni qabul qilib narxni nolga qoldirish
-   * mijozdan kam pul olish bo'lardi.
-   */
+test("POS delivery requires an address, quote, and online checkout", () => {
   assert.throws(
     () => assertPosCheckoutType(checkout({ type: OrderType.DELIVERY })),
     BadRequestException,
   );
+  const delivery = { phone: "+998901234567", address: "Toshkent, QA ko‘chasi 10", expectedFee: 20_000 };
+  const now = checkout({ type: OrderType.DELIVERY, delivery });
+  assert.equal(assertPosCheckoutType(now), OrderType.DELIVERY);
+  const later = { ...now, payLater: true };
+  delete later.cashReceived;
+  assert.equal(assertPosCheckoutType(later), OrderType.DELIVERY);
+  assert.throws(() => assertPosCheckoutType({ ...later, offlineDisplayOrderSequence: 1 }), BadRequestException);
+  assert.throws(() => assertPosCheckoutType({ ...now, type: OrderType.TAKEAWAY }), BadRequestException);
+  assert.throws(() => assertPosCheckoutType({ ...later, payments: [{ paymentMethodCode: "CASH", amount: 32000 }] }), BadRequestException);
+  assert.notEqual(createPosCheckoutRequestHash(now, "b1", "e1"), createPosCheckoutRequestHash(later, "b1", "e1"));
+  assert.notEqual(createPosCheckoutRequestHash(later, "b1", "e1"),
+    createPosCheckoutRequestHash({ ...later, delivery: { ...delivery, address: "Toshkent, QA ko‘chasi 20" } }, "b1", "e1"));
 });
 
 test("kassada zal buyurtmasi stol bilan ham, stolsiz ham qabul qilinadi", () => {

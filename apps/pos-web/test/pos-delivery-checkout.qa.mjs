@@ -1,0 +1,173 @@
+/* global localStorage */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const base = new URL(
+  process.env.POS_DELIVERY_QA_URL ?? "http://127.0.0.1:3467",
+);
+assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
+});
+const branch = { id: "local-qa-branch", name: "QA" };
+const user = {
+  id: "qa-user",
+  branchId: branch.id,
+  employeeId: "qa-employee",
+  roles: ["CASHIER"],
+  permissions: ["SHIFT_VIEW_OWN", "POS_USE", "PAYMENT_CREATE"],
+};
+const shift = {
+  id: "local-delivery-qa",
+  status: "OPEN",
+  shiftNumber: 1,
+  openedAt: "2026-12-11T09:00:00Z",
+  openingBalance: "0",
+  employee: { id: user.employeeId, firstName: "QA" },
+  branch,
+};
+try {
+  for (const width of [390, 1440]) {
+    const orders = [];
+    const ctx = await browser.newContext({
+      viewport: { width, height: 844 },
+      isMobile: width < 600,
+      hasTouch: width < 600,
+    });
+    await ctx.addInitScript(
+      (actor) =>
+        localStorage.setItem(
+          "mazetto.auth.session",
+          JSON.stringify({
+            user: actor,
+            tokens: { accessToken: "fixture", tokenType: "Bearer" },
+          }),
+        ),
+      user,
+    );
+    await ctx.route("**/api/v1/**", (route) => {
+      assert.ok(
+        ["127.0.0.1", "localhost"].includes(
+          new URL(route.request().url()).hostname,
+        ),
+      );
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      let data = [];
+      if (path.endsWith("/cash-register/shift")) data = shift;
+      if (path.endsWith("/pos/catalog"))
+        data = {
+          branchId: branch.id,
+          categories: [{ id: "qa", name: "QA" }],
+          deliveryFee: 20000,
+          products: [
+            {
+              id: "product-qa",
+              categoryId: "qa",
+              name: "Lavash QA",
+              isCombo: false,
+              sellingPrice: "12000",
+              modifiers: [],
+              variants: [],
+            },
+          ],
+          paymentMethods: [
+            { code: "CASH", name: "Naqd", active: true },
+            { code: "CARD", name: "Karta", active: true },
+          ],
+        };
+      if (path.endsWith("/pos/orders") && req.method() === "POST") {
+        orders.push(req.postDataJSON());
+        data = {
+          order: {
+            id: "fixture-" + orders.length,
+            orderNumber: "QA-" + orders.length,
+            total: "32000",
+          },
+          payment: { cashReceived: "0", change: "0" },
+        };
+      }
+      return route.fulfill({ json: { success: true, data } });
+    });
+    const page = await ctx.newPage();
+    await page.goto(new URL("/pos", base).href, {
+      waitUntil: "domcontentloaded",
+    });
+    for (const payLater of [false, true]) {
+      await page
+        .getByRole("button", { name: /^Lavash QA, .*qo'shish$/ })
+        .click({ timeout: 45000 });
+      const pay = page
+        .getByRole("button", { name: /To.lovga o.tish/ })
+        .filter({ visible: true });
+      if ((await pay.count()) === 0)
+        await page
+          .getByRole("button", { name: /^Buyurtma\s*\d/ })
+          .filter({ visible: true })
+          .first()
+          .click();
+      await pay.first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("button", { name: "Yetkazib berish" }).click();
+      await sheet.getByLabel("Mijoz telefoni").fill("+998901234567");
+      await sheet
+        .getByLabel("Yetkazish manzili")
+        .fill("Toshkent, QA ko‘chasi, 12-uy");
+      await sheet
+        .getByRole("button", {
+          name: payLater ? "Yetkazilganda to‘lov olish" : "Hozir to‘lov olish",
+        })
+        .click();
+      if (!payLater) {
+        await sheet.getByRole("combobox", { name: "To'lov turi" }).click();
+        await sheet.getByRole("option", { name: "Karta", exact: true }).click();
+      }
+      await sheet.getByText(/Yetkazish tarifi.*20.000.*32.000/).waitFor();
+      await sheet
+        .getByRole("button", {
+          name: payLater
+            ? "Oshxonaga yuborish"
+            : /To.lov va buyurtmani tasdiqlash/,
+        })
+        .click();
+      await page.getByRole("button", { name: "Yangi buyurtma" }).waitFor();
+      if (payLater) {
+        assert.match(
+          await page.getByRole("dialog").innerText(),
+          /Kuryer yetkazilganda/,
+        );
+        assert.equal(
+          await page
+            .getByRole("dialog")
+            .getByRole("button", { name: "To'lovlar" })
+            .count(),
+          0,
+        );
+      }
+      await page.getByRole("button", { name: "Yangi buyurtma" }).click();
+    }
+    assert.deepEqual(
+      orders.map((order) => [
+        order.type,
+        order.payLater,
+        order.delivery.expectedFee,
+        order.payments,
+      ]),
+      [
+        [
+          "DELIVERY",
+          false,
+          20000,
+          [{ paymentMethodCode: "CARD", amount: 32000 }],
+        ],
+        ["DELIVERY", true, 20000, undefined],
+      ],
+    );
+    console.log(
+      `${width}px: POS delivery uses server quote, card now or zero prepayment on delivery`,
+    );
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}

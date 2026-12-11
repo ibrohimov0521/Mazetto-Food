@@ -76,6 +76,27 @@ export class PosCheckoutTenderDto {
   transactionId?: string;
 }
 
+export class PosDeliveryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @IsString()
+  @MaxLength(32)
+  phone!: string;
+
+  @IsString()
+  @MaxLength(500)
+  address!: string;
+
+  /** Last quoted tariff; the server still calculates and verifies the fee. */
+  @IsInt()
+  @Min(0)
+  @Max(999_999_999)
+  expectedFee!: number;
+}
+
 export class CreatePosCheckoutDto {
   @IsString()
   @MaxLength(160)
@@ -109,23 +130,22 @@ export class CreatePosCheckoutDto {
   /*
    * Buyurtma turi. Berilmasa `TAKEAWAY` — eski kassa mijozi bu maydonni
    * yubormaydi va uning xatti-harakati o'zgarmasligi kerak.
-   *
-   * `DELIVERY` bu endpointda QABUL QILINMAYDI: yetkazish buyurtmasi
-   * mijoz manzili va koordinatasini talab qiladi, ularsiz yetkazish
-   * narxini hisoblab bo'lmaydi (1 km ichida bepul qoidasi). Narxsiz
-   * yozilgan yetkazish mijozdan kam pul olish degani bo'lardi, shuning
-   * uchun bu yerda ataylab rad etiladi — qarang `assertPosCheckoutType`.
    */
   @IsOptional()
   @IsEnum(OrderType)
   type?: OrderType;
+
+  @ValidateIf((_dto, value) => value !== undefined)
+  @ValidateNested()
+  @Type(() => PosDeliveryDto)
+  delivery?: PosDeliveryDto;
 
   /** Zal buyurtmasi uchun ixtiyoriy; boshqa turlarda qabul qilinmaydi. */
   @IsOptional()
   @IsString()
   tableId?: string;
 
-  /** Dine-in order goes to the kitchen now; payment is collected at exit. */
+  /** Dine-in pays at exit; delivery pays on handover by the assigned courier. */
   @IsOptional()
   @IsBoolean()
   payLater?: boolean;

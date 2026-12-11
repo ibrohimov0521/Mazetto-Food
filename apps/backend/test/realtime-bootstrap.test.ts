@@ -404,6 +404,7 @@ test("kitchen bootstrap returns a bounded, branch-scoped queue without customer 
   assert.equal(where.order.branchId, "branch-a");
   assert.deepEqual(where.order.NOT, {
     source: OrderSource.POS,
+    type: { not: "DELIVERY" },
   });
   const select = kitchenQuery?.select as {
     order: { select: Record<string, unknown> };

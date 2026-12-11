@@ -7,6 +7,7 @@ import {
 import {
   CashTransactionType,
   OrderSource,
+  OrderType,
   KitchenTicketStatus,
   OrderStatus,
   PaymentStatus,
@@ -314,6 +315,14 @@ export class PaymentsService {
         await this.assertEmployeeInBranch(tx, employeeId, order.branchId);
 
         const tenders = this.normalizeTenders(dto.payments);
+        const posDelivery = order.source === OrderSource.POS && order.type === OrderType.DELIVERY;
+        if (posDelivery &&
+            (!transaction || order.status !== OrderStatus.SERVED ||
+              order.servedById !== employeeId || !dto.shiftId ||
+              tenders.length !== 1 ||
+              (tenders[0]?.paymentMethodCode !== "CASH" && tenders[0]?.paymentMethodCode !== "CARD"))) {
+          throw new ForbiddenException("Yetkazishdagi to‘lovni buyurtma biriktirilgan kuryer topshirishda qabul qiladi.");
+        }
         const hasCashTender = tenders.some(
           (tender) => tender.paymentMethodCode === "CASH",
         );
@@ -406,6 +415,7 @@ export class PaymentsService {
               paymentOperationId: operation.id,
               operationTenderIndex: index,
               acceptedById: employeeId,
+              ...(posDelivery ? { collectionRole: "COURIER" as const } : {}),
               createdById: user.id,
               amount: tender.amount,
               status,
@@ -481,6 +491,7 @@ export class PaymentsService {
           const shouldCompleteOrder =
             paymentStatus === PaymentStatus.PAID &&
             order.source === OrderSource.POS &&
+            order.type !== OrderType.DELIVERY &&
             !activeKitchenTicket &&
             order.status !== OrderStatus.COMPLETED;
 

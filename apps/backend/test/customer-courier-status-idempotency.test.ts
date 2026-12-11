@@ -132,6 +132,12 @@ test("courier payment, status event, and idempotency completion share one transa
     customerOrder: {
       findFirst: async () => existing,
       findUniqueOrThrow: async () => result,
+      update: async ({ where, data }: { where: { id: string }; data: { paymentMethod: string } }) => {
+        assert.equal(transactionActive, true);
+        assert.equal(where.id, "customer-order-b");
+        assert.equal(data.paymentMethod, "CASH");
+        return result;
+      },
     },
     shift: { findFirst: async () => ({ id: "courier-shift-a" }) },
     order: {

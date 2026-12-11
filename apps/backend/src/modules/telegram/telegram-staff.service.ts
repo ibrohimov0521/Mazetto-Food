@@ -52,7 +52,7 @@ type TelegramStaffOrder = {
   outstandingAmount?: unknown;
   items?: TelegramStaffItem[];
   order?: TelegramStaffOrder;
-  customer?: { name?: unknown; phone?: unknown };
+  customer?: { name?: unknown; phone?: unknown } | null;
   deliveryAddress?: unknown;
   deliveryLocation?: unknown;
   paymentMethod?: unknown;
@@ -287,6 +287,14 @@ export class TelegramStaffService implements OnModuleInit {
       return;
     }
 
+    if (action === "cc" && values[0] && (values[1] === "n" || values[1] === "k") &&
+        values[2] && Number.isFinite(Number(values[2])) && Number(values[2]) > 0) {
+      await this.screen.answerCallbackWithToken(this.botToken, callback, "To‘lov tekshirilmoqda…");
+      await this.changeCourierStatus(chatId, staff, values[0], CourierOrderStatus.COMPLETED,
+        callback.message?.message_id, { code: values[1] === "n" ? "CASH" : "CARD", amount: Number(values[2]) });
+      return;
+    }
+
     if ((action === "courier_status" || action === "cs") && values[0] && values[1]) {
       await this.screen.answerCallbackWithToken(this.botToken, callback, "Amal bajarilmoqda...");
       await this.changeCourierStatus(
@@ -480,17 +488,38 @@ export class TelegramStaffService implements OnModuleInit {
     customerOrderId: string,
     status: CourierOrderStatus,
     messageId?: number,
+    tender?: { code: "CASH" | "CARD"; amount: number },
   ): Promise<void> {
     const order = await this.findCourierOrder(staff, customerOrderId);
     const outstandingAmount = Number(order?.order?.outstandingAmount ?? 0);
+    if (status === CourierOrderStatus.COMPLETED && outstandingAmount > 0 && !tender && order) {
+      const methods = await this.courierService.listCollectionMethods(staff.user);
+      await this.screen.renderWithToken(this.botToken, this.screenTarget(chatId, messageId), {
+        text: methods.length
+          ? `Olinadigan to‘lov: ${this.formatMoney(outstandingAmount)}. Pulni olganingizdan keyin turini tanlang.`
+          : "Filialda to‘lov turi yoqilmagan.",
+        reply_markup: { inline_keyboard: [
+          ...methods.map(({ code }) => [{
+            text: code === "CASH" ? "Naqd oldim" : "Terminalda karta to‘lovi o‘tdi",
+            callback_data: `${staffCallbackPrefix}:cc:${order.id}:${code === "CASH" ? "n" : "k"}:${outstandingAmount}`,
+          }]),
+          [{ text: "Ortga", callback_data: `${staffCallbackPrefix}:cod:${order.id}` }],
+        ] },
+      });
+      return;
+    }
+    if (tender && tender.amount !== outstandingAmount) {
+      await this.sendCourierOrderDetail(chatId, staff, customerOrderId, messageId);
+      return;
+    }
 
     await this.courierService.updateCourierOrderStatus(
       customerOrderId,
       {
         status,
-        idempotencyKey: `telegram-staff:${customerOrderId}:${status}`,
-        ...(status === CourierOrderStatus.COMPLETED && outstandingAmount > 0
-          ? { amount: outstandingAmount, paymentMethodCode: "CASH" }
+        idempotencyKey: `telegram-staff:${customerOrderId}:${status}:${tender?.code ?? "none"}:${tender?.amount ?? 0}`,
+        ...(status === CourierOrderStatus.COMPLETED && tender
+          ? { amount: tender.amount, paymentMethodCode: tender.code }
           : {}),
       },
       staff.user,
@@ -547,6 +576,9 @@ export class TelegramStaffService implements OnModuleInit {
       `${this.escapeHtml(String(order.customer?.name ?? "Mijoz"))} · ${this.escapeHtml(String(order.customer?.phone ?? "—"))}`,
       `${this.escapeHtml(String(address))}`,
       `<b>Jami:</b> ${this.escapeHtml(total)}`,
+      Number(order.order?.outstandingAmount ?? 0) > 0
+        ? `<b>Olinadigan to‘lov:</b> ${this.escapeHtml(this.formatMoney(order.order?.outstandingAmount))}`
+        : "To‘langan. Pul olinmaydi.",
     ].join("\n");
   }
 

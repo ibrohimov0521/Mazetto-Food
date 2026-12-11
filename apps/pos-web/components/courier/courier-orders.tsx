@@ -97,14 +97,14 @@ type CourierOrder = {
   } | null;
 };
 /*
- * Mijozdan naqd yig'ish kerakmi.
+ * Mijozdan hali qancha to‘lov olinishi kerak.
  *
  * Server pul yozuvini faqat `outstanding > 0` bo'lganda yaratadi
  * (`customer-courier.service.ts`), ya'ni onlayn to'langan buyurtma
  * kuryer kassasiga tushmaydi. Bu funksiya shu qarorni EKRANDA ham
  * ko'rsatish uchun: kuryer qancha pul olishini oldindan biladi.
  */
-const cashDue = (order: CourierOrder) => {
+const paymentDue = (order: CourierOrder) => {
   if (!order.order) return 0;
   if (order.order.outstandingAmount !== undefined) {
     return Math.max(0, Number(order.order.outstandingAmount) || 0);
@@ -113,7 +113,8 @@ const cashDue = (order: CourierOrder) => {
     ? 0
     : Number(order.order.total) || 0;
 };
-const needsCashCollection = (order: CourierOrder) => cashDue(order) > 0;
+const needsCollection = (order: CourierOrder) => paymentDue(order) > 0;
+type CourierTender = "CASH" | "CARD";
 type DeliveryAction = "SERVED" | "COMPLETED" | "CANCELLED";
 type CourierShift = {
   id: string;
@@ -176,6 +177,10 @@ export function CourierOrdersPage() {
     order: CourierOrder;
     status: DeliveryAction;
   } | null>(null);
+  const [chosenTender, setChosenTender] = useState<CourierTender | "">("");
+  const [tenderOptions, setTenderOptions] = useState<CourierTender[] | null>(null);
+  const [tenderError, setTenderError] = useState("");
+  const [tenderRetry, setTenderRetry] = useState(0);
   const request = useRef<AbortController | null>(null);
   const version = useRef(0);
   const actionLock = useRef(false);
@@ -185,6 +190,27 @@ export function CourierOrdersPage() {
     key: string;
   } | null>(null);
   const canUpdate = hasPermission(user, "COURIER_DELIVERY_UPDATE");
+  const collectionOrderId = confirmation?.status === "COMPLETED" &&
+    needsCollection(confirmation.order) ? confirmation.order.id : null;
+  const canConfirmCollection = Boolean(
+    courierShift?.status === "OPEN" && chosenTender && tenderOptions?.includes(chosenTender),
+  );
+
+  useEffect(() => {
+    if (!collectionOrderId) return;
+    const controller = new AbortController();
+    void apiFetch<{ code: CourierTender }[]>("/courier/payment-methods", {
+      cache: "no-store",
+      signal: controller.signal,
+    }).then((methods) => {
+      if (controller.signal.aborted) return;
+      const enabled = new Set(methods.map(({ code }) => code));
+      setTenderOptions((["CASH", "CARD"] as const).filter((code) => enabled.has(code)));
+    }).catch(() => {
+      if (!controller.signal.aborted) setTenderError("To‘lov turlarini yuklab bo‘lmadi.");
+    });
+    return () => controller.abort();
+  }, [collectionOrderId, tenderRetry]);
   const availableCash = Math.max(0, Number(courierShift?.currentCash ?? 0));
   const parsedTransferAmount = Number(transferAmount);
   const validTransferAmount =
@@ -379,6 +405,7 @@ export function CourierOrdersPage() {
 
   async function updateStatus() {
     if (!confirmation || actionLock.current || !canUpdate) return;
+    if (collectionOrderId && !canConfirmCollection) return;
     actionLock.current = true;
     version.current++;
     request.current?.abort();
@@ -390,8 +417,8 @@ export function CourierOrdersPage() {
       ...(order.order?.version !== undefined
         ? { expectedVersion: order.order.version }
         : {}),
-      ...(status === "COMPLETED" && needsCashCollection(order)
-        ? { shiftId: courierShift?.id, paymentMethodCode: "CASH" }
+      ...(status === "COMPLETED" && needsCollection(order)
+        ? { shiftId: courierShift?.id, paymentMethodCode: chosenTender, amount: paymentDue(order) }
         : {}),
     });
     const path = `/courier/orders/${order.id}/status`;
@@ -588,6 +615,9 @@ export function CourierOrdersPage() {
               canUpdate={canUpdate}
               onStatus={(status) => {
                 setError("");
+                setChosenTender("");
+                setTenderOptions(null);
+                setTenderError("");
                 setConfirmation({ order, status });
               }}
             />
@@ -859,12 +889,37 @@ export function CourierOrdersPage() {
             olmasligini ko'radi — ilgari bu ma'lumot ekranda yo'q edi.
           */}
           {confirmation.status === "COMPLETED" ? (
-            needsCashCollection(confirmation.order) ? (
-              <p className={styles.note}>
-                Mijozdan naqd oling:{" "}
-                <strong>{formatMoney(cashDue(confirmation.order))}</strong>. Bu
-                summa sizning ochiq smenangizga yoziladi.
-              </p>
+            needsCollection(confirmation.order) ? (
+              <fieldset className={styles.choices}>
+                <legend className={styles.subheading}>To‘lov turi</legend>
+                <strong>Olinadigan to‘lov: {formatMoney(paymentDue(confirmation.order))}</strong>
+                {tenderError ? (
+                  <p role="alert">{tenderError}{" "}
+                    <button className={styles.button} type="button" onClick={() => {
+                      setTenderError("");
+                      setTenderRetry((value) => value + 1);
+                    }}>Qayta urinish</button>
+                  </p>
+                ) : tenderOptions === null ? (
+                  <p role="status">To‘lov turlari yuklanmoqda…</p>
+                ) : tenderOptions.length === 0 ? (
+                  <p role="alert">Filialda to‘lov turi yoqilmagan.</p>
+                ) : tenderOptions.map((code) => (
+                  <label key={code} className={styles.choice}>
+                    <input type="radio" name="courier-delivery-payment"
+                      disabled={!!busyOrderId} checked={chosenTender === code}
+                      onChange={() => setChosenTender(code)} />
+                    {code === "CASH" ? "Naqd" : "Karta"}
+                  </label>
+                ))}
+                {courierShift?.status !== "OPEN" ? (
+                  <p role="alert">To‘lov olishdan oldin smenangizni oching.</p>
+                ) : chosenTender === "CARD" ? (
+                  <p className={styles.muted}>Terminalda karta to‘lovi o‘tganidan keyin tasdiqlang.</p>
+                ) : chosenTender === "CASH" ? (
+                  <p className={styles.muted}>Naqd pulni olganingizdan keyin tasdiqlang.</p>
+                ) : null}
+              </fieldset>
             ) : (
               <p className={styles.muted}>
                 Buyurtma allaqachon to'langan. Mijozdan pul olinmaydi.
@@ -892,7 +947,7 @@ export function CourierOrdersPage() {
                   : styles.primary
               }
               data-keyboard-primary
-              disabled={!!busyOrderId}
+              disabled={!!busyOrderId || Boolean(collectionOrderId && !canConfirmCollection)}
               onClick={() => void updateStatus()}
               type="button"
             >
@@ -921,7 +976,7 @@ function CourierOrderCard({
   const point = resolvePoint(order.deliveryLocation);
   const status = order.order?.status ?? order.status;
   const isReady = readyForDelivery(order);
-  const collectCash = needsCashCollection(order);
+  const collectCash = needsCollection(order);
   const title =
     order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma";
   const destination = point
@@ -949,13 +1004,6 @@ function CourierOrderCard({
             bir qarab, pul olish kerakmi-yo'qmi tushunadi. "ready" toni —
             hech narsa qilinmaydi, "waiting" toni — e'tibor talab qiladi.
           */}
-          <span
-            className={styles.badge}
-            data-tone={collectCash ? "waiting" : "ready"}
-          >
-            {collectCash ? <Banknote size={14} /> : <Check size={14} />}
-            {collectCash ? `Naqd: ${formatMoney(cashDue(order))}` : "To'langan"}
-          </span>
           <span
             className={styles.badge}
             data-tone={isReady ? "ready" : "waiting"}
@@ -1015,6 +1063,11 @@ function CourierOrderCard({
           )}
         </div>
         {canUpdate && (
+          <>
+          <p className={styles.note}>
+            {collectCash ? <Banknote size={14} /> : <Check size={14} />}{" "}
+            {collectCash ? `Olinadigan to‘lov: ${formatMoney(paymentDue(order))}` : "To‘langan. Pul olinmaydi."}
+          </p>
           <div className={styles.deliveryFooter}>
             <button
               className={styles.primary}
@@ -1026,7 +1079,7 @@ function CourierOrderCard({
             >
               {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
               {status === "SERVED"
-                ? "Yetkazildi"
+                ? "Topshirish"
                 : isReady
                   ? "Yo'lga chiqdim"
                   : "Oshxonada tayyorlanmoqda"}
@@ -1042,6 +1095,7 @@ function CourierOrderCard({
               <X size={18} />
             </button>
           </div>
+          </>
         )}
         <button
           className={styles.detailsButton}
