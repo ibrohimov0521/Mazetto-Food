@@ -1581,6 +1581,31 @@ function PosTerminal() {
                 const maximum = modifier.maxSelect ?? Number.POSITIVE_INFINITY;
                 const quantity = selectedModifierQuantities[id] ?? 0;
 
+                if (maximum === 1) {
+                  return (
+                    <label className={styles.choice} key={id}>
+                      <input
+                        type="checkbox"
+                        checked={quantity > 0}
+                        disabled={isSubmitting || minimum >= 1}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setSelectedModifierQuantities((current) => ({
+                            ...current,
+                            [id]: checked ? 1 : 0,
+                          }));
+                        }}
+                      />
+                      <AddonIcon src={modifier.modifier.imageUrl} />
+                      <span>
+                        {modifier.modifier.name}
+                        {modifier.isRequired ? " (majburiy)" : ""}
+                      </span>
+                      <strong>{money(modifier.modifier.price)}</strong>
+                    </label>
+                  );
+                }
+
                 return (
                   <div className={styles.choice} key={id}>
                     <span className="flex min-w-0 items-center gap-2">

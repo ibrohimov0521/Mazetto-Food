@@ -287,6 +287,39 @@ function ProductDetails({
                     const maximum = link.maxSelect ?? Number.POSITIVE_INFINITY;
                     const selected = modifierQuantities[modifier.id] ?? 0;
 
+                    if (maximum === 1) {
+                      return (
+                        <label
+                          className={`mf-option-row flex min-w-0 cursor-pointer items-center gap-3 px-3 py-3 text-sm ${selected > 0 ? "is-selected" : ""}`}
+                          key={modifier.id}
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-5 shrink-0 accent-[var(--mf-ink-accent)]"
+                            checked={selected > 0}
+                            disabled={minimum >= 1}
+                            onChange={(event) => {
+                              const checked = event.currentTarget.checked;
+                              setModifierQuantities((current) => ({
+                                ...current,
+                                [modifier.id]: checked ? 1 : 0,
+                              }));
+                            }}
+                          />
+                          <AddonIcon src={modifier.imageUrl} />
+                          <span className="min-w-0">
+                            <span className="block break-words font-semibold">
+                              {modifier.name}
+                              {link.isRequired ? t("majburiy_bb39de69") : ""}
+                            </span>
+                            <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
+                              {formatMoney(modifier.price, locale)}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    }
+
                     return (
                       <div
                         className="mf-option-row flex min-w-0 items-center justify-between gap-3 px-3 py-3 text-sm"

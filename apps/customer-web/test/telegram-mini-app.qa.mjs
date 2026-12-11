@@ -27,7 +27,11 @@ try {
       json: { success: true, data: {
         linked: false, cart: null, botLink: null, products: [{
           id: "test-lavash", revision: "fixture", name: "Sinov Lavash", price: 15000,
-          imageUrl: null, category: { id: "food", name: "Taomlar" }, variants: [], modifiers: [],
+          imageUrl: null, category: { id: "food", name: "Taomlar" }, variants: [],
+          modifiers: [
+            { id: "without-cucumber", name: "Bodiringsiz", price: 0, min: 0, max: 1 },
+            { id: "meat", name: "Go‘sht", price: 25000, min: 0, max: 3 },
+          ],
         }],
       } },
     });
@@ -41,7 +45,17 @@ try {
     method: "POST",
     body: { initData: "fixture-only" },
   })));
-  console.log("Telegram mobile menu recovered after one forced network failure via the same-origin POST.");
+  await page.getByText("Sinov Lavash", { exact: true }).click();
+  const checkbox = page.getByRole("checkbox", { name: /Bodiringsiz/ });
+  assert.equal(await checkbox.isChecked(), false);
+  await checkbox.check();
+  await checkbox.uncheck();
+  assert.equal(await page.getByRole("button", { name: /Bodiringsiz/ }).count(), 0);
+  const increment = page.getByRole("button", { name: "Go‘sht oshirish" });
+  await increment.click();
+  await increment.click();
+  await page.getByRole("button", { name: /Savatga.*65.000/ }).waitFor();
+  console.log("Telegram mobile menu recovered; single-choice and multi-quantity add-ons use distinct controls.");
 } finally {
   await browser.close();
 }

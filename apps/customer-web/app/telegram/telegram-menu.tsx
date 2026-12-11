@@ -587,27 +587,53 @@ function ProductForm({
             ))}
           </div>
         )}
-        {product.modifiers.map((item) => (
-          <div className={styles.line} key={item.id}>
-            <span className="flex items-center gap-2">
-              <AddonIcon src={item.imageUrl} />
-              <span>
-                {item.name}
-                <small>{money(item.price)}</small>
+        {product.modifiers.map((item) =>
+          item.max === 1 ? (
+            <label className={styles.line} key={item.id}>
+              <span className="flex items-center gap-2">
+                <AddonIcon src={item.imageUrl} />
+                <span>
+                  {item.name}
+                  <small>{money(item.price)}</small>
+                </span>
               </span>
-            </span>
-            <Stepper
-              label={item.name}
-              value={extras[item.id] ?? 0}
-              min={item.min}
-              max={item.max}
-              onChange={(count) => {
-                request.current = null;
-                setExtras({ ...extras, [item.id]: count });
-              }}
-            />
-          </div>
-        ))}
+              <input
+                type="checkbox"
+                className="size-5 shrink-0"
+                checked={(extras[item.id] ?? 0) > 0}
+                disabled={item.min >= 1}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  request.current = null;
+                  setExtras((current) => ({
+                    ...current,
+                    [item.id]: checked ? 1 : 0,
+                  }));
+                }}
+              />
+            </label>
+          ) : (
+            <div className={styles.line} key={item.id}>
+              <span className="flex items-center gap-2">
+                <AddonIcon src={item.imageUrl} />
+                <span>
+                  {item.name}
+                  <small>{money(item.price)}</small>
+                </span>
+              </span>
+              <Stepper
+                label={item.name}
+                value={extras[item.id] ?? 0}
+                min={item.min}
+                max={item.max}
+                onChange={(count) => {
+                  request.current = null;
+                  setExtras({ ...extras, [item.id]: count });
+                }}
+              />
+            </div>
+          ),
+        )}
         <div className={styles.line}>
           <strong>Miqdor</strong>
           <Stepper
