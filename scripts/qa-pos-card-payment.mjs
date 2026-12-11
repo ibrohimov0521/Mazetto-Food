@@ -37,11 +37,11 @@ try {
       await route.fulfill({ json: { success: true, data } });
     });
     await page.goto(new URL("/pos/payment", base).href);
-    await page.getByRole("button", { name: "Tasdiqlashga o`tish", exact: true }).waitFor({ timeout: 8000 }).catch(async (error) => { throw new Error(await page.locator("body").innerText(), { cause: error }); });
+    await page.getByRole("button", { name: /Tasdiqlashga o.tish/ }).waitFor({ timeout: 8000 }).catch(async (error) => { throw new Error(await page.locator("body").innerText(), { cause: error }); });
     const method = page.getByRole("combobox", { name: "To'lov usuli 1", exact: true });
     await method.click();
     await page.getByRole("option", { name: "Karta", exact: true }).click();
-    await page.getByRole("button", { name: "Tasdiqlashga o`tish", exact: true }).click();
+    await page.getByRole("button", { name: /Tasdiqlashga o.tish/ }).click();
     const dialog = page.getByRole("dialog", { name: "To'lovni tasdiqlaysizmi?" });
     await dialog.getByText("Karta", { exact: true }).waitFor();
     assert.equal(await dialog.getByText("Mijoz uzatgan naqd", { exact: true }).count(), 0);
