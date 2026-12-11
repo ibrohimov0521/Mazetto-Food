@@ -9,16 +9,18 @@ import { resolveRestaurantScope } from "../../common/auth/tenant-scope";
 import { resolveBranchScope } from "../../common/auth/access-scope";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
-import type { TvDevicePairDto, TvDevicePatchDto, TvSettingsPatchDto } from "./tv-devices.dto";
+import type { TvDevicePairDto, TvDevicePatchDto } from "./tv-devices.dto";
 
 const PAIRING_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CODES = 64;
 const MAX_BOARD_ROWS = 48;
 const defaultSettings = { telegram: false, web: true, pos: true };
+const defaultOrderTypes = [OrderType.DINE_IN, OrderType.TAKEAWAY];
 const settingsSelect = { telegram: true, web: true, pos: true } satisfies Prisma.TvDisplaySettingsSelect;
 const deviceSelect = {
   id: true, name: true, branchId: true, branch: { select: { name: true } },
   soundEnabled: true, lastSeenAt: true,
+  displaySources: true, displayTypes: true, announceTypes: true,
 } satisfies Prisma.TvDeviceSelect;
 type AdminDevice = Prisma.TvDeviceGetPayload<{ select: typeof deviceSelect }>;
 
@@ -39,15 +41,32 @@ function makeDeviceToken(pairingToken: string) {
 export function tvDisplayOrderFilter(
   tenantId: string,
   branchId: string,
-  settings: typeof defaultSettings,
+  settings: { displaySources: OrderSource[]; displayTypes: OrderType[] },
 ): Prisma.OrderWhereInput {
   return {
-    tenantId, branchId, type: { in: [OrderType.DINE_IN, OrderType.TAKEAWAY] },
-    source: { in: [
-      ...(settings.telegram ? [OrderSource.TELEGRAM] : []),
-      ...(settings.web ? [OrderSource.WEB] : []),
-      ...(settings.pos ? [OrderSource.POS] : []),
-    ] },
+    tenantId, branchId, type: { in: settings.displayTypes },
+    source: { in: settings.displaySources },
+  };
+}
+
+function legacySources(settings: typeof defaultSettings): OrderSource[] {
+  return [
+    ...(settings.telegram ? [OrderSource.TELEGRAM] : []),
+    ...(settings.web ? [OrderSource.WEB] : []),
+    ...(settings.pos ? [OrderSource.POS] : []),
+  ];
+}
+
+export function tvAnnouncementPolicy(
+  device: { soundEnabled: boolean; displayTypes: OrderType[]; announceTypes: OrderType[] },
+) {
+  const eligible = new Set(device.announceTypes);
+  return {
+    // Older APKs play on any newly displayed ready row. Mute a mixed policy
+    // rather than allowing an old TV to announce a forbidden order type.
+    legacySoundEnabled: device.soundEnabled && device.displayTypes.length > 0 &&
+      device.displayTypes.every((type) => eligible.has(type)),
+    announces: (type: OrderType) => device.soundEnabled && device.displayTypes.includes(type) && eligible.has(type),
   };
 }
 
@@ -161,8 +180,17 @@ export class TvDevicesService {
           AND "deviceId" IS NULL AND "expiresAt" > statement_timestamp()
         FOR UPDATE`;
       if (!pairing) throw new BadRequestException("Kod yaroqsiz yoki muddati tugagan.");
+      const legacy = dto.displaySources === undefined
+        ? await db.tvDisplaySettings.findUnique({ where: { tenantId }, select: settingsSelect })
+        : null;
       const device = await db.tvDevice.create({
-        data: { tenantId, branchId: dto.branchId, name, soundEnabled: dto.soundEnabled ?? true, tokenHash: pairing.deviceTokenHash },
+        data: {
+          tenantId, branchId: dto.branchId, name, soundEnabled: dto.soundEnabled ?? true,
+          tokenHash: pairing.deviceTokenHash,
+          displaySources: dto.displaySources ?? legacySources(legacy ?? defaultSettings),
+          displayTypes: dto.displayTypes ?? defaultOrderTypes,
+          announceTypes: dto.announceTypes ?? defaultOrderTypes,
+        },
         select: deviceSelect,
       });
       await db.tvPairing.update({ where: { id: pairing.id }, data: { deviceId: device.id }, select: { id: true } });
@@ -194,12 +222,18 @@ export class TvDevicesService {
           ...(dto.name === undefined ? {} : { name: normalizeDeviceName(dto.name) }),
           ...(dto.branchId === undefined ? {} : { branchId: dto.branchId }),
           ...(dto.soundEnabled === undefined ? {} : { soundEnabled: dto.soundEnabled }),
+          ...(dto.displaySources === undefined ? {} : { displaySources: dto.displaySources }),
+          ...(dto.displayTypes === undefined ? {} : { displayTypes: dto.displayTypes }),
+          ...(dto.announceTypes === undefined ? {} : { announceTypes: dto.announceTypes }),
         },
         select: deviceSelect,
       });
       await db.auditLog.create({ data: {
         tenantId, userId: actor.id, entity: "TV_DEVICE", entityId: device.id, action: "TV_DEVICE_UPDATED",
-        metadata: { previousBranchId: current.branchId, branchId: device.branchId, soundEnabled: device.soundEnabled },
+        metadata: {
+          previousBranchId: current.branchId, branchId: device.branchId, soundEnabled: device.soundEnabled,
+          displaySources: device.displaySources, displayTypes: device.displayTypes, announceTypes: device.announceTypes,
+        },
       }, select: { id: true } });
       return mapDevice(device);
     });
@@ -224,25 +258,6 @@ export class TvDevicesService {
     return (await this.prisma.tvDisplaySettings.findUnique({ where: { tenantId }, select: settingsSelect })) ?? defaultSettings;
   }
 
-  async changeSettings(actor: AuthenticatedUser, dto: TvSettingsPatchDto) {
-    const { tenantId } = await this.scope(actor);
-    return this.prisma.$transaction(async (db) => {
-      await this.requireEnabled(db, tenantId);
-      const fields = {
-        ...(dto.telegram === undefined ? {} : { telegram: dto.telegram }),
-        ...(dto.web === undefined ? {} : { web: dto.web }),
-        ...(dto.pos === undefined ? {} : { pos: dto.pos }),
-      };
-      const settings = await db.tvDisplaySettings.upsert({
-        where: { tenantId }, create: { tenantId, ...fields }, update: fields, select: settingsSelect,
-      });
-      await db.auditLog.create({ data: {
-        tenantId, userId: actor.id, entity: "TV_DISPLAY_SETTINGS", action: "TV_DISPLAY_CHANNELS_UPDATED", metadata: settings,
-      }, select: { id: true } });
-      return settings;
-    });
-  }
-
   async board(tenantId: string, authorization?: string) {
     const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization ?? "");
     const token = match?.[1];
@@ -250,14 +265,18 @@ export class TvDevicesService {
     const snapshot = await this.prisma.$transaction(async (db) => {
       const device = await db.tvDevice.findFirst({
         where: { tenantId, tokenHash: hash("device", token), revokedAt: null },
-        select: { id: true, branchId: true, soundEnabled: true, lastSeenAt: true, branch: { select: { isActive: true } } },
+        select: {
+          id: true, branchId: true, soundEnabled: true, lastSeenAt: true,
+          displaySources: true, displayTypes: true, announceTypes: true,
+          branch: { select: { isActive: true } },
+        },
       });
       if (!device) throw new UnauthorizedException("Televizor ulanishi bekor qilingan.");
       if (!device.branch.isActive) throw new ForbiddenException("Filial vaqtincha faol emas.");
       await this.requireEnabled(db, tenantId);
-      const settings = (await db.tvDisplaySettings.findUnique({ where: { tenantId }, select: settingsSelect })) ?? defaultSettings;
-      const where = tvDisplayOrderFilter(tenantId, device.branchId, settings);
-      const select = { id: true, orderNumber: true, displayOrderNumber: true } satisfies Prisma.OrderSelect;
+      const where = tvDisplayOrderFilter(tenantId, device.branchId, device);
+      const policy = tvAnnouncementPolicy(device);
+      const select = { id: true, orderNumber: true, displayOrderNumber: true, type: true } satisfies Prisma.OrderSelect;
       // CONFIRMED means the restaurant has accepted the order, even when its
       // products don't require an individual kitchen ticket. Exclude pre-acceptance NEW.
       const [preparing, ready] = await Promise.all([
@@ -276,8 +295,13 @@ export class TvDevicesService {
       return {
         device,
         board: {
-          preparing: visibleNumbers(preparing), ready: visibleNumbers(ready), soundEnabled: device.soundEnabled,
-          scopeVersion: hash("scope", JSON.stringify([device.branchId, settings.telegram, settings.web, settings.pos])),
+          preparing: visibleNumbers(preparing),
+          ready: ready.map((order) => ({
+            id: order.id, number: order.displayOrderNumber || order.orderNumber, announce: policy.announces(order.type),
+          })),
+          soundEnabled: policy.legacySoundEnabled,
+          selectiveSound: true,
+          scopeVersion: hash("scope", JSON.stringify([device.branchId, [...device.displaySources].sort(), [...device.displayTypes].sort()])),
         },
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });

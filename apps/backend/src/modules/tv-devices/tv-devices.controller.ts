@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, Post, Req,
+  Body, Controller, Delete, Get, GoneException, Header, Headers, HttpCode, Param, Patch, Post, Req,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { PERMISSIONS } from "../../common/auth/permissions";
@@ -9,7 +9,7 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { requireTrustedTenantId } from "../../common/tenant/require-trusted-tenant";
 import type { AuthenticatedRequest, AuthenticatedUser } from "../../common/types/authenticated-user";
-import { TvDevicePairDto, TvDevicePatchDto, TvPairingClaimDto, TvSettingsPatchDto } from "./tv-devices.dto";
+import { TvDevicePairDto, TvDevicePatchDto, TvPairingClaimDto } from "./tv-devices.dto";
 import { TvDevicesService } from "./tv-devices.service";
 
 @Controller("tv-devices")
@@ -67,8 +67,8 @@ export class TvDevicesController {
   @Roles("SUPER_ADMIN")
   @Permissions(PERMISSIONS.SETTING_MANAGE)
   @Header("Cache-Control", "no-store")
-  setSettings(@CurrentUser() actor: AuthenticatedUser, @Body() dto: TvSettingsPatchDto) {
-    return this.service.changeSettings(actor, dto);
+  setSettings(): never {
+    throw new GoneException("Sozlamalar ko‘chirildi: Qurilmalar → Televizorlar → Sozlash.");
   }
 
   @Patch("admin/:id")

@@ -1,11 +1,37 @@
-import { IsBoolean, IsString, Length, Matches, ValidateIf } from "class-validator";
+import { OrderSource, OrderType } from "@prisma/client";
+import {
+  ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEnum, IsString, Length, Matches, ValidateIf,
+} from "class-validator";
+
+class TvDeviceFiltersDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsEnum(OrderSource, { each: true })
+  displaySources?: OrderSource[];
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsEnum(OrderType, { each: true })
+  displayTypes?: OrderType[];
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsEnum(OrderType, { each: true })
+  announceTypes?: OrderType[];
+}
 
 export class TvPairingClaimDto {
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   pairingToken!: string;
 }
 
-export class TvDevicePairDto {
+export class TvDevicePairDto extends TvDeviceFiltersDto {
   @Matches(/^\d{6}$/)
   code!: string;
 
@@ -22,7 +48,7 @@ export class TvDevicePairDto {
   soundEnabled?: boolean;
 }
 
-export class TvDevicePatchDto {
+export class TvDevicePatchDto extends TvDeviceFiltersDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @Length(1, 96)
@@ -36,18 +62,4 @@ export class TvDevicePatchDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   soundEnabled?: boolean;
-}
-
-export class TvSettingsPatchDto {
-  @ValidateIf((_, value) => value !== undefined)
-  @IsBoolean()
-  telegram?: boolean;
-
-  @ValidateIf((_, value) => value !== undefined)
-  @IsBoolean()
-  web?: boolean;
-
-  @ValidateIf((_, value) => value !== undefined)
-  @IsBoolean()
-  pos?: boolean;
 }

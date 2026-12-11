@@ -18,7 +18,6 @@ import {
 } from "../admin-ui";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
-import { TvChannelSettings } from "./admin-tv-devices";
 import { paymentMethodLabel } from "./people-branch-labels";
 
 /*
@@ -403,8 +402,6 @@ export function AdminSettings() {
         savingKey={savingKey}
         title="Oshxona buyurtmalari"
       />
-
-      <TvChannelSettings />
 
       <SettingsGroup
         description="Xavfsizlik chegaralari va xizmat muddatlari — mijozga ko'rinmaydi, darhol saqlanadi."
