@@ -275,12 +275,19 @@ export function nextOrderStatuses(current: OrderStatus): OrderStatus[] {
 export function AdminOrdersPage() {
   const { user, session } = useAuth();
   const showBranchFilter = canSwitchBranch(user);
+  const canViewArchive = hasPermission(user, "ADMIN_ACCESS");
+  const canArchive = canViewArchive && hasPermission(user, "ORDER_UPDATE");
+  const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean } | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+  const archivedView = canViewArchive && searchParams.get("archive") === "1";
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState(() =>
     queryOrderStatus(searchParams.get("status")),
@@ -368,6 +375,7 @@ export function AdminOrdersPage() {
 
   const filterQuery = useMemo(() => {
     const params = new URLSearchParams();
+    if (archivedView) params.set("archive", "1");
     if (statusGroup) params.set("statusGroup", statusGroup);
     else if (status) params.set("status", status);
     if (type) params.set("type", type);
@@ -380,6 +388,7 @@ export function AdminOrdersPage() {
     return params.toString();
   }, [
     appliedSearch,
+    archivedView,
     branchId,
     from,
     offset,
@@ -409,6 +418,7 @@ export function AdminOrdersPage() {
   } = useApiResource(
     () => {
       const params = new URLSearchParams();
+      if (canViewArchive) params.set("adminArchive", archivedView ? "archived" : "visible");
       if (status) params.set("status", status);
       if (type) params.set("type", type);
       if (paymentStatus) params.set("paymentStatus", paymentStatus);
@@ -446,6 +456,8 @@ export function AdminOrdersPage() {
     },
     [
       appliedSearch,
+      archivedView,
+      canViewArchive,
       branchId,
       from,
       offset,
@@ -494,6 +506,7 @@ export function AdminOrdersPage() {
     [orders, selectedOrderIds],
   );
   const selectableOrders = orders;
+  const selectedCanBeArchived = selectedOrders.every(({ status }) => status === "COMPLETED" || status === "CANCELLED");
   const allSelectableChecked =
     selectableOrders.length > 0 &&
     selectableOrders.every((order) => selectedOrderIds.has(order.id));
@@ -567,7 +580,7 @@ export function AdminOrdersPage() {
       setBulkResult(result);
       setBulkConfirmOpen(false);
       setBulkReason("");
-      setSelectedOrderIds(new Set());
+      setSelectedOrderIds(new Set(result.failed.map(({ id }) => id)));
       await load();
     } catch (caught) {
       setSaveError(
@@ -575,6 +588,46 @@ export function AdminOrdersPage() {
       );
     } finally {
       setBulkBusy(false);
+    }
+  }
+
+  function switchArchiveView() {
+    const params = new URLSearchParams(filterQuery);
+    if (archivedView) params.delete("archive");
+    else params.set("archive", "1");
+    params.delete("offset");
+    setSelectedOrderIds(new Set());
+    setBulkResult(null);
+    setSaveError("");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
+  async function applyArchiveAction() {
+    if (!archiveAction || archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveError("");
+    try {
+      const result = await apiFetch<{ updatedCount: number }>("/orders/bulk/archive", {
+        method: "PATCH",
+        body: JSON.stringify({ orderIds: archiveAction.ids, archived: archiveAction.archived }),
+      });
+      setSelectedOrderIds(new Set());
+      setBulkResult(null);
+      setSaveError("");
+      setArchiveAction(null);
+      showToast(
+        archiveAction.archived
+          ? `${result.updatedCount} ta buyurtma arxivlandi.`
+          : `${result.updatedCount} ta buyurtma ro‘yxatga qaytarildi.`,
+        "success",
+      );
+      if (orders.length === result.updatedCount && offset > 0) setOffset(Math.max(0, offset - pageSize));
+      else await load();
+    } catch (caught) {
+      setArchiveError(caught instanceof Error ? caught.message : "Arxiv amali bajarilmadi.");
+    } finally {
+      setArchiveBusy(false);
     }
   }
 
@@ -898,6 +951,11 @@ export function AdminOrdersPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-mz-border px-2 sm:px-4">
+          {canViewArchive ? (
+            <Button size="sm" variant="ghost" onClick={switchArchiveView} disabled={archiveBusy || bulkBusy}>
+              {archivedView ? "Asosiy ro‘yxat" : "Arxiv"}
+            </Button>
+          ) : null}
           <Checkbox
             checked={allSelectableChecked}
             disabled={!selectableOrders.length || isLoading}
@@ -913,6 +971,13 @@ export function AdminOrdersPage() {
             </span>
           ) : null}
         </div>
+        {bulkResult?.failed.length ? (
+          <ul role="alert" className="grid gap-1 px-4 pb-2 text-[13px] text-mz-danger">
+            {[...new Set(bulkResult.failed.map(({ message }) => message))].map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        ) : null}
 
         {/*
          * OMMAVIY AMAL PANELI faqat tanlov bo'lganda ko'rinadi.
@@ -927,6 +992,19 @@ export function AdminOrdersPage() {
               {selectedOrders.length} ta buyurtma tanlandi
             </p>
             <div className="flex flex-wrap items-end gap-2">
+              {canArchive ? (
+                <Button
+                  disabled={isLoading || archiveBusy || bulkBusy || (!archivedView && !selectedCanBeArchived)}
+                  onClick={() => {
+                    setArchiveError("");
+                    setArchiveAction({ ids: selectedOrders.map(({ id }) => id), archived: !archivedView });
+                  }}
+                  variant="secondary"
+                >
+                  {archivedView ? "Arxivdan qaytarish" : "Tanlanganlarni arxivlash"}
+                </Button>
+              ) : null}
+              {!archivedView ? <>
               <div className="w-52">
                 <Select
                   aria-label="Tanlangan buyurtmalar uchun ommaviy amal"
@@ -952,8 +1030,14 @@ export function AdminOrdersPage() {
               >
                 Tanlanganlarga qo&apos;llash
               </Button>
+              </> : null}
             </div>
-            {!bulkStatusOptions.length ? (
+            {!archivedView && canArchive && !selectedCanBeArchived ? (
+              <p className="w-full text-[13px] text-mz-text-muted">
+                Faqat yakunlangan yoki bekor qilingan buyurtmalar arxivlanadi.
+              </p>
+            ) : null}
+            {!archivedView && !bulkStatusOptions.length ? (
               <p className="w-full text-[13px] text-mz-text-muted">
                 Tanlangan buyurtmalar turli holatlarda — ularning hammasiga
                 birdek qo&apos;llanadigan amal yo&apos;q. Tanlovni toraytiring.
@@ -1039,6 +1123,28 @@ export function AdminOrdersPage() {
           pageSize={pageSize}
         />
       </Card>
+
+      <Modal
+        description={
+          archiveAction?.archived
+            ? `${archiveAction.ids.length} ta buyurtma asosiy ro‘yxatdan olinadi. Chek, to‘lov va buyurtma tarixi saqlanadi.`
+            : `${archiveAction?.ids.length ?? 0} ta buyurtma asosiy ro‘yxatga qaytariladi.`
+        }
+        dismissOnBackdrop={false}
+        footer={
+          <>
+            <Button disabled={archiveBusy} onClick={() => setArchiveAction(null)} variant="ghost">Bekor qilish</Button>
+            <Button isLoading={archiveBusy} onClick={() => void applyArchiveAction()}>
+              {archiveAction?.archived ? "Arxivlash" : "Qaytarish"}
+            </Button>
+          </>
+        }
+        isOpen={archiveAction !== null}
+        onClose={() => { if (!archiveBusy) setArchiveAction(null); }}
+        title={archiveAction?.archived ? "Buyurtmalarni arxivlash" : "Arxivdan qaytarish"}
+      >
+        {archiveError ? <p role="alert" className="text-sm text-mz-danger">{archiveError}</p> : null}
+      </Modal>
 
       <Modal
         description={`Bu amal tanlangan buyurtmalarni "${orderStatusLabels[bulkStatus]}" holatiga o'tkazadi. Davom etish uchun ikkinchi marta tasdiqlang.`}
@@ -1298,7 +1404,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
           ? "cancel"
           : null;
 
-    if (action && actionVersion === undefined) {
+    if (actionVersion === undefined) {
       showToast("Buyurtma versiyasi topilmadi. Qayta yuklang.", "danger");
       await load();
       return;
@@ -1310,10 +1416,11 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
       const fingerprint = JSON.stringify({
         orderId,
         action,
+        status: pendingStatus,
         actionVersion,
         reason,
       });
-      if (action && pendingActionKey.current?.fingerprint !== fingerprint) {
+      if (pendingActionKey.current?.fingerprint !== fingerprint) {
         pendingActionKey.current = { fingerprint, key: crypto.randomUUID() };
       }
 
@@ -1335,12 +1442,11 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
             }
           : {
               method: "PATCH",
+              headers: { "Idempotency-Key": pendingActionKey.current!.key },
               body: JSON.stringify({
                 status: pendingStatus,
                 force: true,
-                ...(actionVersion !== undefined
-                  ? { expectedVersion: actionVersion }
-                  : {}),
+                expectedVersion: actionVersion,
                 ...(reason ? { reason } : {}),
               }),
             },

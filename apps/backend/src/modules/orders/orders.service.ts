@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -25,7 +26,8 @@ import {
   resolveBranchScope,
   resolveRequiredBranchScope,
 } from "../../common/auth/access-scope";
-import { hasPermission } from "../../common/auth/authorization";
+import { assertPermission, hasPermission } from "../../common/auth/authorization";
+import type { OrderArchiveDto } from "./dto/order-archive.dto";
 import type { TenantFeatureCode } from "../../common/tenant/tenant-feature-catalog";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import {
@@ -157,6 +159,8 @@ async function assertTenantFeatureEnabled(
     throw new ForbiddenException("Bu restoran uchun tanlangan buyurtma turi o‘chirilgan.");
   }
 }
+
+const adminArchiveStatuses: OrderStatus[] = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
 
 @Injectable()
 export class OrdersService {
@@ -1003,10 +1007,17 @@ export class OrdersService {
     if (query.branchId) {
       await assertBranchBelongsToActor(this.prisma, user, query.branchId);
     }
+    if (query.adminArchive) assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
     const where: Prisma.OrderWhereInput = {
       ...buildOrderListWhere(query, branchId),
       branch: { tenantId },
     };
+    if (query.adminArchive) {
+      const archiveFilter: Prisma.OrderWhereInput = query.adminArchive === "archived"
+        ? { adminArchivedAt: { not: null }, status: { in: adminArchiveStatuses } }
+        : { OR: [{ adminArchivedAt: null }, { status: { notIn: adminArchiveStatuses } }] };
+      where.AND = [archiveFilter, ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [])];
+    }
 
     return this.prisma.order.findMany({
       where,
@@ -1014,6 +1025,54 @@ export class OrdersService {
       skip: query.offset,
       take: query.limit,
       include: orderInclude(),
+    });
+  }
+
+  async setOrdersArchived(dto: OrderArchiveDto, user: AuthenticatedUser) {
+    assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
+    assertPermission(user, PERMISSIONS.ORDER_VIEW);
+    assertPermission(user, PERMISSIONS.ORDER_UPDATE);
+    const ids = [...new Set(dto.orderIds)];
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
+    const branchId = resolveBranchScope(user);
+    const scoped: Prisma.OrderWhereInput = {
+      id: { in: ids }, tenantId, branch: { tenantId },
+      ...(branchId ? { branchId } : {}),
+    };
+
+    return this.prisma.$transaction(async (tx) => {
+      const orders = await tx.order.findMany({
+        where: scoped,
+        select: { id: true, status: true, adminArchivedAt: true },
+      });
+      if (orders.length !== ids.length) {
+        throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
+      }
+      if (dto.archived && orders.some(({ status }) => !adminArchiveStatuses.includes(status))) {
+        throw new ConflictException("Faqat yakunlangan yoki bekor qilingan buyurtmalarni arxivlash mumkin.");
+      }
+      const changedIds = orders
+        .filter(({ adminArchivedAt }) => Boolean(adminArchivedAt) !== dto.archived)
+        .map(({ id }) => id);
+      if (!changedIds.length) return { updatedCount: 0 };
+
+      const result = await tx.order.updateMany({
+        where: {
+          ...scoped,
+          id: { in: changedIds },
+          ...(dto.archived
+            ? { status: { in: adminArchiveStatuses }, adminArchivedAt: null }
+            : { adminArchivedAt: { not: null } }),
+        },
+        data: {
+          adminArchivedAt: dto.archived ? new Date() : null,
+          adminArchivedByUserId: dto.archived ? user.id : null,
+        },
+      });
+      if (result.count !== changedIds.length) {
+        throw new ConflictException("Buyurtma o‘zgargan. Ro‘yxatni yangilab, qayta urinib ko‘ring.");
+      }
+      return { updatedCount: result.count };
     });
   }
 
@@ -1653,9 +1712,19 @@ export class OrdersService {
     context?: OrderMutationContext,
   ) {
     const force = dto.force === true;
-    const employeeId = force
+    // Admin order actions may be performed by a scoped administrator without
+    // a branch employee record. This is actor authorization, not Force:
+    // explicit accept/cancel still follow their regular lifecycle rules.
+    const scopedAdmin =
+      hasPermission(user, PERMISSIONS.ADMIN_ACCESS) &&
+      (force ||
+        context?.eventType === ORDER_EVENTS.ACCEPTED ||
+        context?.eventType === ORDER_EVENTS.CANCELLED);
+    const actorEmployeeId = scopedAdmin
       ? (user.employeeId ?? null)
-      : requireEmployee(user);
+      : force
+        ? (user.employeeId ?? null)
+        : requireEmployee(user);
     const nextStatus = toStoredStatus(dto.status);
     const mutationContext = {
       ...context,
@@ -1670,7 +1739,7 @@ export class OrdersService {
       mutationContext,
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "orders" WHERE id = ${orderId} FOR UPDATE`;
-        const order = force
+        const order = force || scopedAdmin
           ? await this.findOrderByIdForActor(orderId, user, tx)
           : await tx.order.findUnique({ where: { id: orderId } });
 
@@ -1688,16 +1757,27 @@ export class OrdersService {
           nextStatus !== OrderStatus.CONFIRMED;
         if (
           force &&
-          (!employeeId || skipsLifecycleRules || skipsKitchenConfirmation) &&
-          !hasPermission(user, PERMISSIONS.ADMIN_ACCESS)
+          !scopedAdmin &&
+          (!actorEmployeeId || skipsLifecycleRules || skipsKitchenConfirmation)
         ) {
           throw new ForbiddenException(
             "Buyurtma holati qoidalarini chetlab o'tish uchun admin ruxsati kerak",
           );
         }
 
-        if (!force) {
-          await assertEmployeeInBranch(tx, employeeId!, order.branchId);
+        let employeeId = actorEmployeeId;
+        if (scopedAdmin) {
+          // Attribute a cross-branch action to the authenticated user, not an
+          // employee record belonging to a different location.
+          if (employeeId) {
+            const employee = await tx.employee.findFirst({
+              where: { id: employeeId, branchId: order.branchId, status: "ACTIVE" },
+              select: { id: true },
+            });
+            employeeId = employee?.id ?? null;
+          }
+        } else {
+          await assertEmployeeInBranch(tx, requireEmployee(user), order.branchId);
         }
 
         if (
@@ -1866,6 +1946,11 @@ export class OrdersService {
           version: { increment: 1 },
         };
 
+        if (order.adminArchivedAt && !adminArchiveStatuses.includes(nextStatus)) {
+          data.adminArchivedAt = null;
+          data.adminArchivedByUserId = null;
+        }
+
         if (nextStatus === OrderStatus.SERVED) {
           if (employeeId) data.servedBy = { connect: { id: employeeId } };
         }
@@ -1999,6 +2084,7 @@ export class OrdersService {
             orderId,
             {
               status: dto.status,
+              ...(dto.force === true ? { force: true } : {}),
               reason: dto.reason ?? `Bulk action requested: ${dto.status}`,
             },
             user,
@@ -2009,7 +2095,9 @@ export class OrdersService {
         failed.push({
           id: orderId,
           message:
-            caught instanceof Error ? caught.message : "Amal bajarilmadi",
+            caught instanceof HttpException && caught.getStatus() < 500
+              ? caught.message
+              : "Amal bajarilmadi",
         });
       }
     }

@@ -1296,6 +1296,8 @@ model Order {
   acceptedAt             DateTime?
   closedAt               DateTime?
   cancelledAt            DateTime?
+  adminArchivedAt        DateTime?
+  adminArchivedByUserId  String?
   version                Int           @default(1)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt

@@ -124,7 +124,7 @@ const onlineOnlyMutationPatterns = [
   /^\/api\/v1\/shifts\/handover-variances\/[^/]+\/review$/,
   /^\/api\/v1\/orders$/,
   /^\/api\/v1\/orders\/bulk$/,
-  /^\/api\/v1\/orders\/bulk\/status$/,
+  /^\/api\/v1\/orders\/bulk\/(?:status|archive)$/,
   /^\/api\/v1\/orders\/[^/]+\/actions\/(?:cancel|[^/]+)$/,
   /^\/api\/v1\/orders\/[^/]+\/items\/[^/]+(?:\/actions\/cancel)?$/,
   /^\/api\/v1\/courier\/orders\/[^/]+\/assign$/,

@@ -81,3 +81,7 @@ test("TV credentials and administration never enter the offline queue", () => {
     assert.equal(classifyOfflineMutation(method, `/api/v1/tv-devices/${path}`), "online-only");
   }
 });
+
+test("archiving and restoring orders are never queued offline", () => {
+  assert.equal(classifyOfflineMutation("PATCH", "/api/v1/orders/bulk/archive"), "online-only");
+});

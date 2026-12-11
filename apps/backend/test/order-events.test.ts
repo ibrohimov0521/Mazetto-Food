@@ -345,3 +345,14 @@ test("order detail uses action endpoints, timeline and a stable mutation version
   assert.match(source, /pendingActionKey\.current = \{ fingerprint, key: crypto\.randomUUID\(\) \}/);
   assert.match(source, /expectedVersion: actionVersion/);
 });
+
+
+test("admin status PATCH clients provide stable idempotency keys", () => {
+  const admin = readFileSync(join(root, "apps/pos-web/components/admin/admin-orders.tsx"), "utf8");
+  const online = readFileSync(join(root, "apps/pos-web/components/admin/admin-online-orders.tsx"), "utf8");
+  assert.match(admin, /JSON\.stringify\(\{\s*orderId,\s*action,\s*status: pendingStatus,\s*actionVersion,\s*reason,/);
+  assert.match(admin, /if \(pendingActionKey\.current\?\.fingerprint !== fingerprint\)/);
+  assert.match(admin, /method: "PATCH",\s+headers: \{ "Idempotency-Key": pendingActionKey\.current!\.key \}/);
+  assert.match(online, /JSON\.stringify\(\{ orderId, dto \}\)/);
+  assert.match(online, /method: "PATCH",\s+headers: \{ "Idempotency-Key": pendingStatusKey\.current\.key \}/);
+});

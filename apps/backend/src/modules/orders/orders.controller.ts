@@ -19,6 +19,7 @@ import {
   AcceptOrderActionDto,
   CancelOrderActionDto,
 } from "./dto/order-action.dto";
+import { OrderArchiveDto } from "./dto/order-archive.dto";
 import { ListOrdersDto } from "./dto/list-orders.dto";
 import {
   AddOrderItemDto,
@@ -66,6 +67,15 @@ export class OrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.ordersService.permanentlyDeleteOrders(dto.ids, user);
+  }
+
+  @Patch("bulk/archive")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.ORDER_VIEW, PERMISSIONS.ORDER_UPDATE)
+  setOrdersArchived(
+    @Body() dto: OrderArchiveDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.ordersService.setOrdersArchived(dto, user);
   }
 
   @Patch("bulk/status")
