@@ -201,6 +201,9 @@ async function main() {
       prisma,
       inventory,
       observedKitchen as never,
+      undefined,
+      undefined,
+      settings,
     );
     const sourceShift = await shifts.openShift({ openingBalance: 0 }, worker);
     const targetShift = await shifts.openShift({ openingBalance: 0 }, receiver);
