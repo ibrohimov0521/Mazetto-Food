@@ -12,7 +12,12 @@ import {
 } from "../admin-ui";
 
 const endpoint = "/tv-devices/admin";
-const settingsEndpoint = `${endpoint}/settings`;
+const sourceLabels = { POS: "Kassa", WEB: "Web sayt", TELEGRAM: "Telegram" } as const;
+const typeLabels = { DINE_IN: "Zal", TAKEAWAY: "Olib ketish", DELIVERY: "Yetkazib berish" } as const;
+type Source = keyof typeof sourceLabels;
+type OrderType = keyof typeof typeLabels;
+const sources = Object.keys(sourceLabels) as Source[];
+const orderTypes = Object.keys(typeLabels) as OrderType[];
 
 type TvDevice = {
   id: string;
@@ -20,13 +25,22 @@ type TvDevice = {
   branchId: string;
   branchName: string;
   soundEnabled: boolean;
+  displaySources: Source[];
+  displayTypes: OrderType[];
+  announceTypes: OrderType[];
   lastSeenAt: string | null;
 };
 
 type Branch = { id: string; name: string; code: string; isActive?: boolean };
 
-type TvDraft = { name: string; branchId: string; code: string; soundEnabled: boolean };
-const emptyDraft: TvDraft = { name: "", branchId: "", code: "", soundEnabled: true };
+type TvDraft = Pick<TvDevice, "name" | "branchId" | "soundEnabled" | "displaySources" | "displayTypes" | "announceTypes"> & { code: string };
+const emptyDraft: TvDraft = {
+  name: "", branchId: "", code: "", soundEnabled: true,
+  displaySources: ["WEB", "POS"], displayTypes: ["DINE_IN", "TAKEAWAY"], announceTypes: ["DINE_IN", "TAKEAWAY"],
+};
+function toggleValue<T>(items: T[], item: T, enabled: boolean): T[] {
+  return enabled ? [...new Set([...items, item])] : items.filter((current) => current !== item);
+}
 
 type TvDialog = { kind: "add" } | { kind: "edit" | "revoke"; device: TvDevice };
 
@@ -76,7 +90,12 @@ export function AdminTvDevices() {
     setError("");
     setDraft(next.kind === "add"
       ? emptyDraft
-      : { ...emptyDraft, name: next.device.name, branchId: next.device.branchId, soundEnabled: next.device.soundEnabled });
+      : {
+          ...emptyDraft, name: next.device.name, branchId: next.device.branchId, soundEnabled: next.device.soundEnabled,
+          displaySources: next.device.displaySources ?? emptyDraft.displaySources,
+          displayTypes: next.device.displayTypes ?? emptyDraft.displayTypes,
+          announceTypes: next.device.announceTypes ?? emptyDraft.announceTypes,
+        });
     setDialog(next);
   }
 
@@ -95,7 +114,10 @@ export function AdminTvDevices() {
       } else {
         await apiFetch(path, {
           method: dialog.kind === "add" ? "POST" : "PATCH",
-          body: JSON.stringify(dialog.kind === "add" ? { ...fields, code: draft.code } : fields),
+          body: JSON.stringify(dialog.kind === "add" ? { ...fields, code: draft.code } : {
+            ...fields, displaySources: draft.displaySources, displayTypes: draft.displayTypes,
+            announceTypes: draft.announceTypes,
+          }),
         });
       }
       showToast(
@@ -157,8 +179,9 @@ export function AdminTvDevices() {
       </CardBody>
 
       <Modal
-        title={dialog?.kind === "revoke" ? "Televizorni uzish" : dialog?.kind === "edit" ? "Televizor sozlamalari" : "Televizor qo‘shish"}
+        title={dialog?.kind === "revoke" ? "Televizorni uzish" : dialog?.kind === "edit" ? `${dialog.device.name}: sozlamalar` : "Televizor qo‘shish"}
         isOpen={dialog !== null}
+        dismissOnBackdrop={dialog?.kind === "revoke"}
         onClose={() => { if (!saving) setDialog(null); }}
         footer={<>
           <Button onClick={() => setDialog(null)} variant="ghost" disabled={saving}>Bekor qilish</Button>
@@ -205,6 +228,48 @@ export function AdminTvDevices() {
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })} />}
             </FormField>
             <Toggle checked={draft.soundEnabled} disabled={saving} label="Buyurtma tayyor bo‘lganda ovoz" onChange={(soundEnabled) => setDraft({ ...draft, soundEnabled })} />
+            {dialog?.kind === "edit" ? (
+              <div className="grid gap-3">
+                <fieldset disabled={saving} className="rounded-md border border-mz-border px-3 py-2">
+                  <legend className="px-1 text-sm font-semibold">Buyurtma manbalari</legend>
+                  <div className="flex flex-wrap gap-x-4">
+                    {sources.map((source) => (
+                      <TvOption key={source} label={sourceLabels[source]} checked={draft.displaySources.includes(source)}
+                        onChange={(checked) => setDraft((previous) => ({ ...previous, displaySources: toggleValue(previous.displaySources, source, checked) }))} />
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset disabled={saving} className="rounded-md border border-mz-border px-3 py-2">
+                  <legend className="px-1 text-sm font-semibold">Ekranda ko‘rsatish</legend>
+                  <div className="flex flex-wrap gap-x-4">
+                    {orderTypes.map((type) => (
+                      <TvOption key={type} label={typeLabels[type]} checked={draft.displayTypes.includes(type)}
+                        onChange={(checked) => setDraft((previous) => ({
+                          ...previous, displayTypes: toggleValue(previous.displayTypes, type, checked),
+                          announceTypes: checked ? previous.announceTypes : toggleValue(previous.announceTypes, type, false),
+                        }))} />
+                    ))}
+                  </div>
+                  {!draft.displaySources.length || !draft.displayTypes.length ? (
+                    <p className="text-xs text-mz-text-muted">Bu tanlovda ekranda buyurtma ko‘rinmaydi.</p>
+                  ) : null}
+                </fieldset>
+                <fieldset disabled={saving || !draft.soundEnabled} className="rounded-md border border-mz-border px-3 py-2">
+                  <legend className="px-1 text-sm font-semibold">Ovozda aytish</legend>
+                  <div className="flex flex-wrap gap-x-4">
+                    {orderTypes.map((type) => (
+                      <TvOption key={type} label={typeLabels[type]} disabled={!draft.displayTypes.includes(type)}
+                        checked={draft.displayTypes.includes(type) && draft.announceTypes.includes(type)}
+                        onChange={(checked) => setDraft((previous) => ({ ...previous, announceTypes: toggleValue(previous.announceTypes, type, checked) }))} />
+                    ))}
+                  </div>
+                  <p className="text-xs text-mz-text-muted">Faqat ekranda ko‘rinadigan va ovoz uchun tanlangan buyurtmalar aytiladi.</p>
+                  {draft.soundEnabled && draft.displayTypes.some((type) => !draft.announceTypes.includes(type)) ? (
+                    <p className="text-xs text-mz-text-muted">Tanlab ovoz berish uchun yangilangan Mazetto TV ilovasi kerak.</p>
+                  ) : null}
+                </fieldset>
+              </div>
+            ) : null}
           </form>
         )}
         {error ? <p role="alert" className="mt-3 text-sm text-mz-danger">{error}</p> : null}
@@ -214,48 +279,17 @@ export function AdminTvDevices() {
   );
 }
 
-type ChannelSettings = { telegram: boolean; web: boolean; pos: boolean };
-const channelLabels = { telegram: "Telegram buyurtmalari", web: "Web sayt buyurtmalari", pos: "Kassa buyurtmalari" } as const;
-
-export function TvChannelSettings() {
-  const resource = useApiResource(
-    () => apiFetch<ChannelSettings>(settingsEndpoint, { cache: "no-store" }),
-    [],
-    "Mazetto TV sozlamalarini yuklab bo‘lmadi.",
-  );
-  const [saving, setSaving] = useState(false);
-  const [localSettings, setLocalSettings] = useState<ChannelSettings | null>(null);
-  const { showToast } = useToast();
-  const values = localSettings ?? resource.data;
-
-  async function change(key: keyof ChannelSettings, value: boolean): Promise<void> {
-    if (saving) return;
-    setSaving(true);
-    try {
-      // Only send the changed source; do not overwrite somebody else's other toggles.
-      setLocalSettings(await apiFetch<ChannelSettings>(settingsEndpoint, {
-        method: "PATCH",
-        body: JSON.stringify({ [key]: value }),
-      }));
-      showToast("Mazetto TV sozlamasi saqlandi.", "success");
-    } catch (caught) {
-      if (!(caught instanceof SessionExpiredError)) showToast(localizedError(caught, "Sozlama saqlanmadi."), "danger");
-    } finally {
-      setSaving(false);
-    }
-  }
-
+function TvOption({ label, checked, disabled, onChange }: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
   return (
-    <Card>
-      <CardHeader title="Mazetto TV buyurtma manbalari"
-        description="Bu tanlov faqat filial televizorlaridagi navbatga ta’sir qiladi. Kassa va oshxona ish panellari o‘zgarmaydi." />
-      <CardBody className="flex flex-wrap gap-4">
-        {resource.error ? <ErrorState message={resource.error} onRetry={resource.reload} /> : null}
-        {!values && resource.isLoading ? <Skeleton className="h-10 w-full" /> : null}
-        {values ? (Object.keys(channelLabels) as (keyof ChannelSettings)[]).map((key) => (
-          <Toggle key={key} checked={values[key]} disabled={saving} label={channelLabels[key]} onChange={(value) => void change(key, value)} />
-        )) : null}
-      </CardBody>
-    </Card>
+    <label className="flex min-h-10 items-center gap-2 text-sm has-[:disabled]:opacity-50">
+      <input className="size-4 accent-current" type="checkbox" checked={checked}
+        disabled={disabled} onChange={(event) => onChange(event.currentTarget.checked)} />
+      {label}
+    </label>
   );
 }

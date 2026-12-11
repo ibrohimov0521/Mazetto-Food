@@ -2162,6 +2162,9 @@ model TvDevice {
   name         String
   tokenHash    String   @unique
   soundEnabled Boolean  @default(true)
+  displaySources OrderSource[] @default([WEB, POS])
+  displayTypes   OrderType[]   @default([DINE_IN, TAKEAWAY])
+  announceTypes  OrderType[]   @default([DINE_IN, TAKEAWAY])
   lastSeenAt   DateTime?
   revokedAt    DateTime?
   createdAt    DateTime @default(now())

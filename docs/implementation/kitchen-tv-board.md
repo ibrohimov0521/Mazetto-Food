@@ -1,9 +1,13 @@
-# Oshxona TV (0.2.0 sinovi)
+# Mazetto TV qurilma sozlamalari
 
-- Platformadagi tenant uchun Oshxona paneli va Televizor rejimi yoqilgan bo'lishi kerak.
-- Admin → Jamoa → Xodimlar: mavjud TV loginiga tegishli filial va faqat **Oshxona TV** rolini belgilang. Migratsiya rolni qo'shadi, hech bir mavjud hisobni avtomatik o'zgartirmaydi.
-- TV brauzerida o'sha login orqali kirish bevosita /kitchen/tv ga o'tadi. Yagona tarkib: Navbatda va Tayyor ustunlari, buyurtma raqamlari. Panel, tugma, tovush, bildirishnoma va o'zgartirish amallari yo'q.
-- Admin → Tizim → Sozlamalar → Oshxona TV: zal, Telegramdan tashqari olib ketish, Telegram orqali olib ketish mustaqil. Standart: zal va olib ketish yoqilgan, Telegram o'chiq. Yetkazib berish buyurtmalari hech qachon ko'rinmaydi.
-- Faol oshxona chiptasi bor buyurtmalar ko'rsatiladi. Bekor qilingan va topshirilgan buyurtmalar ro'yxatdan chiqadi. Oyna taxminan har to'rt soniyada serverdan yangilanadi; ro'yxat uzun bo'lsa, raqamlar sahifalari avtomatik aylanadi. Aloqa uzilsa, eski raqamlar 30 soniya atrofida yashiriladi.
-- API faqat filial TV roliga buyurtma raqamlarini qaytaradi. Mijoz rekvizitlari, narxlar yoki buyurtma tarkibi javobga kirmaydi.
-- PostgreSQL sinovi: yangi migratsiyalarni alohida lokal `kitchen_tv_qa` bazaga qo'llab, backend ichida `tsx scripts/validate-kitchen-tv-db.ts` ni ishga tushiring. Brauzer sinovi: `apps/pos-web/test/kitchen-tv-board.qa.mjs`.
+1. Android TV yoki Google TV qurilmada Mazetto TV ilovasidan olti xonali ulash kodini oling.
+2. Admin panelda **Qurilmalar → Televizorlar** bo‘limidan **Televizor qo‘shish**ni bosib, filialni tanlang va kodni kiriting.
+3. Kerakli televizorda **Sozlash**ni oching. Buyurtma manbalari (Kassa, Web sayt, Telegram), ekranda ko‘rinadigan turlar (Zal, Olib ketish, Yetkazib berish) va tayyor bo‘lganda ovozda aytiladigan turlar shu televizor uchun alohida saqlanadi.
+
+Ovoz faqat ekranda ko‘rinadigan va ovoz uchun belgilangan tayyor buyurtmalarga beriladi. Yangilangan TV ilovasi tanlab aytishni biladi. Eski APK turlarni farqlay olmaydi: aralash tanlovda noto‘g‘ri e’lon chiqmasligi uchun unda ovoz o‘chadi, ekran ishlashda davom etadi. Ovoz sozlamasini o‘zgartirish avvaldan tayyor buyurtmalarni qayta ayttirmaydi.
+
+Ko‘chirishda avvalgi manba tanlovi mavjud televizorlarga bir marta nusxalanadi. Ilgari ekranda bo‘lmagan Yetkazib berish turi o‘z-o‘zidan yoqilmaydi. Filial va ovozni umumiy yoqish/o‘chirish holati o‘zgarmaydi. Eski brauzer TV logini va Tizim sozlamalari orqali umumiy tahrirlash ishlatilmaydi.
+
+TV javobida faqat navbat va tayyor buyurtma raqamlari hamda ovoz ruxsati bor; mijozning kontakti, manzili va buyurtma tarkibi yuborilmaydi.
+
+Sinov: alohida PostgreSQL bazasi va lokal backend bilan `apps/backend/scripts/validate-tv-device-api-db.ts`; lokal Chromium bilan `apps/pos-web/test/admin-tv-devices.qa.mjs`. TV APK yangilanishi ilgari tarqatilgan ilova bilan bir xil sertifikat orqali imzolanishi kerak.

@@ -144,29 +144,59 @@ async function main() {
     const telegram = await addOrder("TG104", "TELEGRAM", "READY");
     await addOrder("105", "POS", "CANCELLED");
     await addOrder("106", "POS", "NEW");
-    await addOrder("107", "WEB", "READY", branch.id, "DELIVERY");
+    const delivery = await addOrder("107", "WEB", "READY", branch.id, "DELIVERY");
     const secondBranch = await addOrder("108", "POS", "READY", branchB.id);
     await addOrder("109", "POS", "READY", unrelated.id);
-    type Board = { preparing: Array<{ id: string; number: string }>; ready: Array<{ id: string; number: string }>; soundEnabled: boolean; scopeVersion: string };
+    type Board = { preparing: Array<{ id: string; number: string }>; ready: Array<{ id: string; number: string; announce: boolean }>; soundEnabled: boolean; selectiveSound: boolean; scopeVersion: string };
     const board = () => request<Board>("/tv-devices/board", 200, { token });
     const first = await board();
     assert.deepEqual(first.preparing, [{ id: confirmed.id, number: "102" }]);
-    assert.deepEqual(first.ready, [{ id: web.id, number: "WEB103" }]);
+    assert.deepEqual(first.ready, [{ id: web.id, number: "WEB103", announce: true }]);
     assert.equal(first.soundEnabled, true);
+    assert.equal(first.selectiveSound, true);
     assert.ok(!JSON.stringify(first).includes("synthetic-private"));
 
-    const selection = await request("/tv-devices/admin/settings", 200, { method: "PATCH", token: admin, body: { telegram: true, web: false } });
-    assert.deepEqual(selection, { telegram: true, web: false, pos: true });
+    const extraPairing = await start();
+    const extra = await request<{ id: string }>("/tv-devices/admin", 201, {
+      method: "POST", token: admin, body: { code: extraPairing.code, name: "Ikkinchi TV", branchId: branch.id },
+    });
+    const secondary = await request<{ deviceToken: string }>("/tv-devices/pairing/claim", 200, {
+      method: "POST", body: { pairingToken: extraPairing.pairingToken },
+    });
+    const otherBoard = () => request<Board>("/tv-devices/board", 200, { token: secondary.deviceToken });
+    await request("/tv-devices/admin/settings", 410, { method: "PATCH", token: admin, body: { telegram: true, web: false } });
+    await request("/tv-devices/admin/" + display.id, 400, {
+      method: "PATCH", token: admin, body: { announceTypes: ["DELIVERY", "DELIVERY"] },
+    });
+    await request("/tv-devices/admin/" + display.id, 400, {
+      method: "PATCH", token: admin, body: { displayTypes: ["INVALID"] },
+    });
+    await request("/tv-devices/admin/" + display.id, 200, {
+      method: "PATCH", token: admin, body: {
+        displaySources: ["TELEGRAM", "WEB", "POS"], displayTypes: ["DINE_IN", "TAKEAWAY", "DELIVERY"],
+        announceTypes: ["TAKEAWAY"],
+      },
+    });
     const filtered = await board();
-    assert.deepEqual(filtered.ready, [{ id: telegram.id, number: "TG104" }]);
+    assert.deepEqual(filtered.ready.map(({ id, announce }) => [id, announce]).sort(),
+      [[telegram.id, true], [web.id, true], [delivery.id, false]].sort());
+    assert.equal(filtered.soundEnabled, false);
     assert.notEqual(first.scopeVersion, filtered.scopeVersion);
+    assert.deepEqual((await otherBoard()).ready, first.ready);
+    await request("/tv-devices/admin/" + display.id, 200, {
+      method: "PATCH", token: admin, body: { announceTypes: ["DELIVERY"] },
+    });
+    const deliveryVoice = await board();
+    assert.equal(deliveryVoice.scopeVersion, filtered.scopeVersion, "a sound edit must not replay older ready orders");
+    assert.deepEqual(deliveryVoice.ready.filter((entry) => entry.announce).map(({ id }) => id), [delivery.id]);
+    assert.deepEqual((await otherBoard()).ready, first.ready);
     await db.order.update({ where: { id: confirmed.id }, data: { status: "READY" } });
     assert.equal((await board()).ready.some((entry) => entry.id === confirmed.id), true);
     await db.order.update({ where: { id: confirmed.id }, data: { status: "COMPLETED" } });
     assert.equal((await board()).ready.some((entry) => entry.id === confirmed.id), false);
     await request("/tv-devices/admin/" + display.id, 200, { method: "PATCH", token: admin, body: { soundEnabled: false, branchId: branchB.id } });
     const moved = await board();
-    assert.deepEqual(moved.ready, [{ id: secondBranch.id, number: "108" }]);
+    assert.deepEqual(moved.ready, [{ id: secondBranch.id, number: "108", announce: false }]);
     assert.equal(moved.soundEnabled, false);
 
     const entitlementKey = { tenantId: tenant.id, code: "TV_DEVICE_DISPLAY" };
@@ -182,11 +212,12 @@ async function main() {
     await request("/tv-devices/pairing/claim", 410, { method: "POST", body: { pairingToken: expired.pairingToken } });
     await request("/tv-devices/admin", 400, { method: "POST", token: admin, body: { ...input, code: expired.code } });
     await request("/tv-devices/admin/" + display.id, 200, { method: "DELETE", token: admin });
+    await request("/tv-devices/admin/" + extra.id, 200, { method: "DELETE", token: admin });
     await request("/tv-devices/board", 401, { token });
     await request("/tv-devices/pairing/claim", 410, { method: "POST", body: { pairingToken: pairing.pairingToken } });
     assert.deepEqual(await request("/tv-devices/admin", 200, { token: admin }), { devices: [] });
     const audit = await db.auditLog.findMany({ where: { tenantId: tenant.id, entityId: display.id }, select: { userId: true, action: true, metadata: true } });
-    assert.equal(audit.length, 3);
+    assert.equal(audit.length, 5);
     assert.ok(audit.every((entry) => entry.userId === user.id));
     assert.ok(!JSON.stringify(audit).includes(pairing.code) && !JSON.stringify(audit).includes(token));
     console.log("PASS: production HTTP routes + real DB, one-code concurrent bind, branch/channel filtering, accepted without ticket, ready transition, isolated token, expiry and revoke");
