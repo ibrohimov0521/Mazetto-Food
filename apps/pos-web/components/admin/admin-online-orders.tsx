@@ -2,7 +2,7 @@
 
 import { SearchInput } from "../ui/search-input";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { useStaffRealtime } from "../../lib/use-staff-realtime";
@@ -126,6 +126,7 @@ export function AdminOnlineOrdersPage() {
   const [appliedQuery, setAppliedQuery] = useState("");
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const pendingStatusKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -257,20 +258,27 @@ export function AdminOnlineOrdersPage() {
       setIsSaving(true);
 
       try {
+        const dto = {
+          status: pending.status,
+          ...(pending.order.order?.version !== undefined
+            ? { expectedVersion: pending.order.order.version }
+            : {}),
+          reason:
+            trimmed ||
+            (pending.status === "CANCELLED"
+              ? "Buyurtma bekor qilindi"
+              : `Online buyurtma: ${orderStatusLabels[pending.status]} (admin)`),
+        };
+        const fingerprint = JSON.stringify({ orderId, dto });
+        if (pendingStatusKey.current?.fingerprint !== fingerprint) {
+          pendingStatusKey.current = { fingerprint, key: crypto.randomUUID() };
+        }
         await apiFetch(`/orders/${orderId}/status`, {
           method: "PATCH",
-          body: JSON.stringify({
-            status: pending.status,
-            ...(pending.order.order?.version !== undefined
-              ? { expectedVersion: pending.order.order.version }
-              : {}),
-            reason:
-              trimmed ||
-              (pending.status === "CANCELLED"
-                ? "Buyurtma bekor qilindi"
-                : `Online buyurtma: ${orderStatusLabels[pending.status]} (admin)`),
-          }),
+          headers: { "Idempotency-Key": pendingStatusKey.current.key },
+          body: JSON.stringify(dto),
         });
+        pendingStatusKey.current = null;
         showToast(
           `Buyurtma ${orderStatusLabels[pending.status].toLowerCase()} holatiga o'tdi.`,
           "success",

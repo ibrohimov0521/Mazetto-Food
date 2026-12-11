@@ -2,6 +2,7 @@ import { OrderStatus, OrderType, PaymentStatus } from "@prisma/client";
 import {
   IsEnum,
   IsInt,
+  IsIn,
   IsISO8601,
   IsOptional,
   IsString,
@@ -12,6 +13,10 @@ import {
 import { Type } from "class-transformer";
 
 export class ListOrdersDto {
+  @IsOptional()
+  @IsIn(["visible", "archived"])
+  adminArchive?: "visible" | "archived";
+
   @IsOptional()
   @IsString()
   branchId?: string;

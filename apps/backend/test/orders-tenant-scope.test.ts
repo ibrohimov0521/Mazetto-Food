@@ -1,7 +1,10 @@
 import { ConflictException } from "@nestjs/common";
+import { PaymentStatus, Prisma } from "@prisma/client";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
+import { PosOrderStatus } from "../src/modules/orders/dto/order-status.dto";
+import { ORDER_EVENTS } from "../src/modules/orders/order-events";
 import { OrdersService } from "../src/modules/orders/orders.service";
 
 const owner: AuthenticatedUser = {
@@ -325,4 +328,93 @@ test("order operations do not read a disabled feature and distinguish no tickets
   assert.deepEqual(await service.getOrder("order-a", owner, true), {
     ...order, operations: { kitchenTickets: [] },
   });
+});
+
+
+test("bulk status forwards admin override and keeps failures per order", async () => {
+  const service = createService({});
+  const attempts: { orderId: string; force?: boolean }[] = [];
+  service.updateStatus = async (orderId, dto, actor) => {
+    assert.equal(actor, owner);
+    attempts.push({ orderId, ...(dto.force ? { force: dto.force } : {}) });
+    if (orderId === "order-protected") throw new ConflictException("Status himoyalangan");
+    if (orderId === "order-error") throw new Error("internal DB details");
+    return { id: orderId } as Awaited<ReturnType<OrdersService["updateStatus"]>>;
+  };
+
+  const result = await service.bulkUpdateStatus({
+    orderIds: ["order-a", "order-a", "order-protected", "order-error"],
+    status: PosOrderStatus.READY,
+    confirm: true,
+    force: true,
+  }, owner);
+
+  assert.deepEqual(attempts, [
+    { orderId: "order-a", force: true },
+    { orderId: "order-protected", force: true },
+    { orderId: "order-error", force: true },
+  ]);
+  assert.equal(result.updatedCount, 1);
+  assert.deepEqual(result.failed, [
+    { id: "order-protected", message: "Status himoyalangan" },
+    { id: "order-error", message: "Amal bajarilmadi" },
+  ]);
+});
+
+test("scoped admin cancel does not require employment and still rejects net collected payments", async () => {
+  let writes = 0;
+  let reads = 0;
+  const transaction = {
+    ...activeTenant(),
+    $queryRaw: async () => [],
+    order: {
+      findFirst: async ({ where }: { where: unknown }) => {
+        assert.deepEqual(where, { id: "order-paid", branch: { tenantId: "tenant-a" } });
+        return { id: "order-paid", branchId: "branch-a", status: "CONFIRMED", version: 2 };
+      },
+      update: async () => { writes++; },
+    },
+    payment: {
+      findMany: async () => {
+        reads++;
+        return [{ amount: new Prisma.Decimal(10000), status: PaymentStatus.PAID, refunds: [] }];
+      },
+    },
+  };
+  const service = createService({
+    $transaction: async (callback: (tx: object) => Promise<unknown>) => callback(transaction),
+  });
+
+  for (const force of [false, true]) {
+    await assert.rejects(service.updateStatus(
+      "order-paid",
+      { status: PosOrderStatus.CANCELLED, force },
+      owner,
+      { eventType: ORDER_EVENTS.CANCELLED, expectedVersion: 2 },
+    ), /qaytarilmagan to'lov/);
+  }
+  assert.equal(reads, 2);
+  assert.equal(writes, 0);
+});
+
+test("scoped admin accept cannot reopen a terminal order through the regular action", async () => {
+  const transaction = {
+    ...activeTenant(),
+    $queryRaw: async () => [],
+    order: {
+      findFirst: async () => ({
+        id: "order-done", branchId: "branch-a", status: "COMPLETED", version: 3,
+      }),
+    },
+  };
+  const service = createService({
+    $transaction: async (callback: (tx: object) => Promise<unknown>) => callback(transaction),
+  });
+
+  await assert.rejects(service.updateStatus(
+    "order-done",
+    { status: PosOrderStatus.CONFIRMED },
+    owner,
+    { eventType: ORDER_EVENTS.ACCEPTED, expectedVersion: 3 },
+  ), /Completed or cancelled orders cannot change status/);
 });
