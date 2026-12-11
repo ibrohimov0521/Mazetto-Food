@@ -420,6 +420,8 @@ function printableShiftReportHtml(
     ["Haqiqiy naqd", money(shift.closingBalance)],
     ["Farq", money(shift.cashDifference)],
     ["Smena savdo tushumi", money(shift.salesTotal)],
+    ...(shift.cashTotal == null ? [] : [["Naqd tushum", money(shift.cashTotal)]]),
+    ...(shift.terminalTotal == null ? [] : [["Karta tushumi", money(shift.terminalTotal)]]),
   ];
   const pageStyle =
     paper.paperFormat === "LABEL"

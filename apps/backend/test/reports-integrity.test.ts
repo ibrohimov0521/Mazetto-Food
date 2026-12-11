@@ -251,3 +251,47 @@ test("cashier sales attribute paid POS tenders to scoped acceptors, not order cr
   });
   assert.equal(report.totalSales.toFixed(0), "81000");
 });
+
+test("reports separate cash and card and use the ledger's accepting shift", async () => {
+  const now = new Date();
+  const order = {
+    id: "pos-order",
+    source: OrderSource.POS,
+    shiftId: "creating-shift",
+    createdAt: now,
+    branch: { id: "branch-a", code: "MAIN", name: "Asosiy" },
+  };
+  const tenders = [
+    { code: "CASH", amount: 21000, shift: "creating-shift" },
+    { code: "CARD", amount: 33000, shift: "accepting-shift" },
+    { code: "HUMO", amount: 4000, shift: "accepting-shift" },
+  ].map(({ code, amount, shift }) => ({
+    id: code,
+    amount: new Prisma.Decimal(amount),
+    paidAt: now,
+    methodCode: code,
+    acceptedById: null,
+    method: { id: code, code, name: code },
+    order,
+    revenueRecords: [{ shiftId: shift }],
+  }));
+  const service = new ReportsService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant-a" }] },
+    payment: { findMany: async () => tenders },
+    paymentRefund: { findMany: async () => [] },
+    order: { count: async () => 0 },
+    orderItem: { findMany: async () => [] },
+    shift: { findMany: async () => ["creating-shift", "accepting-shift"].map((id) => ({
+      id, status: "OPEN", branch: order.branch,
+    })) },
+    expense: { aggregate: async () => ({ _sum: { amount: null } }) },
+  } as never);
+  const report = await service.getSalesReport({ preset: ReportPreset.TODAY }, globalUser);
+  assert.equal(report.totalSales.toNumber(), 58000);
+  assert.equal(report.cashSales.toNumber(), 21000);
+  assert.equal(report.cardSales.toNumber(), 37000);
+  assert.deepEqual(report.paymentBreakdown.map(({ paymentMethod, amount }) =>
+    [paymentMethod.name, amount.toNumber()]), [["Karta", 37000], ["Naqd", 21000]]);
+  assert.deepEqual(report.shiftBreakdown.map(({ cashSales, terminalSales }) =>
+    [cashSales.toNumber(), terminalSales?.toNumber()]), [[21000, 0], [0, 37000]]);
+});

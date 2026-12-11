@@ -1,6 +1,5 @@
 /*
- * Kod va nomlar tarixiy to'lovlarni o'qish uchun saqlanadi. Yangi to'lovlarda
- * faqat CASH mavjud; backend va kassadagi tanlov buni majburiy qiladi.
+ * Kassada CASH va CARD ishlatiladi; qolgan kodlar tarix uchun saqlanadi.
  */
 
 export type PaymentMethodCode =
@@ -14,8 +13,8 @@ export type PaymentMethodCode =
 
 /** Kassir ekranida xom kod ("UZCARD") emas, odam o'qiydigan nom ko'rinadi. */
 const paymentMethodNames: Record<string, string> = {
-  CASH: "Naqd pul",
-  CARD: "Bank kartasi",
+  CASH: "Naqd",
+  CARD: "Karta",
   UZCARD: "Uzcard",
   HUMO: "Humo",
   CLICK: "Click",

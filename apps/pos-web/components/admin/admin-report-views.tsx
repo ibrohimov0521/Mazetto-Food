@@ -665,6 +665,12 @@ export function ZReportView({ query }: { query: ReportQuery }) {
           value={formatMoney(data.cashSales)}
         />
         <InfoBox
+          description="Terminalda tasdiqlangan to'lovlar"
+          icon="wallet"
+          label="Karta sotuv"
+          value={formatMoney(data.cardSales)}
+        />
+        <InfoBox
           icon="chart"
           label="Operatsion qoldiq"
           description="Tushum - qayd etilgan xarajat"
@@ -700,6 +706,7 @@ export function ZReportView({ query }: { query: ReportQuery }) {
                     [
                       ["Jami tushum", data.totalSales],
                       ["Naqd sotuv", data.cashSales],
+                      ["Karta sotuv", data.cardSales],
                       ["Buyurtmalar", data.ordersCount],
                       ["O'rtacha chek", data.averageOrder],
                       ["Xarajat", data.expenses],

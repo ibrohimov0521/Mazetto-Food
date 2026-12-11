@@ -41,6 +41,8 @@ type ReportShift = {
   closingBalance?: string | null;
   cashDifference?: string | null;
   salesTotal?: string | null;
+  cashTotal?: string | null;
+  terminalTotal?: string | null;
   pendingSync?: boolean;
   branch?: { id?: string; name?: string | null } | null;
   employee?: {

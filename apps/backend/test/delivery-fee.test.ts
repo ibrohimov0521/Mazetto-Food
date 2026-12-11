@@ -87,14 +87,14 @@ test("radius uchun manfiy qiymat rad etiladi", () => {
   );
 });
 
-test("cashier and customer checkout reject noncash payment methods", () => {
+test("cashier enables terminal card while customer checkout stays cash-only", () => {
   assert.equal(
     validateSettingValue("cashier_payment_methods", "cash, CASH"),
     "CASH",
   );
-  assert.throws(() =>
-    validateSettingValue("cashier_payment_methods", "CASH,CARD"),
-  );
+  assert.equal(validateSettingValue("cashier_payment_methods", "CASH,CARD"), "CASH,CARD");
+  assert.throws(() => validateSettingValue("cashier_payment_methods", "CASH,CLICK"));
+  assert.throws(() => validateSettingValue("customer_payment_methods", "CASH,CARD"));
   assert.throws(() =>
     validateSettingValue("customer_payment_methods", "CASH,CLICK"),
   );
@@ -106,12 +106,12 @@ test("cashier and customer checkout reject noncash payment methods", () => {
 test("corrupt stored cashier payment allowlist fails closed instead of enabling cash", () => {
   assert.deepEqual(
     parseCsvSetting("cashier_payment_methods", undefined),
-    ["CASH"],
+    ["CASH", "CARD"],
   );
   assert.deepEqual(parseCsvSetting("cashier_payment_methods", ""), []);
   assert.deepEqual(
     parseCsvSetting("cashier_payment_methods", "CASH,CARD,CLICK"),
-    ["CASH"],
+    ["CASH", "CARD"],
   );
   assert.deepEqual(
     parseCsvSetting("cashier_payment_methods", "UNKNOWN"),

@@ -70,7 +70,7 @@ test("the installer preserves known problematic versions before replacing progra
   assert.ok(installer.includes('R7 == "0.1.121"'));
   assert.ok(installer.includes('R7 == "0.1.127"'));
   assert.ok(installer.includes('R7 == "0.1.128"'));
-  for (const version of ["0.2.0", "0.2.1", "0.2.2", "0.2.3"]) {
+  for (const version of ["0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4"]) {
     assert.ok(installer.includes('R7 == "' + version + '"'));
   }
   assert.ok(installer.includes("Windows link"));
