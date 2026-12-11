@@ -126,7 +126,7 @@ const SETTING_LABELS: Record<
   },
   cashier_payment_methods: {
     title: "Kassada qabul qilinadigan to'lovlar",
-    hint: "Hozir faqat naqd pul qabul qilinadi. Naqd usul o'chirilsa, kassa savdosi vaqtincha to'xtaydi.",
+    hint: "Kassada Naqd va Karta tanlanadi. Karta to'lovini tashqi terminal tasdiqlagach kassaga kiriting; u naqd qoldiqqa qo'shilmaydi.",
     group: "cashier-payments",
   },
   kitchen_pos_orders_enabled: {

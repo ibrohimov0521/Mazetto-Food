@@ -1317,7 +1317,7 @@ function PosTerminal() {
                   >
                     {paymentMethods.map((method) => (
                       <option key={method.code} value={method.code}>
-                        {method.name}
+                        {paymentMethodLabel(method.code)}
                       </option>
                     ))}
                   </StaffSelect>

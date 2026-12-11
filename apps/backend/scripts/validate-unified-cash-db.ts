@@ -742,23 +742,53 @@ async function main() {
 
     const card = await online("TAKEAWAY", 10000);
     await assert.rejects(
-      () =>
-        payments.processOrderPayment(
-          {
-            orderId: card.order.id,
-            idempotencyKey: "qa-card-" + id,
-            shiftId: sourceShift.id,
-            payments: [{ paymentMethodCode: "CARD", amount: 10000 }],
-          },
-          worker,
-        ),
-      /CARD payment provider is not enabled/,
+      () => payments.processOrderPayment(
+        {
+          orderId: card.order.id,
+          idempotencyKey: "qa-card-no-shift-" + id,
+          payments: [{ paymentMethodCode: "CARD", amount: 10000 }],
+        },
+        worker,
+      ),
+      /Card payments require an open employee shift/,
     );
+    await payments.processOrderPayment(
+      {
+        orderId: card.order.id,
+        idempotencyKey: "qa-card-" + id,
+        shiftId: sourceShift.id,
+        payments: [{ paymentMethodCode: "CARD", amount: 10000 }],
+      },
+      worker,
+    );
+    const cardPayment = await prisma.payment.findFirstOrThrow({
+      where: { orderId: card.order.id, methodCode: "CARD" },
+    });
+    assert.equal(cardPayment.amount.toNumber(), 10000);
     assert.equal(
-      await prisma.payment.count({ where: { orderId: card.order.id } }),
+      await prisma.cashTransaction.count({ where: { paymentId: cardPayment.id } }),
       0,
     );
+    assert.equal(await prisma.revenueRecord.count({
+      where: { shiftId: sourceShift.id, paymentId: cardPayment.id },
+    }), 1);
     assert.equal(await balance(), 10250, "card revenue is not physical cash");
+    const cardCheckout = await orders.createPosCheckout(
+      {
+        items: posInput.items,
+        idempotencyKey: "qa-pos-card-" + id,
+        payments: [{ paymentMethodCode: "CARD", amount: 10000 }],
+      },
+      worker,
+    );
+    const checkoutPayment = await prisma.payment.findFirstOrThrow({
+      where: { orderId: cardCheckout.order.id, methodCode: "CARD" },
+    });
+    assert.equal(checkoutPayment.amount.toNumber(), 10000);
+    assert.equal(await prisma.cashTransaction.count({
+      where: { paymentId: checkoutPayment.id },
+    }), 0);
+    assert.equal(await balance(), 10250);
     const refundOperator = await actor("RefundOperator", ["CASHIER"]);
     const refundShift = await shifts.openShift(
       { openingBalance: 0 },
@@ -936,8 +966,8 @@ async function main() {
     );
     assert.equal(closed.cashDifference?.toNumber(), 0);
     assert.equal(closed.cashTotal.toNumber(), 60000);
-    assert.equal(closed.terminalTotal.toNumber(), 0);
-    assert.equal(closed.salesTotal.toNumber(), 60000);
+    assert.equal(closed.terminalTotal.toNumber(), 20000);
+    assert.equal(closed.salesTotal.toNumber(), 80000);
     const closedShiftOrders = await cash.getShiftOrders(
       sourceShift.id,
       {},

@@ -31,7 +31,7 @@ type SettingRule =
   | { kind: "csv-enum"; values: readonly string[]; fallback: string }
   | { kind: "string"; fallback: string };
 
-const CASHIER_PAYMENT_METHOD_CODES = ["CASH"] as const;
+const CASHIER_PAYMENT_METHOD_CODES = ["CASH", "CARD"] as const;
 
 export type CashierPaymentMethodCode =
   (typeof CASHIER_PAYMENT_METHOD_CODES)[number];
@@ -88,11 +88,11 @@ const SETTING_RULES = {
     values: ["CASH"],
     fallback: "CASH",
   },
-  // Kassa va mijoz checkout'i bir xil naqd siyosatiga bo'ysunadi.
+  // Karta kassada tashqi terminal tasdiqlagan to'lovni qayd etadi.
   cashier_payment_methods: {
     kind: "csv-enum",
     values: CASHIER_PAYMENT_METHOD_CODES,
-    fallback: "CASH",
+    fallback: "CASH,CARD",
   },
   // POS kassasida yaratilgan buyurtmalar oshxona navbatida ko'rinsinmi.
   kitchen_pos_orders_enabled: BOOL(false),

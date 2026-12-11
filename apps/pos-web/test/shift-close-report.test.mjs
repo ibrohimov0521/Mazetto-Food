@@ -137,3 +137,13 @@ test("compact report shows only selected-shift order rows and nonempty groups", 
   assert.equal(payload.reportFormat, "COMPACT_ORDERS");
   assert.deepEqual(payload.orders.map(({ id, items }) => [id, items]), [["picked", []], ["cancelled", []]]);
 });
+
+test("printed shift and Desktop payload separate cash and card collections", () => {
+  const shift = { id: "shift", shiftNumber: 1, branch: { id: "branch" }, cashTotal: "1000", terminalTotal: "2000" };
+  const html = shiftReportHtml(shift, []);
+  assert.match(html, /Naqd tushum<\/dt><dd>1.000/);
+  assert.match(html, /Karta tushumi<\/dt><dd>2.000/);
+  const payload = createShiftReportPrintPayload(shift, [], "qa-cash-card");
+  assert.equal(payload.shift.cashTotal, "1000");
+  assert.equal(payload.shift.terminalTotal, "2000");
+});

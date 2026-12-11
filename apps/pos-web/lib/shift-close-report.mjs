@@ -60,6 +60,8 @@ export function shiftReportHtml(shift, orders, compact = false) {
     ["Haqiqiy naqd", money(shift.closingBalance)],
     ["Farq", money(shift.cashDifference)],
     ["Smena savdo tushumi", money(shift.salesTotal)],
+    ...(shift.cashTotal == null ? [] : [["Naqd tushum", money(shift.cashTotal)]]),
+    ...(shift.terminalTotal == null ? [] : [["Karta tushumi", money(shift.terminalTotal)]]),
   ];
   const sections = groups.filter((group) => !compact || group.orders.length).map((group) => `
     <section><h2>${escape(group.label)}: ${group.orders.length}</h2>
@@ -120,6 +122,8 @@ export function createShiftReportPrintPayload(shift, orders, requestId, compact 
       closingBalance: shift.closingBalance ?? null,
       cashDifference: shift.cashDifference ?? null,
       salesTotal: shift.salesTotal ?? null,
+      cashTotal: shift.cashTotal ?? null,
+      terminalTotal: shift.terminalTotal ?? null,
       branch: { id: branchId, name: shift.branch.name ?? "" },
       employee: {
         firstName: shift.employee?.firstName ?? "",

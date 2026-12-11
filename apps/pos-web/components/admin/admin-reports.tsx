@@ -54,6 +54,7 @@ type SalesReport = {
   orderCount: number;
   averageOrderValue: string;
   cashSales: string;
+  cardSales: string;
   cancelledOrders: number;
   refundHandling: {
     supported: boolean;
@@ -500,6 +501,7 @@ function SalesReportBody({
         ["Umumiy", "Jami savdo", report.orderCount, report.totalSales],
         ["Umumiy", "O'rtacha chek", "", report.averageOrderValue],
         ["Umumiy", "Naqd sotuv", "", report.cashSales],
+        ["Umumiy", "Karta sotuv", "", report.cardSales],
         ...report.paymentBreakdown.map((row) => [
           "To'lov usuli",
           row.paymentMethod.name,
@@ -563,7 +565,11 @@ function SalesReportBody({
       header: "Tushum",
       align: "right",
       render: (shift) => (
-        <span className={moneyCell}>{formatMoney(shift.grossSales)}</span>
+        <div>
+          <span className={moneyCell}>{formatMoney(shift.grossSales)}</span>
+          <div className="text-xs text-mz-text-muted">Naqd: {formatMoney(shift.cashSales)}</div>
+          <div className="text-xs text-mz-text-muted">Karta: {formatMoney(shift.terminalSales)}</div>
+        </div>
       ),
     },
     {
@@ -804,6 +810,11 @@ function SalesReportBody({
           icon="banknote"
           label="Naqd sotuv"
           value={formatMoney(report.cashSales)}
+        />
+        <StatBox
+          icon="wallet"
+          label="Karta sotuv"
+          value={formatMoney(report.cardSales)}
         />
       </StatGrid>
       </div>

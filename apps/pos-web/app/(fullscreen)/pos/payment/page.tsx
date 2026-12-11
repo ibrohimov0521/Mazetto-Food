@@ -777,7 +777,7 @@ function PaymentTerminal() {
                   {shiftMissing ? (
                     <div className={styles.error} role="alert">
                       <span>
-                        Naqd pul qabul qilish uchun smena ochilishi kerak.
+                        To'lovni qabul qilish uchun smena ochilishi kerak.
                       </span>
                       <button
                         className={styles.button}

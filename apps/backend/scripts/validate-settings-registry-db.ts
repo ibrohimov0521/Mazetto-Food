@@ -58,7 +58,7 @@ async function main(): Promise<void> {
     "takrorlar olib tashlanib, katta harfga keltirilishi kerak",
   );
   assert.throws(
-    () => validateSettingValue("cashier_payment_methods", "CASH,CARD"),
+    () => validateSettingValue("cashier_payment_methods", "CASH,CLICK"),
     BadRequestException,
   );
   assert.throws(

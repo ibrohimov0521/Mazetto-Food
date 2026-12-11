@@ -116,14 +116,9 @@ and has an active `PaymentMethod` row for the current branch or globally.
 Supported codes are:
 
 - CASH
-- CARD
-- UZCARD
-- HUMO
-- CLICK
-- PAYME
-- ONLINE
+- CARD (manual terminal settlement)
 
-The default is `CASH`. A cashier may record a non-cash method only after
+The default is `CASH,CARD`. A cashier may record a card payment only after
 manually verifying that the payment arrived. This setting does not connect to a
 bank or payment provider and does not verify a QR/SMS. Customer checkout remains
 cash-only until an official provider settlement flow is implemented.

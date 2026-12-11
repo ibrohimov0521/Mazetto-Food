@@ -395,6 +395,10 @@ export class PaymentsService {
             );
           }
 
+          if (method.code === "CARD" && !dto.shiftId) {
+            throw new BadRequestException("Card payments require an open employee shift");
+          }
+
           const payment = await tx.payment.create({
             data: {
               orderId: order.id,

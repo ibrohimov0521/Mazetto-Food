@@ -1122,7 +1122,7 @@ function ShiftDetailModal({
             <Row label="Savdo" numeric value={formatMoney(shift.salesTotal)} />
             <Row label="Naqd" numeric value={formatMoney(shift.cashTotal)} />
             <Row
-              label="Terminal"
+              label="Karta"
               numeric
               value={formatMoney(shift.terminalTotal)}
             />

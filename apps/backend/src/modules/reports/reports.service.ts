@@ -28,6 +28,7 @@ const successfulOrderStatuses = [
   OrderStatus.COMPLETED,
 ] as const;
 const cashPaymentCodes = new Set(["CASH"]);
+const cardPaymentCodes = new Set(["CARD", "TERMINAL", "UZCARD", "HUMO"]);
 
 @Injectable()
 export class ReportsService {
@@ -53,6 +54,7 @@ export class ReportsService {
           paidAt: true,
           methodCode: true,
           acceptedById: true,
+          revenueRecords: { where: { source: "ORDER" }, select: { shiftId: true } },
           method: { select: { id: true, code: true, name: true } },
           order: {
             select: {
@@ -152,6 +154,11 @@ export class ReportsService {
         .filter((payment) => cashPaymentCodes.has(payment.methodCode ?? payment.method.code))
         .map((payment) => payment.amount),
     );
+    const cardSales = this.sum(
+      payments
+        .filter((payment) => cardPaymentCodes.has(payment.methodCode ?? payment.method.code))
+        .map((payment) => payment.amount),
+    );
     const sourceBreakdown = this.sourceBreakdown(payments);
     const branchBreakdown = this.branchBreakdown(payments);
     const cashierAttribution = await this.cashierBreakdown(
@@ -180,6 +187,7 @@ export class ReportsService {
       averageOrderValue:
         orderCount > 0 ? revenue.div(new Prisma.Decimal(orderCount)) : new Prisma.Decimal(0),
       cashSales,
+      cardSales,
       cancelledOrders,
       refundHandling: {
         supported: true,
@@ -435,7 +443,7 @@ export class ReportsService {
       branchId: report.branchId,
       totalSales: report.totalSales,
       cashSales: report.cashSales,
-      cardSales: null,
+      cardSales: report.cardSales,
       clickSales: null,
       paymeSales: null,
       ordersCount: report.orderCount,
@@ -448,7 +456,7 @@ export class ReportsService {
         paymentMethod: group.paymentMethod,
         amount: group.amount,
       })),
-      unavailableMetrics: ["cardSales", "clickSales", "paymeSales"],
+      unavailableMetrics: ["clickSales", "paymeSales"],
     };
   }
 
@@ -511,9 +519,17 @@ export class ReportsService {
     }>();
 
     for (const payment of payments) {
-      const key = payment.method.id;
+      // Merge branch-specific methods for the same cashier tender, not by display name.
+      const key = cashPaymentCodes.has(payment.method.code) || cardPaymentCodes.has(payment.method.code)
+        ? "tender:" + (cashPaymentCodes.has(payment.method.code) ? "CASH" : "CARD")
+        : "method:" + payment.method.id;
+      const method = key === "tender:CASH"
+        ? { id: key, code: "CASH", name: "Naqd" }
+        : key === "tender:CARD"
+          ? { id: key, code: "CARD", name: "Karta" }
+          : payment.method;
       const group = groups.get(key) ?? {
-        paymentMethod: payment.method,
+        paymentMethod: method,
         amount: new Prisma.Decimal(0),
         count: 0,
       };
@@ -631,14 +647,16 @@ export class ReportsService {
     const paymentsByShift = new Map<string, ReportPayment[]>();
 
     for (const payment of payments) {
-      if (!payment.order.shiftId) {
-        continue;
-      }
+      const ledgerShifts = new Set((payment.revenueRecords ?? []).map(({ shiftId }) => shiftId));
+      // Prefer the accepting shift; legacy payments may not have a ledger row.
+      const shiftId = ledgerShifts.size === 0
+        ? payment.order.shiftId
+        : ledgerShifts.size === 1 ? [...ledgerShifts][0] : null;
+      if (!shiftId) continue;
 
-      paymentsByShift.set(payment.order.shiftId, [
-        ...(paymentsByShift.get(payment.order.shiftId) ?? []),
-        payment,
-      ]);
+      const shiftPayments = paymentsByShift.get(shiftId) ?? [];
+      shiftPayments.push(payment);
+      paymentsByShift.set(shiftId, shiftPayments);
     }
 
     return shifts.map((shift) => {
@@ -647,6 +665,11 @@ export class ReportsService {
       const liveCashSales = this.sum(
         shiftPayments
           .filter((payment) => cashPaymentCodes.has(payment.methodCode ?? payment.method.code))
+          .map((payment) => payment.amount),
+      );
+      const liveCardSales = this.sum(
+        shiftPayments
+          .filter((payment) => cardPaymentCodes.has(payment.methodCode ?? payment.method.code))
           .map((payment) => payment.amount),
       );
       const liveOrderCount = new Set(shiftPayments.map((payment) => payment.order.id)).size;
@@ -662,7 +685,7 @@ export class ReportsService {
         orderCount: shift.status === ShiftStatus.CLOSED ? shift.orderCount : liveOrderCount,
         grossSales: shift.status === ShiftStatus.CLOSED ? shift.salesTotal : liveGrossSales,
         cashSales: shift.status === ShiftStatus.CLOSED ? shift.cashTotal : liveCashSales,
-        terminalSales: shift.terminalTotal,
+        terminalSales: shift.status === ShiftStatus.CLOSED ? shift.terminalTotal : liveCardSales,
         expectedCash: shift.expectedCash,
         actualCash: shift.closingBalance,
         cashDifference: shift.cashDifference,
@@ -756,6 +779,7 @@ type ReportPayment = Prisma.PaymentGetPayload<{
     paidAt: true;
     methodCode: true;
     acceptedById: true;
+    revenueRecords: { select: { shiftId: true } };
     method: { select: { id: true; code: true; name: true } };
     order: {
       select: {
