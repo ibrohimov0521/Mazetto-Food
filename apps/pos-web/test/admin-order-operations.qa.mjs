@@ -99,6 +99,26 @@ try {
       await page.getByRole("link", { name: "#1048", exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.get("search"), "QA-1048");
       assert.equal(new URL(page.url()).searchParams.get("offset"), "25");
+      assert.equal(await page.getByRole("button", { name: "Arxiv", exact: true }).count(), 0);
+      if (width < 768) await page.getByRole("button", { name: /^Filtr/ }).first().click();
+      const status = page.getByRole("combobox", { name: "Holat", exact: true });
+      const archivedRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/orders") && url.searchParams.get("adminArchive") === "archived";
+      });
+      await status.click();
+      await page.getByRole("listbox").getByRole("option", { name: "Arxivlangan", exact: true }).click({ timeout: 8000 });
+      await archivedRequest;
+      await page.waitForURL((url) => url.searchParams.get("archive") === "1");
+      assert.match(await status.innerText(), /Arxivlangan/);
+      const visibleRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/orders") && url.searchParams.get("adminArchive") === "visible";
+      });
+      await status.click();
+      await page.getByRole("listbox").getByRole("option", { name: "Barcha holatlar", exact: true }).click();
+      await visibleRequest;
+      await page.waitForURL((url) => !url.searchParams.has("archive"));
       console.log(`Admin order operations render and filtered return verified at ${width}px`);
     } finally {
       await context.close();

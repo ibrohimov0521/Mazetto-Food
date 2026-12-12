@@ -165,6 +165,19 @@ async function assertTenantFeatureEnabled(
 }
 
 const adminArchiveStatuses: OrderStatus[] = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
+const adminArchiveEligibility: Prisma.OrderWhereInput = {
+  OR: [
+    { status: { in: adminArchiveStatuses } },
+    { status: OrderStatus.SERVED, type: { in: [OrderType.DINE_IN, OrderType.TAKEAWAY] }, paymentStatus: PaymentStatus.PAID },
+  ],
+};
+
+function isAdminArchiveEligible(order: { status: OrderStatus; type: OrderType; paymentStatus: PaymentStatus }): boolean {
+  return adminArchiveStatuses.includes(order.status) ||
+    (order.status === OrderStatus.SERVED &&
+      (order.type === OrderType.DINE_IN || order.type === OrderType.TAKEAWAY) &&
+      order.paymentStatus === PaymentStatus.PAID);
+}
 
 @Injectable()
 export class OrdersService {
@@ -1076,8 +1089,8 @@ export class OrdersService {
     };
     if (query.adminArchive) {
       const archiveFilter: Prisma.OrderWhereInput = query.adminArchive === "archived"
-        ? { adminArchivedAt: { not: null }, status: { in: adminArchiveStatuses } }
-        : { OR: [{ adminArchivedAt: null }, { status: { notIn: adminArchiveStatuses } }] };
+        ? { adminArchivedAt: { not: null }, ...adminArchiveEligibility }
+        : { OR: [{ adminArchivedAt: null }, { NOT: adminArchiveEligibility }] };
       where.AND = [archiveFilter, ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [])];
     }
 
@@ -1105,13 +1118,13 @@ export class OrdersService {
     return this.prisma.$transaction(async (tx) => {
       const orders = await tx.order.findMany({
         where: scoped,
-        select: { id: true, status: true, adminArchivedAt: true },
+        select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true },
       });
       if (orders.length !== ids.length) {
         throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
       }
-      if (dto.archived && orders.some(({ status }) => !adminArchiveStatuses.includes(status))) {
-        throw new ConflictException("Faqat yakunlangan yoki bekor qilingan buyurtmalarni arxivlash mumkin.");
+      if (dto.archived && orders.some((order) => !isAdminArchiveEligible(order))) {
+        throw new ConflictException("Faqat yakunlangan, bekor qilingan yoki to‘liq to‘langan va mijozga topshirilgan zal/olib ketish buyurtmalarini arxivlash mumkin.");
       }
       const changedIds = orders
         .filter(({ adminArchivedAt }) => Boolean(adminArchivedAt) !== dto.archived)
@@ -1123,7 +1136,7 @@ export class OrdersService {
           ...scoped,
           id: { in: changedIds },
           ...(dto.archived
-            ? { status: { in: adminArchiveStatuses }, adminArchivedAt: null }
+            ? { ...adminArchiveEligibility, adminArchivedAt: null }
             : { adminArchivedAt: { not: null } }),
         },
         data: {
@@ -2014,7 +2027,7 @@ export class OrdersService {
           version: { increment: 1 },
         };
 
-        if (order.adminArchivedAt && !adminArchiveStatuses.includes(nextStatus)) {
+        if (order.adminArchivedAt && !isAdminArchiveEligible({ ...order, status: nextStatus })) {
           data.adminArchivedAt = null;
           data.adminArchivedByUserId = null;
         }
