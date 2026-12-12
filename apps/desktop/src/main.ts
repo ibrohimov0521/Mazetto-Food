@@ -37,6 +37,7 @@ import {
   type ReceiptKind,
 } from "./receipt-profile.js";
 import { PrintOutcomeUnknownError, withTimeout } from "./print-errors.js";
+import { PrintDiagnostics } from "./print-diagnostics.js";
 import { preparePrintDocument, printWindowOptions } from "./print-document.js";
 import { PrintPoller } from "./print-poller.js";
 import { realtimeSocketOrigin } from "./realtime-origin.js";
@@ -75,6 +76,7 @@ let uiProcess: ChildProcess | null = null;
 let printWorker: DesktopPrintWorker | null = null;
 let deviceAuthToken: string | null = null;
 let printPoller: PrintPoller | null = null;
+const printDiagnostics = new PrintDiagnostics();
 let receiptLogoDataUrl: string | null | undefined;
 let shutdownStarted = false;
 let reopenRequested = false;
@@ -219,6 +221,7 @@ async function startDesktop(): Promise<void> {
   store = new DesktopStore(join(dataDirectory, "mazetto-desktop.sqlite"));
   deviceAuthToken = readProtectedDeviceToken();
   printWorker = new DesktopPrintWorker({
+    diagnostics: printDiagnostics,
     apiUrl: UPSTREAM_API_URL,
     printerHost:
       store.getSetting("printer_host") ||
@@ -1164,39 +1167,42 @@ async function silentPrintReceipt(
   const window = new BrowserWindow(printWindowOptions(paper));
   if (process.platform !== "darwin") window.removeMenu();
   try {
-    const installed = await withTimeout(
-      window.webContents.getPrintersAsync(),
-      5_000,
-      () => new Error("Windows printerlari ro‘yxati ochilmadi"),
+    const installedQueue = await printDiagnostics.measure("windowsQueueLookup", async () => {
+      const installed = await withTimeout(
+        window.webContents.getPrintersAsync(),
+        5_000,
+        () => new Error("Windows printerlari ro‘yxati ochilmadi"),
+      );
+      return resolveInstalledPrintQueue(deviceName, installed);
+    });
+    await printDiagnostics.measure("windowsDocumentLayout", () =>
+      preparePrintDocument(window, printableReceiptHtml(receipt, paper, profile, logo)),
     );
-    const installedQueue = resolveInstalledPrintQueue(deviceName, installed);
-    await preparePrintDocument(
-      window,
-      printableReceiptHtml(receipt, paper, profile, logo),
-    );
-    await withTimeout(
-      new Promise<void>((resolve, reject) => {
-        window.webContents.print(
-          {
-            silent: true,
-            deviceName: installedQueue,
-            printBackground: true,
-            ...windowsPrintPageSize(paper),
-            margins: { marginType: "none" },
-          },
-          (success, failureReason) =>
-            success
-              ? resolve()
-              : reject(
-                  new Error(failureReason || "Printer chop etishni rad etdi"),
-                ),
-        );
-      }),
-      30_000,
-      () =>
-        new PrintOutcomeUnknownError(
-          `"${deviceName}" printerining drayveri 30 soniyada javob bermadi; qog'ozni tekshiring.`,
-        ),
+    await printDiagnostics.measure("windowsDriverCallback", () =>
+      withTimeout(
+        new Promise<void>((resolve, reject) => {
+          window.webContents.print(
+            {
+              silent: true,
+              deviceName: installedQueue,
+              printBackground: true,
+              ...windowsPrintPageSize(paper),
+              margins: { marginType: "none" },
+            },
+            (success, failureReason) =>
+              success
+                ? resolve()
+                : reject(
+                    new Error(failureReason || "Printer chop etishni rad etdi"),
+                  ),
+          );
+        }),
+        30_000,
+        () =>
+          new PrintOutcomeUnknownError(
+            `"${deviceName}" printerining drayveri 30 soniyada javob bermadi; qog'ozni tekshiring.`,
+          ),
+      ),
     );
   } finally {
     window.destroy();
@@ -1235,6 +1241,11 @@ function setupSupportControls(): void {
       },
       connectivity: gateway?.status() ?? null,
       printers: printWorker?.status() ?? null,
+      printTimings: {
+        unit: "milliseconds",
+        note: "Windows driver callbacks and server acknowledgements do not measure paper output.",
+        phases: printDiagnostics.snapshot(),
+      },
       updates: updateStatus,
       upstreamOrigin: new URL(UPSTREAM_API_URL).origin,
     };
