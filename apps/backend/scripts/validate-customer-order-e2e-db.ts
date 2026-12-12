@@ -18,6 +18,7 @@ import { CustomerCourierService } from "../src/modules/customers/customer-courie
 import { CourierTrackingService } from "../src/modules/customers/courier-tracking.service";
 import { todayTashkentRange } from "../src/modules/customers/customer-shared";
 import { CustomersService } from "../src/modules/customers/customers.service";
+import { CourierOrderStatus } from "../src/modules/customers/dto/list-customers.dto";
 import {
   OnlineOrderTypeDto,
   OnlinePaymentMethodDto,
@@ -120,6 +121,19 @@ async function main(): Promise<void> {
       expectedTotal: fixture.expectedConfigurableTotal,
       expectedModifierName: fixture.modifier.name,
     });
+    // Simulate a legacy CONFIRMED delivery (kitchen receipt only) with an
+    // isolated rollback. Re-confirming it must not enqueue a historical slip.
+    const rollBackLegacyProof = new Error("rollback confirmed delivery fixture");
+    await assert.rejects(prisma.$transaction(async (tx) => {
+      const orderId = webOrder.customerOrder.orderId;
+      await tx.order.update({ where: { id: orderId }, data: { type: "DELIVERY" } });
+      await services.ordersService.confirmOrderForPreparation(tx, { orderId });
+      assert.deepEqual((await tx.receipt.findMany({
+        where: { orderId }, select: { documentType: true },
+      })).map(({ documentType }) => documentType), ["KITCHEN"]);
+      throw rollBackLegacyProof;
+    }), (error) => error === rollBackLegacyProof);
+
     const queuedNotification = await prisma.notificationOutbox.findFirstOrThrow(
       {
         where: {
@@ -197,6 +211,10 @@ async function main(): Promise<void> {
       expectedModifierName: fixture.modifier.name,
     });
     const deliveryId = deliveryOrder.customerOrder.orderId;
+    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, deliveryId);
+    const webDeliveryReplay = await services.orderEngine.createOnlineOrder(fixture.webCustomer.id, deliveryOrder.dto);
+    assert.equal(webDeliveryReplay.customerOrder.orderId, deliveryId);
+    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, deliveryId);
     const beforeMidnight = new Date(todayTashkentRange().start.getTime() - 60_000);
     const overnight = await prisma.order.update({
       where: { id: deliveryId },
@@ -226,6 +244,42 @@ async function main(): Promise<void> {
       prisma,
       fixture,
     );
+
+    const telegramDeliveryDto = {
+      ...deliveryOrder.dto,
+      idempotencyKey: "step8-telegram-delivery-" + fixture.runId,
+      name: fixture.telegramCustomer.name,
+    };
+    const telegramDelivery = await services.orderEngine.createOnlineOrder(
+      fixture.telegramCustomer.id, telegramDeliveryDto, { source: OrderSource.TELEGRAM },
+    );
+    const telegramDeliveryId = telegramDelivery.customerOrder.orderId;
+    const telegramReplay = await services.orderEngine.createOnlineOrder(
+      fixture.telegramCustomer.id, telegramDeliveryDto, { source: OrderSource.TELEGRAM },
+    );
+    assert.equal(telegramReplay.customerOrder.orderId, telegramDeliveryId);
+    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, telegramDeliveryId);
+
+    // Start from an already dispatched fixture; the actual courier completion
+    // path must record payment but must not enqueue a second customer print.
+    await prisma.order.update({
+      where: { id: telegramDeliveryId },
+      data: { status: OrderStatus.SERVED, servedById: fixture.employee.id },
+    });
+    await courier.updateCourierOrderStatus(
+      telegramDelivery.customerOrder.id,
+      { status: CourierOrderStatus.COMPLETED, paymentMethodCode: "CASH" },
+      { id: fixture.staffUser.id, employeeId: fixture.employee.id, branchId: fixture.branch.id,
+        roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"] },
+    );
+    const delivered = await prisma.order.findUniqueOrThrow({
+      where: { id: telegramDeliveryId },
+      include: { payments: true, receipts: { include: { printJobs: true } } },
+    });
+    assert.equal(delivered.paymentStatus, "PAID");
+    assert.equal(delivered.payments.length, 1);
+    assert.equal(delivered.receipts.find(({ documentType }) => documentType === "RECEIPT")?.printJobs.length, 0);
+    assert.equal(delivered.receipts.find(({ documentType }) => documentType === "ORDER_SLIP")?.printJobs.length, 1);
 
     const afterWebCounts = await orderGraphCounts(prisma);
     await services.orderEngine.createOnlineOrder(
@@ -454,6 +508,28 @@ function createServices(prisma: PrismaService) {
     paymentsService,
     telegramOrdering,
   };
+}
+
+async function proveOnlineDeliveryReceiptAtAcceptance(
+  prisma: PrismaService, fixture: Awaited<ReturnType<typeof createFixture>>, orderId: string,
+) {
+  const order = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { payments: true, receipts: { include: { printJobs: true } } },
+  });
+  assert.equal(order.type, "DELIVERY");
+  assert.equal(order.status, "CONFIRMED");
+  assert.equal(order.paymentStatus, "PENDING");
+  assert.equal(order.payments.length, 0, "acceptance must not create a payment");
+  assert.deepEqual(order.receipts.map(({ documentType }) => documentType).sort(), ["KITCHEN", "ORDER_SLIP"]);
+  const customer = order.receipts.find(({ documentType }) => documentType === "ORDER_SLIP");
+  const kitchen = order.receipts.find(({ documentType }) => documentType === "KITCHEN");
+  assert.ok(customer);
+  assert.ok(kitchen);
+  assert.deepEqual(customer.printJobs.map(({ printerId }) => printerId), [fixture.printer.id]);
+  assert.deepEqual(kitchen.printJobs.map(({ printerId }) => printerId), [fixture.kitchenPrinter.id]);
+  assert.equal((customer.content as Prisma.JsonObject)?.statusLabel, "BUYURTMA CHEKI - TO'LANMAGAN");
+  assert.deepEqual((customer.content as Prisma.JsonObject)?.payments, []);
 }
 
 async function proveCourierTracking(
