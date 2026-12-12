@@ -17,15 +17,6 @@ type Surface = {
 
 const surfaces: Surface[] = [
   {
-    name: "cheklar",
-    controller: "apps/backend/src/modules/receipts/receipts.controller.ts",
-    controllerPattern: /@Delete\("bulk"\)/,
-    service: "apps/backend/src/modules/receipts/receipts.service.ts",
-    servicePattern: /deleteReceipts\(/,
-    ui: "apps/pos-web/components/admin/admin-receipts.tsx",
-    uiPattern: /\/receipts\/bulk[\s\S]*method: "DELETE"/,
-  },
-  {
     name: "mahsulotlar",
     controller: "apps/backend/src/modules/menu/menu.controller.ts",
     controllerPattern: /@Delete\("products\/bulk\/permanent"\)/,
@@ -170,6 +161,25 @@ for (const surface of surfaces) {
   assert.match(service, surface.servicePattern, `${surface.name}: service permanent/bulk delete yo'q`);
   assert.match(ui, surface.uiPattern, `${surface.name}: UI delete amali yo'q`);
 }
+
+// Old Desktop clients retain a read-only receipt delete route; newer clients archive.
+const receiptsController = read("apps/backend/src/modules/receipts/receipts.controller.ts");
+assert.match(receiptsController, /@Delete\("bulk"\)\s*@Permissions\(PERMISSIONS\.RECEIPT_PRINT\)/);
+assert.match(receiptsController, /@Patch\("bulk\/archive"\)\s*@Permissions\(PERMISSIONS\.ADMIN_ACCESS, PERMISSIONS\.RECEIPT_VIEW, PERMISSIONS\.RECEIPT_PRINT\)/);
+const receiptsService = read("apps/backend/src/modules/receipts/receipts.service.ts");
+const receiptProtection = receiptsService.match(/^ {2}async deleteReceipts\([\s\S]*?(?=^ {2}async setReceiptsArchived\()/m)?.[0];
+assert.ok(receiptProtection, "cheklar: read-only compatibility route missing");
+assert.match(receiptProtection, /Promise<never>/);
+assert.match(receiptProtection, /resolveRestaurantScope\(this\.prisma, user\)/);
+assert.match(receiptProtection, /code: "RECEIPT_HISTORY_PROTECTED"/);
+assert.doesNotMatch(receiptProtection, /\.(?:\$(?:transaction|executeRaw|queryRaw)\w*|(?:create|update|delete|upsert)\w*)\s*\(/);
+const receiptArchive = receiptsService.match(/^ {2}async setReceiptsArchived\([\s\S]*?(?=^ {2}private async restoreMissingPrintJobs\()/m)?.[0];
+assert.ok(receiptArchive, "cheklar: archive mutation missing");
+assert.doesNotMatch(receiptArchive, /tx\.(?:receipt|printJob|payment)\.(?:create|update|delete|upsert)\w*\s*\(/);
+const receiptsUi = read("apps/pos-web/components/admin/admin-receipts.tsx");
+assert.match(receiptsUi, /\/receipts\/bulk\/archive[\s\S]*method: "PATCH"/);
+assert.doesNotMatch(receiptsUi, /method:\s*["']DELETE["']/);
+
 
 // Older installed clients retain the route, but it may only reject deletion.
 const ordersController = read("apps/backend/src/modules/orders/orders.controller.ts");

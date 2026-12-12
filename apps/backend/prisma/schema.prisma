@@ -1795,15 +1795,25 @@ model Receipt {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  printJobs PrintJob[]
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  printJobs    PrintJob[]
+  adminArchive ReceiptArchive?
 
   @@unique([orderId, documentType])
   @@index([branchId, createdAt])
   @@index([documentType, createdAt])
   @@index([printed])
   @@map("receipts")
+}
+
+model ReceiptArchive {
+  receiptId        String   @id
+  archivedAt       DateTime @default(now())
+  archivedByUserId String
+  receipt          Receipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@map("receipt_archives")
 }
 
 model PrintJob {

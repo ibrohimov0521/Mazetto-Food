@@ -24,6 +24,11 @@ export class ListReceiptsDto {
   printed?: boolean;
 
   @IsOptional()
+  @Transform(({ value }) => (value === "true" ? true : value === "false" ? false : value))
+  @IsBoolean()
+  archived?: boolean;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)

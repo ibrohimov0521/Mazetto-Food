@@ -1252,6 +1252,20 @@ async function proveOrderCashStockPrint(
     fixture.printer.id,
     "pending job must retain its physical printer target",
   );
+  const receiptService = new ReceiptsService(prisma);
+  const archiveActor = { ...actor, permissions: [...actor.permissions, "ADMIN_ACCESS", "RECEIPT_VIEW"] };
+  const listQuery = { orderId: customerOrder.orderId, limit: 50, offset: 0 };
+  const archive = { ids: [receipt.id], archived: true };
+  assert.deepEqual(await receiptService.setReceiptsArchived(archive, archiveActor), { updatedCount: 1 });
+  assert.ok(!(await receiptService.listReceipts({ ...listQuery, archived: false }, archiveActor)).some(({ id }) => id === receipt.id));
+  assert.ok((await receiptService.listReceipts({ ...listQuery, archived: true }, archiveActor)).some(({ id }) => id === receipt.id));
+  assert.ok((await receiptService.listReceipts(listQuery, archiveActor)).some(({ id }) => id === receipt.id));
+  assert.deepEqual(await prisma.receipt.findUniqueOrThrow({ where: { id: receipt.id } }), receipt);
+  assert.deepEqual(await prisma.printJob.findUniqueOrThrow({ where: { id: pendingPrintJob.id } }), pendingPrintJob);
+  assert.deepEqual(await receiptService.setReceiptsArchived({ ...archive, archived: false }, archiveActor), { updatedCount: 1 });
+  assert.ok((await receiptService.listReceipts({ ...listQuery, archived: false }, archiveActor)).some(({ id }) => id === receipt.id));
+  assert.equal(await prisma.receiptArchive.count({ where: { receiptId: receipt.id } }), 0);
+
   const printerConfig = await prisma.printer.findUniqueOrThrow({
     where: { id: fixture.printer.id },
     select: { type: true, metadata: true },

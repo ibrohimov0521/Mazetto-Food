@@ -6,6 +6,7 @@ import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { ListReceiptsDto } from "./dto/list-receipts.dto";
 import { CancelPrintJobsDto, ClaimPrintJobDto, CompletePrintJobDto, FailPrintJobDto, ListPrintJobsDto } from "./dto/print-job.dto";
+import { ReceiptArchiveDto } from "./dto/receipt-archive.dto";
 import { ReprintReceiptDto } from "./dto/reprint-receipt.dto";
 import { ReceiptsService } from "./receipts.service";
 
@@ -102,6 +103,12 @@ export class ReceiptsController {
   deleteReceipts(@Body() body: { ids: string[] }, @CurrentUser() user: AuthenticatedUser) {
     return this.receiptsService.deleteReceipts(body.ids, user);
   }
+  @Patch("bulk/archive")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.RECEIPT_VIEW, PERMISSIONS.RECEIPT_PRINT)
+  setReceiptsArchived(@Body() body: ReceiptArchiveDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.receiptsService.setReceiptsArchived(body, user);
+  }
+
   @Post(":id/reprint")
   @Permissions(PERMISSIONS.RECEIPT_PRINT)
   reprint(
