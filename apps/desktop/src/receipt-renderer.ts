@@ -114,6 +114,7 @@ export function printableReceiptHtml(
   const orderNotes =
     typeof content.orderNotes === "string" ? content.orderNotes.trim() : "";
   const kitchen = kind === "KITCHEN";
+  const orderSlip = documentType === "ORDER_SLIP";
   const cancelled = kind === "CANCELLATION";
   const refunded = kind === "REFUND";
   const items = Array.isArray(content.items) ? content.items : [];
@@ -173,7 +174,7 @@ export function printableReceiptHtml(
       : kitchen
         ? "OSHXONA BUYURTMASI"
         : "MIJOZ CHEKI";
-  const heading = document.title || defaultHeading;
+  const heading = orderSlip ? "BUYURTMA CHEKI" : document.title || defaultHeading;
   const reason = !fields.reason
     ? null
     : cancelled
@@ -273,13 +274,14 @@ export function printableReceiptHtml(
       ${fields.orderNumber ? `<h2>#${escapeHtml(String(content.displayOrderNumber ?? content.orderNumber ?? ""))}</h2>` : ""}
     </header>
     ${(fields.orderType && content.orderType) || (fields.dateTime && dateTime) ? `<div class="meta"><span>${orderTypeHtml}</span><span>${fields.dateTime ? escapeHtml(dateTime) : ""}</span></div>` : ""}
+    ${orderSlip ? `<p class="alert">TO'LANMAGAN<br>${/^(yetkazib berish|delivery)$/i.test(normalizedOrderType) ? "To'lov yetkazilganda olinadi." : "To'lov chiqishda olinadi."}</p>` : ""}
     ${customerLines ? `<div class="customer">${customerLines}</div>` : ""}
     ${reason ? `<p class="alert">Sabab: ${escapeHtml(String(reason))}</p>` : ""}
     <ul>${itemRows}</ul>
-    ${fields.payments && payments.length ? `<ul>${paymentRows}</ul>` : ""}
+    ${!orderSlip && fields.payments && payments.length ? `<ul>${paymentRows}</ul>` : ""}
     ${fields.total && content.total != null ? `<div class="total"><span>JAMI</span><span>${escapeHtml(String(content.total))}</span></div>` : ""}
     ${fields.orderNotes && orderNotes ? `<p class="order-note"><b>Izoh:</b> ${escapeHtml(orderNotes)}</p>` : ""}
-    ${footerContent ? `<div class="footer">${footerContent}</div>` : ""}
+    ${!orderSlip && footerContent ? `<div class="footer">${footerContent}</div>` : ""}
   </body>
 </html>`;
 }

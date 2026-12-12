@@ -76,7 +76,7 @@ test("courier orders expose the net unpaid balance after partial payments and re
             id: `order-${index}`,
             status: "READY",
             total: new Prisma.Decimal(fixture.orderTotal),
-            payments: [{
+            kitchenTickets: [], payments: [{
               amount: new Prisma.Decimal(fixture.amount),
               status: fixture.status,
               refunds: fixture.refunds.map((amount) => ({
@@ -168,7 +168,7 @@ test("courier keeps unfinished deliveries across midnight without mixing branche
           id,
           type: "DELIVERY",
           branch: null,
-          order: { status, total: new Prisma.Decimal(1), payments: [] },
+          order: { status, total: new Prisma.Decimal(1), kitchenTickets: [], payments: [] },
         }));
       },
     },
@@ -222,7 +222,7 @@ test("courier queue can search past the first 100 and apply readiness on the ser
           id: row.id,
           type: "DELIVERY",
           branch: null,
-          order: { status: row.status, total: new Prisma.Decimal(1), payments: [] },
+          order: { status: row.status, total: new Prisma.Decimal(1), kitchenTickets: [], payments: [] },
         }));
       },
     },

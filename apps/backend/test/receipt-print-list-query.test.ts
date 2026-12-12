@@ -29,3 +29,22 @@ test("receipt history loads print-job timestamps and all printer outcomes", asyn
     select: { status: true, submittedAt: true, createdAt: true },
   });
 });
+
+
+test("legacy automatic polling skips the later financial receipt when POS issued an order slip", async () => {
+  const user: AuthenticatedUser = {
+    id: "owner-a",
+    isGlobalScope: true,
+    roles: ["SUPER_ADMIN"],
+    permissions: [],
+  };
+  let where: Record<string, unknown> | undefined;
+  const service = new ReceiptsService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant-a" }] },
+    receipt: { findMany: async (query: { where: Record<string, unknown> }) => { where = query.where; return []; } },
+  } as never);
+  await service.listReceipts({ printed: false } as never, user);
+  assert.deepEqual(where?.NOT, { documentType: "RECEIPT", order: { receipts: { some: { documentType: "ORDER_SLIP" } } } });
+  await service.listReceipts({} as never, user);
+  assert.equal(where?.NOT, undefined);
+});

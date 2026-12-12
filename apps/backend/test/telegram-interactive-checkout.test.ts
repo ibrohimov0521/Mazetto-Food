@@ -60,7 +60,7 @@ test("Widget quote binds customer, cart and price before creating a Telegram ord
         if (receipt) return receipt;
         await opts.beforeCreate(tx);
         placed++;
-        return (receipt = { order: { orderNumber: "TG-12", status: "NEW" } });
+        return (receipt = { customerOrder: { id: "customer-order-12" }, order: { orderNumber: "TG-12", status: "NEW" } });
       },
     } as never,
     {
@@ -83,6 +83,8 @@ test("Widget quote binds customer, cart and price before creating a Telegram ord
   });
   const order = await checkout.confirm(customer, next.ref);
   assert.equal(order.number, "TG-12");
+  assert.equal(order.id, "customer-order-12");
+  assert.equal(order.statusCode, "NEW");
   assert.deepEqual(await checkout.confirm(customer, next.ref), order);
   assert.equal(placed, 1);
 });

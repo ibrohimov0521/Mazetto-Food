@@ -14,7 +14,7 @@
 @media (max-width: 767px) {
   .shell .kitchenFilters {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .shell .kitchenFilters .segment {
     min-width: 0;
@@ -791,7 +791,7 @@
   --kds-qty-box: 24px;
   --kds-timer: 12px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -1969,7 +1969,7 @@
   text-align: right;
 }
 
-@media (max-width: 1199px) {
+@media (max-width: 959px) {
   .kitchenFilters {
     display: flex;
     margin-bottom: 18px;
@@ -1980,6 +1980,8 @@
   .column[data-hidden="true"] {
     display: none;
   }
+}
+@media (max-width: 1199px) {
   .posBody {
     grid-template-columns: minmax(0, 1fr) 320px;
   }

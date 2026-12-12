@@ -179,9 +179,9 @@ async function proveLifecycle(
   const order = await createStaffOrder(prisma, fixture, "lifecycle");
 
   await handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 1001);
-  await assertOrderState(prisma, order.id, OrderStatus.CONFIRMED, KitchenTicketStatus.ACCEPTED);
-  assertNoKeyboardTexts(latestEdit(), ["Tayyorlash", "Bekor qilish"]);
-  assertCustomerMessage(order.orderNumber, /qabul qilindi/);
+  await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
+  assertNoKeyboardTexts(latestEdit(), ["Tayyor", "Bekor qilish"]);
+  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/i);
   const afterAcceptHistory = await statusHistoryCount(prisma, order.id);
 
   await handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 1001);
@@ -190,12 +190,12 @@ async function proveLifecycle(
   await handleStaffCallback(staffNotifications, `mazetto_order:start_preparing:${order.id}`, 1001);
   await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
   assertNoKeyboardTexts(latestEdit(), ["Tayyor", "Bekor qilish"]);
-  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/);
+  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/i);
 
   await handleStaffCallback(staffNotifications, `mazetto_order:mark_ready:${order.id}`, 1001);
   await assertOrderState(prisma, order.id, OrderStatus.READY, KitchenTicketStatus.READY);
   assertNoKeyboardTexts(latestEdit(), ["Topshirish"]);
-  assertCustomerMessage(order.orderNumber, /tayyor/);
+  assertCustomerMessage(order.orderNumber, /tayyor/i);
   await handleStaffCallback(staffNotifications, `mazetto_order:complete:${order.id}`, 1001);
   await assertOrderState(prisma, order.id, OrderStatus.READY, KitchenTicketStatus.COMPLETED);
   assert.deepEqual(latestEdit()?.payload.reply_markup?.inline_keyboard, []);
@@ -219,9 +219,9 @@ async function proveLifecycleCustomerNotificationSurvivesCallbackAckFailure(
     forcedFetchFailures.delete("answerCallbackQuery");
   }
 
-  await assertOrderState(prisma, order.id, OrderStatus.CONFIRMED, KitchenTicketStatus.ACCEPTED);
-  assertNoKeyboardTexts(latestEdit(), ["Tayyorlash", "Bekor qilish"]);
-  assertCustomerMessage(order.orderNumber, /qabul qilindi/);
+  await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
+  assertNoKeyboardTexts(latestEdit(), ["Tayyor", "Bekor qilish"]);
+  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/i);
 }
 
 async function proveCancellation(
@@ -236,7 +236,7 @@ async function proveCancellation(
 
   await assertOrderState(prisma, order.id, OrderStatus.CANCELLED, KitchenTicketStatus.CANCELLED);
   assert.deepEqual(latestEdit()?.payload.reply_markup?.inline_keyboard, []);
-  assertCustomerMessage(order.orderNumber, /bekor qilindi/);
+  assertCustomerMessage(order.orderNumber, /bekor qilindi/i);
 }
 
 async function proveUnauthorizedCallback(
@@ -276,7 +276,7 @@ async function proveInvalidAndStaleCallback(
   assert.match(latestAnswer()?.payload.text ?? "", /statusdan/);
 
   await handleStaffCallback(staffNotifications, `mazetto_order:CONFIRMED:${order.id}`, 4001);
-  await assertOrderState(prisma, order.id, OrderStatus.CONFIRMED, KitchenTicketStatus.ACCEPTED);
+  await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
 }
 
 async function proveConcurrentAccept(
@@ -292,11 +292,11 @@ async function proveConcurrentAccept(
     handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 5001, "concurrent-b"),
   ]);
 
-  await assertOrderState(prisma, order.id, OrderStatus.CONFIRMED, KitchenTicketStatus.ACCEPTED);
+  await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
   const histories = await prisma.orderStatusHistory.count({
-    where: { orderId: order.id, toStatus: OrderStatus.CONFIRMED },
+    where: { orderId: order.id, toStatus: OrderStatus.PREPARING },
   });
-  assert.equal(histories, 1, "concurrent accept must create one CONFIRMED history row");
+  assert.equal(histories, 1, "concurrent accept must create one PREPARING history row");
 }
 
 async function proveEditFallbackAndCustomerNotificationFailure(
@@ -310,7 +310,7 @@ async function proveEditFallbackAndCustomerNotificationFailure(
 
   await handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 6001);
 
-  await assertOrderState(prisma, order.id, OrderStatus.CONFIRMED, KitchenTicketStatus.ACCEPTED);
+  await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
   assert.ok(sentTelegramPayloads.some((payload) => payload.method === "editMessageText"));
   assert.ok(
     sentTelegramPayloads.some(
@@ -326,6 +326,10 @@ async function proveCrossChannelRecovery(prisma: PrismaService, kitchen: Kitchen
   const order = await createStaffOrder(prisma, fixture, "cross-channel");
   await handleStaffCallback(notifications, `mazetto_order:accept:${order.id}`, 7001);
   // Simulate an older admin writer that left an ACCEPTED ticket behind.
+
+  await prisma.kitchenTicket.updateMany({
+    where: { orderId: order.id }, data: { status: KitchenTicketStatus.ACCEPTED },
+  });
   await prisma.order.update({ where: { id: order.id }, data: { status: OrderStatus.PREPARING } });
   const before = await prisma.kitchenTicket.findFirstOrThrow({ where: { orderId: order.id } });
   assert.equal(before.status, KitchenTicketStatus.ACCEPTED);

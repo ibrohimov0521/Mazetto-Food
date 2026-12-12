@@ -390,7 +390,7 @@ export function AdminReceiptsPage() {
       hideOnMobile: true,
       render: (receipt) => (
         <Badge tone="neutral">
-          {receipt.documentType === "KITCHEN"
+          {receipt.documentType === "ORDER_SLIP" ? "To‘lanmagan buyurtma cheki" : receipt.documentType === "KITCHEN"
             ? "Oshxona"
             : receipt.documentType === "CANCELLATION"
               ? "Bekor qilish"

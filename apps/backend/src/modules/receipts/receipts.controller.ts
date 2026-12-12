@@ -50,6 +50,7 @@ export class ReceiptsController {
     @CurrentUser() user: AuthenticatedUser,
     @Headers("x-mazetto-device-id") deviceId: string | undefined,
     @Headers("x-mazetto-targeted-reprint") targetedReprint: string | undefined,
+    @Headers("x-mazetto-order-slip") orderSlip: string | undefined,
   ) {
     return this.receiptsService.claimPrintJob(
       branchId,
@@ -60,6 +61,7 @@ export class ReceiptsController {
       body.unassignedRoutes,
       deviceId,
       targetedReprint === "1",
+      orderSlip === "1",
     );
   }
 

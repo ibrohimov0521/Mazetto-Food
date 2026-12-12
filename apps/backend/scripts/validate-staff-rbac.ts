@@ -167,7 +167,7 @@ assert.match(kitchenTicketCard, /ticketCompactSummary/);
 assert.doesNotMatch(kitchenTicketCard, /const \[expanded\b/);
 assert.match(
   staffStyles,
-  /\.board\s*\{[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/,
+  /\.board\s*\{[\s\S]*?grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/,
 );
 assert.match(
   staffStyles,

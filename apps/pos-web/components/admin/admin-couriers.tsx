@@ -296,7 +296,7 @@ export function AdminCouriersPage() {
       key: "status",
       header: "Holat",
       render: (item) => (
-        <Badge tone={orderStatusTone(item.status as OrderStatus)} withDot>
+        <Badge tone={orderStatusTone(item.status as OrderStatus, "DELIVERY")} withDot>
           {orderStatusLabel(item.status as OrderStatus, "DELIVERY") ??
             item.status}
         </Badge>

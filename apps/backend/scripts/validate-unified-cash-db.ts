@@ -122,7 +122,6 @@ async function main() {
         emitOrderSentToKitchen() {},
         emitOrderStatusChanged() {},
       } as never,
-      settings,
     );
     const payments = new PaymentsService(prisma, settings);
     const courier = new CustomerCourierService(prisma, kitchen, payments);
@@ -1023,12 +1022,12 @@ async function main() {
     const waiter = await actor("Waiter", ["WAITER"]);
     assert.ok(waiter.employeeId);
     assert.ok(receiver.employeeId);
-    const hiddenPosCashier = await actor("POSHiddenCashier", ["CASHIER"]);
-    const hiddenPosShift = await shifts.openShift(
+    const legacyPosCashier = await actor("POSLegacyCashier", ["CASHIER"]);
+    const legacyPosShift = await shifts.openShift(
       { openingBalance: 0 },
-      hiddenPosCashier,
+      legacyPosCashier,
     );
-    const hiddenPosOrder = await prisma.order.create({
+    const legacyPosOrder = await prisma.order.create({
       data: {
         tenantId: branch.tenantId,
         branchId: branch.id,
@@ -1039,7 +1038,7 @@ async function main() {
         total: 6000,
         subtotal: 6000,
         orderNumber: "QA" + crypto.randomUUID(),
-        createdById: hiddenPosCashier.employeeId!,
+        createdById: legacyPosCashier.employeeId!,
         kitchenTickets: {
           create: {
             status: KitchenTicketStatus.READY,
@@ -1050,32 +1049,37 @@ async function main() {
     });
     await payments.processOrderPayment(
       {
-        orderId: hiddenPosOrder.id,
-        idempotencyKey: "qa-hidden-pos-" + id,
-        shiftId: hiddenPosShift.id,
+        orderId: legacyPosOrder.id,
+        idempotencyKey: "qa-legacy-pos-" + id,
+        shiftId: legacyPosShift.id,
         payments: [{ paymentMethodCode: "CASH", amount: 6000 }],
       },
-      hiddenPosCashier,
+      legacyPosCashier,
     );
-    const hiddenPosResult = await prisma.order.findUniqueOrThrow({
-      where: { id: hiddenPosOrder.id },
+    const legacyPosResult = await prisma.order.findUniqueOrThrow({
+      where: { id: legacyPosOrder.id },
       select: { status: true },
     });
     assert.equal(
-      hiddenPosResult.status,
-      OrderStatus.COMPLETED,
-      "hidden POS tickets complete when POS collection settles",
+      legacyPosResult.status,
+      OrderStatus.READY,
+      "POS collection must not close a live kitchen ticket, even with legacy settings",
     );
     assert.equal(
       await prisma.kitchenTicket.count({
         where: {
-          orderId: hiddenPosOrder.id,
-          status: KitchenTicketStatus.COMPLETED,
+          orderId: legacyPosOrder.id,
+          status: KitchenTicketStatus.READY,
         },
       }),
       1,
     );
-    assert.equal(await balance(hiddenPosCashier), 6000);
+    assert.equal(await balance(legacyPosCashier), 6000);
+    const legacyTicket = await prisma.kitchenTicket.findFirstOrThrow({
+      where: { orderId: legacyPosOrder.id },
+    });
+    await kitchen.completeTicket(legacyTicket.id, worker);
+    assert.equal((await prisma.order.findUniqueOrThrow({ where: { id: legacyPosOrder.id } })).status, OrderStatus.COMPLETED);
     await prisma.setting.upsert({
       where: {
         tenantId_key: {

@@ -1526,7 +1526,7 @@ function PosTerminal() {
           {success.offlineQueued ? (
             <div className={styles.pendingSync} role="status">
               {success.payLater
-                ? "Internet ulanmagani sababli buyurtma va oshxona cheki qurilmadagi navbatga saqlandi. To'lovni sinxronlangandan keyin qabul qiling."
+                ? "Internet ulanmagani sababli buyurtma va uning cheklari qurilmadagi navbatga saqlandi. To'lovni sinxronlangandan keyin qabul qiling."
                 : "Internet ulanmagani sababli buyurtma va chek qurilmadagi navbatga saqlandi. Serverga internet tiklangach avtomatik yuboriladi."}
             </div>
           ) : null}
@@ -1563,13 +1563,13 @@ function PosTerminal() {
             ) : null}
             {success.order.receipts?.find(
               (receipt) =>
-                receipt.documentType === "RECEIPT" || !receipt.documentType,
+                receipt.documentType === "RECEIPT" || (success.payLater && receipt.documentType === "ORDER_SLIP") || !receipt.documentType,
             )?.id ? (
               <button
                 className={styles.button}
                 onClick={() =>
                   router.push(
-                    `/pos/receipt/${success.order.receipts!.find((receipt) => receipt.documentType === "RECEIPT" || !receipt.documentType)!.id}`,
+                    `/pos/receipt/${success.order.receipts!.find((receipt) => receipt.documentType === "RECEIPT" || (success.payLater && receipt.documentType === "ORDER_SLIP") || !receipt.documentType)!.id}`,
                   )
                 }
                 type="button"

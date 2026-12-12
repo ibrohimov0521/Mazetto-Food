@@ -10,7 +10,7 @@ const item = (id, quantity, extra = {}) => ({
 const ticket = (id, status, items) => ({
   id, status, items, ticketNumber: id, priority: 0, version: 1,
   createdAt: new Date().toISOString(),
-  order: { id, orderNumber: id, branchId: "branch-qa", source: "POS", type: "TAKEAWAY", total: "25000",
+  order: { id, orderNumber: id, branchId: "branch-qa", source: status === "NEW" ? "WEB" : "POS", type: "TAKEAWAY", total: "25000",
     branch: { name: "QA" }, items, paymentStatus: "PAID" },
 });
 const queue = {
@@ -25,12 +25,12 @@ const queue = {
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
 try {
-  for (const width of [360, 1440]) {
+  for (const width of [360, 1024, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 500 });
     await context.addInitScript(() => {
       localStorage.setItem("mazetto.auth.session", JSON.stringify({
         user: { id: "qa-kds", employeeId: "qa-employee", branchId: "branch-qa",
-          roles: ["KITCHEN"], permissions: ["KITCHEN_VIEW"], displayName: "Kitchen QA" },
+          roles: ["KITCHEN"], permissions: ["KITCHEN_VIEW", "KITCHEN_ACCEPT", "KITCHEN_STATUS_UPDATE"], displayName: "Kitchen QA" },
         tokens: { accessToken: "qa-kitchen", tokenType: "Bearer" },
       }));
     });
@@ -44,6 +44,17 @@ try {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(new URL("/kitchen", base).toString(), { waitUntil: "domcontentloaded" });
+    await page.locator('section[aria-label="Yangi"]').waitFor({ timeout: 20_000 });
+    assert.equal(await page.locator('section[aria-label="Yangi"]').count(), 1);
+    assert.equal(await page.locator('section[aria-label="Tayyorlanmoqda"]').count(), 1);
+    assert.equal(await page.locator('section[aria-label="Tayyor buyurtmalar"]').count(), 1);
+    assert.equal(await page.locator('section[aria-label="Qabul qilindi"]').count(), 0);
+    await page.getByRole("button", { name: "Qabul qilish", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /QA-1.*bekor qilish/ }).count(), 1);
+    if (width > 500) {
+      await page.getByRole("button", { name: "Tayyor", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Topshirish", exact: true }).waitFor();
+    }
     const summary = page.locator("summary").filter({ hasText: "Jami tayyorlanadi" });
     await summary.waitFor({ timeout: 20_000 });
     const list = page.getByRole("list", { name: "Tayyorlanadigan taomlar miqdori" });

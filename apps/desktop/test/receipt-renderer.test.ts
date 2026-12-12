@@ -695,3 +695,18 @@ test("Windows prints product names without placeholder variants, but keeps named
   assert.match(html, / --- Cola \(0\.5 L\)/);
   assert.doesNotMatch(html, /\(standart\)|\(\s*asosiy\s*\)/i);
 });
+
+
+test("an unpaid delivery slip cannot look like a paid sale on Windows", () => {
+  const profile = defaultReceiptPrintProfile();
+  profile.documents.RECEIPT.title = "CUSTOM SALES TITLE";
+  profile.documents.RECEIPT.titleEnabled = false;
+  const html = printableReceiptHtml({
+    documentType: "ORDER_SLIP",
+    content: { documentType: "ORDER_SLIP", orderType: "Yetkazib berish", orderNumber: "42", total: "20 000",
+      payments: [{ method: "CASH", amount: "20 000" }] },
+  }, { paperFormat: "ROLL", paperWidthMm: 80 }, profile);
+  assert.match(html, /TO'LANMAGAN/);
+  assert.match(html, /To'lov yetkazilganda olinadi/);
+  assert.doesNotMatch(html, /CUSTOM SALES TITLE|MIJOZ CHEKI|Naqd|Xaridingiz uchun rahmat/);
+});

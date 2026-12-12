@@ -205,7 +205,7 @@ export function AdminSettings() {
   } = useApiResource<SettingRow[]>(
     async () => {
       const rows = (await apiFetch<SettingRow[]>("/settings")).filter(
-        (row) => !["kitchen_tv_dine_in", "kitchen_tv_takeaway", "kitchen_tv_telegram"].includes(row.key),
+        (row) => !["kitchen_pos_orders_enabled", "kitchen_tv_dine_in", "kitchen_tv_takeaway", "kitchen_tv_telegram"].includes(row.key),
       );
       /*
        * Qoralamalar server qiymati bilan qayta moslanadi: saqlashdan keyin

@@ -718,7 +718,7 @@ export function AdminOrdersPage() {
       key: "status",
       header: "Holat",
       render: (order) => (
-        <Badge tone={orderStatusTone(order.status)} withDot>
+        <Badge tone={orderStatusTone(order.status, order.type)} withDot>
           {orderStatusLabel(order.status, order.type)}
         </Badge>
       ),
@@ -1089,7 +1089,7 @@ export function AdminOrdersPage() {
                       {order.customerName ? ` · ${order.customerName}` : ""}
                     </span>
                     <span className="flex flex-wrap gap-1">
-                      <Badge tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status, order.type)}</Badge>
+                      <Badge tone={orderStatusTone(order.status, order.type)}>{orderStatusLabel(order.status, order.type)}</Badge>
                       <Badge tone={paymentStatusTone(order.paymentStatus)}>{paymentStatusLabels[order.paymentStatus]}</Badge>
                     </span>
                   </Link>
@@ -1573,7 +1573,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
             />
             <CardBody className="grid gap-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={orderStatusTone(order.status)} withDot>
+                <Badge tone={orderStatusTone(order.status, order.type)} withDot>
                   {orderStatusLabel(order.status, order.type)}
                 </Badge>
                 <span className="text-xs text-mz-text-muted">{formatDateTime(order.createdAt)}</span>
@@ -1684,7 +1684,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
                       className="flex flex-wrap items-center gap-2 text-sm"
                       key={entry.id}
                     >
-                      <Badge tone={orderStatusTone(entry.toStatus)}>
+                      <Badge tone={orderStatusTone(entry.toStatus, order.type)}>
                         {orderStatusLabel(entry.toStatus, order.type)}
                       </Badge>
                       <span className="text-xs text-mz-text-muted">

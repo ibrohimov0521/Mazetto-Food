@@ -341,7 +341,7 @@ export class DesktopPrintWorker {
               "/receipts/print-jobs/claim",
               {
                 method: "POST",
-                headers: { "x-mazetto-targeted-reprint": "1" },
+                headers: { "x-mazetto-targeted-reprint": "1", "x-mazetto-order-slip": "1" },
                 body: JSON.stringify({ agentId: this.agentId, ...body }),
               },
             );
@@ -426,7 +426,10 @@ export class DesktopPrintWorker {
       if ((target === "KITCHEN" || target === "RECEIPT") && !job.printer) {
         throw new Error("Qayta chop etish uchun tanlangan printer endi mavjud emas");
       }
-      const route = target === "KITCHEN" || target === "RECEIPT" ? target : receiptRoute(receipt);
+      const documentType = receiptRoute(receipt);
+      const route = target === "KITCHEN" || target === "RECEIPT"
+        ? target
+        : documentType === "ORDER_SLIP" ? "RECEIPT" : documentType;
 
       const metadata = job.printer?.metadata ?? {};
       const host =
@@ -453,14 +456,14 @@ export class DesktopPrintWorker {
       const wasPrintedLocallyOn = (printerName: string) =>
         !allowLocalReprint &&
         Boolean(receipt.orderId) &&
-        this.localQueue?.wasPrinted(receipt.orderId!, route, printerName) ===
+        this.localQueue?.wasPrinted(receipt.orderId!, documentType === "ORDER_SLIP" ? documentType : route, printerName) ===
           true;
       const wasAmbiguousLocallyOn = (printerName: string) =>
         !allowLocalReprint &&
         Boolean(receipt.orderId) &&
         this.localQueue?.wasAmbiguousLocallyOn?.(
           receipt.orderId!,
-          route,
+          documentType === "ORDER_SLIP" ? documentType : route,
           printerName,
         ) === true;
       const matchingSystemPrinter =
@@ -675,7 +678,7 @@ export class DesktopPrintWorker {
     const roles = [
       ...new Set(this.systemPrinters.flatMap((printer) => printer.roles)),
     ];
-    const job = this.localQueue.claim(roles);
+    const job = this.localQueue.claim(roles.includes("RECEIPT") ? [...roles, "ORDER_SLIP"] : roles);
     if (!job) return false;
     const attemptId = this.localQueue.markPrinting?.(job.id);
     if (this.localQueue.markPrinting && !attemptId) {
@@ -683,8 +686,9 @@ export class DesktopPrintWorker {
     }
     try {
       const content = JSON.parse(job.payloadJson) as Record<string, unknown>;
+      const route = job.documentType === "ORDER_SLIP" ? "RECEIPT" : job.documentType;
       const targets = this.systemPrinters.filter((printer) =>
-        printer.roles.includes(job.documentType),
+        printer.roles.includes(route),
       );
       if (targets.length === 0)
         throw new Error(`${job.documentType} uchun printer tanlanmagan`);

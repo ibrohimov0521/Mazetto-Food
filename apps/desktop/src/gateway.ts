@@ -1101,8 +1101,13 @@ export class DesktopGateway {
             context?.employeeId,
           )
         : null;
+    const existingReceipts = offlineCashPayment?.order?.receipts;
+    const offlinePaymentAlreadyHasSlip = Array.isArray(existingReceipts) &&
+      existingReceipts.some((receipt) =>
+        stringField(isRecord(receipt) ? receipt : null, "documentType") === "ORDER_SLIP",
+      );
     const offlinePaymentReceiptQueued = Boolean(
-      offlineCashPayment?.order && !offlineCashPayment.error,
+      offlineCashPayment?.order && !offlineCashPayment.error && !offlinePaymentAlreadyHasSlip,
     );
 
     const dependencyLane =
@@ -1112,8 +1117,8 @@ export class DesktopGateway {
         : null;
     const localPrintJobs: LocalPrintJobInput[] = [];
     if (offlineOrderSnapshot && localAggregateId) {
-      const documentTypes: Array<"RECEIPT" | "KITCHEN"> = [
-        ...(parsedBody?.payLater === true ? [] : (["RECEIPT"] as const)),
+      const documentTypes: Array<"RECEIPT" | "KITCHEN" | "ORDER_SLIP"> = [
+        parsedBody?.payLater === true ? "ORDER_SLIP" : "RECEIPT",
         ...(Array.isArray(offlineOrderSnapshot.items) &&
         offlineOrderSnapshot.items.some(isKitchenPrintItem)
           ? (["KITCHEN"] as const)
@@ -1187,6 +1192,7 @@ export class DesktopGateway {
           ...(offlineOrderSnapshot ? { offlineOrderSnapshot } : {}),
           ...(offlineWaiterItemSnapshot ? { offlineWaiterItemSnapshot } : {}),
           ...(offlineWaiterTableSnapshot ? { offlineWaiterTableSnapshot } : {}),
+          ...(offlinePaymentAlreadyHasSlip ? { offlinePaymentAlreadyHasSlip: true } : {}),
           ...(offlinePaymentReceiptQueued
             ? { offlinePaymentReceiptQueued: true }
             : {}),
@@ -3019,7 +3025,9 @@ function applyOptimisticProjection(
           order,
           waiterTableSnapshot,
         );
-        if (prependProjection(projected, ticket)) applied.push(command.id);
+        const hasKitchenItems = Array.isArray(ticket.items) && ticket.items.length > 0;
+        if ((hasKitchenItems || command.commandType === "table.order.create") &&
+            prependProjection(projected, ticket)) applied.push(command.id);
       }
       continue;
     }
@@ -3798,6 +3806,7 @@ function queuedResponseData(
     commandId: command.id,
     idempotencyKey: command.idempotencyKey,
     message: "Internet qaytganda avtomatik yuboriladi.",
+    ...(queuedPayload?.offlinePaymentAlreadyHasSlip === true ? { offlineReceiptNotRequired: true } : {}),
     ...(queuedPayload?.offlinePaymentReceiptQueued === true
       ? { offlineReceiptQueued: true }
       : {}),
@@ -3956,7 +3965,7 @@ function queuedResponseData(
 function kitchenStatusForAction(action: string): string {
   switch (action) {
     case "accept":
-      return "ACCEPTED";
+      return "COOKING";
     case "start":
       return "COOKING";
     case "ready":
@@ -5403,7 +5412,7 @@ function optimisticKitchenTicket(
   return {
     id: `offline-ticket-${command.id}`,
     ticketNumber: `OFF-${command.id.slice(0, 8).toUpperCase()}`,
-    status: "NEW",
+    status: isWaiterTableOrder ? "NEW" : "COOKING",
     priority: 0,
     version: 1,
     revisionNumber: 1,
@@ -5419,7 +5428,7 @@ function optimisticKitchenTicket(
 function buildOfflinePrintDocument(
   order: Record<string, unknown>,
   body: Record<string, unknown>,
-  documentType: "RECEIPT" | "KITCHEN",
+  documentType: "RECEIPT" | "KITCHEN" | "ORDER_SLIP",
 ): Record<string, unknown> {
   const payments = Array.isArray(body.payments)
     ? body.payments.map((value) => {
@@ -5461,7 +5470,8 @@ function buildOfflinePrintDocument(
     title: "MAZETTO FOOD",
     documentType,
     statusLabel:
-      documentType === "KITCHEN" ? "OSHXONA BUYURTMASI" : "SOTUV CHEKI",
+      documentType === "KITCHEN" ? "OSHXONA BUYURTMASI" :
+      documentType === "ORDER_SLIP" ? "BUYURTMA CHEKI - TO'LANMAGAN" : "SOTUV CHEKI",
     branchName:
       stringField(recordField(order, "branch"), "name") ?? "MAZETTO FOOD",
     orderId: order.id,
@@ -5476,7 +5486,7 @@ function buildOfflinePrintDocument(
     orderNotes:
       typeof order.notes === "string" ? order.notes.trim() || null : null,
     items,
-    payments,
+    payments: documentType === "ORDER_SLIP" ? [] : payments,
     ...(total !== null ? { total } : {}),
     dateTime: formatTashkentDateTime(
       new Date(stringField(order, "createdAt") ?? new Date().toISOString()),

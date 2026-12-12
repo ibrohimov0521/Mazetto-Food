@@ -77,6 +77,7 @@ type PaymentMethodOption = { code: PaymentMethodCode; name: string };
 type PaymentChoice = PaymentMethodCode | typeof PARTIAL_CASH;
 type ProcessResult = {
   offlineReceiptQueued?: boolean;
+  offlineReceiptNotRequired?: boolean;
   order?: {
     id: string;
     orderNumber: string;
@@ -92,6 +93,7 @@ type Completion = {
   receiptId: string | null;
   offlineQueued: boolean;
   offlineReceiptQueued: boolean;
+  offlineReceiptNotRequired: boolean;
 };
 
 const createPaymentKey = () =>
@@ -420,6 +422,7 @@ function PaymentTerminal() {
         change: cash.change,
         offlineQueued,
         offlineReceiptQueued: result.offlineReceiptQueued === true,
+        offlineReceiptNotRequired: result.offlineReceiptNotRequired === true,
         receiptId:
           latestReceipt?.id ??
           (offlineQueued ? null : await findReceiptId(order.id)),
@@ -815,7 +818,7 @@ function PaymentTerminal() {
                 " naqd to'lov qurilmada saqlandi. " +
                 (completion.offlineReceiptQueued
                   ? "Chek mahalliy printer navbatiga yuborildi, qog'oz chiqqanini tekshiring. "
-                  : "Chekni chop etish navbatiga qo'shib bo'lmadi. ") +
+                  : completion.offlineReceiptNotRequired ? "" : "Chekni chop etish navbatiga qo'shib bo'lmadi. ") +
                 "Internet qaytgach serverga avtomatik sinxronlanadi."
               : "#" +
                 completion.orderLabel +

@@ -662,12 +662,15 @@ test("gateway queues POS sales offline and flushes them after reconnect", async 
     assert.equal(hallData.order.total, "20000");
     assert.deepEqual(hallData.payment.methods, []);
     assert.equal(store.summary().pendingCommands, 2);
-    assert.equal(store.summary().pendingPrintJobs, 3);
-    assert.equal(
-      store.listLocalPrintJobs().filter((job) => job.documentType === "RECEIPT")
-        .length,
-      1,
-    );
+    assert.equal(store.summary().pendingPrintJobs, 4);
+    const receiptJobs = store.listLocalPrintJobs().filter((job) => job.documentType === "RECEIPT");
+    assert.equal(receiptJobs.length, 1);
+    const slipJob = store.claimLocalPrintJob(["ORDER_SLIP"]);
+    assert.ok(slipJob);
+    const slip = JSON.parse(slipJob.payloadJson);
+    assert.equal(slip.documentType, "ORDER_SLIP");
+    assert.match(slip.statusLabel, /TO'LANMAGAN/);
+    assert.deepEqual(slip.payments, []);
     const localReceiptJob = store.claimLocalPrintJob(["RECEIPT"]);
     assert.ok(localReceiptJob);
     const localReceipt = JSON.parse(localReceiptJob.payloadJson) as {
@@ -1106,7 +1109,7 @@ test("offline POS respects the cached cashier payment setting without blocking u
     assert.equal(data.order.total, "10000");
     assert.deepEqual(data.payment.methods, []);
     assert.equal(store.summary().pendingCommands, 1);
-    assert.equal(store.summary().pendingPrintJobs, 1);
+    assert.equal(store.summary().pendingPrintJobs, 2);
   } finally {
     await gateway.stop();
     store.close();
@@ -1342,7 +1345,7 @@ test("offline POS rejects invalid modifier selections and cash totals before que
     assert.equal(unpaidData.order.total, "12000");
     assert.deepEqual(unpaidData.payment.methods, []);
     assert.equal(store.summary().pendingCommands, 2);
-    assert.equal(store.summary().pendingPrintJobs, 3);
+    assert.equal(store.summary().pendingPrintJobs, 4);
   } finally {
     await gateway.stop();
     store.close();

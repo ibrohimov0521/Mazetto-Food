@@ -385,21 +385,7 @@ function createServices(prisma: PrismaService) {
   };
   const branchesService = new BranchesService(prisma);
   const inventoryService = new InventoryService(prisma);
-  const kitchenSettings = {
-    getBool: async (key: string, tenantId: string, client = prisma) => {
-      if (key !== "kitchen_pos_orders_enabled") return false;
-      const setting = await client.setting.findUnique({
-        where: { tenantId_key: { tenantId, key } },
-        select: { value: true },
-      });
-      return setting?.value === "true";
-    },
-  };
-  const kitchenService = new KitchenService(
-    prisma,
-    gateway as never,
-    kitchenSettings as never,
-  );
+  const kitchenService = new KitchenService(prisma, gateway as never);
   const ordersService = new OrdersService(
     prisma,
     inventoryService,
@@ -1066,32 +1052,20 @@ async function provePosDineInPayLaterSettlement(
     where: { orderId },
     select: { id: true },
   });
-  await assert.rejects(
-    () => kitchenService.acceptTicket(ticket.id, actor),
-    /Oshxona chiptasi topilmadi/,
-    "POS ticket must stay hidden from kitchen management by default",
-  );
   assert.equal(
-    (await prisma.kitchenTicket.findUniqueOrThrow({ where: { id: ticket.id } }))
-      .status,
-    KitchenTicketStatus.NEW,
+    (await prisma.kitchenTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status,
+    KitchenTicketStatus.COOKING,
   );
-  await prisma.setting.create({
-    data: {
-      tenantId: fixture.branch.tenantId,
-      key: "kitchen_pos_orders_enabled",
-      value: "true",
-    },
-  });
-  await kitchenService.acceptTicket(ticket.id, actor);
-  await kitchenService.startTicket(ticket.id, actor);
+  const slip = await prisma.receipt.findFirstOrThrow({ where: { orderId, documentType: "ORDER_SLIP" } });
+  assert.equal(await prisma.printJob.count({ where: { receiptId: slip.id, printerId: fixture.printer.id } }), 1);
+  assert.equal(await prisma.printJob.count({ where: { receiptId: slip.id, printerId: fixture.kitchenPrinter.id } }), 0);
   await kitchenService.readyTicket(ticket.id, actor);
   await kitchenService.completeTicket(ticket.id, actor);
 
   const handedOffOrder = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
   });
-  assert.equal(handedOffOrder.status, "COMPLETED");
+  assert.equal(handedOffOrder.status, "SERVED");
   assert.equal(handedOffOrder.paymentStatus, "PENDING");
   assert.equal(await prisma.payment.count({ where: { orderId } }), 0);
   assert.equal(await prisma.revenueRecord.count({ where: { orderId } }), 0);
@@ -1174,7 +1148,7 @@ async function provePosDineInPayLaterSettlement(
     await prisma.printJob.count({
       where: { receiptId: customerReceipt.id, printerId: fixture.printer.id },
     }),
-    1,
+    0,
   );
   assert.equal(
     await prisma.printJob.count({

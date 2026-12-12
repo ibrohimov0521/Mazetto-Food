@@ -1,0 +1,68 @@
+/* global document */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const origin = new URL(process.argv[2] ?? "http://127.0.0.1:3931").origin;
+if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin))
+  throw new Error("Run this fixture only against the local customer app.");
+const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let status = "CONFIRMED";
+  await page.route("https://telegram.org/**", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: 'window.Telegram={WebApp:{initData:"fixture-only",ready(){},expand(){}}};' }),
+  );
+  await page.route("**/api/v1/telegram/mini-app/**", (route) => {
+    if (new URL(route.request().url()).origin !== origin) return route.abort();
+    const orders = route.request().url().endsWith("/checkout/orders");
+    const data = orders ? [{ id: "fixture-1", type: "DELIVERY", number: "TG-1", statusCode: status, status: "stale label" }]
+      : { linked: true, cart: null, botLink: null, products: [] };
+    return route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto(origin + "/telegram");
+  await page.getByRole("button", { name: "Buyurtmalar", exact: true }).click();
+  await page.getByText("Yangi buyurtma", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Kuryerni kuzatish" }).count(), 0);
+  status = "PREPARING";
+  await page.getByText("Tayyorlanmoqda", { exact: true }).waitFor({ timeout: 10000 });
+  status = "READY";
+  await page.getByText("Tayyor", { exact: true }).waitFor({ timeout: 10000 });
+  status = "SERVED";
+  await page.getByText("Kuryer yo\u2018lda", { exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Kuryerni kuzatish" }).waitFor();
+  status = "COMPLETED";
+  await page.getByText("Yetkazildi", { exact: true }).waitFor({ timeout: 10000 });
+  assert.equal(await page.getByRole("button", { name: "Kuryerni kuzatish" }).count(), 0);
+  assert.equal(await page.locator("li").filter({ hasText: "TG-1" }).locator("svg").count(), 1);
+  console.log("Telegram Mini App: all 5 delivery stages refreshed with icons, map only while en route.");
+  await page.close();
+  const web = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "ru-RU" });
+  const now = "2026-12-12T06:00:00Z";
+  const pickup = {
+    id: "fixture-web", status: "READY", type: "PICKUP", createdAt: now,
+    branch: { name: "Sinov filial" },
+    order: {
+      id: "fixture-internal", orderNumber: "WEB-1", status: "READY", total: "1000", items: [],
+      statusHistory: ["NEW", "CONFIRMED", "PREPARING", "READY"].map((toStatus, i) => ({ id: String(i), toStatus, createdAt: now })),
+    },
+  };
+  await web.route("**/api/v1/**", (route) => {
+    const headers = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith("/auth/refresh") ? { customer: { id: "fixture-customer", name: "Sinov" }, tokens: { accessToken: "fixture-only" } }
+      : path.endsWith("/orders/fixture-web") ? pickup : [];
+    return route.fulfill({ headers, json: { success: true, data } });
+  });
+  await web.goto(origin + "/ru/orders/fixture-web");
+  const progress = web.locator("section[data-order-status]");
+  await progress.locator("[aria-current=step]").getByText("Готов", { exact: true }).waitFor({ timeout: 15000 });
+  assert.deepEqual(await progress.locator("ol li").allTextContents(), ["Новый заказ", "Готовится", "Готов", "Выдан"]);
+  assert.equal(await progress.locator("ol li svg").count(), 4);
+  assert.equal(await web.getByText("Новый заказ", { exact: true }).count(), 2); // One step, one timeline row; legacy confirmation is not repeated.
+  const viewport = await web.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  assert.equal(viewport, true);
+  console.log("Customer pickup webpage: 4 stages/icons, legacy duplicate suppressed, no mobile overflow.");
+} finally {
+  await browser.close();
+}

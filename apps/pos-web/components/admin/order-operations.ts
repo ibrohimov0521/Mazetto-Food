@@ -7,7 +7,7 @@ export type KitchenTicketStatus = "NEW" | "ACCEPTED" | "COOKING" | "READY" | "CO
 
 const kitchenStatuses: Record<KitchenTicketStatus, Status> = {
   NEW: { label: "Yangi", tone: "warning" },
-  ACCEPTED: { label: "Qabul qilingan", tone: "info" },
+  ACCEPTED: { label: "Tayyorlanmoqda", tone: "info" },
   COOKING: { label: "Tayyorlanmoqda", tone: "info" },
   READY: { label: "Tayyor", tone: "success" },
   COMPLETED: { label: "Yakunlangan", tone: "success" },
@@ -20,6 +20,7 @@ export function kitchenTicketStatus(status: KitchenTicketStatus): Status {
 
 export function orderDocumentLabel(type: string | undefined): string {
   if (!type) return "Chek";
+  if (type === "ORDER_SLIP") return "To‘lanmagan buyurtma cheki";
   if (type === "RECEIPT") return "Mijoz cheki";
   if (type === "KITCHEN") return "Oshxona cheki";
   if (type === "CANCELLATION") return "Bekor qilish cheki";

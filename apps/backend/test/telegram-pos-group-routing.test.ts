@@ -16,8 +16,10 @@ test("staff Telegram ignores POS orders without suppressing online orders or cus
   });
 
   const sends: { method: string; chatId: string }[] = [];
+  const customerMessages: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, request: RequestInit) => {
-    const payload = JSON.parse(String(request.body)) as { chat_id: string };
+    const payload = JSON.parse(String(request.body)) as { chat_id: string; text?: string };
+    if (payload.chat_id === "mock-customer") customerMessages.push(payload.text ?? "");
     sends.push({ method: url.split("/").at(-1)!, chatId: payload.chat_id });
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   });
@@ -53,9 +55,10 @@ test("staff Telegram ignores POS orders without suppressing online orders or cus
   assert.deepEqual(sends, []);
 
   assert.equal(
-    await service.deliverOutboxCustomerStatus(order.id, "tenant-1", { status: OrderStatus.CONFIRMED }),
+    await service.deliverOutboxCustomerStatus(order.id, "tenant-1", { status: OrderStatus.PREPARING }),
     "sent",
   );
+  assert.match(customerMessages[0]!, /Tayyorlanmoqda/);
   for (const source of [OrderSource.WEB, OrderSource.TELEGRAM]) {
     order.source = source;
     assert.equal(await service.deliverOutboxNewOrder(order.id, "tenant-1"), "sent");
@@ -68,4 +71,12 @@ test("staff Telegram ignores POS orders without suppressing online orders or cus
     { method: "sendMessage", chatId: "mock-staff-group" },
     { method: "editMessageText", chatId: "mock-staff-group" },
   ]);
+
+  order.customerOrder.type = "DELIVERY";
+  for (const status of [OrderStatus.READY, OrderStatus.SERVED, OrderStatus.COMPLETED]) {
+    assert.equal(await service.deliverOutboxCustomerStatus(order.id, "tenant-1", { status }), "sent");
+  }
+  assert.match(customerMessages[1]!, /Tayyor/);
+  assert.match(customerMessages[2]!, /Kuryer yo.lda/);
+  assert.match(customerMessages[3]!, /Yetkazildi/);
 });

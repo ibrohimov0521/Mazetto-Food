@@ -115,7 +115,7 @@ const staffTelegramRoleCodes = ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "KITCH
 const telegramRequestMaxAttempts = 3;
 const telegramRequestRetryDelayMs = 250;
 const actionLabels: Record<StaffOrderAction, string> = {
-  accept: "Qabul qilindi",
+  accept: "Tayyorlanmoqda",
   start_preparing: "Tayyorlanmoqda",
   mark_ready: "Tayyor",
   cancel: "Bekor qilindi",
@@ -197,6 +197,7 @@ export class TelegramOrderNotificationService {
     const message = this.customerStatusMessage(
       this.publicOrderNumber(order),
       statusValue as OrderStatus,
+      order.customerOrder?.type ?? order.type,
     );
     if (!message) return "ignored";
 
@@ -823,6 +824,7 @@ export class TelegramOrderNotificationService {
     const message = this.customerStatusMessage(
       this.publicOrderNumber(order),
       order.status,
+      order.customerOrder?.type ?? order.type,
     );
     if (!message) return "skipped";
 
@@ -847,16 +849,11 @@ export class TelegramOrderNotificationService {
     }
   }
 
-  private customerStatusMessage(orderNumber: string, status: OrderStatus): string | null {
-    const escapedOrderNumber = this.escapeHtml(orderNumber);
-    const messages: Partial<Record<OrderStatus, string>> = {
-      CONFIRMED: `✅ <b>${escapedOrderNumber}</b> buyurtmangiz qabul qilindi.`,
-      PREPARING: `👨‍🍳 <b>${escapedOrderNumber}</b> tayyorlanmoqda.`,
-      READY: `✨ <b>${escapedOrderNumber}</b> tayyor.`,
-      CANCELLED: `⚠️ <b>${escapedOrderNumber}</b> buyurtmangiz bekor qilindi.`,
-    };
-
-    return messages[status] ?? null;
+  private customerStatusMessage(orderNumber: string, status: OrderStatus, type?: string): string | null {
+    // Historical confirmation deliveries refer to receipt of the order, not kitchen acceptance.
+    if (status === OrderStatus.NEW) return null;
+    if (status === OrderStatus.SERVED && type !== "DELIVERY") return null;
+    return `<b>${this.escapeHtml(orderNumber)}</b> · ${sharedOrderStatusLabel(status, type)}`;
   }
 
   private async telegramRequest(
@@ -1092,8 +1089,8 @@ export class TelegramOrderNotificationService {
   private kitchenStatusLabel(status: KitchenTicketStatus): string {
     const labels: Record<KitchenTicketStatus, string> = {
       NEW: "Yangi chipta",
-      ACCEPTED: "Oshxona qabul qildi",
-      COOKING: "Oshxonada",
+      ACCEPTED: "Tayyorlanmoqda",
+      COOKING: "Tayyorlanmoqda",
       READY: "Tayyor",
       COMPLETED: "Yopilgan",
       CANCELLED: "Bekor qilingan",

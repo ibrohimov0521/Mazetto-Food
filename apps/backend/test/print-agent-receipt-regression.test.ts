@@ -84,7 +84,7 @@ test("customer and kitchen documents use separate durable print routes", () => {
   assert.match(receiptWriter, /documentType === "KITCHEN"/);
   assert.match(receiptService, /isKitchen/);
   assert.match(receiptService, /OSHXONA BUYURTMASI/);
-  assert.match(receiptService, /!isKitchen \? paymentCommands/);
+  assert.match(receiptService, /!isKitchen \? \(isOrderSlip \? \[\] : paymentCommands\)/);
 });
 
 test("kitchen ticket goes only to printers explicitly assigned the kitchen role", async () => {

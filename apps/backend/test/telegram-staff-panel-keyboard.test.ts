@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { KitchenTicketStatus } from "@prisma/client";
+import { KitchenTicketStatus, OrderStatus } from "@prisma/client";
 import { TelegramStaffService } from "../src/modules/telegram/telegram-staff.service";
 
 test("staff panel sends one valid inline keyboard for a cashier who also runs the kitchen", async () => {
@@ -75,9 +75,9 @@ test("kitchen buttons name the action and bind it to the displayed ticket status
     const buttons = payloads[0]?.reply_markup?.inline_keyboard?.map((row) => row[0]);
     assert.deepEqual(buttons?.slice(0, 4), [
       { text: "✅ Qabul qilish #1", callback_data: "s:kt:ticket-0:NEW" },
-      { text: "🍳 Tayyorlash #2", callback_data: "s:kt:ticket-1:ACCEPTED" },
-      { text: "🔔 Tayyor deb belgilash #3", callback_data: "s:kt:ticket-2:COOKING" },
-      { text: "✅ Yakunlash #4", callback_data: "s:kt:ticket-3:READY" },
+      { text: "📦 Tayyor #2", callback_data: "s:kt:ticket-1:ACCEPTED" },
+      { text: "📦 Tayyor #3", callback_data: "s:kt:ticket-2:COOKING" },
+      { text: "✅ Topshirish #4", callback_data: "s:kt:ticket-3:READY" },
     ]);
   } finally {
     if (previousToken === undefined) delete process.env.TELEGRAM_STAFF_BOT_TOKEN;
@@ -197,4 +197,22 @@ test("management panel uses only the tenant's Tashkent-day data", async () => {
     if (previousToken === undefined) delete process.env.TELEGRAM_STAFF_BOT_TOKEN;
     else process.env.TELEGRAM_STAFF_BOT_TOKEN = previousToken;
   }
+});
+
+
+test("courier departure is hidden until the kitchen hands over", () => {
+  const service = new TelegramStaffService(
+    {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
+  ) as unknown as {
+    courierActionRows(order: unknown): Array<Array<{ text: string; callback_data: string }>>;
+  };
+  assert.deepEqual(service.courierActionRows({
+    id: "delivery-1", order: { status: OrderStatus.READY, awaitingKitchenHandoff: true },
+  }), []);
+  assert.match(service.courierActionRows({
+    id: "delivery-1", order: { status: OrderStatus.READY, awaitingKitchenHandoff: false },
+  })[0]![0]!.callback_data, /:SERVED$/);
+  assert.match(service.courierActionRows({
+    id: "delivery-1", order: { status: OrderStatus.SERVED },
+  })[0]![0]!.callback_data, /:COMPLETED$/);
 });

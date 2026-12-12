@@ -42,3 +42,11 @@ test("a resolved ticket leaves the pending set and can no longer sound", () => {
   assert.deepEqual([...state.activeIds], ["new"]);
   assert.deepEqual(state.arrivedIds, []);
 });
+
+test("a legacy confirmed POS ticket is already preparing and never sounds as new", () => {
+  const state = getKitchenAlertTicketState(new Set(), [
+    { id: "pos", status: "NEW", order: { source: "POS", status: "CONFIRMED" } },
+    { id: "web", status: "NEW", order: { source: "WEB", status: "CONFIRMED" } },
+  ]);
+  assert.deepEqual(state.pendingIds, ["web"]);
+});

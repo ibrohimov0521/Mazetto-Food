@@ -94,9 +94,10 @@ test("only a capable claimer can take targeted jobs, and never through the fallb
     printJob: { findFirst: async ({ where }: { where: Record<string, unknown> }) => { whereClauses.push(where); return null; } },
   } as never);
   await service.claimPrintJob(slice.branchId, "legacy", owner, ["cashier"], true);
-  await service.claimPrintJob(slice.branchId, "new", owner, ["cashier"], true, undefined, undefined, true);
+  await service.claimPrintJob(slice.branchId, "new", owner, ["cashier"], true, undefined, undefined, true, true);
   const exclusion = { NOT: { id: { startsWith: "reprint-" } } };
-  assert.deepEqual((whereClauses[0]?.AND as unknown[])[0], exclusion);
+  assert.deepEqual((whereClauses[0]?.AND as unknown[])[0], { receipt: { documentType: { not: "ORDER_SLIP" } } });
+  assert.deepEqual((whereClauses[0]?.AND as unknown[])[1], exclusion);
   const targeted = whereClauses[1]?.AND as Array<{ OR: unknown[] }>;
   assert.deepEqual(targeted[0]?.OR, [{ printerId: { in: ["cashier"] } }, { printerId: null, ...exclusion }]);
 });

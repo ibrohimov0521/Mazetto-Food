@@ -465,15 +465,9 @@ export class PaymentsService {
             ? PaymentStatus.PAID
             : PaymentStatus.PENDING;
 
-          // Kitchen handoff owns POS completion only when POS tickets are visible there.
+          // A live kitchen ticket must be handed off even after payment.
           const kitchenManagesPosOrders =
-            order.source === OrderSource.POS &&
-            paymentStatus === PaymentStatus.PAID &&
-            (await this.settings?.getBool(
-              "kitchen_pos_orders_enabled",
-              tenantId,
-              tx,
-            ));
+            order.source === OrderSource.POS && paymentStatus === PaymentStatus.PAID;
           const activeKitchenTicket = kitchenManagesPosOrders
             ? await tx.kitchenTicket.findFirst({
                 where: {
