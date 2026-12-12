@@ -44,6 +44,10 @@ const result = spawnSync(
       ...process.env,
       API_INTERNAL_URL: "http://127.0.0.1:7359",
       NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:7359/api/v1",
+      // The bundled POS build does not inherit the Docker build argument.
+      NEXT_PUBLIC_MAZETTO_TV_APK_URL:
+        process.env.NEXT_PUBLIC_MAZETTO_TV_APK_URL ??
+        "https://media.mazettofood.uz/tv.apk",
       MAZETTO_DESKTOP_IMAGE_OPTIMIZER_ORIGIN:
         process.env.MAZETTO_DESKTOP_IMAGE_OPTIMIZER_ORIGIN?.trim() ||
         "https://pos.mazettofood.uz",
