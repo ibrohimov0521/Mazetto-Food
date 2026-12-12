@@ -12,13 +12,14 @@ const shift = { id: "fixture-shift", shiftNumber: 1, status: "OPEN", openingBala
 const retained = { id: "left", orderNumber: "01", type: "DINE_IN", status: "READY", paymentStatus: "PENDING", total: "10000", items: [], payments: [{ id: "p1", amount: "5000", status: "SUCCESS" }] };
 
 try {
-  for (const [width, desktop, canPay] of [[320, false, true], [390, true, true], [960, false, true], [1440, true, true], [360, false, false]]) {
+  for (const [width, desktop, canPay, cashierOnly] of [[320, false, true, true], [390, true, true], [960, false, true], [1440, true, true], [360, false, false]]) {
     const context = await browser.newContext({
       viewport: { width, height: 880 }, hasTouch: width < 500,
       ...(desktop ? { userAgent: "MAZETTO-Desktop/0.2.12" } : {}),
     });
     try {
-      const permissions = ["POS_USE", "SHIFT_VIEW_OWN", "ORDER_VIEW", "KITCHEN_VIEW", "COURIER_DELIVERY_VIEW"];
+      const permissions = ["POS_USE", "SHIFT_VIEW_OWN", "ORDER_VIEW"];
+      if (!cashierOnly) permissions.push("KITCHEN_VIEW", "COURIER_DELIVERY_VIEW");
       if (canPay) permissions.push("PAYMENT_CREATE");
       await context.addInitScript(({ branchId, permissions }) => {
         localStorage.setItem("mazetto.auth.session", JSON.stringify({
@@ -80,6 +81,9 @@ try {
       await history.click();
       await page.waitForURL((url) => url.pathname === "/pos/history");
       assert.equal(await history.getAttribute("aria-current"), "page");
+      const returnToPos = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" }).first().getByRole("link", { name: "Kassa", exact: true });
+      await returnToPos.click();
+      await page.waitForURL((url) => url.pathname === "/pos");
       console.log(`Cashier header, badge, permission and history passed at ${width}px (${desktop ? "Desktop UA" : "web"})`);
     } finally {
       await context.close();

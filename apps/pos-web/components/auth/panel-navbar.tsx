@@ -190,7 +190,7 @@ export function PanelNavbar({
         </>
       ) : (
         <>
-          <PanelSwitcher className={headerActions ? "mz-cashier-workspaces min-w-0 flex-1" : "hidden min-w-0 flex-1 xl:flex"} user={user} variant="dark" staffMode={Boolean(title)} hideShiftShortcut={Boolean(headerActions)} />
+          <PanelSwitcher className={headerActions ? "mz-cashier-workspaces min-w-0 flex-1" : "hidden min-w-0 flex-1 xl:flex"} user={user} variant="dark" staffMode={Boolean(title)} hideShiftShortcut={Boolean(headerActions)} showSingle={Boolean(headerActions)} />
           <div className={headerActions ? "mz-cashier-header-spacer min-w-0 flex-1" : "min-w-0 flex-1 xl:hidden"} />
         </>
       )}

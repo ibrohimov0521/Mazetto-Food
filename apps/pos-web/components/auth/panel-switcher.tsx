@@ -11,6 +11,7 @@ export function PanelSwitcher({
   staffMode = false,
   desktopTabs = false,
   hideShiftShortcut = false,
+  showSingle = false,
 }: {
   user: AuthUser | null;
   variant?: "light" | "dark";
@@ -18,6 +19,7 @@ export function PanelSwitcher({
   staffMode?: boolean;
   desktopTabs?: boolean;
   hideShiftShortcut?: boolean;
+  showSingle?: boolean;
 }) {
   const pathname = usePathname();
   const accessible = getAccessiblePanels(user);
@@ -30,7 +32,7 @@ export function PanelSwitcher({
         )
     : accessible;
 
-  if (panels.length === 0 || (!desktopTabs && panels.length === 1)) return null;
+  if (panels.length === 0 || (!desktopTabs && !showSingle && panels.length === 1)) return null;
 
   const isDark = variant === "dark";
 
