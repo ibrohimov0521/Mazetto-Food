@@ -32,6 +32,7 @@ import {
   StaffSync,
 } from "../../../components/staff/staff-shell";
 import styles from "../../../components/staff/staff.module.css";
+import density from "./pos-catalog.module.css";
 import { ApiRequestError, apiFetch } from "../../../lib/api";
 import {
   getApiFreshnessScope,
@@ -1049,7 +1050,7 @@ function PosTerminal() {
           </div>
           <section className={styles.catalog} data-hidden={mobileView !== "menu"} aria-label="Mahsulotlar katalogi">
             {filteredProducts.length ? (
-              <div className={styles.productGrid} ref={productGrid}>
+              <div className={`${styles.productGrid} ${density.grid}`} ref={productGrid}>
                 {productGroups.map((group, groupIndex) => (
                   <Fragment key={group.id === null ? "other" : `category-${group.id}`}>
                     {group.name ? <h2 className={styles.posCategoryHeading}>{group.name}</h2> : null}
@@ -1058,24 +1059,24 @@ function PosTerminal() {
                         const firstLine = lines?.[0];
                         const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
                         return (
-                          <div className={styles.posProductTile} key={product.id}>
+                          <div className={`${styles.posProductTile} ${density.tile}`} key={product.id}>
                             <button
-                              className={styles.product}
+                              className={`${styles.product} ${density.card}`}
                               onClick={() => addProduct(product)}
                               disabled={isSubmitting}
                               aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
                               type="button"
                             >
-                              <div className={styles.productImage}>
+                              <div className={`${styles.productImage} ${density.image}`}>
                                 <CatalogProductImage src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
                               </div>
-                              <div className={styles.productInfo}>
-                                <h3>{product.name}</h3>
+                              <div className={`${styles.productInfo} ${density.info}`}>
+                                <h3 title={product.name}>{product.name}</h3>
                                 <p>{money(basePrice(product))}</p>
                               </div>
                             </button>
                             <div className={styles.posProductOverlay}>
-                              <div className={styles.posProductStepper} role="group" aria-label={`${product.name}: savat miqdori`}>
+                              <div className={`${styles.posProductStepper} ${density.stepper}`} role="group" aria-label={`${product.name}: savat miqdori`}>
                                 {firstLine ? (
                                   <>
                                     <button
@@ -1621,6 +1622,7 @@ function PosTerminal() {
       {selectedProduct && (
         <StaffDialog
           title={selectedProduct.name}
+          className={density.modifierDialog ?? ""}
           onClose={() => setSelectedProduct(null)}
         >
           {selectedProduct.variants.length > 1 && (
@@ -1641,85 +1643,12 @@ function PosTerminal() {
             </fieldset>
           )}
           {!!selectedProduct.modifiers.length && (
-            <fieldset className={styles.choices}>
-              <legend className={styles.subheading}>Qo'shimchalar</legend>
-              {selectedProduct.modifiers.map((modifier) => {
-                const id = modifier.modifier.id;
-                const minimum = Math.max(
-                  modifier.minSelect ?? 0,
-                  modifier.isRequired ? 1 : 0,
-                );
-                const maximum = modifier.maxSelect ?? Number.POSITIVE_INFINITY;
-                const quantity = selectedModifierQuantities[id] ?? 0;
-
-                if (maximum === 1) {
-                  return (
-                    <label className={styles.choice} key={id}>
-                      <input
-                        type="checkbox"
-                        checked={quantity > 0}
-                        disabled={isSubmitting || minimum >= 1}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setSelectedModifierQuantities((current) => ({
-                            ...current,
-                            [id]: checked ? 1 : 0,
-                          }));
-                        }}
-                      />
-                      <AddonIcon src={modifier.modifier.imageUrl} />
-                      <span>
-                        {modifier.modifier.name}
-                        {modifier.isRequired ? " (majburiy)" : ""}
-                      </span>
-                      <strong>{money(modifier.modifier.price)}</strong>
-                    </label>
-                  );
-                }
-
-                return (
-                  <div className={styles.choice} key={id}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <AddonIcon src={modifier.modifier.imageUrl} />
-                      <span>
-                        {modifier.modifier.name}
-                        {modifier.isRequired ? " (majburiy)" : ""}
-                      </span>
-                    </span>
-                    <span className={styles.quantity}>
-                      <button
-                        aria-label={`${modifier.modifier.name}ni kamaytirish`}
-                        disabled={isSubmitting || quantity <= minimum}
-                        onClick={() =>
-                          setSelectedModifierQuantities((current) => ({
-                            ...current,
-                            [id]: Math.max(minimum, (current[id] ?? 0) - 1),
-                          }))
-                        }
-                        type="button"
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <output>{quantity}</output>
-                      <button
-                        aria-label={`${modifier.modifier.name}ni ko'paytirish`}
-                        disabled={isSubmitting || quantity >= maximum}
-                        onClick={() =>
-                          setSelectedModifierQuantities((current) => ({
-                            ...current,
-                            [id]: Math.min(maximum, (current[id] ?? 0) + 1),
-                          }))
-                        }
-                        type="button"
-                      >
-                        <Plus size={16} />
-                      </button>
-                    </span>
-                    <strong>{money(modifier.modifier.price)} / dona</strong>
-                  </div>
-                );
-              })}
-            </fieldset>
+            <PosModifierChoices
+              modifiers={selectedProduct.modifiers}
+              quantities={selectedModifierQuantities}
+              disabled={isSubmitting}
+              setQuantities={setSelectedModifierQuantities}
+            />
           )}
           <div className={styles.dialogActions} data-keyboard-actions>
             <button
@@ -1766,6 +1695,92 @@ function basePrice(product: Product): number {
     )?.sellingPrice ?? product.sellingPrice,
   );
 }
+function PosModifierChoices({
+  modifiers,
+  quantities,
+  disabled,
+  setQuantities,
+}: {
+  modifiers: Modifier[];
+  quantities: Record<string, number>;
+  disabled: boolean;
+  setQuantities: (update: (current: Record<string, number>) => Record<string, number>) => void;
+}) {
+  const counted = modifiers.filter((item) => item.maxSelect !== 1);
+  const selectable = modifiers.filter((item) => item.maxSelect === 1);
+
+  return (
+    <section className={density.modifiers} aria-label="Qo'shimchalar">
+      {counted.length > 0 && (
+        <fieldset className={density.modifierGroup}>
+          <legend>Miqdori belgilanadi</legend>
+          <div className={density.modifierGrid}>
+            {counted.map((item) => {
+              const { id, name, imageUrl, price } = item.modifier;
+              const quantity = quantities[id] ?? 0;
+              const minimum = Math.max(item.minSelect ?? 0, item.isRequired ? 1 : 0);
+              const maximum = item.maxSelect ?? Number.POSITIVE_INFINITY;
+              const change = (delta: number) =>
+                setQuantities((current) => ({
+                  ...current,
+                  [id]: Math.max(minimum, Math.min(maximum, (current[id] ?? 0) + delta)),
+                }));
+
+              return (
+                <div className={density.modifierOption} key={id}>
+                  <AddonIcon src={imageUrl} />
+                  <span className={density.modifierMeta}>
+                    <span>{name}</span>
+                    <small>{money(price)} / dona{item.isRequired ? " · Majburiy" : ""}</small>
+                  </span>
+                  <span className={`${styles.quantity} ${density.modifierStepper}`}>
+                    <button aria-label={`${name}ni kamaytirish`} disabled={disabled || quantity <= minimum} onClick={() => change(-1)} type="button">
+                      <Minus aria-hidden="true" size={16} />
+                    </button>
+                    <output aria-label={`${name} miqdori`}>{quantity}</output>
+                    <button aria-label={`${name}ni ko'paytirish`} disabled={disabled || quantity >= maximum} onClick={() => change(1)} type="button">
+                      <Plus aria-hidden="true" size={16} />
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
+      {selectable.length > 0 && (
+        <fieldset className={density.modifierGroup}>
+          <legend>Bir martalik tanlov</legend>
+          <div className={density.modifierGrid}>
+            {selectable.map((item) => {
+              const { id, name, imageUrl, price } = item.modifier;
+              const minimum = Math.max(item.minSelect ?? 0, item.isRequired ? 1 : 0);
+              return (
+                <label className={`${density.modifierOption} ${density.toggleOption}`} key={id}>
+                  <AddonIcon src={imageUrl} />
+                  <span className={density.modifierMeta}>
+                    <span>{name}</span>
+                    <small>{money(price)}{item.isRequired ? " · Majburiy" : ""}</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={(quantities[id] ?? 0) > 0}
+                    disabled={disabled || minimum >= 1}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setQuantities((current) => ({ ...current, [id]: checked ? 1 : 0 }));
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
+    </section>
+  );
+}
+
 function catalogCartLineKey(product: Product, variant: Variant | undefined, modifiers: Modifier[]): string {
   return [product.id, variant?.id ?? "base", ...modifiers
     .map((item) => `${item.modifier.id}:${item.quantity ?? 1}`)
