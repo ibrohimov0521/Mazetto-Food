@@ -27,7 +27,7 @@ const fixtureHeaders = {
 const summary = { todayRevenue: 1420000, todayOrdersCount: 47, averageOrderValue: 30213, activeShifts: 2 };
 
 try {
-  for (const width of [960, 1440]) {
+  for (const width of [960, 1200, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: 820 },
       userAgent: "Mozilla/5.0 QA MAZETTO-Desktop/0.1.127",
@@ -76,14 +76,10 @@ try {
       assert.equal(Math.round((await header.boundingBox()).height), 46);
       const metrics = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth }));
       assert.ok(metrics.width <= metrics.viewport + 1);
-      const picker = header.locator("summary").filter({ hasText: "Bo‘limlar" });
-      await picker.press("Enter");
       const nav = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" });
       await nav.getByRole("link", { name: "Buxgalteriya", exact: true }).waitFor();
       assert.equal(await nav.getByRole("link", { name: "Kuryer", exact: true }).count(), 0);
-      await nav.getByRole("link", { name: "Buxgalteriya" }).press("Escape");
-      await nav.waitFor({ state: "hidden" });
-      assert.equal(await picker.evaluate((element) => document.activeElement === element.closest("summary")), true);
+      assert.equal(await header.locator(".mz-desktop-workspace-picker").count(), 0);
       await header.getByRole("button", { name: "Yangilanishni tekshirish", exact: true }).waitFor();
       await header.getByRole("button", { name: /Desktop holati: Oflayn/ }).click();
       const modal = page.getByRole("dialog", { name: "Desktop holati" });
@@ -99,7 +95,7 @@ try {
       await header.getByRole("button", { name: "Yangilanishni o'rnatish" }).waitFor();
       assert.deepEqual(errors, []);
       if (process.env.MAZ_DESKTOP_ARTIFACT_DIR && width === 960) {
-        await picker.click();
+        await header.getByRole("button", { name: "Profil menyusi" }).click();
         await page.screenshot({ path: join(process.env.MAZ_DESKTOP_ARTIFACT_DIR, "Mazetto-Windows-ixcham-sinov.png"), animations: "disabled" });
       }
       console.log(`Compact Desktop renderer verified at ${width}px`);
