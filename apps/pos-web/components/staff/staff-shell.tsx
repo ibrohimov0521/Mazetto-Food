@@ -239,7 +239,7 @@ export function StaffSync({
           className={styles.syncTime}
           title={
             usesCachedData
-              ? "Keshdagi eng eski javob · " +
+              ? "Keshdagi eng eski javob Â· " +
                 formatApiFreshnessAge(
                   oldestCachedAt?.toISOString() ?? null,
                   freshnessNow,
@@ -327,12 +327,14 @@ export function StaffDialog({
   children,
   onClose,
   busy = false,
+  className,
   placement = "center",
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
+  className?: string;
   placement?: "center" | "bottom";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -362,7 +364,7 @@ export function StaffDialog({
   return (
     <dialog
       ref={ref}
-      className={[styles.dialog, placement === "bottom" && styles.checkoutSheet]
+      className={[styles.dialog, placement === "bottom" && styles.checkoutSheet, className]
         .filter(Boolean)
         .join(" ")}
       aria-labelledby="staff-dialog-title"
