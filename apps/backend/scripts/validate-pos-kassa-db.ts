@@ -1,5 +1,4 @@
 import { assertDisposableLoopbackDatabase } from "./isolated-db-target";
-import { resolveRestaurantTenantId } from "../src/common/auth/tenant-scope";
 import {
   EmployeeStatus,
   KitchenTicketStatus,
@@ -19,7 +18,6 @@ import { OrdersService } from "../src/modules/orders/orders.service";
 import type { CreatePosCheckoutDto } from "../src/modules/orders/dto/pos-checkout.dto";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { PrismaService } from "../src/prisma/prisma.service";
-import { SettingsService } from "../src/modules/settings/settings.service";
 import { loadEnvironmentFile } from "../src/config/env";
 
 // Skriptlar `tsx` ostida ishlaydi va `.env` ni o'zi yuklamaydi — Nest
@@ -55,13 +53,12 @@ async function main(): Promise<void> {
   await prisma.$connect();
 
   try {
-    const settingsService = new SettingsService(prisma, {} as never);
     const kitchenService = new KitchenService(prisma, {
       emitOrderCreated: () => undefined,
       emitOrderConfirmed: () => undefined,
       emitOrderSentToKitchen: () => undefined,
       emitOrderStatusChanged: () => undefined,
-    } as never, settingsService);
+    } as never);
     const ordersService = new OrdersService(prisma, new InventoryService(prisma), kitchenService);
     const fixture = await createFixture(prisma);
 
@@ -412,42 +409,13 @@ async function proveKitchenLifecycle(
   const result = await ordersService.createPosCheckout(simpleDto(fixture, "kitchen-flow", [{ productId: fixture.products.simpleId, quantity: 1 }], 50000), fixture.cashier);
   const ticket = await prisma.kitchenTicket.findFirstOrThrow({ where: { orderId: result.order.id } });
 
-  const hiddenQueue = await kitchenService.listOrders(fixture.kitchen);
-  assert.ok(!hiddenQueue.some((item) => item.id === ticket.id));
-  await assert.rejects(
-    () => kitchenService.acceptTicket(ticket.id, fixture.kitchen),
-    /Oshxona chiptasi topilmadi/,
-  );
-
-  const tenantId = await resolveRestaurantTenantId(prisma, fixture.kitchen);
-  const settingKey = "kitchen_pos_orders_enabled";
-  const settingWhere = { tenantId_key: { tenantId, key: settingKey } };
-  const previousSetting = await prisma.setting.findUnique({ where: settingWhere });
-  try {
-    await prisma.setting.upsert({
-      where: settingWhere,
-      create: { tenantId, key: settingKey, value: "true" },
-      update: { value: "true" },
-    });
-    const visibleQueue = await kitchenService.listOrders(fixture.kitchen);
-    assert.ok(visibleQueue.some((item) => item.id === ticket.id));
-
-    await kitchenService.acceptTicket(ticket.id, fixture.kitchen);
-    await kitchenService.startTicket(ticket.id, fixture.kitchen);
-    await kitchenService.readyTicket(ticket.id, fixture.kitchen);
-    await kitchenService.completeTicket(ticket.id, fixture.kitchen);
-    const completed = await prisma.kitchenTicket.findUniqueOrThrow({ where: { id: ticket.id } });
-    assert.equal(completed.status, KitchenTicketStatus.COMPLETED);
-  } finally {
-    if (previousSetting) {
-      await prisma.setting.update({
-        where: settingWhere,
-        data: { value: previousSetting.value },
-      });
-    } else {
-      await prisma.setting.deleteMany({ where: { tenantId, key: settingKey } });
-    }
-  }
+  const visibleQueue = await kitchenService.listOrders(fixture.kitchen);
+  assert.ok(visibleQueue.some((item) => item.id === ticket.id));
+  assert.equal(ticket.status, KitchenTicketStatus.COOKING);
+  await kitchenService.readyTicket(ticket.id, fixture.kitchen);
+  await kitchenService.completeTicket(ticket.id, fixture.kitchen);
+  const completed = await prisma.kitchenTicket.findUniqueOrThrow({ where: { id: ticket.id } });
+  assert.equal(completed.status, KitchenTicketStatus.COMPLETED);
 }
 
 async function assertPosOrderGraph(

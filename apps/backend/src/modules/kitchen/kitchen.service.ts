@@ -877,7 +877,8 @@ export class KitchenService {
       }
 
       if (
-        (order.status === OrderStatus.PREPARING && ticket.status === KitchenTicketStatus.COOKING) ||
+        (order.status === OrderStatus.PREPARING &&
+          (ticket.status === KitchenTicketStatus.COOKING || ticket.status === KitchenTicketStatus.ACCEPTED)) ||
         (order.status === OrderStatus.CONFIRMED &&
           (ticket.status === KitchenTicketStatus.ACCEPTED ||
             (ticket.status === KitchenTicketStatus.NEW && order.source === OrderSource.POS)))

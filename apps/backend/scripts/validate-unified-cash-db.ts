@@ -122,7 +122,6 @@ async function main() {
         emitOrderSentToKitchen() {},
         emitOrderStatusChanged() {},
       } as never,
-      settings,
     );
     const payments = new PaymentsService(prisma, settings);
     const courier = new CustomerCourierService(prisma, kitchen, payments);

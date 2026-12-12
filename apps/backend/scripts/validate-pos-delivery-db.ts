@@ -144,7 +144,6 @@ async function main() {
         emitOrderSentToKitchen() {},
         emitOrderStatusChanged() {},
       } as never,
-      settings,
     );
     const orders = new OrdersService(
       db,
@@ -202,6 +201,10 @@ async function main() {
       }),
       0,
     );
+    assert.equal(
+      await db.receipt.count({ where: { orderId: later.order.id, documentType: "ORDER_SLIP" } }),
+      1,
+    );
     await assert.rejects(
       () =>
         payments.processOrderPayment(
@@ -256,8 +259,7 @@ async function main() {
           (entry) => entry.id === ticket.id,
         ),
       );
-      await kitchen.acceptTicket(ticket.id, cook);
-      await kitchen.startTicket(ticket.id, cook);
+      assert.equal(ticket.status, "COOKING");
       await kitchen.readyTicket(ticket.id, cook);
       assert.equal(
         (await db.order.findUniqueOrThrow({ where: { id } })).status,
@@ -276,6 +278,15 @@ async function main() {
       "0",
     );
 
+    await assert.rejects(
+      () => delivery.updateCourierOrderStatus(laterDelivery.id, { status: "SERVED" } as never, courier),
+      /oshxona buyurtmani kuryerga topshirishi kerak/,
+    );
+    for (const id of [later.order.id, now.order.id, cardLater.order.id]) {
+      const ticket = await db.kitchenTicket.findFirstOrThrow({ where: { orderId: id } });
+      await kitchen.completeTicket(ticket.id, cook);
+      assert.equal((await db.order.findUniqueOrThrow({ where: { id } })).status, OrderStatus.READY);
+    }
     await delivery.updateCourierOrderStatus(
       laterDelivery.id,
       { status: "SERVED" } as never,
