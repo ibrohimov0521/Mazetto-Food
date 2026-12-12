@@ -16,7 +16,6 @@ import { useEffect, useState } from "react";
 import { Badge } from "../admin-ui/badge";
 import { Button } from "../admin-ui/button";
 import { Modal } from "../admin-ui/modal";
-import { DesktopUpdateControls } from "./desktop-update-controls";
 
 type DesktopStatus = {
   mode: "online" | "offline" | "starting";
@@ -399,7 +398,6 @@ export function DesktopStatusBadge() {
             <span>Printer va chek ko‘rinishi sozlamalari</span>
             <span aria-hidden="true">→</span>
           </Link>
-          <DesktopUpdateControls />
           <div className="flex justify-end">
             <Button
               isLoading={supportBusy}

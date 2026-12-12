@@ -84,7 +84,7 @@ try {
       await nav.getByRole("link", { name: "Buxgalteriya" }).press("Escape");
       await nav.waitFor({ state: "hidden" });
       assert.equal(await picker.evaluate((element) => document.activeElement === element.closest("summary")), true);
-      assert.equal(await header.getByRole("button", { name: "Yangilanishni tekshirish", exact: true }).count(), 0);
+      await header.getByRole("button", { name: "Yangilanishni tekshirish", exact: true }).waitFor();
       await header.getByRole("button", { name: /Desktop holati: Oflayn/ }).click();
       const modal = page.getByRole("dialog", { name: "Desktop holati" });
       await modal.getByText("Sinov printeri band.").waitFor();
@@ -92,7 +92,7 @@ try {
       await modal.getByText("Navbat bo‘sh.").waitFor();
       await modal.getByRole("button", { name: "Qurilma", exact: true }).click();
       await modal.getByRole("link", { name: /Printer va chek/ }).waitFor();
-      await modal.getByRole("button", { name: "Tekshirish", exact: true }).waitFor();
+      assert.equal(await modal.getByRole("button", { name: "Tekshirish", exact: true }).count(), 0);
       await modal.getByRole("button", { name: "Diagnostika fayli", exact: true }).waitFor();
       await modal.getByRole("button", { name: "Yopish", exact: true }).last().click();
       await page.evaluate(() => window.dispatchEvent(new Event("qa-update-ready")));

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, RefreshCw, RotateCw } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, DownloadCloud, LoaderCircle, PackageCheck, RefreshCw, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type UpdateStatus = Awaited<ReturnType<NonNullable<NonNullable<Window["mazettoDesktop"]>["updates"]>["getStatus"]>>;
@@ -35,21 +35,32 @@ export function DesktopUpdateBadge() {
   const bridge = typeof window !== "undefined" ? window.mazettoDesktop?.updates : undefined;
   if (!mounted || (!isDesktop && !bridge)) return null;
 
-  const currentState = status?.state ?? "idle";
-  if (!bridge || currentState === "disabled") {
-    return <span className="shrink-0 rounded-mz-pill border border-white/20 px-2 py-1 text-[10px] font-semibold text-white/80">Yangilash mavjud emas</span>;
-  }
-
+  const currentState = bridge ? status?.state ?? "idle" : "disabled";
   const isReady = currentState === "downloaded";
   const isAvailable = currentState === "available";
-  const isDownloading = currentState === "downloading";
-  const isChecking = currentState === "checking";
-  const hasError = currentState === "error";
-  const label = isReady ? "Yopish va o‘rnatish" : isDownloading ? (status?.percent == null ? "Yuklanmoqda" : `${status.percent}%`) : isChecking ? "Tekshirilmoqda" : isAvailable ? "Yuklab olish" : hasError ? "Qayta tekshirish" : "Yangilanishni tekshirish";
-  const Icon = isReady ? RotateCw : isAvailable || isDownloading ? Download : RefreshCw;
+  const progress = typeof status?.percent === "number" && Number.isFinite(status.percent)
+    ? Math.round(Math.min(100, Math.max(0, status.percent)))
+    : null;
+  const appearances = {
+    idle: { Icon: RefreshCw, label: "Yangilanishni tekshirish", tone: "neutral" },
+    checking: { Icon: LoaderCircle, label: "Yangilanish tekshirilmoqda", tone: "neutral" },
+    available: { Icon: Download, label: "Yuklab olish", tone: "download" },
+    downloading: { Icon: DownloadCloud, label: progress === null ? "Yangilanish yuklanmoqda" : `${progress}%`, tone: "download" },
+    downloaded: { Icon: PackageCheck, label: "Yangilanishni o'rnatish", tone: "success" },
+    "up-to-date": { Icon: CircleCheck, label: "Yangilanishni tekshirish", tone: "success" },
+    error: { Icon: CircleAlert, label: "Qayta tekshirish", tone: "error" },
+    disabled: { Icon: WifiOff, label: "Yangilash mavjud emas", tone: "neutral" },
+  } as const;
+  const { Icon, label, tone } = appearances[currentState];
+  const blocked = currentState === "disabled" || currentState === "checking" || currentState === "downloading";
+  const info = currentState === "up-to-date" ? "Ilova yangilangan" :
+    currentState === "downloaded" ? "Ilova yopiladi va o'rnatish boshlanadi" :
+    currentState === "downloading" && progress !== null ? `Yangilanish yuklanmoqda: ${progress}%` : label;
+  const title = [info, status?.version ? `Versiya ${status.version}` : null, status?.message]
+    .filter(Boolean).join(" · ");
 
   async function handleClick(): Promise<void> {
-    if (!bridge || submitting.current || isDownloading || isChecking) return;
+    if (!bridge || submitting.current || blocked) return;
     submitting.current = true;
     setBusy(true);
     try {
@@ -73,15 +84,22 @@ export function DesktopUpdateBadge() {
 
   return (
     <button
-      aria-label={isReady ? "Yangilanishni o'rnatish" : label}
-      className={`flex h-7 shrink-0 items-center gap-1 rounded-mz-pill border px-2 text-[10px] font-bold transition hover:bg-white/10 disabled:opacity-60 ${isReady ? "border-emerald-300/60 bg-emerald-300/15 text-emerald-100" : hasError ? "border-rose-300/60 bg-rose-300/10 text-rose-100" : "border-sky-300/50 bg-sky-300/10 text-sky-100"}`}
-      disabled={busy || isDownloading || isChecking}
+      aria-label={label}
+      className="mz-desktop-round-control mz-desktop-update-button"
+      data-update-state={currentState}
+      data-tone={tone}
+      disabled={busy || blocked}
       onClick={() => void handleClick()}
-      title={status?.message ?? (status?.version ? `Versiya ${status.version}` : "Yangilanishlarni tekshirish")}
+      title={title}
       type="button"
     >
-      <Icon aria-hidden="true" className={isChecking ? "animate-spin" : ""} size={13} />
-      <span aria-live="polite">{label}</span>
+      {currentState === "downloading" && progress !== null && (
+        <svg aria-hidden="true" className="mz-desktop-update-progress" viewBox="0 0 36 36">
+          <circle cx="18" cy="18" r="16.5" pathLength="100" strokeDasharray={`${progress} 100`} />
+        </svg>
+      )}
+      <Icon aria-hidden="true" className={currentState === "checking" ? "motion-safe:animate-spin" : undefined} size={17} />
+      <span className="sr-only" role="status">{info}</span>
     </button>
   );
 }

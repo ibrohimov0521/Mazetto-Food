@@ -125,7 +125,7 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
   .mz-panel-nav a,
   .mz-desktop-workspace-picker > summary,
   [role="menuitem"]
-):where(:not([aria-current="page"])) {
+):where(:not([aria-current="page"], .mz-desktop-round-control)) {
   background-color: transparent;
   background-image: none;
   border-color: transparent;
@@ -138,7 +138,7 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
   .mz-panel-nav a,
   .mz-desktop-workspace-picker > summary,
   [role="menuitem"]
-):where(:not([aria-current="page"])):is(:focus-visible, :active, [aria-expanded="true"]),
+):where(:not([aria-current="page"], .mz-desktop-round-control)):is(:focus-visible, :active, [aria-expanded="true"]),
 :is([data-mz-admin-shell], [data-mz-staff-controls]) .mz-panel-header .mz-desktop-workspace-picker[open] > summary {
   background-color: #ffffff15;
 }
@@ -164,7 +164,7 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
     button[aria-label="Profil menyusi"],
     .mz-panel-nav a,
     .mz-desktop-workspace-picker > summary
-  ):where(:not([aria-current="page"])):hover {
+  ):where(:not([aria-current="page"], .mz-desktop-round-control)):hover {
     background-color: #ffffff15;
   }
 
