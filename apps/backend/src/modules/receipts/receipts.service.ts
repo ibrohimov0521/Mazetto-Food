@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { assertPermission } from "../../common/auth/authorization";
+import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveBranchScope } from "../../common/auth/access-scope";
 import {
   resolveRestaurantScope,
@@ -9,6 +11,7 @@ import {
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ListReceiptsDto } from "./dto/list-receipts.dto";
+import type { ReceiptArchiveDto } from "./dto/receipt-archive.dto";
 import type { ListPrintJobsDto } from "./dto/print-job.dto";
 import {
   POS_ORDER_SLIP,
@@ -79,9 +82,12 @@ export class ReceiptsService {
         ...(query.orderId ? { orderId: query.orderId } : {}),
         ...(typeof query.printed === "boolean" ? { printed: query.printed } : {}),
         ...(query.printed === false ? excludePaidReceiptAfterOrderSlip : {}),
+        ...(typeof query.archived === "boolean"
+          ? { adminArchive: query.archived ? { isNot: null } : { is: null } }
+          : {}),
         ...(createdAt ? { createdAt } : {}),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: query.offset,
       take: query.limit,
       select: {
@@ -195,56 +201,56 @@ export class ReceiptsService {
     });
   }
 
-  async deleteReceipts(ids: string[], user: AuthenticatedUser) {
+  async deleteReceipts(ids: string[], user: AuthenticatedUser): Promise<never> {
     const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
-    const uniqueIds = [...new Set((ids ?? []).filter((id) => typeof id === "string" && id.trim()))];
-    if (!uniqueIds.length) throw new BadRequestException("Kamida bitta chek tanlanishi kerak");
-    const scope = { branch: { tenantId }, ...(branchId ? { branchId } : {}) };
+    const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && id.trim()))];
+    if (!uniqueIds.length || uniqueIds.length > 100) throw new BadRequestException("1 dan 100 tagacha chek tanlang.");
     const receipts = await this.prisma.receipt.findMany({
-      where: { id: { in: uniqueIds }, ...scope },
-      select: { id: true, branchId: true, receiptNumber: true, documentType: true },
+      where: { id: { in: uniqueIds }, branch: { tenantId }, ...(branchId ? { branchId } : {}) },
+      select: { id: true },
     });
-    for (const receipt of receipts) resolveBranchScope(user, receipt.branchId);
     if (receipts.length !== uniqueIds.length) throw new NotFoundException("Tanlangan cheklarning biri topilmadi");
-    if (receipts.some((receipt) => receipt.documentType !== "KITCHEN")) {
-      throw new ConflictException(
-        "Savdo, qaytarish va bekor qilish cheklari tarixda qolishi shart; ularni o'chirib bo'lmaydi.",
-      );
-    }
-    await this.prisma.$transaction(async (tx) => {
-      for (const id of [...uniqueIds].sort()) await lockReceiptPrintQueue(tx, id);
-      await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "print_jobs"
-        WHERE "receiptId" IN (${Prisma.join(uniqueIds)})
-        FOR UPDATE
-      `;
-      const unfinishedJobs = await tx.printJob.findMany({
-        where: {
-          receiptId: { in: uniqueIds },
-          status: { notIn: ["PRINTED", "CANCELLED"] },
-        },
-        select: { receiptId: true },
+    // Keep the legacy route for old Desktop installs, but never destroy receipts or their jobs.
+    throw new ConflictException({
+      code: "RECEIPT_HISTORY_PROTECTED",
+      message: "Cheklar tarixda qolishi shart. Yangilangan panelda arxivlash amalidan foydalaning.",
+    });
+  }
+
+  async setReceiptsArchived(dto: ReceiptArchiveDto, user: AuthenticatedUser) {
+    assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
+    assertPermission(user, PERMISSIONS.RECEIPT_VIEW);
+    assertPermission(user, PERMISSIONS.RECEIPT_PRINT);
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const scope = { branch: { tenantId }, ...(branchId ? { branchId } : {}) };
+    return this.prisma.$transaction(async (tx) => {
+      const receipts = await tx.receipt.findMany({
+        where: { ...scope, id: { in: dto.ids } },
+        select: { id: true, branchId: true, adminArchive: { select: { receiptId: true } } },
       });
-      if (unfinishedJobs.length > 0) {
-        throw new ConflictException(
-          "Chop navbatida yoki tekshiruvda turgan chekni o'chirib bo'lmaydi. Navbat yakunlanishini kuting yoki chop xatosini tekshiring.",
-        );
-      }
-      const deleted = await tx.receipt.deleteMany({
-        where: { id: { in: uniqueIds }, documentType: "KITCHEN", ...scope },
-      });
-      if (deleted.count !== uniqueIds.length) {
-        throw new ConflictException("Cheklar ro'yxati o'zgardi; sahifani yangilang.");
+      if (receipts.length !== dto.ids.length) throw new NotFoundException("Tanlangan cheklarning biri topilmadi");
+      const changed = receipts.filter(({ adminArchive }) => Boolean(adminArchive) !== dto.archived);
+      if (!changed.length) return { updatedCount: 0 };
+
+      // Only metadata changes. Pending and submitted print jobs remain independent.
+      const result = dto.archived
+        ? await tx.receiptArchive.createMany({
+            data: changed.map(({ id }) => ({ receiptId: id, archivedByUserId: user.id })),
+            skipDuplicates: true,
+          })
+        : await tx.receiptArchive.deleteMany({
+            where: { receiptId: { in: changed.map(({ id }) => id) }, receipt: scope },
+          });
+      if (result.count !== changed.length) {
+        throw new ConflictException("Cheklar arxivi o'zgardi. Ro'yxatni yangilab, qayta urinib ko'ring.");
       }
       await writeAuditLog(tx, {
-        tenantId,
-        userId: user.id,
-        action: "RECEIPTS_BULK_DELETED",
-        entity: "Receipt",
-        metadata: { ids: receipts.map((receipt) => receipt.id), receipts },
+        tenantId, userId: user.id, entity: "Receipt",
+        action: dto.archived ? "RECEIPTS_ARCHIVED" : "RECEIPTS_RESTORED",
+        metadata: { receipts: changed.map(({ id, branchId }) => ({ id, branchId })) },
       });
+      return { updatedCount: result.count };
     });
-    return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
 
   private async restoreMissingPrintJobs(tenantId: string, branchId?: string) {

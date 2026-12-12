@@ -102,46 +102,6 @@ test("foreign receipt detail and bulk delete preflight return not found", async 
   assert.equal(transactionStarted, false);
 });
 
-test("bulk receipt deletion preserves unfinished print jobs", async () => {
-  let receiptDeleteCalled = false;
-  let printJobsLocked = false;
-  const service = new ReceiptsService({
-    ...activeTenant,
-    receipt: {
-      findMany: async () => [{
-        id: "receipt-a",
-        branchId: "branch-a",
-        receiptNumber: "RCPT-1",
-        documentType: "KITCHEN",
-      }],
-    },
-    $transaction: async (callback: (tx: object) => Promise<unknown>) => callback({
-      $executeRaw: async () => 1,
-      $queryRaw: async () => {
-        printJobsLocked = true;
-        return [{ id: "print-job-a" }];
-      },
-      printJob: {
-        findMany: async () => [{ receiptId: "receipt-a" }],
-      },
-      receipt: {
-        deleteMany: async () => {
-          receiptDeleteCalled = true;
-          return { count: 1 };
-        },
-      },
-      auditLog: { create: async () => ({}) },
-    }),
-  } as never);
-
-  await assert.rejects(
-    service.deleteReceipts(["receipt-a"], owner),
-    /Chop navbatida yoki tekshiruvda turgan chekni o'chirib bo'lmaydi/,
-  );
-  assert.equal(printJobsLocked, true);
-  assert.equal(receiptDeleteCalled, false);
-});
-
 test("foreign receipt cannot be reprinted by a global actor", async () => {
   let receiptWhere: unknown;
   let transactionStarted = false;
@@ -299,8 +259,8 @@ test("receipt snapshots preserve explicit empty arrays and legacy fallback remai
   assert.deepEqual(issuedSnapshotCommands.filter((command) => command.type === "payment").map((command) => command.method), ["CARD"]);
 });
 
-test("issued sales, refunds, and correction documents are never hard-deleted", async () => {
-  for (const documentType of ["RECEIPT", "REFUND:refund-id", "CANCELLATION"]) {
+test("all documents and print history are protected from legacy deletion", async () => {
+  for (const documentType of ["RECEIPT", "REFUND:refund-id", "CANCELLATION", "KITCHEN", "ORDER_SLIP"]) {
     let transactionStarted = false;
     const service = new ReceiptsService({
       ...activeTenant,

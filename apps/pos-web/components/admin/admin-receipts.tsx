@@ -161,6 +161,7 @@ export function AdminReceiptsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const canMarkPrinted = hasPermission(user, "RECEIPT_PRINT");
+  const canArchiveReceipts = canMarkPrinted && hasPermission(user, "ADMIN_ACCESS") && hasPermission(user, "RECEIPT_VIEW");
   const [detail, setDetail] = useState<ReceiptDetail | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
@@ -179,6 +180,11 @@ export function AdminReceiptsPage() {
   const [isRemovingPrintJobs, setIsRemovingPrintJobs] = useState(false);
   const printQueueMutation = useRef(false);
   const [selectedReceiptIds, setSelectedReceiptIds] = useState<string[]>([]);
+  const [archiveFilter, setArchiveFilter] = useSavedListState<string>("receipts.archiveFilter", "active");
+  const archived = archiveFilter === "archived";
+  const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean } | null>(null);
+  const [isArchivingReceipts, setIsArchivingReceipts] = useState(false);
+  const receiptArchiveMutation = useRef(false);
 
   useEffect(() => {
     if (!showBranchFilter) {
@@ -236,6 +242,7 @@ export function AdminReceiptsPage() {
       const params = new URLSearchParams({
         limit: String(pageSize),
         offset: String(offset),
+        archived: String(archived),
       });
       if (branchId) params.set("branchId", branchId);
       /* Serverdagi filtr — sahifalash bilan mos keladi. */
@@ -244,10 +251,12 @@ export function AdminReceiptsPage() {
       if (to) params.set("to", tashkentDateEndUtc(to));
       return apiFetch<Receipt[]>(`/receipts?${params.toString()}`);
     },
-    [branchId, offset, printed, from, to, rangeError],
+    [branchId, offset, printed, from, to, rangeError, archived],
     "Cheklarni yuklab bo'lmadi.",
   );
   const receipts = data ?? [];
+  const visibleReceiptIds = new Set(receipts.map(({ id }) => id));
+  const selectedVisibleReceiptIds = selectedReceiptIds.filter((id) => visibleReceiptIds.has(id));
   const { data: printJobData, isLoading: isPrintJobsLoading, error: printJobsError, reload: reloadPrintJobs } = useApiResource(
     () => {
       const params = new URLSearchParams({ limit: "25" });
@@ -316,32 +325,37 @@ export function AdminReceiptsPage() {
   }
 
 
-  async function deleteSelectedReceipts(): Promise<void> {
-    if (!canMarkPrinted || !selectedReceiptIds.length ||
-      selectedReceiptIds.some((id) => !receipts.some((receipt) => receipt.id === id && receipt.documentType === "KITCHEN"))) return;
-    if (!window.confirm(`${selectedReceiptIds.length} ta chekni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
-    try {
-      await apiFetch("/receipts/bulk", { method: "DELETE", body: JSON.stringify({ ids: selectedReceiptIds }) });
-      setSelectedReceiptIds([]);
-      showToast(`${selectedReceiptIds.length} ta chek o'chirildi.`, "success");
-      load();
-    } catch (caught) {
-      showToast(caught instanceof Error ? caught.message : "Cheklarni o'chirib bo'lmadi.", "danger");
-    }
+  function changeReceiptFilter(apply: () => void): void {
+    setSelectedReceiptIds([]);
+    setOffset(0);
+    apply();
   }
 
-  async function deleteReceipt(receipt: Receipt): Promise<void> {
-    if (!canMarkPrinted || receipt.documentType !== "KITCHEN") return;
-    if (!window.confirm(`${receipt.receiptNumber} chekini bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
+  async function applyReceiptArchive(): Promise<void> {
+    if (!canArchiveReceipts || receiptArchiveMutation.current || isLoading || error ||
+        !archiveAction || archiveAction.archived === archived ||
+        !archiveAction.ids.every((id) => visibleReceiptIds.has(id))) return;
+
+    receiptArchiveMutation.current = true;
+    setIsArchivingReceipts(true);
     try {
-      await apiFetch("/receipts/bulk", { method: "DELETE", body: JSON.stringify({ ids: [receipt.id] }) });
-      if (detail?.id === receipt.id) setDetailId(null);
-      setSelectedReceiptIds((current) => current.filter((id) => id !== receipt.id));
-      showToast("Chek bazadan o'chirildi.", "success");
+      const result = await apiFetch<{ updatedCount: number }>("/receipts/bulk/archive", {
+        method: "PATCH",
+        body: JSON.stringify(archiveAction),
+      });
+      setSelectedReceiptIds([]);
+      setArchiveAction(null);
+      setOffset(0);
+      showToast(archiveAction.archived
+        ? result.updatedCount + " ta chek arxivlandi."
+        : result.updatedCount + " ta chek arxivdan qaytarildi.", "success");
       load();
     } catch (caught) {
       if (caught instanceof SessionExpiredError) return;
-      showToast(caught instanceof Error ? caught.message : "Chekni o'chirib bo'lmadi.", "danger");
+      showToast(caught instanceof Error ? caught.message : "Cheklar arxivini o`zgartirib bo`lmadi.", "danger");
+    } finally {
+      receiptArchiveMutation.current = false;
+      setIsArchivingReceipts(false);
     }
   }
 
@@ -574,23 +588,45 @@ export function AdminReceiptsPage() {
           {" "}Bekor qilingan ishlar tarixda qoladi. Bu amal printerga allaqachon yuborilgan ishni to‘xtatmaydi.
         </p>
       </Modal>
-      <Card>
+      <Card id="admin-receipt-list">
         <CardHeader
-          actions={canMarkPrinted && receipts.every((receipt) => receipt.documentType === "KITCHEN") && selectedReceiptIds.length ? <Button onClick={() => void deleteSelectedReceipts()} size="sm" variant="danger">{selectedReceiptIds.length} ta o'chirish</Button> : undefined}
+          actions={canArchiveReceipts && selectedVisibleReceiptIds.length > 0 && !error ? (
+            <Button
+              disabled={isLoading || isArchivingReceipts}
+              onClick={() => setArchiveAction({ ids: selectedVisibleReceiptIds, archived: !archived })}
+              size="sm"
+              variant="secondary"
+            >
+              {archived ? "Arxivdan qaytarish" : "Tanlanganlarni arxivlash"} ({selectedVisibleReceiptIds.length})
+            </Button>
+          ) : undefined}
           description="Cheklar, brauzer chop etishi va ishonchli printer navbati"
           title="Cheklar"
         />
 
         <FilterBar>
           <div className="w-48">
+            <FormField label="Arxiv holati">
+              {(props) => (
+                <Select
+                  {...props}
+                  disabled={isArchivingReceipts}
+                  value={archived ? "archived" : "active"}
+                  onChange={(event) => changeReceiptFilter(() => setArchiveFilter(event.target.value))}
+                >
+                  <option value="active">Asosiy ro‘yxat</option>
+                  <option value="archived">Arxivlangan</option>
+                </Select>
+              )}
+            </FormField>
+          </div>
+          <div className="w-48">
             <FormField label="Chop etilish holati">
               {(props) => (
                 <Select
                   {...props}
-                  onChange={(event) => {
-                    setPrinted(event.target.value);
-                    setOffset(0);
-                  }}
+                  disabled={isArchivingReceipts}
+                  onChange={(event) => changeReceiptFilter(() => setPrinted(event.target.value))}
                   value={printed}
                 >
                   <option value="">Barchasi</option>
@@ -607,11 +643,11 @@ export function AdminReceiptsPage() {
                 {(props) => (
                   <Select
                     {...props}
-                    onChange={(event) => {
+                    disabled={isArchivingReceipts}
+                    onChange={(event) => changeReceiptFilter(() => {
                       setPrintSelection([]);
                       setBranchId(event.target.value);
-                      setOffset(0);
-                    }}
+                    })}
                     value={branchId}
                   >
                     <option value="">Barcha filiallar</option>
@@ -631,10 +667,8 @@ export function AdminReceiptsPage() {
               {(props) => (
                 <TextInput
                   {...props}
-                  onChange={(event) => {
-                    setFrom(event.target.value);
-                    setOffset(0);
-                  }}
+                  disabled={isArchivingReceipts}
+                  onChange={(event) => changeReceiptFilter(() => setFrom(event.target.value))}
                   type="date"
                   value={from}
                 />
@@ -647,10 +681,8 @@ export function AdminReceiptsPage() {
               {(props) => (
                 <TextInput
                   {...props}
-                  onChange={(event) => {
-                    setTo(event.target.value);
-                    setOffset(0);
-                  }}
+                  disabled={isArchivingReceipts}
+                  onChange={(event) => changeReceiptFilter(() => setTo(event.target.value))}
                   type="date"
                   value={to}
                 />
@@ -682,18 +714,14 @@ export function AdminReceiptsPage() {
                 icon="externalLink"
                 label={`${receipt.receiptNumber} — buyurtmani ochish`}
               />
-              {canMarkPrinted && receipt.documentType === "KITCHEN" ? <RowAction
-                icon="trash"
-                label={`${receipt.receiptNumber} — bazadan butunlay o'chirish`}
-                onClick={() => void deleteReceipt(receipt)}
-                tone="danger"
-              /> : null}
             </>
           )}
           rows={receipts}
-          selectable={canMarkPrinted && receipts.length > 0 && receipts.every((receipt) => receipt.documentType === "KITCHEN")}
-          selectedKeys={selectedReceiptIds}
-          onSelectionChange={setSelectedReceiptIds}
+          selectable={canArchiveReceipts && receipts.length > 0 && !error}
+          selectedKeys={selectedVisibleReceiptIds}
+          onSelectionChange={(ids) => { if (!isLoading && !isArchivingReceipts && !error) setSelectedReceiptIds(ids); }}
+          selectionDisabled={() => isArchivingReceipts}
+          selectionLabel="Chekni tanlash"
         />
 
         <Pagination
@@ -701,11 +729,34 @@ export function AdminReceiptsPage() {
           isLoading={isLoading}
           noun="chek"
           offset={offset}
-          onOffsetChange={setOffset}
+          onOffsetChange={(next) => {
+            if (isArchivingReceipts) return;
+            setSelectedReceiptIds([]);
+            setOffset(next);
+          }}
           pageSize={pageSize}
         />
       </Card>
 
+      <Modal
+        title={archiveAction?.archived ? "Cheklarni arxivlash" : "Cheklarni arxivdan qaytarish"}
+        isOpen={Boolean(archiveAction)}
+        dismissOnBackdrop={false}
+        onClose={() => { if (!isArchivingReceipts) setArchiveAction(null); }}
+        footer={
+          <>
+            <Button disabled={isArchivingReceipts} onClick={() => setArchiveAction(null)} variant="ghost">Ortga</Button>
+            <Button disabled={isLoading || Boolean(error)} isLoading={isArchivingReceipts} onClick={() => void applyReceiptArchive()} variant="primary">
+              {archiveAction?.archived ? "Arxivlash" : "Arxivdan qaytarish"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-mz-text">
+          {archiveAction?.ids.length ?? 0} ta chek {archiveAction?.archived ? "asosiy ro‘yxatdan olinadi" : "asosiy ro‘yxatga qaytariladi"}.
+          {" "}Chek, to‘lov va chop tarixi saqlanadi. Chop navbati o‘zgarmaydi.
+        </p>
+      </Modal>
       <Modal
         footer={
           <>
