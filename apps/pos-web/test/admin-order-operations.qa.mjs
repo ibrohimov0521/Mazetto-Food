@@ -50,7 +50,7 @@ try {
         let data = [];
         if (pathname.endsWith("/orders")) data = [order];
         if (pathname.endsWith("/orders/qa-order")) {
-          assert.equal(searchParams.get("view"), "operations");
+          assert.ok([null, "operations"].includes(searchParams.get("view")));
           data = {
             ...order,
             operations: canSeeOps ? {
@@ -65,6 +65,16 @@ try {
       const page = await context.newPage();
       const start = new URL("/admin/orders?search=QA-1048&offset=25", baseUrl);
       await page.goto(start.href, { waitUntil: "domcontentloaded" });
+      await page.getByRole("link", { name: "#1048", exact: true }).waitFor({ timeout: 30_000 });
+      const selectPage = page.getByRole("checkbox", { name: width >= 768 ? "Bu sahifadagi buyurtmalarni belgilash: barchasi" : "Bu sahifadagi buyurtmalarni belgilash", exact: true });
+      assert.equal(await selectPage.count(), 1, "Only one page selection control should be visible");
+      if (width >= 768) {
+        assert.equal(await page.getByRole("table").getByRole("columnheader").first().getByRole("checkbox").count(), 1);
+      }
+      await selectPage.check();
+      await page.getByText("1 ta buyurtma tanlandi", { exact: true }).waitFor();
+      await selectPage.uncheck();
+      await page.getByText("1 ta buyurtma tanlandi", { exact: true }).waitFor({ state: "hidden" });
       await page.getByRole("link", { name: "#1048", exact: true }).click({ timeout: 30_000 });
       await page.getByText("Kanal va filial", { exact: true }).waitFor();
       assert.equal(await page.getByText("Sayt · Sinov filiali", { exact: true }).count(), 1);
@@ -81,6 +91,7 @@ try {
         await page.getByText("Oshxona ma’lumoti mavjud emas", { exact: true }).waitFor();
         await page.getByText("Kuryer ma’lumoti mavjud emas", { exact: true }).waitFor();
       }
+      assert.ok(requests.some(([, pathname, params]) => pathname.endsWith("/orders/qa-order") && new URLSearchParams(params).get("view") === "operations"));
       assert.ok(requests.some(([, pathname, params]) =>
         pathname.endsWith("/orders") && new URLSearchParams(params).get("search") === "QA-1048"));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
@@ -88,6 +99,26 @@ try {
       await page.getByRole("link", { name: "#1048", exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.get("search"), "QA-1048");
       assert.equal(new URL(page.url()).searchParams.get("offset"), "25");
+      assert.equal(await page.getByRole("button", { name: "Arxiv", exact: true }).count(), 0);
+      if (width < 768) await page.getByRole("button", { name: /^Filtr/ }).first().click();
+      const status = page.getByRole("combobox", { name: "Holat", exact: true });
+      const archivedRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/orders") && url.searchParams.get("adminArchive") === "archived";
+      });
+      await status.click();
+      await page.getByRole("listbox").getByRole("option", { name: "Arxivlangan", exact: true }).click({ timeout: 8000 });
+      await archivedRequest;
+      await page.waitForURL((url) => url.searchParams.get("archive") === "1");
+      assert.match(await status.innerText(), /Arxivlangan/);
+      const visibleRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/orders") && url.searchParams.get("adminArchive") === "visible";
+      });
+      await status.click();
+      await page.getByRole("listbox").getByRole("option", { name: "Barcha holatlar", exact: true }).click();
+      await visibleRequest;
+      await page.waitForURL((url) => !url.searchParams.has("archive"));
       console.log(`Admin order operations render and filtered return verified at ${width}px`);
     } finally {
       await context.close();

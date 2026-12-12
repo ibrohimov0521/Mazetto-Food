@@ -35,7 +35,6 @@ import { Card, CardBody, CardHeader } from "../admin-ui/card";
 import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import {
-  Checkbox,
   FormField,
   Select,
   Textarea,
@@ -287,7 +286,8 @@ export function AdminOrdersPage() {
   const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
-  const archivedView = canViewArchive && searchParams.get("archive") === "1";
+  const [archiveFilter, setArchiveFilter] = useState(() => searchParams.get("archive") === "1");
+  const archivedView = canViewArchive && archiveFilter;
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState(() =>
     queryOrderStatus(searchParams.get("status")),
@@ -367,6 +367,7 @@ export function AdminOrdersPage() {
     setPaymentStatus(queryPaymentStatus(searchParams.get("paymentStatus")));
     setBranchId(searchParams.get("branchId") ?? "");
     setSearch(searchParams.get("search") ?? "");
+    setArchiveFilter(searchParams.get("archive") === "1");
     setAppliedSearch((searchParams.get("search") ?? "").trim());
     setFrom(queryDate(searchParams.get("from")));
     setTo(queryDate(searchParams.get("to")));
@@ -506,7 +507,11 @@ export function AdminOrdersPage() {
     [orders, selectedOrderIds],
   );
   const selectableOrders = orders;
-  const selectedCanBeArchived = selectedOrders.every(({ status }) => status === "COMPLETED" || status === "CANCELLED");
+  const archiveEligibleOrders = archivedView ? selectedOrders : selectedOrders.filter(
+    ({ status, type, paymentStatus }) => status === "COMPLETED" || status === "CANCELLED" ||
+      (status === "SERVED" && (type === "DINE_IN" || type === "TAKEAWAY") && paymentStatus === "PAID"),
+  );
+  const unarchivableCount = selectedOrders.length - archiveEligibleOrders.length;
   const allSelectableChecked =
     selectableOrders.length > 0 &&
     selectableOrders.every((order) => selectedOrderIds.has(order.id));
@@ -591,18 +596,6 @@ export function AdminOrdersPage() {
     }
   }
 
-  function switchArchiveView() {
-    const params = new URLSearchParams(filterQuery);
-    if (archivedView) params.delete("archive");
-    else params.set("archive", "1");
-    params.delete("offset");
-    setSelectedOrderIds(new Set());
-    setBulkResult(null);
-    setSaveError("");
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
-
   async function applyArchiveAction() {
     if (!archiveAction || archiveBusy) return;
     setArchiveBusy(true);
@@ -637,10 +630,14 @@ export function AdminOrdersPage() {
     setOffset(0);
   }
 
-  const statusFilterValue = statusGroup ? `group:${statusGroup}` : status;
+  const statusFilterValue = archivedView ? "archive" : statusGroup ? `group:${statusGroup}` : status;
   const activeFilters = [statusFilterValue, type, paymentStatus, branchId, from, to]
     .filter(Boolean).length;
   function clearFilters() {
+    if (archivedView) {
+      setArchiveFilter(false);
+      setSelectedOrderIds(new Set());
+    }
     setStatusGroup("");
     setStatus("");
     setType("");
@@ -658,17 +655,6 @@ export function AdminOrdersPage() {
       : base;
   };
   const columns: DataTableColumn<AdminOrder>[] = [
-    {
-      key: "select",
-      header: "Tanlash",
-      render: (order) => (
-        <SelectRowCheckbox
-          checked={selectedOrderIds.has(order.id)}
-          label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
-          onChange={(checked) => toggleSelected(order.id, checked)}
-        />
-      ),
-    },
     {
       key: "order",
       header: "Buyurtma",
@@ -839,6 +825,13 @@ export function AdminOrdersPage() {
                   onChange={(event) =>
                     changeFilter(() => {
                       const value = event.target.value;
+                      const archive = canViewArchive && value === "archive";
+                      if (archivedView !== archive) {
+                        setArchiveFilter(archive);
+                        setSelectedOrderIds(new Set());
+                        setBulkResult(null);
+                        setSaveError("");
+                      }
                       if (value === "group:open" || value === "group:paid") {
                         setStatusGroup(
                           value.replace("group:", "") as StatusGroup,
@@ -852,8 +845,10 @@ export function AdminOrdersPage() {
                     })
                   }
                   value={statusFilterValue}
+                  disabled={archiveBusy || bulkBusy}
                 >
                   <option value="">Barcha holatlar</option>
+                  {canViewArchive ? <option value="archive">Arxivlangan</option> : null}
                   <option value="group:open">Ochiq buyurtmalar</option>
                   <option value="group:paid">
                     Tushumga kirgan buyurtmalar
@@ -950,27 +945,16 @@ export function AdminOrdersPage() {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-mz-border px-2 sm:px-4">
-          {canViewArchive ? (
-            <Button size="sm" variant="ghost" onClick={switchArchiveView} disabled={archiveBusy || bulkBusy}>
-              {archivedView ? "Asosiy ro‘yxat" : "Arxiv"}
-            </Button>
-          ) : null}
-          <Checkbox
-            checked={allSelectableChecked}
-            disabled={!selectableOrders.length || isLoading}
-            label="Sahifadagilarni tanlash"
-            onChange={(checked) => toggleCurrentPage(checked)}
-          />
-          {bulkResult ? (
-            <span className="text-[13px] font-semibold text-mz-text-muted">
+        {bulkResult ? (
+          <div className="flex justify-end border-t border-mz-border px-2 sm:px-4">
+            <span className="ms-auto text-[13px] font-semibold text-mz-text-muted">
               {bulkResult.updatedCount} ta bajarildi
               {bulkResult.failedCount
                 ? `, ${bulkResult.failedCount} ta o'tmadi`
                 : ""}
             </span>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {bulkResult?.failed.length ? (
           <ul role="alert" className="grid gap-1 px-4 pb-2 text-[13px] text-mz-danger">
             {[...new Set(bulkResult.failed.map(({ message }) => message))].map((message) => (
@@ -994,10 +978,10 @@ export function AdminOrdersPage() {
             <div className="flex flex-wrap items-end gap-2">
               {canArchive ? (
                 <Button
-                  disabled={isLoading || archiveBusy || bulkBusy || (!archivedView && !selectedCanBeArchived)}
+                  disabled={isLoading || archiveBusy || bulkBusy || !archiveEligibleOrders.length}
                   onClick={() => {
                     setArchiveError("");
-                    setArchiveAction({ ids: selectedOrders.map(({ id }) => id), archived: !archivedView });
+                    setArchiveAction({ ids: archiveEligibleOrders.map(({ id }) => id), archived: !archivedView });
                   }}
                   variant="secondary"
                 >
@@ -1032,9 +1016,9 @@ export function AdminOrdersPage() {
               </Button>
               </> : null}
             </div>
-            {!archivedView && canArchive && !selectedCanBeArchived ? (
+            {!archivedView && canArchive && unarchivableCount > 0 ? (
               <p className="w-full text-[13px] text-mz-text-muted">
-                Faqat yakunlangan yoki bekor qilingan buyurtmalar arxivlanadi.
+                {unarchivableCount} ta faol yoki to‘lovi yakunlanmagan buyurtma arxivlanmaydi.
               </p>
             ) : null}
             {!archivedView && !bulkStatusOptions.length ? (
@@ -1107,6 +1091,10 @@ export function AdminOrdersPage() {
             getRowKey={(order) => order.id}
             isLoading={isLoading}
             rows={orders}
+            selectable
+            selectedKeys={[...selectedOrderIds]}
+            selectionLabel="Bu sahifadagi buyurtmalarni belgilash"
+            onSelectionChange={(keys) => setSelectedOrderIds(new Set(keys))}
           />
         </div>
 

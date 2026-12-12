@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OrderStatus } from "@prisma/client";
+import { OrderStatus, OrderType, PaymentStatus } from "@prisma/client";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { OrdersService } from "../src/modules/orders/orders.service";
 
@@ -13,13 +13,20 @@ const admin: AuthenticatedUser = {
   branchId: "branch-a",
   isGlobalScope: false,
 };
+const eligible = [
+  { status: { in: ["COMPLETED", "CANCELLED"] } },
+  { status: "SERVED", type: { in: ["DINE_IN", "TAKEAWAY"] }, paymentStatus: "PAID" },
+];
+
 const terminal = (id: string, adminArchivedAt: Date | null = null) => ({
   id,
-  status: OrderStatus.COMPLETED,
+  status: OrderStatus.COMPLETED as OrderStatus,
+  type: OrderType.DINE_IN as OrderType,
+  paymentStatus: PaymentStatus.PAID as PaymentStatus,
   adminArchivedAt,
 });
 function fixture(
-  rows: { id: string; status: OrderStatus; adminArchivedAt: Date | null }[],
+  rows: ReturnType<typeof terminal>[],
   updatedCount = rows.length,
 ) {
   const reads: object[] = [];
@@ -66,7 +73,7 @@ test("a scoped admin archives all selected terminal orders without updating fina
         branch: { tenantId: "tenant-a" },
         branchId: "branch-a",
       },
-      select: { id: true, status: true, adminArchivedAt: true },
+      select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true },
     },
   ]);
   assert.equal(writes.length, 1);
@@ -74,7 +81,7 @@ test("a scoped admin archives all selected terminal orders without updating fina
     where: Record<string, unknown>;
     data: Record<string, unknown>;
   };
-  assert.deepEqual(write.where.status, { in: ["COMPLETED", "CANCELLED"] });
+  assert.deepEqual(write.where.OR, eligible);
   assert.equal(write.where.adminArchivedAt, null);
   assert.deepEqual(Object.keys(write.data).sort(), [
     "adminArchivedAt",
@@ -100,6 +107,17 @@ test("active or out-of-scope selected rows reject the whole archive batch", asyn
     /arxivlash mumkin/,
   );
   assert.equal(outside.writes.length + active.writes.length, 0);
+});
+
+test("paid handed-over hall and takeaway orders can be archived; unpaid and courier-in-transit orders cannot", async () => {
+  const served = { ...terminal("a"), status: OrderStatus.SERVED };
+  const paid = fixture([served, { ...served, id: "b", type: OrderType.TAKEAWAY }]);
+  assert.deepEqual(await paid.service.setOrdersArchived({ orderIds: ["a", "b"], archived: true }, admin), { updatedCount: 2 });
+  for (const row of [{ ...served, paymentStatus: PaymentStatus.PENDING }, { ...served, type: OrderType.DELIVERY }]) {
+    const blocked = fixture([row]);
+    await assert.rejects(blocked.service.setOrdersArchived({ orderIds: ["a"], archived: true }, admin), /arxivlash mumkin/);
+    assert.equal(blocked.writes.length, 0);
+  }
 });
 
 test("non-admins cannot archive even with order-update permission", async () => {
@@ -157,14 +175,14 @@ test("archive filters are explicit, keeping legacy lists untouched and reopened 
     {
       OR: [
         { adminArchivedAt: null },
-        { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+        { NOT: { OR: eligible } },
       ],
     },
   ]);
   assert.deepEqual(filters[2], [
     {
       adminArchivedAt: { not: null },
-      status: { in: ["COMPLETED", "CANCELLED"] },
+      OR: eligible,
     },
   ]);
 });
