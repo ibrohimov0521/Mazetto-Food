@@ -1,4 +1,5 @@
 import type { PrintableReceipt } from "./print-worker.js";
+import { printableVariantLabel } from "./receipt-variant.js";
 import {
   normalizeReceiptPrintProfile,
   type ReceiptKind,
@@ -126,7 +127,7 @@ export function printableReceiptHtml(
       const name = escapeHtml(
         String(item.name ?? item.productName ?? "Mahsulot"),
       );
-      const variant = item.variant ?? item.variantName;
+      const variant = printableVariantLabel(item.variant ?? item.variantName);
       const itemNote = typeof item.notes === "string" ? item.notes.trim() : "";
       const notes =
         fields.itemNotes && itemNote

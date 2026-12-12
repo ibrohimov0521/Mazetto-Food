@@ -19,6 +19,7 @@ import {
   type ReceiptReprintTarget,
 } from "./receipt-writer";
 import { writeAuditLog } from "../audit/audit-write";
+import { printableVariantLabel, receiptPrintContent } from "./receipt-variant";
 
 const AMBIGUOUS_RETRY_KEY = "__bestteamAllowAmbiguousRetry";
 
@@ -303,6 +304,7 @@ export class ReceiptsService {
 
     return {
       ...receipt,
+      content: receiptPrintContent(receipt.content),
       escpos: this.buildEscPos(receipt),
     };
   }
@@ -792,7 +794,7 @@ export class ReceiptsService {
     const itemCommands = snapshotItems !== null
       ? snapshotItems.map((item) => ({
           type: "item",
-          name: [textValue(item.name), textValue(item.variant)].filter(Boolean).join(" "),
+          name: [textValue(item.name) ?? textValue(item.productName), printableVariantLabel(item.variant ?? item.variantName)].filter(Boolean).join(" "),
           quantity: formatReceiptQuantity(textValue(item.quantity) ?? ""),
           total: textValue(item.total) ?? "",
           notes: textValue(item.notes),
@@ -800,7 +802,7 @@ export class ReceiptsService {
         }))
       : receipt.order.items.map((item) => ({
           type: "item",
-          name: `${item.productName}${item.variantName ? ` ${item.variantName}` : ""}`,
+          name: [item.productName, printableVariantLabel(item.variantName)].filter(Boolean).join(" "),
           quantity: formatReceiptQuantity(item.quantity.toFixed(3)),
           total: item.totalPrice.toFixed(2),
         }));

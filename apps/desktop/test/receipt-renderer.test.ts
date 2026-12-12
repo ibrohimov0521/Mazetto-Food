@@ -681,3 +681,17 @@ test("compact selected shift report fits thermal layout without empty groups or 
   assert.match(html, /#P-5/);
   assert.doesNotMatch(html, /Should not appear|Buyurtma \/ tarkibi|Topshirilgan \/ yakunlangan: 0/);
 });
+
+test("Windows prints product names without placeholder variants, but keeps named sizes", () => {
+  const html = printableReceiptHtml({ content: { items: [
+    { name: "Flash", variant: "Standart", quantity: 1 },
+    { productName: "Chili", variantName: " ASOSIY ", quantity: 2 },
+    { name: "Lavash", variant: "Katta", quantity: 1 },
+    { name: "Cola", variant: "0.5 L", quantity: 1 },
+  ] } });
+  assert.match(html, / --- Flash<\/div>/);
+  assert.match(html, / --- Chili<\/div>/);
+  assert.match(html, / --- Lavash \(Katta\)/);
+  assert.match(html, / --- Cola \(0\.5 L\)/);
+  assert.doesNotMatch(html, /\(standart\)|\(\s*asosiy\s*\)/i);
+});

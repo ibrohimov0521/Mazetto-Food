@@ -58,3 +58,14 @@ test("legacy receipt detail falls back when snapshot arrays are absent", () => {
   assert.equal(display.items[0]?.name, "Legacy item");
   assert.equal(display.payments[0]?.method, "Naqd");
 });
+
+test("web receipt snapshots and legacy fallback omit only placeholder labels", () => {
+  const expected = [null, null, "Katta", "0.5 L", "Asosiy maxsus"];
+  const names = ["Standart", " ASOSIY ", "Katta", "0.5 L", "Asosiy maxsus"];
+  const snapshot = receiptDisplaySnapshot({ items: names.map((variantName) => ({ productName: "Product", variantName })) });
+  const fallback = receiptDisplaySnapshot({}, { items: names.map((variantName, i) => ({
+    id: String(i), productName: "Product", quantity: "1", totalPrice: "1", variantName,
+  })) });
+  assert.deepEqual(snapshot.items.map((item) => item.variant), expected);
+  assert.deepEqual(fallback.items.map((item) => item.variant), expected);
+});

@@ -1,3 +1,5 @@
+import { printableVariantLabel } from "../../lib/receipt-variant";
+
 type LegacyReceiptItem = {
   id: string;
   productName: string;
@@ -88,7 +90,7 @@ export function receiptDisplaySnapshot(
         return [{
           key: `snapshot-item-${index}`,
           name: text(item.name) ?? text(item.productName) ?? "Mahsulot",
-          variant: text(item.variant) ?? text(item.variantName),
+          variant: printableVariantLabel(item.variant ?? item.variantName),
           quantity: text(item.quantity) ?? "1",
           total: text(item.total) ?? text(item.totalPrice) ?? "",
           notes: text(item.notes),
@@ -98,7 +100,7 @@ export function receiptDisplaySnapshot(
     : (fallback.items ?? []).map((item) => ({
         key: item.id,
         name: item.productName,
-        variant: item.variantName ?? null,
+        variant: printableVariantLabel(item.variantName),
         quantity: item.quantity,
         total: item.totalPrice,
         notes: null,
