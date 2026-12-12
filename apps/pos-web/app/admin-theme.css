@@ -562,6 +562,50 @@ header.mz-panel-header[data-desktop="true"].mz-shell-surface {
     display: none;
   }
 }
+.mz-desktop-round-control {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+.mz-desktop-round-control:focus-visible {
+  outline: 2px solid var(--color-mz-primary);
+  outline-offset: 2px;
+}
+.mz-desktop-profile-button {
+  color: var(--color-mz-primary-fg);
+  background: var(--color-mz-primary);
+}
+.mz-desktop-profile-button:hover,
+.mz-desktop-profile-button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.mz-desktop-update-button {
+  color: var(--color-mz-shell-fg);
+  background: #ffffff0d;
+  border-color: #ffffff38;
+}
+.mz-desktop-update-button:not(:disabled):hover { background: #ffffff24; }
+.mz-desktop-update-button[data-tone="download"] { color: #bae6fd; border-color: #7dd3fc80; }
+.mz-desktop-update-button[data-tone="success"] { color: #d1fae5; border-color: #6ee7b780; }
+.mz-desktop-update-button[data-tone="error"] { color: #ffe4e6; border-color: #fda4af80; }
+.mz-desktop-update-button[data-update-state="disabled"] { opacity: .55; }
+.mz-desktop-update-progress {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
 @media (max-width: 639px) {
   .mz-panel-header[data-desktop="true"] {
     gap: 4px;

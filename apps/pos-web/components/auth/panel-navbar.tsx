@@ -198,24 +198,26 @@ export function PanelNavbar({
       {headerActions}
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
-        <DesktopUpdateBadge />
       </div>
       {isDesktopShell && <DesktopScaleControl />}
       <BranchScopeBadge user={user} desktop={isDesktopShell} />
 
+      <DesktopUpdateBadge />
       <div className="relative shrink-0" ref={menuRef}>
         <button
           aria-label="Profil menyusi"
           title="Profil menyusi"
           aria-expanded={isMenuOpen}
           aria-controls={isMenuOpen ? menuId : undefined}
-          className="flex h-8 items-center gap-1.5 rounded-mz-pill pl-1 pr-2 transition hover:bg-mz-shell-raised"
+          className={isDesktopShell ? "mz-desktop-round-control mz-desktop-profile-button" :
+            "flex h-8 items-center gap-1.5 rounded-mz-pill pl-1 pr-2 transition hover:bg-mz-shell-raised"}
           onClick={() => setIsMenuOpen((previous) => !previous)}
           type="button"
         >
           <span
             aria-hidden="true"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-mz-pill bg-mz-primary text-[10px] font-black text-mz-primary-fg"
+            className={isDesktopShell ? "text-xs font-black" :
+              "grid h-7 w-7 shrink-0 place-items-center rounded-mz-pill bg-mz-primary text-[10px] font-black text-mz-primary-fg"}
           >
             {initialsOf(user)}
           </span>
@@ -227,7 +229,7 @@ export function PanelNavbar({
               {primaryRoleLabel(user)}
             </span>
           </span>
-          <Icon className="h-4 w-4 text-mz-shell-fg-muted" name="chevronDown" />
+          {!isDesktopShell && <Icon className="h-4 w-4 text-mz-shell-fg-muted" name="chevronDown" />}
         </button>
 
         {isMenuOpen ? (

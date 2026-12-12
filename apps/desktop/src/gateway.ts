@@ -80,6 +80,9 @@ export class DesktopGateway {
   private mode: DesktopGatewayStatus["mode"] = "starting";
   private readonly activeAuthorizations = new Map<string, string>();
   private readonly syncingScopes = new Set<string>();
+  // A validator is merely a hint: cached POS bytes are reused online only after
+  // the upstream validates this exact authorized request with HTTP 304.
+  private readonly posCatalogValidators = new Map<string, string>();
   private readonly authBlockedScopes = new Set<string>();
   private readonly backgroundTasks = new Set<Promise<void>>();
   private stopping = false;
@@ -255,16 +258,37 @@ export class DesktopGateway {
         throw KNOWN_OFFLINE_ERROR;
       }
 
+      const isPosCatalog = Boolean(identity && method === "GET" && url.pathname === "/api/v1/pos/catalog" && !url.search);
+      const validator = isPosCatalog ? this.posCatalogValidators.get(cacheKey) : undefined;
+      const stored = validator ? this.store.getCachedResponse(cacheKey) : null;
+      const headers = proxyHeaders(request, this.store.deviceId(), this.getDeviceToken());
+      if (validator && stored) {
+        headers.set("If-None-Match", validator);
+        // Undici otherwise adds no-cache for a conditional request, which
+        // makes Express intentionally skip its freshness comparison.
+        headers.set("Cache-Control", "max-age=0");
+      }
       const upstream = await this.fetchImpl(targetUrl, {
         method,
-        headers: proxyHeaders(
-          request,
-          this.store.deviceId(),
-          this.getDeviceToken(),
-        ),
+        headers,
         ...(body ? { body } : {}),
         signal: AbortSignal.timeout(this.requestTimeoutMs),
       });
+      if (upstream.status === 304 && validator && stored) {
+        this.mode = "online";
+        this.lastOnlineAt = new Date().toISOString();
+        this.lastError = null;
+        if (this.posCatalogValidators.get(cacheKey) === validator) {
+          this.store.putCachedResponse({ ...stored, cachedAt: this.lastOnlineAt });
+        }
+        if (authorization) this.trackBackgroundTask(this.flushPendingMutations(authorization, authScope));
+        response.writeHead(stored.status, {
+          "Content-Type": stored.contentType,
+          "X-Mazetto-Desktop": "online",
+        });
+        response.end(stored.body);
+        return;
+      }
       const responseBody = await upstream.text();
       const contentType =
         upstream.headers.get("content-type") ??
@@ -532,6 +556,19 @@ export class DesktopGateway {
           body: responseBody,
           cachedAt: this.lastOnlineAt,
         });
+      }
+
+      if (isPosCatalog) {
+        this.posCatalogValidators.delete(cacheKey);
+        const etag = upstream.headers.get("etag");
+        if (upstream.ok && etag && etag.length <= 128 &&
+            (upstream.headers.get("content-type") ?? "").includes("application/json")) {
+          if (this.posCatalogValidators.size >= 64) {
+            const oldest = this.posCatalogValidators.keys().next().value;
+            if (oldest) this.posCatalogValidators.delete(oldest);
+          }
+          this.posCatalogValidators.set(cacheKey, etag);
+        }
       }
 
       const optimistic =

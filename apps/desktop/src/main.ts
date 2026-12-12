@@ -4,6 +4,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  protocol,
   screen,
   safeStorage,
   shell,
@@ -15,6 +16,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, isAbsolute, join } from "node:path";
 import { desktopScaleOptions, desktopWindowSize, desktopZoomFactor, parseDesktopScale, type DesktopScale } from "./display-scale.js";
+import { installImmutableProductImageCache, productImageCacheScheme } from "./product-image-cache.js";
 import { DesktopGateway } from "./gateway.js";
 import { offlineShellUrl } from "./offline-shell.js";
 import { DesktopStore } from "./store.js";
@@ -55,11 +57,17 @@ import {
   type SavedDesktopCredential,
 } from "./saved-credentials.js";
 
+protocol.registerSchemesAsPrivileged([{
+  scheme: productImageCacheScheme,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+}]);
+
 const require = createRequire(import.meta.url);
 const { autoUpdater } =
   require("electron-updater") as typeof import("electron-updater");
 
 const GATEWAY_PORT = 7359;
+const BUNDLED_UI_ORIGIN = "http://127.0.0.1:7360";
 const SAVED_LOGIN_CREDENTIALS_KEY = "saved_login_credentials_encrypted";
 const UPSTREAM_API_URL =
   process.env.MAZETTO_API_URL?.trim() || "https://api.mazettofood.uz/api/v1";
@@ -323,7 +331,11 @@ async function createWindow(uiUrl?: string): Promise<void> {
   });
 
   if (process.platform === "win32") Menu.setApplicationMenu(null);
-  installDisplayControls(mainWindow, new URL(targetUiUrl).origin);
+  const rendererOrigin = new URL(targetUiUrl).origin;
+  installDisplayControls(mainWindow, rendererOrigin);
+  if (uiProcess && rendererOrigin === BUNDLED_UI_ORIGIN) {
+    installImmutableProductImageCache(mainWindow.webContents, rendererOrigin);
+  }
   mainWindow.webContents.setUserAgent(
     `${mainWindow.webContents.getUserAgent()} MAZETTO-Desktop/${app.getVersion()}`,
   );
@@ -629,9 +641,8 @@ async function resolveUiUrl(): Promise<string> {
     console.error("[desktop] bundled UI process exited", { code, signal }),
   );
 
-  const localUrl = "http://127.0.0.1:7360";
-  await waitForUi(`${localUrl}/api/health`, 30_000);
-  return localUrl;
+  await waitForUi(`${BUNDLED_UI_ORIGIN}/api/health`, 30_000);
+  return BUNDLED_UI_ORIGIN;
 }
 
 async function waitForUi(healthUrl: string, timeoutMs: number): Promise<void> {
