@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import test from "node:test";
+import { PrintDiagnostics } from "../src/print-diagnostics.js";
 import { DesktopPrintWorker } from "../src/print-worker.js";
 
 test("ESC/POS item notes skip whitespace and preserve real customer notes", () => {
@@ -784,7 +785,9 @@ test("server print worker keeps unassigned printer writes sequential and drains 
   let maxActivePrints = 0;
   const printed: string[] = [];
   const completed: string[] = [];
+  const diagnostics = new PrintDiagnostics();
   const worker = new DesktopPrintWorker({
+    diagnostics,
     apiUrl: "https://api.example.test/api/v1",
     printerHost: null,
     agentId: "desktop-device-1",
@@ -833,6 +836,10 @@ test("server print worker keeps unassigned printer writes sequential and drains 
   assert.equal(claims, 8);
   assert.equal(completed.length, 7);
   assert.equal(maxActivePrints, 1);
+  const recorded = diagnostics.snapshot();
+  assert.equal(recorded.claimRequest?.samples, 8);
+  assert.equal(recorded.dispatchMarkerRequest?.samples, 7);
+  assert.equal(recorded.completeRequest?.samples, 7);
 });
 
 test("server print worker drains assigned printers concurrently but preserves each printer queue order", async () => {

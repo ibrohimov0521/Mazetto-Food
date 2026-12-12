@@ -2,42 +2,91 @@
   gap: 6px;
 }
 
-/* The stepper sits over the image. No empty strip below the product is needed. */
+.grid .tile {
+  --pos-card-height: 138px;
+  --pos-stepper-width: 108px;
+  --pos-card-inset: 5px;
+}
+
+/* The photo fills the tile; the labels and cart controls sit above it. */
 .grid .tile > .card {
-  padding-block-end: 0;
+  position: relative;
+  isolation: isolate;
+  block-size: var(--pos-card-height);
+  padding: 0;
+  background: var(--mz-night-subtle, #f4faf6);
 }
 
 .grid .tile .card .image {
-  aspect-ratio: auto;
-  block-size: var(--pos-catalog-photo, 76px);
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
   max-block-size: none;
+  aspect-ratio: auto;
+  background: none;
+  z-index: -1;
+}
+
+.grid .tile .card .image img {
+  object-fit: cover;
+  object-position: center;
+}
+
+.grid .tile .card .image img[src^="data:"] {
+  object-fit: contain;
 }
 
 .grid .tile .card .info {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  padding: 3px 7px 4px;
+  display: contents;
 }
 
-.info h3 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  block-size: 2.5em;
-  overflow: hidden;
+.grid .card .info h3,
+.grid .card .info p {
+  position: absolute;
+  inset-inline-start: var(--pos-card-inset);
+  margin: 0;
+  border-radius: 6px;
+  padding: 3px 4px;
+  background: rgb(255 255 255 / 92%);
+  color: #132a22;
   font-weight: 800;
-  line-height: 1.25;
 }
 
 .grid .card .info h3 {
-  margin: 0;
-  font-weight: 800;
+  inset-block-end: calc(var(--pos-card-inset) + 22px);
+  transform: translateY(50%);
+  max-inline-size: calc(100% - var(--pos-stepper-width) - 2 * var(--pos-card-inset) - 1px);
+  line-height: 1.25;
+}
+
+.titleText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+@supports (backdrop-filter: blur(2px)) {
+  .grid .card .info h3 {
+    backdrop-filter: blur(2px);
+  }
+}
+
+.grid .card .info p {
+  inset-block-start: var(--pos-card-inset);
+  color: #145347;
+  white-space: nowrap;
 }
 
 .grid .tile .stepper {
-  inset-block-start: calc(var(--pos-catalog-photo, 76px) - 48px);
-  inset-block-end: auto;
+  inset: auto var(--pos-card-inset) var(--pos-card-inset) auto;
+  --pos-stepper-face: 36px;
+}
+
+.grid .tile .stepperCount {
+  inline-size: 20px;
+  min-inline-size: 0;
+  padding-inline: 1px;
 }
 
 .modifierDialog.modifierDialog {
@@ -106,7 +155,7 @@
 }
 
 .modifierStepper output {
-  min-inline-size: 2ch;
+  inline-size: 4ch;
   padding-inline: 2px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -135,14 +184,20 @@
   }
 }
 
-@media (max-width: 767px) {
-  .grid {
-    --pos-catalog-photo: 86px;
+@media (max-width: 379px) {
+  .grid.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
   }
 }
 
 @media (min-width: 1300px) and (min-height: 800px) {
-  .grid {
-    --pos-catalog-photo: 126px;
+  .grid .tile {
+    --pos-card-height: 184px;
   }
 }

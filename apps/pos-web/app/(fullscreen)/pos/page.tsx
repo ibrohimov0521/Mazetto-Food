@@ -1071,7 +1071,7 @@ function PosTerminal() {
                                 <CatalogProductImage src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
                               </div>
                               <div className={`${styles.productInfo} ${density.info}`}>
-                                <h3 title={product.name}>{product.name}</h3>
+                                <h3 title={product.name}><span className={density.titleText}>{product.name}</span></h3>
                                 <p>{money(basePrice(product))}</p>
                               </div>
                             </button>
@@ -1097,7 +1097,7 @@ function PosTerminal() {
                                     >
                                       <Minus aria-hidden="true" size={16} />
                                     </button>
-                                    <output className={styles.posProductCount} aria-label="Savatdagi son">{quantity}</output>
+                                    <output className={`${styles.posProductCount} ${density.stepperCount}`} aria-label="Savatdagi son">{quantity}</output>
                                   </>
                                 ) : null}
                                 <button
@@ -1728,7 +1728,7 @@ function PosModifierChoices({
 
               return (
                 <div className={density.modifierOption} key={id}>
-                  <AddonIcon src={imageUrl} />
+                  <span className={density.modifierIcon} aria-hidden="true"><AddonIcon src={imageUrl} /></span>
                   <span className={density.modifierMeta}>
                     <span>{name}</span>
                     <small>{money(price)} / dona{item.isRequired ? " · Majburiy" : ""}</small>
@@ -1757,7 +1757,7 @@ function PosModifierChoices({
               const minimum = Math.max(item.minSelect ?? 0, item.isRequired ? 1 : 0);
               return (
                 <label className={`${density.modifierOption} ${density.toggleOption}`} key={id}>
-                  <AddonIcon src={imageUrl} />
+                  <span className={density.modifierIcon} aria-hidden="true"><AddonIcon src={imageUrl} /></span>
                   <span className={density.modifierMeta}>
                     <span>{name}</span>
                     <small>{money(price)}{item.isRequired ? " · Majburiy" : ""}</small>

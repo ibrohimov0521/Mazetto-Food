@@ -1,4 +1,5 @@
 import { Socket } from "node:net";
+import type { PrintDiagnostics, PrintPhase } from "./print-diagnostics.js";
 import type { LocalPrintJob } from "./store.js";
 import {
   isPrintOutcomeUnknown,
@@ -139,6 +140,7 @@ export type DesktopPrintWorkerOptions = {
   socketImpl?: (host: string, port: number, payload?: Buffer) => Promise<void>;
   requestTimeoutMs?: number;
   printTimeoutMs?: number;
+  diagnostics?: PrintDiagnostics;
 };
 
 const MAX_LOCAL_PRINT_JOBS_PER_TICK = 5;
@@ -166,6 +168,7 @@ export class DesktopPrintWorker {
   private readonly onError: DesktopPrintWorkerOptions["onError"];
   private readonly requestTimeoutMs: number;
   private readonly printTimeoutMs: number;
+  private readonly diagnostics: PrintDiagnostics | undefined;
   private authorization: string | null = null;
   private running = false;
   private stopping = false;
@@ -205,6 +208,7 @@ export class DesktopPrintWorker {
       options.requestTimeoutMs ?? SERVER_REQUEST_TIMEOUT_MS;
     this.printTimeoutMs =
       options.printTimeoutMs ?? PRINTER_OPERATION_TIMEOUT_MS;
+    this.diagnostics = options.diagnostics;
   }
 
   configure(printerHost: string | null, printerPort: number): void {
@@ -988,7 +992,15 @@ export class DesktopPrintWorker {
     return readyPrinters;
   }
 
-  private async request<T = unknown>(
+  private request<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+    const phase: PrintPhase | null = path === "/receipts/print-jobs/claim" ? "claimRequest"
+      : /^\/receipts\/print-jobs\/[^/]+\/dispatching$/.test(path) ? "dispatchMarkerRequest"
+      : /^\/receipts\/print-jobs\/[^/]+\/complete$/.test(path) ? "completeRequest" : null;
+    const send = () => this.requestRaw<T>(path, init);
+    return phase && this.diagnostics ? this.diagnostics.measure(phase, send) : send();
+  }
+
+  private async requestRaw<T = unknown>(
     path: string,
     init: RequestInit = {},
   ): Promise<T> {
