@@ -19,6 +19,13 @@ test("only official Next optimizer variants of immutable product uploads qualify
   ]) assert.equal(optimizableImmutableProduct(optimizer(src)), false, src);
   assert.equal(optimizableImmutableProduct(optimizer().replace("pos.mazettofood.uz", "attacker.invalid")), false);
   assert.equal(optimizableImmutableProduct(optimizer() + "&w=640"), false);
+  for (const width of ["192", "384"]) {
+    const request = optimizer().replace("w=640&q=75", "w=" + width + "&q=52");
+    assert.equal(optimizableImmutableProduct(request), true);
+    assert.equal(optimizableImmutableProduct(request.replace("q=52", "q=51")), false);
+    assert.ok(immutableProductImageRedirect({ url: request, method: "GET", resourceType: "image" }));
+  }
+  assert.equal(optimizableImmutableProduct(optimizer().replace("q=75", "q=52")), false);
 });
 test("only an explicitly public successful raster image response gets the longer TTL", () => {
   const responseHeaders = { "Content-Type": ["image/webp"], "Cache-Control": ["public, max-age=100, must-revalidate"], Vary: ["Accept"] };

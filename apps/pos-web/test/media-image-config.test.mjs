@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canOptimizeProductImage,
+  CASHIER_IMAGE_QUALITY,
+  CASHIER_IMAGE_WIDTH,
   createPosImageConfig,
 } from "../lib/media-image-config.mjs";
 
@@ -49,7 +51,11 @@ test("web thumbnails stay same-origin and use bounded card sizes", () => {
   ]);
   assert.ok(config.imageSizes.includes(256));
   assert.ok(config.imageSizes.includes(512));
-  assert.deepEqual(config.qualities, [75]);
+  assert.deepEqual(config.qualities, [CASHIER_IMAGE_QUALITY, 75]);
+  assert.equal(CASHIER_IMAGE_QUALITY, 52);
+  assert.equal(CASHIER_IMAGE_WIDTH, 192);
+  assert.ok(config.imageSizes.includes(CASHIER_IMAGE_WIDTH));
+  assert.ok(config.imageSizes.includes(2 * CASHIER_IMAGE_WIDTH));
 });
 
 test("Desktop uses the shared optimizer rather than its read-only install directory", () => {
