@@ -19,6 +19,8 @@ function main(): void {
   const navigation = read(
     "../pos-web/components/staff/staff-panel-navigation.tsx",
   );
+  const panelSwitcher = read("../pos-web/components/auth/panel-switcher.tsx");
+  const navbar = read("../pos-web/components/auth/panel-navbar.tsx");
   const auth = read("../pos-web/lib/auth.ts");
 
   assert.match(schema, /expectedCash\s+Decimal\?/);
@@ -49,15 +51,14 @@ function main(): void {
   assert.match(ordersService, /cashTransaction\.findMany/);
   assert.match(posPage, /\/cash-register\/shift/);
   assert.match(posPage, /router\.replace\("\/shift"\)/);
-  assert.match(posPage, /CashierWorkspaceNavigation user=\{user\}/);
-  assert.match(paymentPage, /CashierWorkspaceNavigation user=\{user\}/);
-  assert.match(history, /CashierWorkspaceNavigation user=\{user\}/);
-  assert.match(shiftPage, /CashierWorkspaceNavigation user=\{user\}/);
-  assert.match(navigation, /href: "\/pos", label: "Kassa"/);
-  assert.match(
-    navigation,
-    /href:\s*"\/pos\/payment",\s*label:\s*"To'lov navbati"/,
-  );
+  for (const page of [posPage, paymentPage, history, shiftPage]) {
+    assert.match(page, /headerActions=\{(?:administrative \? undefined : )?<CashierWorkspaceNavigation user=\{user\}\s*\/>\}/);
+  }
+  assert.match(panelSwitcher, /panel\.href === "\/pos" \? \{ \.\.\.panel, title: "Kassa" \}/);
+  assert.match(navbar, /showSingle=\{Boolean\(headerActions\)\}/);
+  assert.doesNotMatch(navigation, /href: "\/pos", label: "Kassa"/);
+  assert.match(navigation, /href:\s*"\/pos\/payment",\s*label:\s*"Qolgan to‘lovlar"/);
+  assert.match(navigation, /data-unpaid-payment-badge/);
   assert.match(navigation, /href: "\/pos\/history", label: "Tarix"/);
   assert.match(navigation, /href: "\/shift", label: "Smena"/);
   assert.match(auth, /CASHIER: "\/shift"/);

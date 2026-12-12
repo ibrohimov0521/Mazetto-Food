@@ -10,25 +10,29 @@ export function PanelSwitcher({
   className = "",
   staffMode = false,
   desktopTabs = false,
+  hideShiftShortcut = false,
+  showSingle = false,
 }: {
   user: AuthUser | null;
   variant?: "light" | "dark";
   className?: string;
   staffMode?: boolean;
   desktopTabs?: boolean;
+  hideShiftShortcut?: boolean;
+  showSingle?: boolean;
 }) {
   const pathname = usePathname();
   const accessible = getAccessiblePanels(user);
   const hasTerminal = accessible.some((panel) => panel.href === "/pos");
   const panels = staffMode
     ? accessible
-        .filter((panel) => panel.href !== "/shift" || !hasTerminal)
+        .filter((panel) => panel.href !== "/shift" || (!hasTerminal && !hideShiftShortcut))
         .map((panel) =>
           panel.href === "/pos" ? { ...panel, title: "Kassa" } : panel,
         )
     : accessible;
 
-  if (panels.length === 0 || (!desktopTabs && panels.length === 1)) return null;
+  if (panels.length === 0 || (!desktopTabs && !showSingle && panels.length === 1)) return null;
 
   const isDark = variant === "dark";
 

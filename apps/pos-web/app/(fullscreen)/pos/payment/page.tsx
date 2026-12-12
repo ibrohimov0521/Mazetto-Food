@@ -40,7 +40,7 @@ import {
 } from "../../../../lib/api";
 import { useStaffRealtime } from "../../../../lib/use-staff-realtime";
 import { Pagination } from "../../../../components/admin-ui/pagination";
-import { CashierWorkspaceNavigation } from "../../../../components/staff/staff-panel-navigation";
+import { CashierWorkspaceNavigation, notifyCashierQueueChanged } from "../../../../components/staff/staff-panel-navigation";
 import {
   formatMoney,
   orderTypeLabels,
@@ -410,6 +410,7 @@ function PaymentTerminal() {
         }),
       });
 
+      notifyCashierQueueChanged();
       const receipts = result.order?.receipts ?? [];
       const latestReceipt = [...receipts].sort((left, right) =>
         right.createdAt.localeCompare(left.createdAt),
@@ -447,7 +448,7 @@ function PaymentTerminal() {
     <StaffShell
       title="Kassa"
       sidebar
-      actions={<CashierWorkspaceNavigation user={user} />}
+      headerActions={<CashierWorkspaceNavigation user={user} />}
     >
       <div className={`${styles.content} ${styles.narrowContent} ${styles.paymentContent}`}>
         <div className={`${styles.overview} ${styles.opsOverview}`}>

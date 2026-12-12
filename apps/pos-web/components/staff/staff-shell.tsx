@@ -23,12 +23,14 @@ export function StaffShell({
   title,
   children,
   actions,
+  headerActions,
   terminal = false,
   sidebar = !terminal,
 }: {
   title: string;
   children: ReactNode;
   actions?: ReactNode;
+  headerActions?: ReactNode;
   terminal?: boolean;
   sidebar?: boolean;
 }) {
@@ -69,10 +71,12 @@ export function StaffShell({
   return (
     <main
       className={`${styles.shell} ${terminal ? styles.terminal : ""}`}
+      data-cashier-workspace={headerActions ? true : undefined}
       data-mz-staff-controls={hasCompactControls || undefined}
     >
       <PanelNavbar
         inert={isPanelMenuOpen}
+        headerActions={headerActions}
         user={user}
         title={title}
         className={styles.header ?? ""}
@@ -123,6 +127,13 @@ export function StaffShell({
             <div className={styles.sidebarActions}>{actions}</div>
           </aside>
           <div className={styles.staffMain} inert={isPanelMenuOpen}>
+            <KitchenOrderAlert />
+            {children}
+          </div>
+        </div>
+      ) : terminal ? (
+        <div className={styles.staffLayout} data-sidebar-hidden="true">
+          <div className={styles.staffMain}>
             <KitchenOrderAlert />
             {children}
           </div>

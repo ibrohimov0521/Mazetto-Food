@@ -143,7 +143,7 @@ assert.match(panelNavbar, /<PanelSwitcher/);
 assert.match(panelSwitcher, /getAccessiblePanels\(user\)/);
 assert.match(
   panelSwitcher,
-  /if \(panels\.length === 0 \|\| \(!desktopTabs && panels\.length === 1\)\) return null;/,
+  /if \(panels\.length === 0 \|\| \(!desktopTabs && !showSingle && panels\.length === 1\)\) return null;/,
 );
 assert.match(panelSwitcher, /<Link/);
 assert.match(panelSwitcher, /href={panel\.href}/);
