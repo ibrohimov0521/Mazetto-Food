@@ -181,7 +181,7 @@ async function proveLifecycle(
   await handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 1001);
   await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
   assertNoKeyboardTexts(latestEdit(), ["Tayyor", "Bekor qilish"]);
-  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/ii);
+  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/i);
   const afterAcceptHistory = await statusHistoryCount(prisma, order.id);
 
   await handleStaffCallback(staffNotifications, `mazetto_order:accept:${order.id}`, 1001);
@@ -221,7 +221,7 @@ async function proveLifecycleCustomerNotificationSurvivesCallbackAckFailure(
 
   await assertOrderState(prisma, order.id, OrderStatus.PREPARING, KitchenTicketStatus.COOKING);
   assertNoKeyboardTexts(latestEdit(), ["Tayyor", "Bekor qilish"]);
-  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/ii);
+  assertCustomerMessage(order.orderNumber, /tayyorlanmoqda/i);
 }
 
 async function proveCancellation(
