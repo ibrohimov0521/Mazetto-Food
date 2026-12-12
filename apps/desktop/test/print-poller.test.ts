@@ -45,6 +45,17 @@ test("a burst during an active poll wakes the queue once without overlapping", a
   }
 });
 
+test("stopping drops a queued wake and does not start another poll", async () => {
+  let polls = 0;
+  const poller = new PrintPoller(async () => { polls += 1; }, assert.fail, 5);
+  poller.wake();
+  poller.stop();
+  poller.wake();
+
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  assert.equal(polls, 0);
+});
+
 test("business writes can wake printing; claims and ordinary reads cannot", () => {
   for (const [method, path] of [
     ["POST", "/pos/orders"],
