@@ -10,7 +10,9 @@ import type { PrismaService } from "../src/prisma/prisma.service";
 test("customer only gets fresh coordinates on their own active assigned delivery", async (t) => {
   const now = new Date("2026-12-06T20:00:00Z");
   t.mock.method(Date, "now", () => now.getTime());
+  const destination = { latitude: 41.32, longitude: 69.24 };
   let row = {
+    deliveryLocation: { ...destination, address: "not returned" },
     order: { status: "SERVED", servedById: "courier-a" },
     courierTracking: {
       courierId: "courier-a",
@@ -54,6 +56,7 @@ test("customer only gets fresh coordinates on their own active assigned delivery
   );
   assert.deepEqual(await current(), {
     status: "active",
+    destination,
     location: {
       latitude: 41.3,
       longitude: 69.2,
@@ -61,10 +64,20 @@ test("customer only gets fresh coordinates on their own active assigned delivery
       updatedAt: "2026-12-06T19:59:50.000Z",
     },
   });
-  row.courierTracking.updatedAt = new Date(now.getTime() - 60_000);
-  assert.deepEqual(await current(), { status: "stale", location: null });
+  row.courierTracking.updatedAt = new Date(now.getTime() - 29_999);
+  assert.equal((await current()).status, "active");
+  row.courierTracking.updatedAt = new Date(now.getTime() - 30_000);
+  assert.deepEqual(await current(), {
+    status: "stale",
+    location: null,
+    destination,
+  });
   row = { ...row, order: { ...row.order, servedById: "courier-b" } };
-  assert.deepEqual(await current(), { status: "waiting", location: null });
+  assert.deepEqual(await current(), {
+    status: "waiting",
+    location: null,
+    destination,
+  });
   for (const status of ["COMPLETED", "CANCELLED"]) {
     row.order.status = status;
     assert.deepEqual(await current(), { status: "ended", location: null });
@@ -183,13 +196,22 @@ test("eligibility polling exposes only IDs for the active employee in their assi
     branch: { findFirst: async () => ({ id: "branch-a" }) },
     customerOrder: {
       findMany: async (query: {
-        where: { branch: unknown; order: { servedById: string; servedBy: unknown; status: string } };
+        where: {
+          branch: unknown;
+          order: { servedById: string; servedBy: unknown; status: string };
+        };
         select: unknown;
       }) => {
         reads++;
-        assert.deepEqual(query.where.branch, { id: "branch-a", tenantId: "tenant-a" });
+        assert.deepEqual(query.where.branch, {
+          id: "branch-a",
+          tenantId: "tenant-a",
+        });
         assert.equal(query.where.order.servedById, "courier-a");
-        assert.deepEqual(query.where.order.servedBy, { branchId: "branch-a", status: "ACTIVE" });
+        assert.deepEqual(query.where.order.servedBy, {
+          branchId: "branch-a",
+          status: "ACTIVE",
+        });
         assert.equal(query.where.order.status, "SERVED");
         assert.deepEqual(query.select, { id: true });
         return [{ id: "own-delivery" }];
@@ -198,8 +220,13 @@ test("eligibility polling exposes only IDs for the active employee in their assi
   } as unknown as PrismaService;
   const service = new CourierTrackingService(db);
   const actor: AuthenticatedUser = {
-    id: "user-a", employeeId: "courier-a", branchId: "branch-a", tenantId: "tenant-a",
-    membershipId: "member-a", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"],
+    id: "user-a",
+    employeeId: "courier-a",
+    branchId: "branch-a",
+    tenantId: "tenant-a",
+    membershipId: "member-a",
+    roles: ["COURIER"],
+    permissions: ["COURIER_DELIVERY_UPDATE"],
   };
   const branchless = { ...actor };
   delete branchless.branchId;
@@ -208,6 +235,8 @@ test("eligibility polling exposes only IDs for the active employee in their assi
   assert.deepEqual(await service.eligibleOrders(branchless), { orderIds: [] });
   assert.deepEqual(await service.eligibleOrders(noEmployee), { orderIds: [] });
   assert.equal(reads, 0);
-  assert.deepEqual(await service.eligibleOrders(actor), { orderIds: ["own-delivery"] });
+  assert.deepEqual(await service.eligibleOrders(actor), {
+    orderIds: ["own-delivery"],
+  });
   assert.equal(reads, 1);
 });

@@ -9,16 +9,32 @@ const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_C
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   let status = "CONFIRMED";
+  let trackingStatus = "active";
+  let trackingRequests = 0;
   await page.route("https://telegram.org/**", (route) =>
     route.fulfill({ contentType: "application/javascript", body: 'window.Telegram={WebApp:{initData:"fixture-only",ready(){},expand(){}}};' }),
   );
   await page.route("**/api/v1/telegram/mini-app/**", (route) => {
     if (new URL(route.request().url()).origin !== origin) return route.abort();
+    if (route.request().url().endsWith("/checkout/tracking")) {
+      trackingRequests++;
+      assert.equal(route.request().method(), "POST");
+      assert.deepEqual(route.request().postDataJSON(), { initData: "fixture-only", orderId: "fixture-1" });
+      const destination = { latitude: 41.313, longitude: 69.253 };
+      const location = { latitude: 41.31, longitude: 69.25, updatedAt: new Date().toISOString() };
+      return route.fulfill({ json: { success: true, data: trackingStatus === "active"
+        ? { status: "active", destination, location, route: { geometry: [[41.31, 69.25], [41.313, 69.253]], distanceMeters: 540, durationSeconds: 160 } }
+        : { status: "stale", location: null, destination } } });
+    }
     const orders = route.request().url().endsWith("/checkout/orders");
     const data = orders ? [{ id: "fixture-1", type: "DELIVERY", number: "TG-1", statusCode: status, status: "stale label" }]
       : { linked: true, cart: null, botLink: null, products: [] };
     return route.fulfill({ json: { success: true, data } });
   });
+  await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABh6FO1AAAAABJRU5ErkJggg==", "base64"),
+  }));
   await page.goto(origin + "/telegram");
   await page.getByRole("button", { name: "Buyurtmalar", exact: true }).click();
   await page.getByText("Yangi buyurtma", { exact: true }).waitFor();
@@ -29,10 +45,20 @@ try {
   await page.getByText("Tayyor", { exact: true }).waitFor({ timeout: 10000 });
   status = "SERVED";
   await page.getByText("Kuryer yo\u2018lda", { exact: true }).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: "Kuryerni kuzatish" }).waitFor();
+  // The map opens as soon as the order is actually on the way, without an extra click.
+  const map = page.getByRole("region", { name: "Yetkazish xaritasi" });
+  await map.waitFor();
+  await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).waitFor();
+  assert.ok(trackingRequests >= 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  trackingStatus = "stale";
+  await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12_000 });
+  assert.equal(await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).count(), 0);
+  await page.getByText("Sizning manzilingiz", { exact: true }).waitFor();
   status = "COMPLETED";
   await page.getByText("Yetkazildi", { exact: true }).waitFor({ timeout: 10000 });
   assert.equal(await page.getByRole("button", { name: "Kuryerni kuzatish" }).count(), 0);
+  assert.equal(await map.count(), 0);
   assert.equal(await page.locator("li").filter({ hasText: "TG-1" }).locator("svg").count(), 1);
   console.log("Telegram Mini App: all 5 delivery stages refreshed with icons, map only while en route.");
   await page.close();

@@ -14,16 +14,26 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { requireEmployee } from "./customer-shared";
 import type { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
+import {
+  customerRoadEstimate,
+  discardCustomerRoadEstimate,
+  readRoutePoint,
+  type CustomerRoadEstimate,
+  type RoutePoint,
+} from "./courier-navigation";
 
-const FRESHNESS_MS = 60_000;
+const FRESHNESS_MS = 30_000;
 const SESSION_IDLE_MS = 30 * 60_000;
 const UUID =
   /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
 type TrackingView =
-  | { status: "waiting" | "stale" | "ended"; location: null }
+  | { status: "waiting" | "stale"; location: null; destination?: RoutePoint }
+  | { status: "ended"; location: null }
   | {
       status: "active";
+      destination?: RoutePoint;
+      route?: CustomerRoadEstimate;
       location: {
         latitude: number;
         longitude: number;
@@ -52,6 +62,7 @@ export class CourierTrackingService {
         order: { tenantId, type: "DELIVERY" },
       },
       select: {
+        deliveryLocation: true,
         order: { select: { status: true, servedById: true } },
         courierTracking: {
           select: {
@@ -69,22 +80,40 @@ export class CourierTrackingService {
       order.order.status === OrderStatus.COMPLETED ||
       order.order.status === OrderStatus.CANCELLED
     ) {
+      discardCustomerRoadEstimate(id);
       return { status: "ended", location: null };
     }
+    const point = readRoutePoint(order.deliveryLocation);
+    const target = point ? { destination: point } : {};
     const value = order.courierTracking;
     if (
       order.order.status !== OrderStatus.SERVED ||
       !value ||
       value.courierId !== order.order.servedById
     ) {
-      return { status: "waiting", location: null };
+      discardCustomerRoadEstimate(id);
+      return { status: "waiting", location: null, ...target };
     }
-    if (Date.now() - value.updatedAt.getTime() >= FRESHNESS_MS)
-      return { status: "stale", location: null };
-    if (value.latitude === null || value.longitude === null)
-      return { status: "waiting", location: null };
+    if (Date.now() - value.updatedAt.getTime() >= FRESHNESS_MS) {
+      discardCustomerRoadEstimate(id);
+      return { status: "stale", location: null, ...target };
+    }
+    if (value.latitude === null || value.longitude === null) {
+      discardCustomerRoadEstimate(id);
+      return { status: "waiting", location: null, ...target };
+    }
+    const route = point
+      ? customerRoadEstimate(
+          id,
+          value.courierId,
+          { latitude: value.latitude, longitude: value.longitude },
+          point,
+        )
+      : undefined;
     return {
       status: "active",
+      ...target,
+      ...(route ? { route } : {}),
       location: {
         latitude: value.latitude,
         longitude: value.longitude,
@@ -100,11 +129,17 @@ export class CourierTrackingService {
     return CourierTrackingService.read(this.prisma, id, customerId, tenantId);
   }
 
-  async eligibleOrders(user: AuthenticatedUser): Promise<{ orderIds: string[] }> {
+  async eligibleOrders(
+    user: AuthenticatedUser,
+  ): Promise<{ orderIds: string[] }> {
     // An otherwise global role cannot discover tracking jobs without an
     // actual, active employee assignment at the same branch.
     if (!user.employeeId || !user.branchId) return { orderIds: [] };
-    const scope = await resolveRestaurantScope(this.prisma, user, user.branchId);
+    const scope = await resolveRestaurantScope(
+      this.prisma,
+      user,
+      user.branchId,
+    );
     const rows = await this.prisma.customerOrder.findMany({
       where: {
         type: "DELIVERY",
@@ -140,6 +175,7 @@ export class CourierTrackingService {
         create: { customerOrderId: id, ...data },
         update: data,
       });
+      discardCustomerRoadEstimate(id);
       return { sessionId };
     });
   }
@@ -174,6 +210,7 @@ export class CourierTrackingService {
       const deleted = await tx.courierTracking.deleteMany({
         where: { customerOrderId: id, courierId, sessionId },
       });
+      if (deleted.count) discardCustomerRoadEstimate(id);
       return { stopped: deleted.count > 0 };
     });
   }
