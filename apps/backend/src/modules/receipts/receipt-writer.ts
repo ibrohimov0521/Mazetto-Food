@@ -278,11 +278,8 @@ export async function writeReceiptRow(
   if (options.autoPrint !== false) await queuePrintJobsForReceipt(tx, receipt);
 }
 
-export async function ensureOrderReceipt(
-  tx: TransactionClient,
-  orderId: string,
-): Promise<void> {
-  const order = await tx.order.findUnique({
+function receiptOrderSnapshot(tx: TransactionClient, orderId: string): Promise<OrderForReceipt | null> {
+  return tx.order.findUnique({
     where: { id: orderId },
     include: {
       branch: true,
@@ -291,35 +288,39 @@ export async function ensureOrderReceipt(
       receipts: true,
     },
   });
-  if (
-    !order ||
-    (order.receipts ?? []).some((receipt) => receipt.documentType === "RECEIPT")
-  )
-    return;
-  const printedAtAcceptance = (order.receipts ?? []).some((receipt) => receipt.documentType === POS_ORDER_SLIP);
+}
+
+async function ensureFinancialReceipt(tx: TransactionClient, order: OrderForReceipt): Promise<void> {
+  if ((order.receipts ?? []).some(({ documentType }) => documentType === "RECEIPT")) return;
+  const printedAtAcceptance = (order.receipts ?? []).some(({ documentType }) => documentType === POS_ORDER_SLIP);
   await writeReceiptRow(tx, order, { autoPrint: !printedAtAcceptance });
 }
 
-export async function ensureUnpaidPosOrderSlip(
-  tx: TransactionClient,
-  orderId: string,
-): Promise<void> {
-  const order = await tx.order.findUnique({
-    where: { id: orderId },
-    include: {
-      branch: true,
-      items: true,
-      payments: { include: { method: true } },
-      receipts: true,
-    },
-  });
-  if (!order || order.source !== "POS" ||
-      (order.type !== OrderType.DELIVERY && order.type !== OrderType.DINE_IN) ||
-      order.paymentStatus !== "PENDING" || (order.receipts ?? []).some(
-        (receipt) => receipt.documentType === POS_ORDER_SLIP,
-      )) return;
-
+async function ensureUnpaidOrderSlip(tx: TransactionClient, order: OrderForReceipt): Promise<void> {
+  if (order.paymentStatus !== "PENDING" || (order.receipts ?? []).some(
+    ({ documentType }) => documentType === POS_ORDER_SLIP || documentType === "RECEIPT",
+  )) return;
   await writeReceiptRow(tx, order, { documentType: POS_ORDER_SLIP });
+}
+
+export async function ensureOrderReceipt(tx: TransactionClient, orderId: string): Promise<void> {
+  const order = await receiptOrderSnapshot(tx, orderId);
+  if (order) await ensureFinancialReceipt(tx, order);
+}
+
+export async function ensureUnpaidPosOrderSlip(tx: TransactionClient, orderId: string): Promise<void> {
+  const order = await receiptOrderSnapshot(tx, orderId);
+  if (!order || order.source !== "POS" ||
+      (order.type !== OrderType.DELIVERY && order.type !== OrderType.DINE_IN)) return;
+  await ensureUnpaidOrderSlip(tx, order);
+}
+
+/** Called inside acceptance under the order lock; online pickup is unchanged. */
+export async function ensureOnlineDeliveryAcceptanceReceipt(tx: TransactionClient, orderId: string): Promise<void> {
+  const order = await receiptOrderSnapshot(tx, orderId);
+  if (!order || order.type !== OrderType.DELIVERY || (order.source !== "WEB" && order.source !== "TELEGRAM")) return;
+  if (order.paymentStatus === "PAID") await ensureFinancialReceipt(tx, order);
+  else await ensureUnpaidOrderSlip(tx, order);
 }
 
 export async function ensureCancellationReceipt(

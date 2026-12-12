@@ -65,6 +65,7 @@ import type { CreatePosCheckoutDto } from "./dto/pos-checkout.dto";
 import {
   ensureCancellationReceipt,
   ensureKitchenReceipt,
+  ensureOnlineDeliveryAcceptanceReceipt,
   ensureOrderReceipt,
   ensureUnpaidPosOrderSlip,
 } from "../receipts/receipt-writer";
@@ -2317,6 +2318,14 @@ export class OrdersService {
       tx,
       options.orderId,
     );
+    if (
+      order.status === OrderStatus.NEW &&
+      order.type === OrderType.DELIVERY &&
+      (order.source === OrderSource.WEB || order.source === OrderSource.TELEGRAM)
+    ) {
+      // Queue the cashier route before the kitchen route, only on first acceptance.
+      await ensureOnlineDeliveryAcceptanceReceipt(tx, options.orderId);
+    }
     await ensureKitchenReceipt(tx, options.orderId);
 
     // Receipt-only products do not create an empty kitchen ticket. A delivery
