@@ -25,7 +25,7 @@ const queue = {
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
 try {
-  for (const width of [360, 1440]) {
+  for (const width of [360, 1024, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 850 }, hasTouch: width < 500 });
     await context.addInitScript(() => {
       localStorage.setItem("mazetto.auth.session", JSON.stringify({
