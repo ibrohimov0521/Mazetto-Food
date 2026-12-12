@@ -37,6 +37,8 @@ import {
   type ReceiptKind,
 } from "./receipt-profile.js";
 import { PrintOutcomeUnknownError, withTimeout } from "./print-errors.js";
+import { preparePrintDocument, printWindowOptions } from "./print-document.js";
+import { PrintPoller } from "./print-poller.js";
 import { realtimeSocketOrigin } from "./realtime-origin.js";
 import { resolveDesktopUpdateFeed } from "./update-feed.js";
 import {
@@ -72,7 +74,7 @@ let store: DesktopStore | null = null;
 let uiProcess: ChildProcess | null = null;
 let printWorker: DesktopPrintWorker | null = null;
 let deviceAuthToken: string | null = null;
-let printTimer: NodeJS.Timeout | null = null;
+let printPoller: PrintPoller | null = null;
 let receiptLogoDataUrl: string | null | undefined;
 let shutdownStarted = false;
 let reopenRequested = false;
@@ -174,10 +176,8 @@ function beginDesktopShutdown(exitCode = 0): void {
 }
 
 async function shutdownDesktop(): Promise<void> {
-  if (printTimer) {
-    clearInterval(printTimer);
-    printTimer = null;
-  }
+  printPoller?.stop();
+  printPoller = null;
   if (updateTimer) {
     clearInterval(updateTimer);
     updateTimer = null;
@@ -268,6 +268,7 @@ async function startDesktop(): Promise<void> {
     store,
     onAuthorization: (authorization) =>
       printWorker?.setAuthorization(authorization),
+    onPrintJobsAvailable: () => printPoller?.wake(),
     getDeviceToken: () => deviceAuthToken,
   });
   setupPrinterControls();
@@ -278,14 +279,12 @@ async function startDesktop(): Promise<void> {
   setupSyncControls();
   setupSupportControls();
   await gateway.start();
-  printTimer = setInterval(() => {
-    void printWorker
-      ?.tick()
-      .catch((error) =>
-        console.error("[desktop] print worker tick failed", error),
-      );
-  }, 1_000);
-  printTimer.unref();
+  const worker = printWorker;
+  printPoller = new PrintPoller(
+    () => worker.tick(),
+    (error) => console.error("[desktop] print worker tick failed", error),
+  );
+  printPoller.wake();
   setupAutoUpdater();
   const uiUrl = await resolveUiUrl();
   await createWindow(uiUrl);
@@ -1162,23 +1161,7 @@ async function silentPrintReceipt(
   const paper = normalizeWindowsPaperSettings(selectedPaperInput, deviceName);
   const profile = loadReceiptPrintProfile();
   const logo = await loadReceiptLogoDataUrl();
-  const paperWidthMm = paper.paperWidthMm;
-  const window = new BrowserWindow({
-    show: false,
-    width:
-      paperWidthMm === 210
-        ? 900
-        : Math.min(1_600, Math.max(420, Math.round(paperWidthMm * 4.25 + 80))),
-    height:
-      paper.paperFormat === "LABEL"
-        ? Math.max(300, Math.round((paper.paperHeightMm ?? 80) * 4.25 + 80))
-        : 800,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
+  const window = new BrowserWindow(printWindowOptions(paper));
   if (process.platform !== "darwin") window.removeMenu();
   try {
     const installed = await withTimeout(
@@ -1187,23 +1170,9 @@ async function silentPrintReceipt(
       () => new Error("Windows printerlari ro‘yxati ochilmadi"),
     );
     const installedQueue = resolveInstalledPrintQueue(deviceName, installed);
-    await withTimeout(
-      window.loadURL(
-        `data:text/html;charset=utf-8,${encodeURIComponent(printableReceiptHtml(receipt, paper, profile, logo))}`,
-      ),
-      10_000,
-      () => new Error("Chek oynasi 10 soniyada tayyor bo'lmadi"),
-    );
-    // Hidden oynada `loadURL` tugashi sahifa birinchi marta chizilganini
-    // kafolatlamaydi. Godex kabi Windows drayverlari shu onda print qilinsa
-    // bo'sh sahifa berishi mumkin, shuning uchun ikki frame kutamiz.
-    await withTimeout(
-      window.webContents.executeJavaScript(
-        "new Promise((resolve, reject) => requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.body || !document.body.innerText.trim()) reject(new Error(\"Chek oynasi bo'sh render bo'ldi\")); else resolve(); })))",
-        true,
-      ),
-      8_000,
-      () => new Error("Chek maketi 8 soniyada chizilmadi"),
+    await preparePrintDocument(
+      window,
+      printableReceiptHtml(receipt, paper, profile, logo),
     );
     await withTimeout(
       new Promise<void>((resolve, reject) => {

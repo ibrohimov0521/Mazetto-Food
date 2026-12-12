@@ -18,6 +18,8 @@ import {
   type LocalPrintJobInput,
 } from "./store.js";
 
+import { canQueueServerPrintJobs } from "./print-poller.js";
+
 const KNOWN_OFFLINE_ERROR = new Error(
   "Desktop upstream is already marked offline",
 );
@@ -35,6 +37,7 @@ export type DesktopGatewayOptions = {
   probeIntervalMs?: number;
   requestTimeoutMs?: number;
   onAuthorization?: (authorization: string) => void;
+  onPrintJobsAvailable?: () => void;
   getDeviceToken?: () => string | null;
 };
 
@@ -64,6 +67,7 @@ export class DesktopGateway {
   private readonly onAuthorization:
     | ((authorization: string) => void)
     | undefined;
+  private readonly onPrintJobsAvailable: (() => void) | undefined;
   private readonly getDeviceToken: () => string | null;
   private server: Server | null = null;
   private probeTimer: NodeJS.Timeout | null = null;
@@ -90,6 +94,7 @@ export class DesktopGateway {
     this.probeIntervalMs = options.probeIntervalMs ?? 15_000;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 5_000;
     this.onAuthorization = options.onAuthorization;
+    this.onPrintJobsAvailable = options.onPrintJobsAvailable;
     this.getDeviceToken = options.getDeviceToken ?? (() => null);
   }
 
@@ -548,6 +553,9 @@ export class DesktopGateway {
           : {}),
       });
       response.end(optimistic?.body ?? responseBody);
+      if (authorization && upstream.ok && canQueueServerPrintJobs(method, url.pathname)) {
+        this.onPrintJobsAvailable?.();
+      }
     } catch (error) {
       if (error !== KNOWN_OFFLINE_ERROR) {
         this.markOffline(error);
@@ -1208,6 +1216,7 @@ export class DesktopGateway {
       },
       localPrintJobs,
     );
+    if (localPrintJobs.length > 0) this.onPrintJobsAvailable?.();
 
     return { command };
   }
@@ -1686,6 +1695,7 @@ export class DesktopGateway {
         documentType: "SHIFT_REPORT",
         payload,
       });
+      this.onPrintJobsAvailable?.();
       this.sendJson(response, 202, {
         success: true,
         data: { queued: true, printerConfigured: true },
@@ -1731,6 +1741,7 @@ export class DesktopGateway {
         });
         return;
       }
+      this.onPrintJobsAvailable?.();
       this.sendJson(response, 200, {
         ok: true,
         data: {
