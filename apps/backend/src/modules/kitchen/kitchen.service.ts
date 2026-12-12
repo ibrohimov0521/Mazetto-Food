@@ -3,7 +3,6 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  Optional,
   NotFoundException,
 } from "@nestjs/common";
 import {
@@ -35,7 +34,6 @@ import {
   orderStateForLegacyStatus,
   recordOrderEvent,
 } from "../orders/order-events";
-import { SettingsService } from "../settings/settings.service";
 import { KitchenGateway } from "./kitchen.gateway";
 import { sumNetCollectedPayments } from "../payments/refund-ledger";
 import { orderStatusAfterKitchenHandoff } from "./kitchen-status-sync";
@@ -43,10 +41,6 @@ import {
   kitchenHistoryModifiers,
   kitchenHistoryRange,
 } from "./kitchen-history-range";
-import {
-  kitchenPosOrderVisibilityWhere,
-  isKitchenPosOrder,
-} from "./kitchen-order-visibility";
 
 type TransactionClient = Prisma.TransactionClient;
 export type KitchenStaffAction =
@@ -58,7 +52,6 @@ export type KitchenStaffAction =
 type KitchenTransitionActor = {
   user?: AuthenticatedUser;
   reasonPrefix: string;
-  enforceKitchenPosVisibility?: boolean;
   cancellationReason?: string;
   expectedVersion?: number;
   correlationId?: string;
@@ -116,7 +109,6 @@ export class KitchenService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: KitchenGateway,
-    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   async listOrders(user: AuthenticatedUser) {
@@ -126,18 +118,13 @@ export class KitchenService {
   async listOrdersWithOverflow(user: AuthenticatedUser) {
     this.requireEmployee(user);
     const scope = await resolveRestaurantScope(this.prisma, user);
-    const showCashierPosOrders =
-      (await this.settings?.getBool(
-        "kitchen_pos_orders_enabled",
-        scope.tenantId,
-      )) ?? false;
 
     const where = {
       order: {
         ...(scope.branchId
           ? { branchId: scope.branchId }
           : { branch: { tenantId: scope.tenantId } }),
-        ...kitchenPosOrderVisibilityWhere(showCashierPosOrders),
+
         status: {
           notIn: [
             OrderStatus.SERVED,
@@ -163,7 +150,7 @@ export class KitchenService {
     });
     return {
       ...trimKitchenQueue(tickets),
-      kitchenPosOrdersEnabled: showCashierPosOrders,
+      kitchenPosOrdersEnabled: true,
     };
   }
 
@@ -180,11 +167,6 @@ export class KitchenService {
     user: AuthenticatedUser,
   ) {
     const scope = await resolveRestaurantScope(this.prisma, user);
-    const showCashierPosOrders =
-      (await this.settings?.getBool(
-        "kitchen_pos_orders_enabled",
-        scope.tenantId,
-      )) ?? false;
     const range = kitchenHistoryRange(query.from, query.to);
     const status = this.toKitchenTicketStatus(query.status);
     const search = query.search?.trim();
@@ -196,7 +178,7 @@ export class KitchenService {
           ...(scope.branchId
             ? { branchId: scope.branchId }
             : { branch: { tenantId: scope.tenantId } }),
-          ...kitchenPosOrderVisibilityWhere(showCashierPosOrders),
+
           createdAt: { gte: range.start, lt: range.end },
           ...(search
             ? {
@@ -264,6 +246,7 @@ export class KitchenService {
       where: { id: orderId },
       select: {
         version: true,
+        status: true,
         isSupplemental: true,
         supplementNumber: true,
         items: {
@@ -295,9 +278,14 @@ export class KitchenService {
     const kitchenItems = kitchenRoutedItems(order.items);
     if (kitchenItems.length === 0) return null;
 
+    const initialStatus = order.status === OrderStatus.PREPARING
+      ? KitchenTicketStatus.COOKING
+      : KitchenTicketStatus.NEW;
     return tx.kitchenTicket.create({
       data: {
         orderId,
+        status: initialStatus,
+        ...(initialStatus === KitchenTicketStatus.COOKING ? { acceptedAt: new Date() } : {}),
         ticketNumber: await this.createTicketNumber(tx),
         revisionNumber: order.supplementNumber ?? 1,
         isSupplement: order.isSupplemental,
@@ -322,7 +310,7 @@ export class KitchenService {
             eventType: order.isSupplemental
               ? "KitchenSupplementCreated"
               : "KitchenTicketCreated",
-            newStatus: KitchenTicketStatus.NEW,
+            newStatus: initialStatus,
             reason: order.isSupplemental
               ? `Qo'shimcha #${order.supplementNumber ?? 1}`
               : "Asosiy buyurtma oshxonaga yuborildi",
@@ -362,11 +350,6 @@ export class KitchenService {
   async getTicket(id: string, user: AuthenticatedUser) {
     this.requireEmployee(user);
     const scope = await resolveRestaurantScope(this.prisma, user);
-    const showCashierPosOrders =
-      (await this.settings?.getBool(
-        "kitchen_pos_orders_enabled",
-        scope.tenantId,
-      )) ?? false;
     const ticket = await this.prisma.kitchenTicket.findFirst({
       where: {
         id,
@@ -374,7 +357,7 @@ export class KitchenService {
           ...(scope.branchId
             ? { branchId: scope.branchId }
             : { branch: { tenantId: scope.tenantId } }),
-          ...kitchenPosOrderVisibilityWhere(showCashierPosOrders),
+
         },
       },
       include: this.ticketInclude(),
@@ -448,11 +431,6 @@ export class KitchenService {
     context?: KitchenTicketActionContext,
   ) {
     const scope = await resolveRestaurantScope(this.prisma, user);
-    const showCashierPosOrders =
-      (await this.settings?.getBool(
-        "kitchen_pos_orders_enabled",
-        scope.tenantId,
-      )) ?? false;
     const existingTicket = await this.prisma.kitchenTicket.findFirst({
       where: {
         id,
@@ -460,7 +438,7 @@ export class KitchenService {
           ...(scope.branchId
             ? { branchId: scope.branchId }
             : { branch: { tenantId: scope.tenantId } }),
-          ...kitchenPosOrderVisibilityWhere(showCashierPosOrders),
+
         },
       },
       select: { orderId: true },
@@ -479,7 +457,6 @@ export class KitchenService {
 
     return this.applyOrderAction(existingTicket.orderId, action, {
       user,
-      enforceKitchenPosVisibility: true,
       reasonPrefix: "Kitchen UI",
       cancellationReason: trimmed
         ? `Oshxona bekor qildi: ${trimmed}`
@@ -524,16 +501,6 @@ export class KitchenService {
       const order = await this.findOrderForTransition(tx, orderId, scope);
       if (!order) {
         throw new NotFoundException("Order not found");
-      }
-
-      if (actor.enforceKitchenPosVisibility && isKitchenPosOrder(order)) {
-        const enabled =
-          (await this.settings?.getBool(
-            "kitchen_pos_orders_enabled",
-            scope.tenantId,
-            tx,
-          )) ?? false;
-        if (!enabled) throw new NotFoundException("Oshxona chiptasi topilmadi");
       }
 
       const storedTicket = order.kitchenTickets[0] ?? null;
@@ -608,7 +575,7 @@ export class KitchenService {
       }
 
       if (
-        transition.orderStatus === OrderStatus.CONFIRMED &&
+        (action === "accept" || action === "start_preparing") &&
         !order.acceptedAt
       ) {
         orderData.acceptedAt = now;
@@ -632,8 +599,15 @@ export class KitchenService {
         orderData.closedAt = now;
         if (user?.employeeId) {
           orderData.closedBy = { connect: { id: user.employeeId } };
-          orderData.servedBy = { connect: { id: user.employeeId } };
         }
+      }
+
+      if (action === "complete" && order.type !== OrderType.DELIVERY && user?.employeeId) {
+        orderData.servedBy = { connect: { id: user.employeeId } };
+      }
+
+      if (action === "complete" && order.type === OrderType.DELIVERY) {
+        orderData.version = { increment: 1 };
       }
 
       if (Object.keys(orderData).length > 0) {
@@ -641,7 +615,7 @@ export class KitchenService {
           where: { id: orderId },
           data: orderData,
         });
-        if (order.status !== transition.orderStatus) {
+        if (order.status !== transition.orderStatus || (action === "complete" && order.type === OrderType.DELIVERY)) {
           await recordOrderEvent(tx, {
             orderId,
             branchId: order.branchId,
@@ -748,9 +722,11 @@ export class KitchenService {
         changed.order.status === OrderStatus.CONFIRMED ||
         changed.order.status === OrderStatus.PREPARING ||
         changed.order.status === OrderStatus.READY ||
+        changed.order.status === OrderStatus.SERVED ||
+        changed.order.status === OrderStatus.COMPLETED ||
         changed.order.status === OrderStatus.CANCELLED;
       if (
-        action !== "complete" &&
+        (action !== "complete" || order.status !== changed.order.status) &&
         customerStatusCanBeSent &&
         changed.order.customerOrder?.customer?.telegramChatId
       ) {
@@ -810,7 +786,7 @@ export class KitchenService {
   }
 
   private resolveTransition(
-    order: Pick<KitchenTransitionOrder, "status" | "type">,
+    order: Pick<KitchenTransitionOrder, "status" | "type" | "source" | "paymentStatus">,
     ticket: KitchenTransitionOrder["kitchenTickets"][number],
     action: KitchenStaffAction,
   ): {
@@ -849,26 +825,17 @@ export class KitchenService {
     }
 
     if (action === "accept") {
-      if (
-        order.status === OrderStatus.CONFIRMED &&
-        ticket.status === KitchenTicketStatus.ACCEPTED
-      ) {
-        return {
-          changed: false,
-          orderStatus: OrderStatus.CONFIRMED,
-          ticketStatus: KitchenTicketStatus.ACCEPTED,
-        };
+      if (order.status === OrderStatus.PREPARING && ticket.status === KitchenTicketStatus.COOKING) {
+        return { changed: false, orderStatus: order.status, ticketStatus: ticket.status };
       }
-
       if (
-        (order.status === OrderStatus.NEW ||
-          order.status === OrderStatus.CONFIRMED) &&
-        ticket.status === KitchenTicketStatus.NEW
+        (order.status === OrderStatus.NEW || order.status === OrderStatus.CONFIRMED) &&
+        (ticket.status === KitchenTicketStatus.NEW || ticket.status === KitchenTicketStatus.ACCEPTED)
       ) {
         return {
           changed: true,
-          orderStatus: OrderStatus.CONFIRMED,
-          ticketStatus: KitchenTicketStatus.ACCEPTED,
+          orderStatus: OrderStatus.PREPARING,
+          ticketStatus: KitchenTicketStatus.COOKING,
         };
       }
     }
@@ -910,8 +877,10 @@ export class KitchenService {
       }
 
       if (
-        order.status === OrderStatus.PREPARING &&
-        ticket.status === KitchenTicketStatus.COOKING
+        (order.status === OrderStatus.PREPARING && ticket.status === KitchenTicketStatus.COOKING) ||
+        (order.status === OrderStatus.CONFIRMED &&
+          (ticket.status === KitchenTicketStatus.ACCEPTED ||
+            (ticket.status === KitchenTicketStatus.NEW && order.source === OrderSource.POS)))
       ) {
         return {
           changed: true,
@@ -925,7 +894,10 @@ export class KitchenService {
       if (ticket.status === KitchenTicketStatus.READY) {
         return {
           changed: true,
-          orderStatus: orderStatusAfterKitchenHandoff(order.type),
+          orderStatus:
+            order.type === OrderType.DINE_IN && order.paymentStatus !== PaymentStatus.PAID
+              ? OrderStatus.SERVED
+              : orderStatusAfterKitchenHandoff(order.type),
           ticketStatus: KitchenTicketStatus.COMPLETED,
         };
       }

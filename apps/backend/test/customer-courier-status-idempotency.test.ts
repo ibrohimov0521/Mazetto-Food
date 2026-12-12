@@ -105,9 +105,9 @@ test("courier payment, status event, and idempotency completion share one transa
     type: "DELIVERY",
     branchId: "branch-a",
     order: {
-      status: OrderStatus.READY,
-      orderState: "READY",
-      servedById: null,
+      status: OrderStatus.SERVED,
+      orderState: "ACCEPTED",
+      servedById: courier.employeeId,
       total: new Prisma.Decimal(74_000),
       payments: [
         {

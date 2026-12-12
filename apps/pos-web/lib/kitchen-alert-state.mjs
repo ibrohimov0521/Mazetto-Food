@@ -5,7 +5,8 @@ export function getKitchenAlertTicketState(
 ) {
   const activeIds = new Set(
     tickets
-      .filter((ticket) => ticket.status === "NEW" && ticket.id)
+      .filter((ticket) => ticket.status === "NEW" && ticket.id &&
+        !(ticket.order?.source === "POS" && ticket.order?.status === "CONFIRMED"))
       .map((ticket) => ticket.id),
   );
   return {

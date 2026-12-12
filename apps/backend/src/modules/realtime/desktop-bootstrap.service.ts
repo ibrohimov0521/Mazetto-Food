@@ -20,7 +20,6 @@ import {
   MAX_ACTIVE_KITCHEN_TICKETS,
   trimKitchenQueue,
 } from "../kitchen/kitchen-queue-window";
-import { kitchenPosOrderVisibilityWhere } from "../kitchen/kitchen-order-visibility";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
@@ -77,14 +76,7 @@ export class RealtimeBootstrapService {
         const canViewKitchen = user.permissions.includes(
           PERMISSIONS.KITCHEN_VIEW,
         );
-        const kitchenPosOrdersEnabled =
-          kitchenPanel && this.settings
-            ? await this.settings.getBool(
-                "kitchen_pos_orders_enabled",
-                scope.tenantId,
-                tx,
-              )
-            : false;
+        const kitchenPosOrdersEnabled = kitchenPanel;
         if (kitchenPanel && !canViewKitchen) {
           throw new ForbiddenException("Oshxona snapshoti uchun ruxsat yo'q.");
         }
@@ -358,7 +350,6 @@ export class RealtimeBootstrapService {
                 where: {
                   order: {
                     branchId: scope.branchId,
-                    ...kitchenPosOrderVisibilityWhere(kitchenPosOrdersEnabled),
                     status: {
                       notIn: [
                         OrderStatus.SERVED,

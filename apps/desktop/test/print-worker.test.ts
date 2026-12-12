@@ -2518,3 +2518,37 @@ test("targeted reprint sends the original content to exactly the selected Window
     assert.deepEqual(prints, [expected]);
   }
 });
+
+
+test("desktop processes a COD slip and later sale on the till, but preparation on the kitchen printer", async () => {
+  const outputs: string[] = [];
+  const documents = ["ORDER_SLIP", "KITCHEN", "RECEIPT"];
+  const worker = new DesktopPrintWorker({
+    apiUrl: "https://api.example.test/api/v1",
+    printerHost: null,
+    agentId: "desktop-device-1",
+    deviceId: "device-1",
+    systemPrinters: [
+      { name: "Till", displayName: "Till", roles: ["RECEIPT"] },
+      { name: "Kitchen", displayName: "Kitchen", roles: ["KITCHEN"] },
+    ],
+    printSystem: async (name, receipt) => { outputs.push(name + ":" + receipt.content?.documentType); },
+    fetchImpl: async (input, init) => {
+      const path = String(input);
+      if (path.endsWith("/printers")) return jsonResponse([]);
+      if (path.endsWith("/claim")) {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get("x-mazetto-order-slip"), "1");
+        const documentType = documents.shift();
+        return jsonResponse(documentType ? { id: documentType, receiptId: documentType, orderId: "42", leaseToken: "lease", payload: {
+          documentType, orderNumber: "42", items: [{ name: "Lavash", quantity: "1" }],
+        } } : null);
+      }
+      if (path.endsWith("/dispatching") || path.endsWith("/complete")) return jsonResponse({});
+      assert.fail("Unexpected print endpoint: " + path);
+    },
+  });
+  worker.setAuthorization("Bearer test-token");
+  await worker.tick();
+  assert.deepEqual(outputs, ["Till:ORDER_SLIP", "Kitchen:KITCHEN", "Till:RECEIPT"]);
+});

@@ -74,6 +74,7 @@ test("new kitchen tickets include kitchen products only", async () => {
     order: {
       findUnique: async () => ({
         version: 2,
+        status: "PREPARING",
         isSupplemental: false,
         supplementNumber: null,
         items: [
@@ -108,6 +109,8 @@ test("new kitchen tickets include kitchen products only", async () => {
   const items = (createData?.items as { create: Array<{ orderItemId: string }> })
     .create;
   assert.deepEqual(items.map(({ orderItemId }) => orderItemId), ["item-food"]);
+  assert.equal(createData?.status, "COOKING");
+  assert.ok(createData?.acceptedAt instanceof Date);
 });
 
 test("orders containing only receipt products do not create an empty kitchen ticket", async () => {

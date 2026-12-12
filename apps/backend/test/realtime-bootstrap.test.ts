@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { OrderSource } from "@prisma/client";
 import test from "node:test";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { decodeBranchRevisionCursor } from "../src/modules/realtime/realtime.service";
@@ -349,7 +348,6 @@ test("kitchen bootstrap returns a bounded, branch-scoped queue without customer 
       items: [],
     },
   };
-  let kitchenPosOrdersEnabled = false;
   const service = new RealtimeBootstrapService(
     {
       $transaction: async (
@@ -375,7 +373,6 @@ test("kitchen bootstrap returns a bounded, branch-scoped queue without customer 
     {
       getCsv: async () => ["CASH"],
       getInt: async () => 101,
-      getBool: async () => kitchenPosOrdersEnabled,
     } as never,
   );
   const cook = {
@@ -396,16 +393,13 @@ test("kitchen bootstrap returns a bounded, branch-scoped queue without customer 
     hasMore: false,
     limit: 250,
   });
-  assert.equal(snapshot.kitchenPosOrdersEnabled, false);
+  assert.equal(snapshot.kitchenPosOrdersEnabled, true);
   assert.equal(kitchenQuery?.take, 251);
   const where = kitchenQuery?.where as {
     order: { branchId: string; NOT?: unknown };
   };
   assert.equal(where.order.branchId, "branch-a");
-  assert.deepEqual(where.order.NOT, {
-    source: OrderSource.POS,
-    type: { not: "DELIVERY" },
-  });
+  assert.equal(where.order.NOT, undefined);
   const select = kitchenQuery?.select as {
     order: { select: Record<string, unknown> };
   };
@@ -419,13 +413,6 @@ test("kitchen bootstrap returns a bounded, branch-scoped queue without customer 
   });
   assert.equal("customerName" in select.order.select, false);
   assert.equal("customerPhone" in select.order.select, false);
-  kitchenPosOrdersEnabled = true;
-  const enabledSnapshot = await service.create("branch-a", cook, "kitchen");
-  assert.equal(enabledSnapshot.kitchenPosOrdersEnabled, true);
-  assert.equal(
-    "NOT" in (kitchenQuery?.where as { order: Record<string, unknown> }).order,
-    false,
-  );
   assert.equal(
     (transactionOptions as { isolationLevel: string }).isolationLevel,
     "RepeatableRead",

@@ -3,7 +3,7 @@ import {
   NotFoundException, UnauthorizedException,
 } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { OrderSource, OrderStatus, OrderType, Prisma } from "@prisma/client";
+import { KitchenTicketStatus, OrderSource, OrderStatus, OrderType, Prisma } from "@prisma/client";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { resolveRestaurantScope } from "../../common/auth/tenant-scope";
 import { resolveBranchScope } from "../../common/auth/access-scope";
@@ -277,11 +277,25 @@ export class TvDevicesService {
       const where = tvDisplayOrderFilter(tenantId, device.branchId, device);
       const policy = tvAnnouncementPolicy(device);
       const select = { id: true, orderNumber: true, displayOrderNumber: true, type: true } satisfies Prisma.OrderSelect;
-      // CONFIRMED means the restaurant has accepted the order, even when its
-      // products don't require an individual kitchen ticket. Exclude pre-acceptance NEW.
+      // An online order is CONFIRMED at checkout before any cook accepts it.
+      // Only a real active kitchen ticket belongs in the preparing TV lane.
       const [preparing, ready] = await Promise.all([
         db.order.findMany({
-          where: { ...where, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PREPARING] } },
+          where: {
+            ...where,
+            OR: [
+              { status: OrderStatus.PREPARING, kitchenTickets: { some: { status: KitchenTicketStatus.COOKING } } },
+              {
+                status: OrderStatus.CONFIRMED,
+                AND: [
+                  { OR: [
+                    { kitchenTickets: { some: { status: KitchenTicketStatus.ACCEPTED } } },
+                    { source: OrderSource.POS, kitchenTickets: { some: { status: KitchenTicketStatus.NEW } } },
+                  ] },
+                ],
+              },
+            ],
+          },
           select, take: MAX_BOARD_ROWS, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         }),
         db.order.findMany({

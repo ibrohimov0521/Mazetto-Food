@@ -40,12 +40,14 @@ export function orderStatusLabel(
   status: OrderStatus,
   type?: OrderType | null,
 ): string {
+  if (status === "CONFIRMED") return orderStatusLabels.NEW;
+
   if (status === "SERVED") {
     return type === "DELIVERY" ? "Kuryer yo'lda" : "Topshirildi";
   }
 
   if (status === "COMPLETED") {
-    return type === "DELIVERY" ? "Yetkazildi" : orderStatusLabels.COMPLETED;
+    return type === "DELIVERY" ? "Yetkazildi" : "Topshirildi";
   }
 
   return orderStatusLabels[status];
@@ -77,14 +79,16 @@ export const orderSourceLabels: Record<OrderSource, string> = {
  *   yashil = tugallangan/muvaffaqiyat · teal(info) = jarayonda/ma'lumot
  *   qizil  = FAQAT bekor qilingan/xato · sariq = kutilmoqda/diqqat
  */
-export function orderStatusTone(status: OrderStatus): BadgeTone {
+export function orderStatusTone(status: OrderStatus, type?: OrderType | null): BadgeTone {
   switch (status) {
     case "COMPLETED":
-    case "SERVED":
       return "success";
+    case "SERVED":
+      return type === "DELIVERY" ? "info" : "success";
     case "CANCELLED":
       return "danger";
     case "NEW":
+    case "CONFIRMED":
       return "warning";
     default:
       return "info";

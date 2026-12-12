@@ -24,7 +24,8 @@
 .current p { margin: 3px 0 0; font-size: 12px; line-height: 1.5; color: #416760; font-weight: 700; }
 .current[data-cancelled="true"] { background: #fff1f1; border-color: #f0b9b9; }
 .current[data-cancelled="true"] .currentIcon { color: #a42b35; background: #fbdada; border-color: #f0b9b9; box-shadow: none; }
-.steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 14px 0 0; list-style: none; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 14px 0 0; list-style: none; }
+.steps[data-delivery="true"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .steps li {
   position: relative;
   display: grid;
@@ -65,7 +66,7 @@
 @container (max-width: 520px) {
   .current { align-items: flex-start; border-radius: 16px; }
   .currentIcon { flex-basis: 46px; height: 46px; border-radius: 14px; }
-  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps, .steps[data-delivery="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .steps li { min-height: 76px; }
   .steps li:nth-child(4)::before { display: none; }
 }

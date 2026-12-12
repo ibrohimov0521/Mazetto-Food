@@ -20,6 +20,7 @@ import {
   kitchenUrgencyLabels,
 } from "./kitchen-prefs";
 import {
+  kitchenColumnStatus,
   kitchenPrimaryAction,
   type KitchenAction,
   type KitchenTicket,
@@ -61,11 +62,12 @@ export function KitchenTicketCard({
   const { user } = useAuth();
   const elapsed = kitchenElapsedMinutes(ticket, now);
   const urgency = kitchenUrgency(ticket.status, elapsed);
+  const columnStatus = kitchenColumnStatus(ticket);
   const canAct = hasPermission(
     user,
-    ticket.status === "NEW" ? "KITCHEN_ACCEPT" : "KITCHEN_STATUS_UPDATE",
+    columnStatus === "NEW" ? "KITCHEN_ACCEPT" : "KITCHEN_STATUS_UPDATE",
   ) && !ticket.pendingSync;
-  const action = canAct ? kitchenPrimaryAction(ticket.status) : null;
+  const action = canAct ? kitchenPrimaryAction(columnStatus) : null;
   const shownItems = ticket.items;
   const canCancel =
     hasPermission(user, "KITCHEN_STATUS_UPDATE") &&

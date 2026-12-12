@@ -9,17 +9,17 @@ import { PermissionGuard } from "../../../components/auth/permission-guard";
 import { useAuth } from "../../../components/auth/auth-provider";
 import { hasPermission } from "../../../lib/auth";
 import { KitchenTicketCard } from "../../../components/kitchen/kitchen-ticket-card";
-import { KitchenWorkTotals } from "../../../components/kitchen/kitchen-work-totals";
+import { KitchenWorkTotals } from "../../../components/kitchen/kitchen-work-summary";
 import { pickupOutstanding } from "../../../components/kitchen/kitchen-payment.mjs";
 import { sortKitchenTickets } from "../../../components/kitchen/kitchen-prefs";
 import {
   kitchenColumns,
+  kitchenColumnStatus,
   type KitchenAction,
   type KitchenQueueResponse,
   type KitchenTicket,
 } from "../../../components/kitchen/kitchen-types";
 import {
-  kitchenOrdersAcknowledgedEvent,
   readKitchenSoundPreference,
   saveKitchenSoundPreference,
   useKitchenChime,
@@ -63,9 +63,6 @@ function KitchenDisplay() {
     new Set(),
   );
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
-  const [acknowledgedIds, setAcknowledgedIds] = useState<Set<string>>(
-    new Set(),
-  );
   const [mobileStatus, setMobileStatus] = useState<string>("NEW");
   const [query, setQuery] = useState("");
   const [cancelTicket, setCancelTicket] = useState<KitchenTicket | null>(null);
@@ -169,24 +166,6 @@ function KitchenDisplay() {
     };
   }, [loadTickets]);
 
-  /*
-   * Yopilgan chiptalar tasdiqlar ro'yxatidan chiqariladi — aks holda
-   * to'plam smena davomida cheksiz o'sadi.
-   */
-  useEffect(() => {
-    setAcknowledgedIds((current) => {
-      if (!current.size) return current;
-      const live = new Set(
-        tickets.filter((ticket) => ticket.status === "NEW").map((t) => t.id),
-      );
-      const next = new Set<string>();
-      current.forEach((id) => {
-        if (live.has(id)) next.add(id);
-      });
-      return next.size === current.size ? current : next;
-    });
-  }, [tickets]);
-
   useEffect(() => {
     setCompactTicketIds((current) => {
       if (!current.size) return current;
@@ -205,17 +184,10 @@ function KitchenDisplay() {
     });
   }
 
-  const newTickets = useMemo(
-    () => tickets.filter((ticket) => ticket.status === "NEW"),
-    [tickets],
-  );
-  const unacknowledgedCount = useMemo(
-    () => newTickets.filter((ticket) => !acknowledgedIds.has(ticket.id)).length,
-    [acknowledgedIds, newTickets],
-  );
+  const newCount = tickets.filter((ticket) => kitchenColumnStatus(ticket) === "NEW").length;
   const chime = useKitchenChime({
     soundOn: isSoundEnabled,
-    alerting: unacknowledgedCount > 0,
+    alerting: newCount > 0,
   });
 
   /* Filial qatori faqat ko'rish doirasi bir nechta filialni qamrasa kerak. */
@@ -233,7 +205,7 @@ function KitchenDisplay() {
       tickets: sortKitchenTickets(
         tickets.filter(
           (ticket) =>
-            ticket.status === column.status &&
+            kitchenColumnStatus(ticket) === column.status &&
             (!term ||
               [
                 ticket.order.displayOrderNumber,
@@ -334,15 +306,6 @@ function KitchenDisplay() {
     if (next) chime.unlock();
   }
 
-  function acknowledgeNew() {
-    const ids = newTickets.map((ticket) => ticket.id);
-    setAcknowledgedIds(new Set(ids));
-    window.dispatchEvent(
-      new CustomEvent(kitchenOrdersAcknowledgedEvent, { detail: { ids } }),
-    );
-    chime.unlock();
-  }
-
   const needsSoundUnlock = isSoundEnabled && chime.supported && !chime.unlocked;
   const soundLabel = needsSoundUnlock
     ? "Ovozni yoqish"
@@ -411,8 +374,8 @@ function KitchenDisplay() {
           />
         ) : null}
         <p className={styles.srOnly} aria-live="polite">
-          {unacknowledgedCount > 0
-            ? `${unacknowledgedCount} ta yangi buyurtma navbatda`
+          {newCount > 0
+            ? `${newCount} ta yangi buyurtma navbatda`
             : ""}
         </p>
         <div
@@ -438,24 +401,13 @@ function KitchenDisplay() {
             <section
               className={styles.column}
               data-hidden={mobileStatus !== column.status}
-              data-alert={column.status === "NEW" && unacknowledgedCount > 0}
+              data-alert={column.status === "NEW" && newCount > 0}
               key={column.status}
               aria-label={column.title}
             >
               <div className={styles.columnHeading} data-tone={column.tone}>
                 <column.icon size={20} aria-hidden="true" />
                 <h2>{column.title}</h2>
-                {column.status === "NEW" && unacknowledgedCount > 0 && (
-                  <button
-                    className={styles.columnAck}
-                    aria-label={`${unacknowledgedCount} ta yangi buyurtmani tasdiqlash`}
-                    title="Yangi buyurtmalarni ko'rildi deb belgilash"
-                    onClick={acknowledgeNew}
-                    type="button"
-                  >
-                    <BellRing size={18} aria-hidden="true" />
-                  </button>
-                )}
                 <span>{column.tickets.length}</span>
               </div>
               <div
@@ -487,7 +439,7 @@ function KitchenDisplay() {
                             setCancelTicket(ticket);
                           } else if (
                             action === "complete" &&
-                            ticket.order.type === "TAKEAWAY"
+                            (ticket.order.type === "TAKEAWAY" || ticket.order.type === "DELIVERY")
                           ) {
                             setHandoffRecipient(
                               ticket.order.customerOrder?.customer?.name ??
@@ -563,7 +515,7 @@ function KitchenDisplay() {
       )}
       {handoffTicket && (
         <StaffDialog
-          title="Buyurtmani topshirish"
+          title={handoffTicket.order.type === "DELIVERY" ? "Kuryerga topshirish" : "Buyurtmani topshirish"}
           busy={busyTicketIds.has(handoffTicket.id)}
           onClose={() => setHandoffTicket(null)}
         >
@@ -575,7 +527,9 @@ function KitchenDisplay() {
               ? ` · ${handoffTicket.order.customerOrder.customer.name}`
               : ""}
           </p>
-          {pickupOutstanding(handoffTicket.order) > 0 ? (
+          {handoffTicket.order.type === "DELIVERY" ? (
+            <p>Buyurtma kuryerga berilganini tasdiqlang. Kuryer yo‘lga chiqqanda mijoz holatni ko‘radi.</p>
+          ) : pickupOutstanding(handoffTicket.order) > 0 ? (
             <p className={styles.error} role="alert">
               {cashFormatter.format(pickupOutstanding(handoffTicket.order))}{" "}
               so'm to'lanmagan. Avval kassada to'lovni qabul qiling. Oshxona
@@ -636,7 +590,7 @@ function KitchenDisplay() {
                 }
                 type="button"
               >
-                Mijozga topshirildi
+                {handoffTicket.order.type === "DELIVERY" ? "Kuryerga topshirildi" : "Mijozga topshirildi"}
               </button>
             )}
           </div>

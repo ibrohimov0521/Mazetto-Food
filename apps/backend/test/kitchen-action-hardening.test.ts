@@ -245,7 +245,7 @@ test("two devices cannot advance one ticket from the same stale version", async 
   assert.equal(accepted.ticket.version, 2);
 
   await assert.rejects(
-    service.applyTicketAction("ticket-1", "start_preparing", user, undefined, {
+    service.applyTicketAction("ticket-1", "mark_ready", user, undefined, {
       expectedVersion: 1,
     }),
     (error: unknown) => {
@@ -258,7 +258,7 @@ test("two devices cannot advance one ticket from the same stale version", async 
     },
   );
   assert.equal(state.ticketEvents.length, 1);
-  assert.equal(state.ticket.status, KitchenTicketStatus.ACCEPTED);
+  assert.equal(state.ticket.status, KitchenTicketStatus.COOKING);
 });
 
 test("unpaid cash pickup cannot be handed off from kitchen", async () => {
@@ -412,14 +412,14 @@ test("kitchen status and customer Telegram outbox commit atomically", async () =
   );
 
   assert.ok(result.order);
-  assert.equal(result.order.status, OrderStatus.CONFIRMED);
+  assert.equal(result.order.status, OrderStatus.PREPARING);
   assert.deepEqual(state.notificationJobs, [
     {
       tenantId: "tenant-a",
       dedupeKey: "customer_status:order-1:2",
       kind: "customer_status",
       orderId: "order-1",
-      payload: { status: OrderStatus.CONFIRMED },
+      payload: { status: OrderStatus.PREPARING },
     },
     {
       tenantId: "tenant-a",
@@ -427,8 +427,8 @@ test("kitchen status and customer Telegram outbox commit atomically", async () =
       kind: "staff_status_refresh",
       orderId: "order-1",
       payload: {
-        status: OrderStatus.CONFIRMED,
-        ticketStatus: KitchenTicketStatus.ACCEPTED,
+        status: OrderStatus.PREPARING,
+        ticketStatus: KitchenTicketStatus.COOKING,
       },
     },
   ]);
@@ -460,8 +460,8 @@ test("duplicate accept from two devices creates only one ticket event", async ()
     }),
   ]);
 
-  assert.equal(first.ticket.status, KitchenTicketStatus.ACCEPTED);
-  assert.equal(second.ticket.status, KitchenTicketStatus.ACCEPTED);
+  assert.equal(first.ticket.status, KitchenTicketStatus.COOKING);
+  assert.equal(second.ticket.status, KitchenTicketStatus.COOKING);
   assert.equal(state.ticketEvents.length, 1);
   assert.deepEqual(completionVersions, [2, 2]);
 });
@@ -713,3 +713,37 @@ function createConcurrentKitchenState(customerTelegramChatId: string | null = nu
     isTransactionOpen: () => transactionOpen,
   };
 }
+
+test("delivery handoff closes the ticket but preserves customer READY until courier departure", async () => {
+  const state = createConcurrentKitchenState("telegram-chat-1");
+  state.order.type = OrderType.DELIVERY;
+  state.order.status = OrderStatus.READY;
+  state.ticket.status = KitchenTicketStatus.READY;
+  const service = new KitchenService(state.prisma as never, state.gateway as never);
+  const result = await service.applyTicketAction("ticket-1", "complete", user, undefined, { expectedVersion: 1 });
+  assert.equal(result.order?.status, OrderStatus.READY);
+  assert.equal(result.ticket.status, KitchenTicketStatus.COMPLETED);
+  assert.equal(state.notificationJobs.filter((job) => job.kind === "customer_status").length, 0);
+});
+
+test("unpaid dine-in handoff serves food without closing the payable order", async () => {
+  const state = createConcurrentKitchenState();
+  state.order.type = OrderType.DINE_IN;
+  state.order.status = OrderStatus.READY;
+  state.order.paymentStatus = PaymentStatus.PENDING;
+  state.ticket.status = KitchenTicketStatus.READY;
+  const service = new KitchenService(state.prisma as never, state.gateway as never);
+  const result = await service.applyTicketAction("ticket-1", "complete", user, undefined, { expectedVersion: 1 });
+  assert.equal(result.order?.status, OrderStatus.SERVED);
+  assert.equal(result.ticket.status, KitchenTicketStatus.COMPLETED);
+});
+
+test("legacy accepted kitchen tickets can go straight to READY", async () => {
+  const state = createConcurrentKitchenState();
+  state.order.status = OrderStatus.CONFIRMED;
+  state.ticket.status = KitchenTicketStatus.ACCEPTED;
+  const service = new KitchenService(state.prisma as never, state.gateway as never);
+  const result = await service.applyTicketAction("ticket-1", "mark_ready", user, undefined, { expectedVersion: 1 });
+  assert.equal(result.order?.status, OrderStatus.READY);
+  assert.equal(result.ticket.status, KitchenTicketStatus.READY);
+});

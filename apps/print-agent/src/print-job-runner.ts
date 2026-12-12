@@ -82,7 +82,7 @@ export async function pollPrintJob(
     `/receipts/print-jobs/claim${query}`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-mazetto-order-slip": "1" },
       body: JSON.stringify({
         agentId: config.agentId,
         printerIds: config.printerIds,

@@ -9,19 +9,31 @@ export type TrackedOrder = {
   order?: { status?: string };
 };
 
-export function trackingStatus(value: TrackedOrder): string {
-  const status = value.order?.status ?? value.status;
-  return status === "COOKING" ? "PREPARING" : status === "ACCEPTED" ? "CONFIRMED" : status;
+export function normalizeTrackingStatus(status: string, type: string): string {
+  if (status === "CONFIRMED") return "NEW"; // Recorded at online checkout, before kitchen acceptance.
+  if (status === "COOKING" || status === "ACCEPTED") return "PREPARING";
+  if (status === "SERVED" && type !== "DELIVERY") return "COMPLETED";
+  return status;
 }
 
-export function trackingLabel(status: string, type: string, locale = "uz"): string {
-  const ru = locale === "ru";
-  if (status === "SERVED") return type === "DELIVERY" ? (ru ? "Курьер в пути" : "Kuryer yo'lda") : (ru ? "Выдан" : "Topshirildi");
-  if (status === "COMPLETED") return type === "DELIVERY" ? (ru ? "Доставлен" : "Yetkazildi") : (ru ? "Завершён" : "Yakunlandi");
-  const labels = ru
-    ? { NEW: "Новый заказ", CONFIRMED: "Принят", PREPARING: "Готовится", READY: "Готов", CANCELLED: "Отменён" }
-    : { NEW: "Yangi buyurtma", CONFIRMED: "Qabul qilindi", PREPARING: "Tayyorlanmoqda", READY: "Tayyor", CANCELLED: "Bekor qilindi" };
-  return (labels as Record<string, string>)[status] ?? (ru ? "Статус уточняется" : "Holat tekshirilmoqda");
+export function trackingStatus(value: TrackedOrder): string {
+  return normalizeTrackingStatus(value.order?.status ?? value.status, value.type);
+}
+
+const pickupSteps = ["NEW", "PREPARING", "READY", "COMPLETED"] as const;
+const deliverySteps = ["NEW", "PREPARING", "READY", "SERVED", "COMPLETED"] as const;
+
+export function trackingSteps(type: string) {
+  return type === "DELIVERY" ? deliverySteps : pickupSteps;
+}
+
+export function trackingLabel(rawStatus: string, type: string, locale = "uz"): string {
+  const status = normalizeTrackingStatus(rawStatus, type);
+  const delivery = type === "DELIVERY";
+  const labels: Record<string, string> = locale === "ru"
+    ? { NEW: "Новый заказ", PREPARING: "Готовится", READY: "Готов", SERVED: "Курьер в пути", COMPLETED: delivery ? "Доставлен" : "Выдан", CANCELLED: "Отменён" }
+    : { NEW: "Yangi buyurtma", PREPARING: "Tayyorlanmoqda", READY: "Tayyor", SERVED: "Kuryer yo‘lda", COMPLETED: delivery ? "Yetkazildi" : "Topshirildi", CANCELLED: "Bekor qilindi" };
+  return labels[status] ?? (locale === "ru" ? "Статус проверяется" : "Holat tekshirilmoqda");
 }
 
 export function orderTypeLabel(type: string, locale = "uz"): string {

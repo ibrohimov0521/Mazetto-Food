@@ -148,6 +148,7 @@ export class TelegramInteractiveCheckout {
       type,
       number: order.displayOrderNumber ?? order.orderNumber,
       status: orderStatusLabel(order.status, type),
+      statusCode: order.status,
     }));
   }
 
@@ -275,7 +276,10 @@ export class TelegramInteractiveCheckout {
       throw new ConflictException("Buyurtmalar ro‘yxatini tekshiring.");
     return {
       number: result.order.displayOrderNumber ?? result.order.orderNumber,
+      id: result.customerOrder.id,
+      type: quote.dto.type,
       status: orderStatusLabel(result.order.status, quote.dto.type),
+      statusCode: result.order.status,
     };
   }
 

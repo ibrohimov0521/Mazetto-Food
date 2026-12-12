@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import {
   OrderStatus,
+  KitchenTicketStatus,
   OrderSource,
   Prisma,
   ShiftStatus,
@@ -200,6 +201,11 @@ export class CustomerCourierService {
         },
         order: {
           include: {
+            kitchenTickets: {
+              where: { status: { notIn: [KitchenTicketStatus.COMPLETED, KitchenTicketStatus.CANCELLED] } },
+              select: { id: true },
+              take: 1,
+            },
             payments: {
               select: {
                 amount: true,
@@ -243,7 +249,7 @@ export class CustomerCourierService {
 
     return customerOrders.map((entry) => {
       const customerOrder = withCourierContact(entry);
-      const { payments, ...order } = customerOrder.order;
+      const { payments, kitchenTickets, ...order } = customerOrder.order;
       const paidTotal = sumNetCollectedPayments(payments);
       const outstanding = order.total.sub(paidTotal);
       return withDeliveryDistance(
@@ -251,6 +257,7 @@ export class CustomerCourierService {
           ...customerOrder,
           order: {
             ...order,
+            awaitingKitchenHandoff: order.status === OrderStatus.READY && kitchenTickets.length > 0,
             outstandingAmount: outstanding.greaterThan(0)
               ? outstanding.toString()
               : "0",
@@ -511,6 +518,21 @@ export class CustomerCourierService {
               "Buyurtma hali oshxonada tayyor bo'lmagan.",
             );
           }
+          if (existing.order.status === OrderStatus.READY && nextStatus === OrderStatus.SERVED) {
+            const blockingTicket = await tx.kitchenTicket.findFirst({
+              where: {
+                orderId: existing.order.id,
+                status: { notIn: [KitchenTicketStatus.COMPLETED, KitchenTicketStatus.CANCELLED] },
+              },
+              select: { id: true },
+            });
+            if (blockingTicket) {
+              throw new BadRequestException("Avval oshxona buyurtmani kuryerga topshirishi kerak.");
+            }
+          }
+          if (nextStatus === OrderStatus.COMPLETED && existing.order.status !== OrderStatus.SERVED) {
+            throw new BadRequestException("Avval buyurtmani olib, yo'lga chiqing.");
+          }
           if (nextStatus === OrderStatus.COMPLETED) {
             const posDelivery = existing.order.source === OrderSource.POS;
             if (posDelivery && (existing.order.status !== OrderStatus.SERVED ||
@@ -631,6 +653,18 @@ export class CustomerCourierService {
               reason: `Courier status requested: ${dto.status}`,
             },
           });
+          if (existing.customerId && (nextStatus === OrderStatus.SERVED ||
+              nextStatus === OrderStatus.COMPLETED || nextStatus === OrderStatus.CANCELLED)) {
+            await tx.notificationOutbox.create({
+              data: {
+                tenantId: scope.tenantId,
+                dedupeKey: `customer_status:courier:${existing.orderId}:${updated.version}`,
+                kind: "customer_status",
+                orderId: existing.orderId,
+                payload: { status: nextStatus },
+              },
+            });
+          }
           await tx.notificationOutbox.create({
             data: {
               tenantId: scope.tenantId,

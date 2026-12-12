@@ -66,6 +66,7 @@ import {
   ensureCancellationReceipt,
   ensureKitchenReceipt,
   ensureOrderReceipt,
+  ensureUnpaidPosOrderSlip,
 } from "../receipts/receipt-writer";
 import {
   allocateDisplayOrderNumber,
@@ -108,6 +109,7 @@ import {
   ORDER_EVENTS,
   orderStateForLegacyStatus,
   recordOrderEvent,
+  eventForLegacyStatus,
   type OrderEventName,
 } from "./order-events";
 import { TelegramOrderNotificationService } from "../telegram/telegram-order-notification.service";
@@ -128,6 +130,7 @@ type ConfirmOrderForPreparationOptions = {
   idempotencyKey?: string | null | undefined;
   source?: "POS" | "CUSTOMER_WEB" | "TELEGRAM" | "API" | "SYSTEM" | undefined;
   reasonCode?: string | null | undefined;
+  startImmediately?: boolean;
 };
 
 export type OrderMutationContext = {
@@ -860,6 +863,8 @@ export class OrdersService {
                * paneldagi cheklar ro'yxatida kassa sotuvlari ko'rinmasdi.
                */
               await ensureOrderReceipt(tx, order.id);
+            } else {
+              await ensureUnpaidPosOrderSlip(tx, order.id);
             }
 
             const confirmed = await this.confirmOrderForPreparation(tx, {
@@ -871,6 +876,7 @@ export class OrdersService {
               correlationId,
               idempotencyKey,
               reasonCode: "POS_CHECKOUT_ACCEPTED",
+              startImmediately: true,
             });
 
             await tx.paymentOperation.update({
@@ -2251,11 +2257,63 @@ export class OrdersService {
       order.branchId,
       options.userId ?? null,
     );
+    const movePosKitchenStatus = async (
+      fromStatus: OrderStatus,
+      status: OrderStatus,
+      reason: string,
+      reasonCode: string,
+    ) => {
+      const updated = await tx.order.update({
+        where: { id: order.id },
+        data: { status, version: { increment: 1 } },
+        select: { version: true, orderState: true },
+      });
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: order.id,
+          fromStatus,
+          toStatus: status,
+          changedByUserId: options.userId ?? null,
+          changedByEmployeeId: options.employeeId ?? null,
+          reason,
+        },
+      });
+      await recordOrderEvent(tx, {
+        orderId: order.id,
+        branchId: order.branchId,
+        aggregateVersion: updated.version,
+        eventType: eventForLegacyStatus(status),
+        actorType: options.userId || options.employeeId ? "STAFF" : "SYSTEM",
+        actorId: options.userId ?? options.employeeId,
+        source: options.source ?? "SYSTEM",
+        previousState: updated.orderState,
+        newState: updated.orderState,
+        payload: { fromStatus, toStatus: status },
+        reasonCode,
+        correlationId: options.correlationId,
+        idempotencyKey: options.idempotencyKey,
+      });
+    };
+    if (options.startImmediately) {
+      await movePosKitchenStatus(
+        OrderStatus.CONFIRMED, OrderStatus.PREPARING,
+        "Kassadan tayyorlashga yuborildi", "POS_PREPARATION_STARTED",
+      );
+    }
     const kitchenTicket = await this.kitchenService.createTicketForOrder(
       tx,
       options.orderId,
     );
     await ensureKitchenReceipt(tx, options.orderId);
+
+    // Receipt-only products do not create an empty kitchen ticket. A delivery
+    // with no kitchen work still has to be collectable by the courier.
+    if (options.startImmediately && order.type === OrderType.DELIVERY && !kitchenTicket) {
+      await movePosKitchenStatus(
+        OrderStatus.PREPARING, OrderStatus.READY,
+        "Oshxonada tayyorlash talab qilinmaydi", "POS_DELIVERY_NO_KITCHEN_ITEMS",
+      );
+    }
 
     return { kitchenTicket };
   }

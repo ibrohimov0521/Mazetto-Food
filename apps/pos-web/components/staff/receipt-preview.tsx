@@ -187,6 +187,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
     window.print();
   }
 
+  const isOrderSlip = receipt?.documentType === "ORDER_SLIP";
   const isKitchen = receipt?.documentType === "KITCHEN";
   const isCancellation = receipt?.documentType === "CANCELLATION";
   const isRefund = receipt?.documentType.startsWith("REFUND") ?? false;
@@ -196,7 +197,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       ? "BUYURTMA BEKOR QILINDI"
       : isRefund
         ? "TO'LOV QAYTARILDI"
-      : "MIJOZ CHEKI";
+      : isOrderSlip ? "BUYURTMA CHEKI - TO'LANMAGAN" : "MIJOZ CHEKI";
   const outputState = receipt ? receiptOutputState(receipt, latestReprintId) : null;
   const orderType = receipt?.content?.orderType?.trim() ?? "";
   const takeaway = /^(olib ketish|takeaway|pickup)$/i.test(orderType);
@@ -320,6 +321,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                   <b>{receipt.content?.dateTime ?? formatDateTime(receipt.createdAt)}</b>
                 </div>
               </div>
+              {isOrderSlip ? <p className={styles.receiptReason}>{/^(yetkazib berish|delivery)$/i.test(orderType) ? "To'lov yetkazilganda olinadi." : "To'lov chiqishda olinadi."}</p> : null}
               {reason ? <p className={styles.receiptReason}><b>Sabab:</b> {reason}</p> : null}
               <div className={styles.receiptDivider} />
               <ul className={styles.receiptItems}>
@@ -336,7 +338,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                 ))}
               </ul>
               <div className={styles.receiptDivider} />
-              {!isKitchen ? <div className={styles.receiptMeta}>
+              {!isKitchen && !isOrderSlip ? <div className={styles.receiptMeta}>
                 {receiptPayments.map((payment) => (
                   <div className={styles.receiptRow} key={payment.id}>
                     <span>
@@ -351,7 +353,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
                 <strong>{formatMoney(receipt.content?.total ?? receipt.total)}</strong>
               </div> : null}
               {receipt.content?.orderNotes ? <p className={styles.receiptOrderNotes}><b>Izoh:</b> {receipt.content.orderNotes}</p> : null}
-              <p className={styles.receiptFooter}>{isKitchen ? "Tayyorlash uchun" : "Xaridingiz uchun rahmat!"}</p>
+              <p className={styles.receiptFooter}>{isKitchen ? "Tayyorlash uchun" : isOrderSlip ? null : "Xaridingiz uchun rahmat!"}</p>
             </article>
 
             <aside className={styles.receiptSide} aria-label="Chek amallari">

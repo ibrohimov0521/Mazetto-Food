@@ -22,6 +22,7 @@ function setup(
   type: "DELIVERY" | "PICKUP" = "DELIVERY",
   branchId = "branch-a",
   servedById: string | null = null,
+  hasOpenKitchenTicket = false,
 ) {
   const orderWrites: Record<string, unknown>[] = [];
   const kitchenWrites: Record<string, unknown>[] = [];
@@ -63,6 +64,7 @@ function setup(
     orderEvent: { create: async () => ({ id: "event-a", createdAt: new Date() }) },
     outboxEvent: { create: async () => ({ id: "outbox-a" }) },
     kitchenTicket: {
+      findFirst: async () => hasOpenKitchenTicket ? { id: "open-kitchen-ticket" } : null,
       updateMany: async (input: Record<string, unknown>) => {
         kitchenWrites.push(input);
         return { count: 1 };
@@ -90,7 +92,7 @@ function setup(
   return { service, orderWrites, kitchenWrites, histories, emitted };
 }
 
-test("courier READY to SERVED completes the kitchen ticket and records the transition", async () => {
+test("courier READY to SERVED records departure after kitchen handoff", async () => {
   const state = setup(OrderStatus.READY);
 
   await state.service.updateCourierOrderStatus(
@@ -113,6 +115,24 @@ test("courier READY to SERVED completes the kitchen ticket and records the trans
   assert.equal(state.histories[0]?.fromStatus, OrderStatus.READY);
   assert.equal(state.histories[0]?.toStatus, OrderStatus.SERVED);
   assert.deepEqual(state.emitted, [{ orderId: "order-a" }]);
+});
+
+test("a READY delivery cannot depart before kitchen handoff", async () => {
+  const state = setup(OrderStatus.READY, "DELIVERY", "branch-a", null, true);
+  await assert.rejects(
+    state.service.updateCourierOrderStatus("customer-order-a", { status: OrderStatus.SERVED } as never, courier),
+    /oshxona buyurtmani kuryerga topshirishi kerak/,
+  );
+  assert.equal(state.orderWrites.length, 0);
+});
+
+test("a READY delivery cannot be completed before departure", async () => {
+  const state = setup(OrderStatus.READY);
+  await assert.rejects(
+    state.service.updateCourierOrderStatus("customer-order-a", { status: OrderStatus.COMPLETED } as never, courier),
+    /yo'lga chiqing/,
+  );
+  assert.equal(state.orderWrites.length, 0);
 });
 
 test("courier cancellation updates the order, kitchen ticket and history together", async () => {
@@ -188,7 +208,7 @@ test("customer-facing order labels cover lifecycle states and delivery-specific 
     }
   }
 
-  assert.match(orderStatusLabel("SERVED", "DELIVERY"), /Kuryer yo'lda/);
+  assert.match(orderStatusLabel("SERVED", "DELIVERY"), /Kuryer yo[‘’']lda/);
   assert.match(orderStatusLabel("SERVED", "PICKUP"), /Topshirildi/);
   assert.match(orderStatusLabel("COMPLETED", "DELIVERY"), /Yetkazildi/);
 });

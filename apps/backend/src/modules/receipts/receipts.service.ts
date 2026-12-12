@@ -11,6 +11,8 @@ import { PrismaService } from "../../prisma/prisma.service";
 import type { ListReceiptsDto } from "./dto/list-receipts.dto";
 import type { ListPrintJobsDto } from "./dto/print-job.dto";
 import {
+  POS_ORDER_SLIP,
+  excludePaidReceiptAfterOrderSlip,
   lockReceiptPrintQueue,
   queuePrintJobsForReceipt,
   queueTargetedReprint,
@@ -76,6 +78,7 @@ export class ReceiptsService {
         ...(branchId ? { branchId } : {}),
         ...(query.orderId ? { orderId: query.orderId } : {}),
         ...(typeof query.printed === "boolean" ? { printed: query.printed } : {}),
+        ...(query.printed === false ? excludePaidReceiptAfterOrderSlip : {}),
         ...(createdAt ? { createdAt } : {}),
       },
       orderBy: { createdAt: "desc" },
@@ -251,6 +254,7 @@ export class ReceiptsService {
         branch: { tenantId },
         ...(branchId ? { branchId } : {}),
         printJobs: { none: {} },
+        ...excludePaidReceiptAfterOrderSlip,
       },
       orderBy: { createdAt: "asc" },
       take: 100,
@@ -406,6 +410,7 @@ export class ReceiptsService {
     unassignedRoutes?: string[],
     deviceId?: string,
     targetedReprint = false,
+    orderSlip = false,
   ) {
     const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const device = deviceId?.trim()
@@ -439,13 +444,16 @@ export class ReceiptsService {
         NOT: { id: { startsWith: REPRINT_JOB_PREFIX } },
         ...(unassignedRoutes
           ? {
-              OR: unassignedRoutes.map((route) => ({
-                receipt: {
-                  documentType: route === "REFUND"
-                    ? { startsWith: "REFUND:" }
-                    : route,
-                },
-              })),
+              OR: [
+                ...unassignedRoutes.map((route) => ({
+                  receipt: {
+                    documentType: route === "REFUND" ? { startsWith: "REFUND:" } : route,
+                  },
+                })),
+                ...(orderSlip && unassignedRoutes.includes("RECEIPT")
+                  ? [{ receipt: { documentType: POS_ORDER_SLIP } }]
+                  : []),
+              ],
             }
           : {}),
       });
@@ -457,6 +465,7 @@ export class ReceiptsService {
         branchId: scopedBranchId,
         branch: { tenantId },
         AND: [
+          ...(orderSlip ? [] : [{ receipt: { documentType: { not: POS_ORDER_SLIP } } }]),
           ...(targetedReprint ? [] : [{ NOT: { id: { startsWith: REPRINT_JOB_PREFIX } } }]),
           { OR: targetFilters },
           {
@@ -782,6 +791,7 @@ export class ReceiptsService {
       : {};
     const isCancellation = receipt.documentType === "CANCELLATION" || content.documentType === "CANCELLATION";
     const isRefund = content.documentType === "REFUND";
+    const isOrderSlip = receipt.documentType === POS_ORDER_SLIP;
     const isKitchen = receipt.documentType === "KITCHEN" || content.documentType === "KITCHEN";
     const cancellationReason = typeof content.cancellationReason === "string" ? content.cancellationReason : null;
     const branchName = textValue(content.branchName) ?? receipt.branch.name;
@@ -824,6 +834,7 @@ export class ReceiptsService {
         { type: "align", value: "center" },
         { type: "bold", value: true },
         { type: "text", value: "MAZETTO FOOD" },
+        ...(isOrderSlip ? [{ type: "text", value: "BUYURTMA CHEKI - TO'LANMAGAN" }, { type: "text", value: textValue(content.orderType) === "Yetkazib berish" ? "To'lov yetkazilganda olinadi." : "To'lov chiqishda olinadi." }] : []),
         ...(isKitchen ? [{ type: "text", value: "*** OSHXONA BUYURTMASI ***" }, { type: "text", value: `#${displayOrderNumber}` }] : []),
         ...(isCancellation ? [{ type: "text", value: "*** BUYURTMA BEKOR QILINDI ***" }, ...(cancellationReason ? [{ type: "text", value: `Sabab: ${cancellationReason}` }] : [])] : []),
         ...(isRefund ? [{ type: "text", value: "*** TO'LOV QAYTARILDI ***" }, ...(textValue(content.refundReason) ? [{ type: "text", value: `Sabab: ${textValue(content.refundReason)}` }] : [])] : []),
@@ -837,7 +848,7 @@ export class ReceiptsService {
         { type: "line" },
         ...itemCommands,
         { type: "line" },
-        ...(!isKitchen ? paymentCommands : []),
+        ...(!isKitchen ? (isOrderSlip ? [] : paymentCommands) : []),
         ...(!isKitchen ? [{ type: "total", value: total }] : []),
         ...(isKitchen && textValue(content.orderNotes) ? [{ type: "text", value: `Izoh: ${textValue(content.orderNotes)}` }] : []),
         { type: "text", value: `Vaqt: ${dateTime}` },

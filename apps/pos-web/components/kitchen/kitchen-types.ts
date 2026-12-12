@@ -7,7 +7,7 @@
  * bor, ammo haqiqiy stansiya xaritasi tayyor bo'lmaguncha filtr qo'llanmaydi.
  */
 
-import { ChefHat, Flame, PackageCheck, ShoppingBag } from "lucide-react";
+import { Flame, PackageCheck, ShoppingBag } from "lucide-react";
 
 export type KitchenTicketStatus =
   | "NEW"
@@ -120,22 +120,15 @@ export const kitchenColumns = [
     icon: ShoppingBag,
   },
   {
-    status: "ACCEPTED",
-    title: "Qabul qilindi",
-    short: "Qabul",
-    tone: "accepted",
-    icon: ChefHat,
-  },
-  {
     status: "COOKING",
     title: "Tayyorlanmoqda",
-    short: "Jarayon",
+    short: "Tayyorlanmoqda",
     tone: "cooking",
     icon: Flame,
   },
   {
     status: "READY",
-    title: "Tayyor",
+    title: "Tayyor buyurtmalar",
     short: "Tayyor",
     tone: "ready",
     icon: PackageCheck,
@@ -148,6 +141,13 @@ export const kitchenColumns = [
  * COOKING uchun matn FE'L ("Tayyor bo'ldi") — ustun sarlavhasi
  * "Tayyor" bilan adashmasligi uchun.
  */
+export function kitchenColumnStatus(ticket: KitchenTicket) {
+  if (ticket.status === "ACCEPTED" ||
+      (ticket.status === "NEW" && ticket.order.source === "POS" &&
+        ticket.order.status === "CONFIRMED")) return "COOKING";
+  return ticket.status;
+}
+
 export function kitchenPrimaryAction(
   status: KitchenTicketStatus,
 ): { action: KitchenAction; label: string } | null {
@@ -155,8 +155,8 @@ export function kitchenPrimaryAction(
     Record<KitchenTicketStatus, { action: KitchenAction; label: string }>
   > = {
     NEW: { action: "accept", label: "Qabul qilish" },
-    ACCEPTED: { action: "start", label: "Tayyorlashni boshlash" },
-    COOKING: { action: "ready", label: "Tayyor bo'ldi" },
+    ACCEPTED: { action: "ready", label: "Tayyor" },
+    COOKING: { action: "ready", label: "Tayyor" },
     READY: { action: "complete", label: "Topshirish" },
   };
 

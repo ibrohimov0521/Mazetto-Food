@@ -5,7 +5,6 @@ import { Link } from "@/i18n/navigation";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CheckCircle2,
   Clock3,
   MessageCircle,
   Phone,
@@ -23,9 +22,11 @@ import {
   orderTypeLabel,
   paymentMethodLabel,
   paymentStatusLabel,
+  normalizeTrackingStatus,
   trackingLabel,
   trackingStatus,
 } from "@/lib/order-tracking";
+import { orderStatusIcon } from "@/components/order-status-icon";
 import { useOrderUpdates } from "@/lib/use-order-updates";
 import { localizeMenuName } from "@/lib/customer-display";
 import { formatMoney, useCart } from "@/lib/cart";
@@ -517,6 +518,8 @@ function StatusHistory({
 }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
+  const visibleEntries = entries.filter((entry, index) => index === 0 ||
+    normalizeTrackingStatus(entry.toStatus, type) !== normalizeTrackingStatus(entries[index - 1]!.toStatus, type));
   return (
     <section className="mf-checkout-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -528,9 +531,10 @@ function StatusHistory({
         </div>
         <Clock3 className="mt-1 text-[color:var(--mf-ink-accent)]" size={22} aria-hidden="true" />
       </div>
-      {entries.length ? (
+      {visibleEntries.length ? (
         <ol className="mt-5 grid gap-0">
-          {entries.map((entry, index) => {
+          {visibleEntries.map((entry, index) => {
+            const Icon = orderStatusIcon(entry.toStatus, type);
             const employee = entry.changedByEmployee;
             const actor =
               employee
@@ -538,11 +542,11 @@ function StatusHistory({
                 : entry.changedByUser?.displayName || "Tizim";
             return (
               <li className="relative flex gap-3 pb-5 last:pb-0" key={entry.id}>
-                {index < entries.length - 1 ? (
+                {index < visibleEntries.length - 1 ? (
                   <span className="absolute left-[13px] top-7 h-[calc(100%-18px)] w-px bg-[#0A7168]/18" />
                 ) : null}
                 <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0A7168]/10 text-[color:var(--mf-ink-accent)]">
-                  <CheckCircle2 size={17} aria-hidden="true" />
+                  <Icon size={17} aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">

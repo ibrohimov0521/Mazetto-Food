@@ -28,6 +28,7 @@ import {
   printableReceiptHtml,
   windowsPrintPageSize,
 } from "./receipt-renderer.js";
+import { resolveInstalledPrintQueue } from "./windows-print-queue.js";
 import {
   defaultReceiptPrintProfile,
   migrateStoredReceiptPrintProfile,
@@ -1180,6 +1181,12 @@ async function silentPrintReceipt(
   });
   if (process.platform !== "darwin") window.removeMenu();
   try {
+    const installed = await withTimeout(
+      window.webContents.getPrintersAsync(),
+      5_000,
+      () => new Error("Windows printerlari ro‘yxati ochilmadi"),
+    );
+    const installedQueue = resolveInstalledPrintQueue(deviceName, installed);
     await withTimeout(
       window.loadURL(
         `data:text/html;charset=utf-8,${encodeURIComponent(printableReceiptHtml(receipt, paper, profile, logo))}`,
@@ -1203,7 +1210,7 @@ async function silentPrintReceipt(
         window.webContents.print(
           {
             silent: true,
-            deviceName,
+            deviceName: installedQueue,
             printBackground: true,
             ...windowsPrintPageSize(paper),
             margins: { marginType: "none" },

@@ -50,6 +50,7 @@ type TelegramStaffOrder = {
   orderNumber?: unknown;
   total?: unknown;
   outstandingAmount?: unknown;
+  awaitingKitchenHandoff?: boolean;
   items?: TelegramStaffItem[];
   order?: TelegramStaffOrder;
   customer?: { name?: unknown; phone?: unknown } | null;
@@ -491,6 +492,10 @@ export class TelegramStaffService implements OnModuleInit {
     tender?: { code: "CASH" | "CARD"; amount: number },
   ): Promise<void> {
     const order = await this.findCourierOrder(staff, customerOrderId);
+    if (status === CourierOrderStatus.SERVED && order?.order?.awaitingKitchenHandoff === true) {
+      await this.sendCourierOrderDetail(chatId, staff, customerOrderId, messageId);
+      return;
+    }
     const outstandingAmount = Number(order?.order?.outstandingAmount ?? 0);
     if (status === CourierOrderStatus.COMPLETED && outstandingAmount > 0 && !tender && order) {
       const methods = await this.courierService.listCollectionMethods(staff.user);
@@ -541,11 +546,11 @@ export class TelegramStaffService implements OnModuleInit {
 
   private courierActionRows(order: TelegramStaffOrder) {
     const status = order.order?.status as OrderStatus | undefined;
-    if (status === OrderStatus.READY) {
+    if (status === OrderStatus.READY && order.order?.awaitingKitchenHandoff !== true) {
       return [
         [
           {
-            text: "🚚 Yo'lga chiqdim",
+            text: "🚚 Yo‘lga chiqish",
             callback_data: `${staffCallbackPrefix}:cs:${order.id}:${CourierOrderStatus.SERVED}`,
           },
         ],
@@ -555,7 +560,7 @@ export class TelegramStaffService implements OnModuleInit {
       return [
         [
           {
-            text: "✅ Yetkazdim",
+            text: "✅ Topshirish",
             callback_data: `${staffCallbackPrefix}:cs:${order.id}:${CourierOrderStatus.COMPLETED}`,
           },
         ],
@@ -600,7 +605,7 @@ export class TelegramStaffService implements OnModuleInit {
     }
     const tickets = await this.kitchenService.listOrders(staff.user);
     const text = tickets.length
-      ? `<b>🍳 Oshxona navbati</b>\n\n${tickets.map((ticket: TelegramKitchenTicket) => `<b>#${this.escapeHtml(String(ticket.order?.displayOrderNumber ?? ticket.order?.orderNumber ?? ticket.ticketNumber))}</b> · ${this.escapeHtml(String(ticket.status))}\n${(ticket.items ?? []).map((item: TelegramStaffItem) => `${Number(item.quantity)}x ${this.escapeHtml(String(item.productName ?? "—"))}`).join(", ")}`).join("\n\n")}`
+      ? `<b>🍳 Oshxona navbati</b>\n\n${tickets.map((ticket: TelegramKitchenTicket) => `<b>#${this.escapeHtml(String(ticket.order?.displayOrderNumber ?? ticket.order?.orderNumber ?? ticket.ticketNumber))}</b> · ${this.escapeHtml(this.kitchenStatusText(ticket.status))}\n${(ticket.items ?? []).map((item: TelegramStaffItem) => `${Number(item.quantity)}x ${this.escapeHtml(String(item.productName ?? "—"))}`).join(", ")}`).join("\n\n")}`
       : "🍳 Hozir oshxonada faol buyurtma yo'q.";
     await this.screen.renderWithToken(this.botToken, this.screenTarget(chatId, messageId), {
       text, parse_mode: "HTML", reply_markup: { inline_keyboard: [
@@ -617,12 +622,22 @@ export class TelegramStaffService implements OnModuleInit {
     });
   }
 
+  private kitchenStatusText(status: unknown): string {
+    switch (status) {
+      case KitchenTicketStatus.NEW: return "Yangi";
+      case KitchenTicketStatus.ACCEPTED:
+      case KitchenTicketStatus.COOKING: return "Tayyorlanmoqda";
+      case KitchenTicketStatus.READY: return "Tayyor";
+      default: return "Holat yangilandi";
+    }
+  }
+
   private kitchenActionLabel(status: unknown): string | null {
     switch (status) {
       case KitchenTicketStatus.NEW: return "✅ Qabul qilish";
-      case KitchenTicketStatus.ACCEPTED: return "🍳 Tayyorlash";
-      case KitchenTicketStatus.COOKING: return "🔔 Tayyor deb belgilash";
-      case KitchenTicketStatus.READY: return "✅ Yakunlash";
+      case KitchenTicketStatus.ACCEPTED:
+      case KitchenTicketStatus.COOKING: return "📦 Tayyor";
+      case KitchenTicketStatus.READY: return "✅ Topshirish";
       default: return null;
     }
   }
@@ -634,8 +649,7 @@ export class TelegramStaffService implements OnModuleInit {
       return;
     }
     if (ticket.status === KitchenTicketStatus.NEW) await this.kitchenService.acceptTicket(ticketId, staff.user);
-    else if (ticket.status === KitchenTicketStatus.ACCEPTED) await this.kitchenService.startTicket(ticketId, staff.user);
-    else if (ticket.status === KitchenTicketStatus.COOKING) await this.kitchenService.readyTicket(ticketId, staff.user);
+    else if (ticket.status === KitchenTicketStatus.ACCEPTED || ticket.status === KitchenTicketStatus.COOKING) await this.kitchenService.readyTicket(ticketId, staff.user);
     else if (ticket.status === KitchenTicketStatus.READY) await this.kitchenService.completeTicket(ticketId, staff.user);
     await this.sendKitchenOrders(chatId, staff, messageId);
   }
@@ -736,6 +750,8 @@ export class TelegramStaffService implements OnModuleInit {
     return [
       `<b>🚚 Buyurtma #${this.escapeHtml(String(order.order?.displayOrderNumber ?? order.order?.orderNumber ?? order.id))}</b>`,
       `<b>Holat:</b> ${this.escapeHtml(status ? orderStatusLabel(status, "DELIVERY") : "Noma'lum")}`,
+      ...(status === OrderStatus.READY && order.order?.awaitingKitchenHandoff === true
+        ? ["Oshxonadan kuryerga topshirish kutilmoqda."] : []),
       `<b>Mijoz:</b> ${this.escapeHtml(String(order.customer?.name ?? "—"))}`,
       `<b>Telefon:</b> ${this.escapeHtml(String(order.customer?.phone ?? "—"))}`,
       `<b>Manzil:</b> ${this.escapeHtml(String(order.deliveryAddress ?? "—"))}`,

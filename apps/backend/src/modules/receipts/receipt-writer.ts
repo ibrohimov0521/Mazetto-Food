@@ -15,6 +15,13 @@ export type OrderForReceipt = Prisma.OrderGetPayload<{
   };
 }>;
 
+export const POS_ORDER_SLIP = "ORDER_SLIP";
+
+// Legacy polling and durable recovery must not turn a financial record into a second automatic print.
+export const excludePaidReceiptAfterOrderSlip: Prisma.ReceiptWhereInput = {
+  NOT: { documentType: "RECEIPT", order: { receipts: { some: { documentType: POS_ORDER_SLIP } } } },
+};
+
 export type ReceiptPrintRoute =
   | "RECEIPT"
   | "KITCHEN"
@@ -212,9 +219,10 @@ export async function writeReceiptRow(
   tx: TransactionClient,
   order: OrderForReceipt,
   options: {
-    documentType?: ReceiptPrintRoute;
+    documentType?: ReceiptPrintRoute | typeof POS_ORDER_SLIP;
     cancellationReason?: string | null;
     items?: OrderForReceipt["items"];
+    autoPrint?: boolean;
   } = {},
 ): Promise<void> {
   const documentType = options.documentType ?? "RECEIPT";
@@ -236,7 +244,9 @@ export async function writeReceiptRow(
             ? "BUYURTMA BEKOR QILINDI"
             : documentType === "KITCHEN"
               ? "OSHXONA BUYURTMASI"
-              : "SOTUV CHEKI",
+              : documentType === POS_ORDER_SLIP
+                ? "BUYURTMA CHEKI - TO'LANMAGAN"
+                : "SOTUV CHEKI",
         cancellationReason: options.cancellationReason ?? null,
         branchName: order.branch.name,
         orderNumber: order.orderNumber,
@@ -256,7 +266,7 @@ export async function writeReceiptRow(
           notes: item.notes,
           modifiers: item.modifierSnapshot,
         })),
-        payments: order.payments.map((payment) => ({
+        payments: (documentType === POS_ORDER_SLIP ? [] : order.payments).map((payment) => ({
           method: payment.method.code,
           amount: payment.amount.toFixed(2),
         })),
@@ -265,7 +275,7 @@ export async function writeReceiptRow(
       },
     },
   });
-  await queuePrintJobsForReceipt(tx, receipt);
+  if (options.autoPrint !== false) await queuePrintJobsForReceipt(tx, receipt);
 }
 
 export async function ensureOrderReceipt(
@@ -286,7 +296,30 @@ export async function ensureOrderReceipt(
     (order.receipts ?? []).some((receipt) => receipt.documentType === "RECEIPT")
   )
     return;
-  await writeReceiptRow(tx, order);
+  const printedAtAcceptance = (order.receipts ?? []).some((receipt) => receipt.documentType === POS_ORDER_SLIP);
+  await writeReceiptRow(tx, order, { autoPrint: !printedAtAcceptance });
+}
+
+export async function ensureUnpaidPosOrderSlip(
+  tx: TransactionClient,
+  orderId: string,
+): Promise<void> {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    include: {
+      branch: true,
+      items: true,
+      payments: { include: { method: true } },
+      receipts: true,
+    },
+  });
+  if (!order || order.source !== "POS" ||
+      (order.type !== OrderType.DELIVERY && order.type !== OrderType.DINE_IN) ||
+      order.paymentStatus !== "PENDING" || (order.receipts ?? []).some(
+        (receipt) => receipt.documentType === POS_ORDER_SLIP,
+      )) return;
+
+  await writeReceiptRow(tx, order, { documentType: POS_ORDER_SLIP });
 }
 
 export async function ensureCancellationReceipt(

@@ -78,6 +78,7 @@ type CourierOrder = {
     status: OrderStatus;
     version?: number;
     servedById?: string | null;
+    awaitingKitchenHandoff?: boolean;
     total: string;
     /*
      * Buyurtma allaqachon to'langanmi. Server buni har doim qaytaradi
@@ -976,6 +977,7 @@ function CourierOrderCard({
   const point = resolvePoint(order.deliveryLocation);
   const status = order.order?.status ?? order.status;
   const isReady = readyForDelivery(order);
+  const awaitingHandoff = status === "READY" && order.order?.awaitingKitchenHandoff;
   const collectCash = needsCollection(order);
   const title =
     order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma";
@@ -1071,7 +1073,7 @@ function CourierOrderCard({
           <div className={styles.deliveryFooter}>
             <button
               className={styles.primary}
-              disabled={busy || !isReady}
+              disabled={busy || !isReady || awaitingHandoff}
               onClick={() =>
                 onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")
               }
@@ -1080,9 +1082,11 @@ function CourierOrderCard({
               {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
               {status === "SERVED"
                 ? "Topshirish"
-                : isReady
-                  ? "Yo'lga chiqdim"
-                  : "Oshxonada tayyorlanmoqda"}
+                : awaitingHandoff
+                  ? "Oshxonadan topshirilishi kutilmoqda"
+                  : isReady
+                    ? "Yo'lga chiqish"
+                    : "Oshxonada tayyorlanmoqda"}
             </button>
             <button
               className={styles.iconButton}
