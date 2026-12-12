@@ -398,7 +398,7 @@ function ShiftConsole() {
   }
 
   return (
-    <StaffShell title="Kassa" actions={<CashierWorkspaceNavigation user={user} />}>
+    <StaffShell title="Kassa" headerActions={<CashierWorkspaceNavigation user={user} />}>
       <div className={`${styles.content} ${styles.shiftContent}`}>
         <div className={`${styles.overview} ${styles.opsOverview} ${styles.shiftOverview}`}>
           <div>

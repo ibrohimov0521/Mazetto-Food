@@ -10,19 +10,21 @@ export function PanelSwitcher({
   className = "",
   staffMode = false,
   desktopTabs = false,
+  hideShiftShortcut = false,
 }: {
   user: AuthUser | null;
   variant?: "light" | "dark";
   className?: string;
   staffMode?: boolean;
   desktopTabs?: boolean;
+  hideShiftShortcut?: boolean;
 }) {
   const pathname = usePathname();
   const accessible = getAccessiblePanels(user);
   const hasTerminal = accessible.some((panel) => panel.href === "/pos");
   const panels = staffMode
     ? accessible
-        .filter((panel) => panel.href !== "/shift" || !hasTerminal)
+        .filter((panel) => panel.href !== "/shift" || (!hasTerminal && !hideShiftShortcut))
         .map((panel) =>
           panel.href === "/pos" ? { ...panel, title: "Kassa" } : panel,
         )

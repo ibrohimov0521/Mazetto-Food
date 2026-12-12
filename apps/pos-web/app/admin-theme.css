@@ -875,3 +875,83 @@ html:has(.mz-panel-header[data-desktop="true"]) [data-desktop-subnav] a {
     min-inline-size: 2.75rem;
   }
 }
+
+/* Kassa's secondary routes belong to the header, not a separate drawer. */
+.mz-cashier-header-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+.mz-cashier-header-nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.25rem;
+  padding-inline: 0.5rem;
+  gap: 0.35rem;
+  border-radius: var(--radius-mz-control);
+  color: var(--color-mz-shell-fg);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.mz-cashier-header-nav a:is(:hover, :focus-visible) {
+  background-color: var(--color-mz-shell-raised);
+}
+.mz-cashier-header-nav a:focus-visible {
+  outline: 2px solid var(--color-mz-primary);
+  outline-offset: -2px;
+}
+.mz-cashier-header-nav a[aria-current="page"] {
+  background-color: var(--color-mz-primary);
+  color: var(--color-mz-primary-fg);
+}
+.mz-cashier-payment-badge {
+  position: absolute;
+  inset-block-start: 0.2rem;
+  inset-inline-end: 0.1rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #c81e31;
+}
+
+.mz-cashier-workspaces { display: flex; }
+.mz-panel-header[data-cashier-header] .mz-cashier-workspaces ~ .mz-cashier-header-spacer { display: none; }
+
+@media (max-width: 900px) {
+  [data-cashier-workspace] { --mz-header-h: 90px; }
+  .mz-panel-header[data-cashier-header] {
+    padding-block-end: 46px;
+  }
+  .mz-panel-header[data-cashier-header] :is(.mz-cashier-workspaces, .mz-desktop-workspaces) {
+    position: absolute;
+    inset-block-start: 42px;
+    inset-inline-start: 8px;
+    inset-inline-end: calc(50% + 4px);
+  }
+  .mz-panel-header[data-cashier-header] .mz-cashier-header-spacer { display: block; }
+  .mz-cashier-header-nav {
+    position: absolute;
+    inset-block-start: 42px;
+    inset-inline-end: 8px;
+  }
+  .mz-cashier-header-nav a { min-block-size: 44px; }
+}
+@media (max-width: 540px) {
+  .mz-panel-header[data-cashier-header] :is(.mz-cashier-workspaces, .mz-desktop-workspaces) {
+    inset-inline-end: 148px;
+  }
+  .mz-cashier-header-nav a { min-inline-size: 44px; }
+  .mz-cashier-header-nav a > span:not([data-unpaid-payment-badge]) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

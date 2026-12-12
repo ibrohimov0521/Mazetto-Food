@@ -59,7 +59,7 @@ import { CatalogProductImage } from "../../../components/catalog-product-image";
 import { paymentMethodLabel } from "../../../components/payment/payment-methods";
 import { PartialCashFields } from "../../../components/payment/partial-cash-fields";
 import { PARTIAL_CASH, canSplitCashAndCard, splitCashAndCard } from "../../../lib/partial-cash-payment.mjs";
-import { CashierWorkspaceNavigation } from "../../../components/staff/staff-panel-navigation";
+import { CashierWorkspaceNavigation, notifyCashierQueueChanged } from "../../../components/staff/staff-panel-navigation";
 
 type Variant = {
   id: string;
@@ -867,6 +867,7 @@ function PosTerminal() {
           })),
         }),
       });
+      notifyCashierQueueChanged();
       setSuccess({ ...result, payLater: deferPayment, type: orderType });
       setPartialCash("");
       if (isPartialCash) setPaymentCode(cashMethodCode);
@@ -893,8 +894,7 @@ function PosTerminal() {
     <StaffShell
       title="Kassa"
       terminal
-      sidebar
-      actions={<CashierWorkspaceNavigation user={user} />}
+      headerActions={<CashierWorkspaceNavigation user={user} />}
     >
       <div className={`${styles.overview} ${styles.posOverview} ${styles.opsOverview}`}>
         <h2 className={styles.pageHeading}>Buyurtma qabul qilish</h2>

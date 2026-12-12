@@ -407,7 +407,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
         <Link className={styles.button} href="/admin/shifts">
           Smenalar ro'yxati
         </Link>
-      ) : <CashierWorkspaceNavigation user={user} />}
+      ) : undefined}
+      headerActions={administrative ? undefined : <CashierWorkspaceNavigation user={user} />}
     >
       <div className={styles.content}>
         <div className={styles.overview}>

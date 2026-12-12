@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { roleLabels } from "../../lib/auth";
@@ -70,6 +70,7 @@ export function PanelNavbar({
   hasNavigation = true,
   className = "",
   inert,
+  headerActions,
 }: {
   user: AuthUser | null;
   isCollapsed: boolean;
@@ -83,6 +84,7 @@ export function PanelNavbar({
   hasNavigation?: boolean;
   className?: string;
   inert?: boolean;
+  headerActions?: ReactNode;
 }) {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -124,6 +126,7 @@ export function PanelNavbar({
   return (
     <header
       inert={inert}
+      data-cashier-header={headerActions ? true : undefined}
       data-desktop={isDesktopShell || undefined}
       className={`mz-shell-surface mz-panel-header sticky top-0 flex shrink-0 items-center gap-2 border-b border-mz-shell-border bg-mz-shell px-2 text-mz-shell-fg sm:px-3 ${className}`}
       style={{ height: "var(--mz-header-h)", zIndex: "var(--mz-z-header)" }}
@@ -182,16 +185,17 @@ export function PanelNavbar({
       {isDesktopShell ? (
         <>
           <h1 className="sr-only">{title ?? "Boshqaruv"}</h1>
-          <PanelSwitcher desktopTabs user={user} staffMode />
+          <PanelSwitcher desktopTabs user={user} staffMode hideShiftShortcut={Boolean(headerActions)} />
           <div className="mz-desktop-header-spacer min-w-0 flex-1" />
         </>
       ) : (
         <>
-          <PanelSwitcher className="hidden min-w-0 flex-1 xl:flex" user={user} variant="dark" staffMode={Boolean(title)} />
-          <div className="min-w-0 flex-1 xl:hidden" />
+          <PanelSwitcher className={headerActions ? "mz-cashier-workspaces min-w-0 flex-1" : "hidden min-w-0 flex-1 xl:flex"} user={user} variant="dark" staffMode={Boolean(title)} hideShiftShortcut={Boolean(headerActions)} />
+          <div className={headerActions ? "mz-cashier-header-spacer min-w-0 flex-1" : "min-w-0 flex-1 xl:hidden"} />
         </>
       )}
 
+      {headerActions}
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
         <DesktopUpdateBadge />
@@ -241,7 +245,7 @@ export function PanelNavbar({
               </p>
             </div>
             {!isDesktopShell && (
-              <PanelSwitcher className="border-b border-mz-border px-3 py-2 xl:hidden" user={user} variant="light" staffMode={Boolean(title)} />
+              <PanelSwitcher className="border-b border-mz-border px-3 py-2 xl:hidden" user={user} variant="light" staffMode={Boolean(title)} hideShiftShortcut={Boolean(headerActions)} />
             )}
             <StaffAppearanceControl />
             <button
