@@ -6548,3 +6548,66 @@ test("gateway queues branch-scoped shift reports once for configured local print
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("POS validators reduce repeated catalog transfers only after upstream auth and same-scope verification", async () => {
+  const store = new DesktopStore(":memory:");
+  const first = desktopJwt("user-1", "branch-1", { tenantId: "tenant-a", permissions: ["POS_USE"] });
+  const second = desktopJwt("user-1", "branch-2", { tenantId: "tenant-a", permissions: ["POS_USE"] });
+  const otherTenant = desktopJwt("user-1", "branch-1", { tenantId: "tenant-b", permissions: ["POS_USE"] });
+  const reducedRole = desktopJwt("user-1", "branch-1", { tenantId: "tenant-a", permissions: ["SHIFT_VIEW_OWN"] });
+  let tag = 'W/"catalog-v1"';
+  let blocked = false;
+  let offline = false;
+  let payloads = 0;
+  const conditionalRequests: Array<string | null> = [];
+  const gateway = new DesktopGateway({
+    port: 0, upstreamApiUrl: "https://api.example.test/api/v1", store,
+    fetchImpl: async (input, init) => {
+      if (!String(input).endsWith("/pos/catalog")) return jsonResponse({ ok: true });
+      if (offline) throw new Error("network offline");
+      const headers = new Headers(init?.headers);
+      const auth = headers.get("authorization");
+      const validator = headers.get("if-none-match");
+      conditionalRequests.push(validator);
+      if (blocked || auth === reducedRole) return jsonResponse({ success: false }, 403);
+      if (validator === tag) return new Response(null, { status: 304 });
+      payloads += 1;
+      return new Response(JSON.stringify({ success: true, data: {
+        branchId: auth === second ? "branch-2" : "branch-1",
+        version: tag,
+      } }), { headers: { "Content-Type": "application/json", ETag: tag } });
+    },
+  });
+  try {
+    const port = await gateway.start();
+    const call = (authorization: string) => fetch(`http://127.0.0.1:${port}/api/v1/pos/catalog`, { headers: { authorization } });
+    assert.equal((await call(first)).status, 200);
+    const reused = await call(first);
+    assert.equal(reused.headers.get("x-mazetto-desktop"), "online");
+    assert.equal((await reused.json()).data.version, tag);
+    assert.equal(payloads, 1);
+    assert.deepEqual(conditionalRequests, [null, tag]);
+    tag = 'W/"catalog-v2"';
+    assert.equal((await (await call(first)).json()).data.version, tag);
+    assert.equal(payloads, 2);
+    assert.equal((await (await call(second)).json()).data.branchId, "branch-2");
+    assert.equal(conditionalRequests.at(-1), null);
+    assert.equal((await call(otherTenant)).status, 200);
+    assert.equal(conditionalRequests.at(-1), null);
+    assert.equal((await call(reducedRole)).status, 403);
+    assert.equal(conditionalRequests.at(-1), null);
+    blocked = true;
+    assert.equal((await call(first)).status, 403);
+    assert.equal(conditionalRequests.at(-1), tag);
+    blocked = false;
+    assert.equal((await call(first)).status, 200);
+    assert.equal(conditionalRequests.at(-1), null);
+    offline = true;
+    const fallback = await call(first);
+    assert.equal(fallback.headers.get("x-mazetto-desktop"), "offline-cache");
+    assert.equal((await fallback.json()).data.version, tag);
+  } finally {
+    await gateway.stop();
+    store.close();
+  }
+});

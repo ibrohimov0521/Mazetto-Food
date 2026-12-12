@@ -33,7 +33,7 @@ import {
 } from "../../../components/staff/staff-shell";
 import styles from "../../../components/staff/staff.module.css";
 import density from "./pos-catalog.module.css";
-import { ApiRequestError, apiFetch } from "../../../lib/api";
+import { ApiRequestError, apiFetch, SessionExpiredError } from "../../../lib/api";
 import {
   getApiFreshnessScope,
   isApiResponseCached,
@@ -248,13 +248,21 @@ function PosTerminal() {
         controller.signal,
         AbortSignal.timeout(12000),
       ]);
+      // Each request has its own backend permission check. Start both now,
+      // but never expose catalog data until the current shift is confirmed.
+      const catalogRequest = apiFetch<Catalog>("/pos/catalog", { signal }).then(
+        (data) => ({ ok: true as const, data }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
       const shift = await apiFetch<CurrentShift | null>(
         "/cash-register/shift",
         { signal },
       );
       if (controller.signal.aborted) return false;
       if (!shift || shift.status !== "OPEN") {
+        controller.abort();
         setCurrentShift(null);
+        setCatalog(null);
         router.replace("/shift");
         return true;
       }
@@ -263,7 +271,9 @@ function PosTerminal() {
       let catalogUpdatedAt = new Date();
       let offlineSnapshotUsed = false;
       try {
-        data = await apiFetch<Catalog>("/pos/catalog", { signal });
+        const result = await catalogRequest;
+        if (!result.ok) throw result.error;
+        data = result.data;
       } catch (catalogError) {
         const offlineStatusCodes = new Set([502, 503, 504, 521, 522, 523, 524]);
         if (
@@ -290,6 +300,11 @@ function PosTerminal() {
           throw catalogError;
         }
       }
+      const branchId = shift.branchId || user?.branchId;
+      if (branchId && data.branchId !== branchId) {
+        setCatalog(null);
+        throw new Error("Katalog boshqa filialga tegishli.");
+      }
       if (!controller.signal.aborted) {
         setCatalog(data);
         setCatalogOffline(
@@ -307,19 +322,23 @@ function PosTerminal() {
       return true;
     } catch (caught) {
       if (controller.signal.aborted) return false;
-      if (
-        caught instanceof Error &&
-        /invalid or expired access token|unauthorized|jwt/i.test(caught.message)
-      ) {
+      if (caught instanceof SessionExpiredError ||
+          (caught instanceof Error && /invalid or expired access token|unauthorized|jwt/i.test(caught.message))) {
+        setCatalog(null);
+        setCurrentShift(null);
         void logout();
         return false;
+      }
+      if (caught instanceof ApiRequestError && [401, 403].includes(caught.status)) {
+        setCatalog(null);
+        setCurrentShift(null);
       }
       setError(caught instanceof Error ? caught.message : "Katalog yuklanmadi");
       return false;
     } finally {
       if (!controller.signal.aborted) setIsCheckingShift(false);
     }
-  }, [logout, router]);
+  }, [logout, router, user]);
 
   useEffect(() => {
     void loadTerminal();
