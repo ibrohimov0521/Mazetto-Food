@@ -14,6 +14,7 @@ import styles from "./staff.module.css";
 import { paymentMethodLabel } from "../payment/payment-methods";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { formatDateTime, formatMoney } from "../../lib/order-display";
+import { printableVariantLabel } from "../../lib/receipt-variant";
 
 type Receipt = {
   id: string;
@@ -41,7 +42,7 @@ type Receipt = {
     orderType?: string;
     orderNotes?: string | null;
     total?: string;
-    items?: { name?: string; variant?: string | null; quantity?: string | number; total?: string; notes?: string | null; modifiers?: unknown }[];
+    items?: { name?: string; variant?: string | null; variantName?: string | null; quantity?: string | number; total?: string; notes?: string | null; modifiers?: unknown }[];
     payments?: { method?: string; amount?: string }[];
   };
   branch: { name: string; address?: string | null; phone?: string | null };
@@ -211,7 +212,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       ? receipt.content.items.map((item, index) => ({
           id: "snapshot-" + index,
           name: item.name ?? "Mahsulot",
-          variant: item.variant,
+          variant: printableVariantLabel(item.variant ?? item.variantName),
           quantity: String(item.quantity ?? 1),
           total: item.total ?? "",
           notes: item.notes,
@@ -220,7 +221,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       : receipt.order.items.map((item) => ({
           id: item.id,
           name: item.productName,
-          variant: item.variantName,
+          variant: printableVariantLabel(item.variantName),
           quantity: item.quantity,
           total: item.totalPrice,
           notes: item.notes,

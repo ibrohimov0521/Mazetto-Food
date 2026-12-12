@@ -58,7 +58,11 @@ try {
               content: {
                 orderType: sample[1],
                 orderNumber,
-                items: [],
+                items: [
+                  { name: "Flash", variant: "Standart", quantity: "1", total: "1000" },
+                  { name: "Chili", variantName: "Asosiy", quantity: "1", total: "1000" },
+                  { name: "Lavash", variant: "Katta", quantity: "1", total: "8000" },
+                ],
                 payments: [],
                 total: "10000",
               },
@@ -74,6 +78,10 @@ try {
     await orderType.waitFor();
     for (const media of ["screen", "print"]) {
       await page.emulateMedia({ media });
+      assert.equal(await page.getByText(/--- Flash$/).count(), 1);
+      assert.equal(await page.getByText(/--- Chili$/).count(), 1);
+      assert.equal(await page.getByText(/--- Lavash \(Katta\)$/).count(), 1);
+      assert.equal(await page.getByText(/\((Standart|Asosiy)\)/).count(), 0);
       const styles = await orderType.evaluate((element) => ({
         size: parseFloat(getComputedStyle(element).fontSize),
         base: parseFloat(getComputedStyle(element.parentElement).fontSize),

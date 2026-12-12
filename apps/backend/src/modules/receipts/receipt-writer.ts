@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from "@nestjs/common";
 import { OrderType, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { kitchenRoutedItems } from "../menu/product-printer-routing";
+import { printableVariantLabel, receiptPrintContent } from "./receipt-variant";
 
 type TransactionClient = Prisma.TransactionClient;
 
@@ -117,9 +118,10 @@ export async function queuePrintJobsForReceipt(
   if (!durablePrintJobsEnabled()) return;
   await lockReceiptPrintQueue(tx, receipt.id);
   const route = receiptPrintRoute(receipt.content);
+  const content = receiptPrintContent(receipt.content);
   const payload = options.allowLocalReprint
-    ? { ...jsonObject(receipt.content), __bestteamAllowLocalReprint: true } as Prisma.InputJsonObject
-    : (receipt.content ?? {});
+    ? { ...jsonObject(content), __bestteamAllowLocalReprint: true } as Prisma.InputJsonObject
+    : (content ?? {});
   const printers = await tx.printer.findMany({
     where: { branchId: receipt.branchId, isActive: true },
     select: { id: true, type: true, metadata: true },
@@ -198,7 +200,7 @@ export async function queueTargetedReprint(
       receiptId: receipt.id,
       printerId: printer.id,
       payload: {
-        ...jsonObject(receipt.content),
+        ...jsonObject(receiptPrintContent(receipt.content)),
         __bestteamAllowLocalReprint: true,
         [REPRINT_TARGET_KEY]: target,
       } as Prisma.InputJsonObject,
@@ -248,7 +250,7 @@ export async function writeReceiptRow(
           typeof order.notes === "string" ? order.notes.trim() || null : null,
         items: items.map((item) => ({
           name: item.productName,
-          variant: item.variantName,
+          variant: printableVariantLabel(item.variantName),
           quantity: formatQuantity(item.quantity),
           total: item.totalPrice.toFixed(2),
           notes: item.notes,
