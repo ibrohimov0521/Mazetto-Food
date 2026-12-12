@@ -10,6 +10,7 @@ export const publicProductMediaOrigin = "https://media.mazettofood.uz";
 
 const uploadPath = /^\/tenants\/[A-Za-z0-9_-]{1,80}\/products\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:avif|gif|jpe?g|png|webp)$/i;
 const widths = new Set(["96", "192", "256", "320", "384", "480", "512", "640", "768", "1024", "1280", "1600"]);
+const cashierWidths = new Set(["192", "384"]);
 const safeMime = /^image\/(?:avif|gif|jpeg|png|webp)(?:\s*;|$)/i;
 export const productImageCacheScheme = "mazetto-catalog-image";
 
@@ -36,8 +37,10 @@ export function optimizableImmutableProduct(
   try {
     const url = new URL(requestUrl);
     if (url.origin !== optimizerOrigin || url.username || url.password || url.hash ||
-        url.pathname !== "/_next/image" || url.searchParams.size !== 3 ||
-        !widths.has(url.searchParams.get("w") ?? "") || url.searchParams.get("q") !== "75") return false;
+        url.pathname !== "/_next/image" || url.searchParams.size !== 3) return false;
+    const width = url.searchParams.get("w") ?? "";
+    const quality = url.searchParams.get("q");
+    if (!(quality === "75" ? widths.has(width) : quality === "52" && cashierWidths.has(width))) return false;
     const source = new URL(url.searchParams.get("url") ?? "");
     return source.origin === mediaOrigin && !source.username && !source.password && !source.search &&
       !source.hash && uploadPath.test(source.pathname);

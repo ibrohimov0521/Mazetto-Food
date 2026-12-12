@@ -35,7 +35,7 @@ const modified = { ...baseProduct, id: "qa-modifier", name: "Burger", modifiers:
 ]};
 
 try {
-  for (const [width, height, touch] of [[320, 720, true], [390, 844, true], [800, 560, false], [1024, 640, false], [1440, 900, false]]) {
+  for (const [width, height, touch] of [[320, 720, true], [390, 844, true], [800, 560, false], [1024, 640, false], [1200, 750, false], [1440, 900, false]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
     try {
       await context.addInitScript((sessionUser) => {
@@ -91,7 +91,7 @@ try {
       assert.equal(left.y, right.y);
       assert.ok(left.height >= 44 && left.width >= 44 && right.height >= 44 && right.width >= 44);
       assert.ok(left.x >= 0 && right.x + right.width <= width);
-      assert.equal(count.height, touch ? 30 : 40);
+      assert.equal(count.height, 36, "counter face is uniform inside the 44px controls");
       await tap(lavash.getByRole("heading", { name: "Lavash" }));
       await waitForQuantity("Lavash", 2);
       await tap(plus);
@@ -133,8 +133,8 @@ try {
       assert.equal(await dialog.count(), 0);
 
       await tap(product("Burger"));
-      await dialog.getByText("Pishloq (majburiy)", { exact: true }).waitFor();
       const required = dialog.getByRole("checkbox", { name: /Pishloq/ });
+      await required.waitFor();
       assert.equal(await required.isChecked(), true);
       assert.equal(await required.isEnabled(), false);
       const withoutCucumber = dialog.getByRole("checkbox", { name: /Bodiringsiz/ });

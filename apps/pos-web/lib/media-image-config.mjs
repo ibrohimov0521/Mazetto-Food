@@ -1,5 +1,10 @@
 const DEFAULT_MEDIA_URL = "https://media.mazettofood.uz";
 
+// Cashier cards are small even on the staff desktop. A fixed logical width
+// gives Next only 1x and 2x candidates instead of full viewport srcsets.
+export const CASHIER_IMAGE_WIDTH = 192;
+export const CASHIER_IMAGE_QUALITY = 52;
+
 /** @param {string | undefined} value @param {string} label */
 function httpBaseUrl(value, label) {
   let url;
@@ -62,7 +67,7 @@ export function createPosImageConfig(mediaUrl, optimizerOrigin) {
     ],
     deviceSizes: [320, 480, 640, 768, 1024, 1280, 1600],
     imageSizes: [96, 192, 256, 384, 512],
-    qualities: [75],
+    qualities: [CASHIER_IMAGE_QUALITY, 75],
     ...(imagePath ? { path: imagePath } : {}),
   };
 }

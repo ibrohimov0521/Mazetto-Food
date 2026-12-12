@@ -1087,7 +1087,7 @@ function PosTerminal() {
                               type="button"
                             >
                               <div className={`${styles.productImage} ${density.image}`}>
-                                <CatalogProductImage src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
+                                <CatalogProductImage variant="cashier" src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
                               </div>
                               <div className={`${styles.productInfo} ${density.info}`}>
                                 <h3 title={product.name}><span className={density.titleText}>{product.name}</span></h3>

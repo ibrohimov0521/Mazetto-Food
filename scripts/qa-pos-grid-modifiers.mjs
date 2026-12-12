@@ -111,7 +111,8 @@ try {
         assert.equal(entry.titleBackground, "rgba(255, 255, 255, 0.92)");
         assert.ok(["none", "blur(2px)"].includes(entry.blur));
       }
-      if (width === 1200) assert.equal(shortMetrics.cardHeight, 138, "compact desktop baseline height retained");
+      assert.equal(shortMetrics.cardHeight, width >= 1300 && height >= 800 ? 124 : 108,
+        "product photos use the compact card height without reducing type or touch targets");
       assert.ok(modalWidth >= (width < 700 ? width - 40 : 750));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 
