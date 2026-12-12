@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import {
   buildCourierRoute,
+  customerRoadEstimate,
+  discardCustomerRoadEstimate,
   parseOsrmRoute,
   readRoutePoint,
 } from "../src/modules/customers/courier-navigation";
@@ -126,3 +128,91 @@ test("uses only configured private router, no redirects, and asks for real steps
     },
   );
 });
+
+test("customer route stays visible over multiple healthy eight-second polls", async (t) => {
+  const state = mockCustomerRouter(t);
+  const id = "healthy";
+  assert.equal(customerRoadEstimate(id, "courier", "session", start, destination), undefined);
+  await state.flush();
+  for (let second = 8; second <= 64; second += 8) {
+    state.setTime(second);
+    const route = customerRoadEstimate(id, "courier", "session", start, destination);
+    assert.equal(route?.durationSeconds, 390, `route should remain visible at ${second}s`);
+    await state.flush();
+  }
+  assert.equal(state.calls(), 5);
+});
+
+test("no route clears the estimate; transient failures expire without a fake ETA and recover", async (t) => {
+  const state = mockCustomerRouter(t);
+  const read = () => customerRoadEstimate("failure", "courier", "session", start, destination);
+  read();
+  await state.flush();
+  assert.equal(read()?.durationSeconds, 390);
+  state.setMode("offline");
+  state.setTime(16);
+  assert.equal(read()?.durationSeconds, 390);
+  await state.flush();
+  state.setTime(24);
+  assert.equal(read()?.durationSeconds, 390);
+  state.setTime(28);
+  assert.equal(read(), undefined);
+  await state.flush();
+  state.setMode("ok");
+  state.setTime(40);
+  assert.equal(read(), undefined);
+  await state.flush();
+  assert.equal(read()?.durationSeconds, 390);
+  state.setMode("no-route");
+  state.setTime(56);
+  assert.equal(read()?.durationSeconds, 390);
+  await state.flush();
+  assert.equal(read(), undefined);
+});
+
+test("routes cannot carry over across destinations, couriers, sessions, or invalidation", async (t) => {
+  const state = mockCustomerRouter(t);
+  const read = (courier: string, session: string, end = destination) =>
+    customerRoadEstimate("switch", courier, session, start, end);
+  read("a", "1");
+  await state.flush();
+  assert.equal(read("a", "1")?.durationSeconds, 390);
+  assert.equal(read("a", "2"), undefined);
+  await state.flush();
+  assert.equal(read("b", "2"), undefined);
+  await state.flush();
+  const newEnd = { ...destination, latitude: 41.35 };
+  assert.equal(read("b", "2", newEnd), undefined);
+  discardCustomerRoadEstimate("switch");
+  await state.flush();
+  assert.equal(read("b", "2", newEnd), undefined);
+  await state.flush();
+  assert.equal(read("b", "2", newEnd)?.durationSeconds, 390);
+});
+
+function mockCustomerRouter(t: TestContext) {
+  const original = process.env.MAZETTO_PRIVATE_OSRM_URL;
+  process.env.MAZETTO_PRIVATE_OSRM_URL = "http://private-routing";
+  t.after(() => {
+    if (original === undefined) delete process.env.MAZETTO_PRIVATE_OSRM_URL;
+    else process.env.MAZETTO_PRIVATE_OSRM_URL = original;
+    for (const id of ["healthy", "failure", "switch"]) discardCustomerRoadEstimate(id);
+  });
+  let now = 100_000;
+  let calls = 0;
+  let mode: "ok" | "offline" | "no-route" = "ok";
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (mode === "offline") throw new Error("synthetic router timeout");
+    return mode === "no-route"
+      ? Response.json({ code: "NoRoute" }, { status: 400 })
+      : Response.json(fixture);
+  });
+  return {
+    calls: () => calls,
+    setMode: (next: typeof mode) => { mode = next; },
+    setTime: (seconds: number) => { now = 100_000 + seconds * 1000; },
+    flush: () => new Promise<void>((resolve) => setImmediate(resolve)),
+  };
+}
