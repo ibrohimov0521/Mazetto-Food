@@ -247,7 +247,7 @@ export function TelegramMenu() {
           priority
         />
         {menu && (
-          <nav className={styles.tabs} aria-label="Menyu va savat">
+          <nav className={styles.tabs} aria-label="Menyu, savat va buyurtmalar">
             <button
               type="button"
               disabled={cartBusy}
@@ -425,7 +425,11 @@ export function TelegramMenu() {
             />
           ) : (
             <>
-              <h1 className={styles.pageTitle}>Menyu</h1>
+              <div className={styles.menuIntro}>
+                <p>MAZETTO FOOD</p>
+                <h1 className={styles.pageTitle}>Menyu</h1>
+                <span>Taomni tanlang va savatga qo‘shing</span>
+              </div>
               <nav
                 className={styles.categories}
                 aria-label="Taom kategoriyalari"

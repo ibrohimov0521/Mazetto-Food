@@ -401,7 +401,7 @@ export function TelegramOrders({
   newest: TrackedOrder | null;
 }) {
   const [orders, setOrders] = useState<TrackedOrder[] | null>(null);
-  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");
   const inFlight = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
@@ -430,12 +430,14 @@ export function TelegramOrders({
     };
   }, [load]);
   const visible = orders ?? (newest ? [newest] : []);
-  const canTrack = (order: TrackedOrder) => order.type === "DELIVERY" &&
-    (order.statusCode ? trackingStatus({ status: order.statusCode, type: order.type }) === "SERVED" : true);
-  const current = visible.find((order) => order.id && order.id === trackingOrderId && canTrack(order));
+  const trackable = visible.filter((order) => order.id && order.type === "DELIVERY" &&
+    order.statusCode && trackingStatus({ status: order.statusCode, type: order.type }) === "SERVED");
+  const current = trackingOrderId === null ? undefined
+    : trackable.find((order) => order.id === trackingOrderId) ?? trackable[0];
+  const currentOrderId = current?.id;
   const loadCourierTracking = useCallback(
-    (signal: AbortSignal) => request("tracking", { orderId: trackingOrderId }, signal),
-    [request, trackingOrderId],
+    (signal: AbortSignal) => request("tracking", { orderId: currentOrderId }, signal),
+    [request, currentOrderId],
   );
   return (
     <section className={styles.panel}>
@@ -444,7 +446,13 @@ export function TelegramOrders({
       {error && <p role="alert">{error}</p>}
       {!orders && !error && <p>Buyurtmalar yuklanmoqda…</p>}
       {orders?.length === 0 && <p>Hali buyurtma yo‘q.</p>}
-      <ul className={styles.cartList}>
+      {currentOrderId ? (
+        <div className={styles.deliveryTracking}>
+          <p className={styles.trackingOrderNumber}>Yetkazilayotgan buyurtma: <strong>{current?.number}</strong></p>
+          <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale="uz" load={loadCourierTracking} />
+        </div>
+      ) : null}
+      <ul className={styles.orderList}>
         {visible.map((order) => {
           const type = order.type ?? "PICKUP";
           const Icon = order.statusCode ? orderStatusIcon(order.statusCode, type) : null;
@@ -455,17 +463,16 @@ export function TelegramOrders({
               {Icon && <Icon size={16} aria-hidden="true" />}
               {order.statusCode ? trackingLabel(order.statusCode, type) : order.status}
             </span>
-            {canTrack(order) && order.id ? (
+            {trackable.includes(order) && order.id ? (
               <button className={styles.secondary} type="button"
-                aria-expanded={trackingOrderId === order.id}
-                onClick={() => setTrackingOrderId(trackingOrderId === order.id ? null : order.id ?? null)}>
-                {trackingOrderId === order.id ? "Xaritani yopish" : "Kuryerni kuzatish"}
+                aria-expanded={currentOrderId === order.id}
+                onClick={() => setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null)}>
+                {currentOrderId === order.id ? "Xaritani yopish" : "Kuryerni kuzatish"}
               </button>
             ) : null}
           </li>
         ); })}
       </ul>
-      {current?.id ? <LiveCourierTracking key={current.id} scope={current.id} locale="uz" load={loadCourierTracking} /> : null}
       <button className={styles.secondary} type="button" onClick={load}>
         Holatini yangilash
       </button>

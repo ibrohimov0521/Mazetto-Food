@@ -276,3 +276,118 @@
 }
 
 .trackedStatus { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+/* Telegram browsing keeps a bright Mazetto palette even when the host chrome is dark. */
+.body {
+  color-scheme: light;
+  background: #f1f9f5;
+}
+.app {
+  --surface: #f1f9f5;
+  --panel: #fff;
+  --ink: #113e36;
+  --brand: #ffda3b;
+  --danger: #aa241b;
+  --line: #cfdfd8;
+  --mf-text: var(--ink);
+  --mf-muted: #47655e;
+}
+.header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  gap: 6px;
+  margin: -12px -14px 10px;
+  padding: max(6px, env(safe-area-inset-top)) 14px 8px;
+  background: #fff;
+  border-bottom-color: #d9e8df;
+}
+.header img {
+  width: 105px;
+  height: 38px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 14px;
+  background: #eaf4ef;
+}
+.tabs button {
+  min-width: 0;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: .875rem;
+  font-weight: 700;
+}
+.menuIntro {
+  padding: 14px 16px 15px;
+  background: #fff2aa;
+  border: 1px solid #efd66b;
+  border-radius: 16px;
+}
+.menuIntro p {
+  margin: 0;
+  color: #5b4b0b;
+  font-weight: 800;
+  font-size: .72rem;
+  letter-spacing: .08em;
+}
+.menuIntro .pageTitle { margin: 3px 0 4px; }
+.menuIntro span { font-size: .87rem; }
+.card {
+  grid-template-rows: auto 1fr auto;
+  border-color: #d6e5dd;
+  box-shadow: 0 2px 4px #1748300a;
+}
+.card strong { color: #006753; font-weight: 800; }
+.card span { font-weight: 700; }
+.card:not(:has(img))::before {
+  content: "";
+  aspect-ratio: 4 / 3;
+  background: #e5f1ea;
+}
+.app button:focus-visible,
+.app a:focus-visible {
+  outline: 2px solid #026458;
+  outline-offset: 2px;
+}
+.deliveryTracking { margin: 10px 0 14px; }
+.trackingOrderNumber {
+  margin: 0 0 6px;
+  color: #146150;
+  font-size: .81rem;
+}
+.orderList {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.orderList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 10px;
+  border: 1px solid #d6e5dd;
+  border-radius: 12px;
+}
+.orderList strong { overflow-wrap: anywhere; }
+.trackedStatus {
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #13604f;
+  background: #e8f6ed;
+  font-size: .82rem;
+  font-weight: 700;
+}
+@media (max-width: 460px) {
+  .header nav { width: 100%; }
+  .header nav button { padding-inline: 4px; }
+}
