@@ -35,7 +35,6 @@ import { Card, CardBody, CardHeader } from "../admin-ui/card";
 import { DataTable, type DataTableColumn } from "../admin-ui/data-table";
 import { ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import {
-  Checkbox,
   FormField,
   Select,
   Textarea,
@@ -659,17 +658,6 @@ export function AdminOrdersPage() {
   };
   const columns: DataTableColumn<AdminOrder>[] = [
     {
-      key: "select",
-      header: "Tanlash",
-      render: (order) => (
-        <SelectRowCheckbox
-          checked={selectedOrderIds.has(order.id)}
-          label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
-          onChange={(checked) => toggleSelected(order.id, checked)}
-        />
-      ),
-    },
-    {
       key: "order",
       header: "Buyurtma",
       primary: true,
@@ -956,14 +944,8 @@ export function AdminOrdersPage() {
               {archivedView ? "Asosiy ro‘yxat" : "Arxiv"}
             </Button>
           ) : null}
-          <Checkbox
-            checked={allSelectableChecked}
-            disabled={!selectableOrders.length || isLoading}
-            label="Sahifadagilarni tanlash"
-            onChange={(checked) => toggleCurrentPage(checked)}
-          />
           {bulkResult ? (
-            <span className="text-[13px] font-semibold text-mz-text-muted">
+            <span className="ms-auto text-[13px] font-semibold text-mz-text-muted">
               {bulkResult.updatedCount} ta bajarildi
               {bulkResult.failedCount
                 ? `, ${bulkResult.failedCount} ta o'tmadi`
@@ -1107,6 +1089,10 @@ export function AdminOrdersPage() {
             getRowKey={(order) => order.id}
             isLoading={isLoading}
             rows={orders}
+            selectable
+            selectedKeys={[...selectedOrderIds]}
+            selectionLabel="Bu sahifadagi buyurtmalarni belgilash"
+            onSelectionChange={(keys) => setSelectedOrderIds(new Set(keys))}
           />
         </div>
 
