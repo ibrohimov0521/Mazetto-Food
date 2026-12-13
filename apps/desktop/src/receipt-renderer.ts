@@ -21,6 +21,7 @@ const paymentMethodLabels: Record<string, string> = {
   HUMO: "Humo",
   CLICK: "Click",
   PAYME: "Payme",
+  FAMILIAR: "Tanishlarga",
   ONLINE: "Onlayn to'lov",
 };
 
@@ -422,9 +423,13 @@ function printableShiftReportHtml(
     ["Kutilgan naqd", money(shift.expectedCash)],
     ["Haqiqiy naqd", money(shift.closingBalance)],
     ["Farq", money(shift.cashDifference)],
-    ["Smena savdo tushumi", money(shift.salesTotal)],
-    ...(shift.cashTotal == null ? [] : [["Naqd tushum", money(shift.cashTotal)]]),
-    ...(shift.terminalTotal == null ? [] : [["Karta tushumi", money(shift.terminalTotal)]]),
+    ["Naqd tushum", money(shift.cashTotal)],
+    ["Karta tushumi", money(shift.terminalTotal)],
+    ["Click tushumi", money(shift.clickTotal)],
+    ["Paymi tushumi", money(shift.paymeTotal)],
+    ["Tanishlarga tushumi", money(shift.familiarTotal)],
+    ["Boshqa to'lovlar", money(shift.otherPaymentTotal)],
+    ["Jami savdo tushumi", money(shift.salesTotal)],
   ];
   const pageStyle =
     paper.paperFormat === "LABEL"
@@ -471,7 +476,7 @@ function printableShiftReportHtml(
     orders.length +
     "</b><br>Buyurtmalar summasi (bekor qilinganlar bilan): <b>" +
     text(total(orders)) +
-    "</b></footer></body></html>"
+    "</b><p>Savdo summalari qaytarimlardan oldin hisoblanadi.</p></footer></body></html>"
   );
 }
 

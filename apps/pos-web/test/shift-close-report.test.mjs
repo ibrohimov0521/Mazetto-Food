@@ -48,7 +48,7 @@ test("report escapes user text, includes cancelled items and separates orders fr
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /Tea &amp; cake \(bekor qilingan\)/);
   assert.match(html, /data-order-id="&quot;unsafe"/);
-  assert.match(html, /Smena savdo tushumi/);
+  assert.match(html, /Jami savdo tushumi/);
   assert.match(html, /Buyurtmalar soni: 2/);
   assert.doesNotMatch(html, /Yakunlangan savdo:/);
 });
@@ -117,7 +117,8 @@ test("report does not turn missing or blank shift amounts into zero", () => {
   assert.match(html, /Kutilgan naqd<\/dt><dd>Ma&#39;lumot yo&#39;q/);
   assert.match(html, /Haqiqiy naqd<\/dt><dd>Ma&#39;lumot yo&#39;q/);
   assert.match(html, /Farq<\/dt><dd>Ma&#39;lumot yo&#39;q/);
-  assert.match(html, /Smena savdo tushumi<\/dt><dd>0 so&#39;m/);
+  assert.match(html, /Jami savdo tushumi<\/dt><dd>0 so&#39;m/);
+  assert.match(html, /Tanishlarga tushumi<\/dt><dd>Ma&#39;lumot yo&#39;q/);
 });
 test("compact report shows only selected-shift order rows and nonempty groups", () => {
   const shift = { id: "selected", shiftNumber: 23, branch: { id: "branch", name: "Sergeli" } };
@@ -138,12 +139,25 @@ test("compact report shows only selected-shift order rows and nonempty groups", 
   assert.deepEqual(payload.orders.map(({ id, items }) => [id, items]), [["picked", []], ["cancelled", []]]);
 });
 
-test("printed shift and Desktop payload separate cash and card collections", () => {
-  const shift = { id: "shift", shiftNumber: 1, branch: { id: "branch" }, cashTotal: "1000", terminalTotal: "2000" };
+test("printed shift and Desktop payload include every method and collected total", () => {
+  const shift = { id: "shift", shiftNumber: 1, branch: { id: "branch" },
+    cashTotal: "1000", terminalTotal: "2000", clickTotal: "3000", paymeTotal: "4000",
+    familiarTotal: "6000", otherPaymentTotal: "5000", salesTotal: "21000",
+  };
   const html = shiftReportHtml(shift, []);
   assert.match(html, /Naqd tushum<\/dt><dd>1.000/);
   assert.match(html, /Karta tushumi<\/dt><dd>2.000/);
   const payload = createShiftReportPrintPayload(shift, [], "qa-cash-card");
   assert.equal(payload.shift.cashTotal, "1000");
   assert.equal(payload.shift.terminalTotal, "2000");
+  assert.equal(payload.shift.clickTotal, "3000");
+  assert.equal(payload.shift.paymeTotal, "4000");
+  assert.equal(payload.shift.otherPaymentTotal, "5000");
+  assert.equal(payload.shift.familiarTotal, "6000");
+  assert.equal(payload.shift.salesTotal, "21000");
+  assert.match(html, /Click tushumi<\/dt><dd>3.000/);
+  assert.match(html, /Paymi tushumi<\/dt><dd>4.000/);
+  assert.match(html, /Boshqa to&#39;lovlar<\/dt><dd>5.000/);
+  assert.match(html, /Tanishlarga tushumi<\/dt><dd>6.000/);
+  assert.match(html, /Jami savdo tushumi<\/dt><dd>21.000/);
 });

@@ -62,7 +62,15 @@ async function getCurrentCash(
         };
       },
     },
+    payment: {
+      findMany: async () => revenueRecords
+        .filter((record) => record.orderId && record.methodCode)
+        .map((record, index) => ({ id: "p" + index, amount: new Prisma.Decimal(record.amount), method: { code: record.methodCode } })),
+    },
     cashTransaction: {
+      findMany: async () => cashTransactions
+        .filter((transaction) => transaction.type === CashTransactionType.SALE)
+        .map((transaction) => ({ ...transaction, amount: new Prisma.Decimal(transaction.amount) })),
       groupBy: async (query: Record<string, unknown>) => {
         if (captured) captured.cashTransactionQuery = query;
         return [...totals].map(([type, total]) => ({
@@ -175,6 +183,9 @@ test("current shift summary counts direct and revenue-linked orders without load
 
   assert.equal(shift?.currentBalance.toFixed(0), "65000");
   assert.equal(shift?.cashSales.toFixed(0), "40000");
+  assert.equal(shift?.cashTotal.toFixed(0), "60000"); // Includes the distinct legacy SALE row.
+  assert.equal(shift?.terminalTotal.toFixed(0), "25000");
+  assert.equal(shift?.salesTotal.toFixed(0), "85000");
   assert.equal(shift?.orderCount, 3);
   assert.deepEqual(shift?.revenueRecords, [
     { orderId: "order-a" },
@@ -246,7 +257,9 @@ test("current shift summaries ignore ledger rows assigned across branches", asyn
         ],
       }),
     },
+    payment: { findMany: async () => [] },
     cashTransaction: {
+      findMany: async () => [],
       groupBy: async (query: Record<string, unknown>) => {
         captured.cashTransactions = query;
         return [];

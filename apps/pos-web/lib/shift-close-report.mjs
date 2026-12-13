@@ -59,9 +59,13 @@ export function shiftReportHtml(shift, orders, compact = false) {
     ["Kutilgan naqd", money(shift.expectedCash)],
     ["Haqiqiy naqd", money(shift.closingBalance)],
     ["Farq", money(shift.cashDifference)],
-    ["Smena savdo tushumi", money(shift.salesTotal)],
-    ...(shift.cashTotal == null ? [] : [["Naqd tushum", money(shift.cashTotal)]]),
-    ...(shift.terminalTotal == null ? [] : [["Karta tushumi", money(shift.terminalTotal)]]),
+    ["Naqd tushum", money(shift.cashTotal)],
+    ["Karta tushumi", money(shift.terminalTotal)],
+    ["Click tushumi", money(shift.clickTotal)],
+    ["Paymi tushumi", money(shift.paymeTotal)],
+    ["Tanishlarga tushumi", money(shift.familiarTotal)],
+    ["Boshqa to'lovlar", money(shift.otherPaymentTotal)],
+    ["Jami savdo tushumi", money(shift.salesTotal)],
   ];
   const sections = groups.filter((group) => !compact || group.orders.length).map((group) => `
     <section><h2>${escape(group.label)}: ${group.orders.length}</h2>
@@ -91,7 +95,7 @@ export function shiftReportHtml(shift, orders, compact = false) {
   <dl>${meta.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>
   ${compact && !orders.length ? "<p>Bu smenada buyurtma yo'q.</p>" : sections}<footer><b>Buyurtmalar soni: ${orders.length}</b><br>
   Buyurtmalar summasi (bekor qilinganlar bilan): <b>${escape(money(sumAmounts(orders.map((order) => order.total))))}</b>
-  <p>Buyurtma summasi va smena tushumi alohida hisoblanadi.</p></footer></body></html>`;
+  <p>Buyurtma summasi va smena tushumi alohida hisoblanadi. Savdo summalari qaytarimlardan oldin hisoblanadi.</p></footer></body></html>`;
 }
 
 export function createShiftReportPrintPayload(shift, orders, requestId, compact = false) {
@@ -124,6 +128,10 @@ export function createShiftReportPrintPayload(shift, orders, requestId, compact 
       salesTotal: shift.salesTotal ?? null,
       cashTotal: shift.cashTotal ?? null,
       terminalTotal: shift.terminalTotal ?? null,
+      clickTotal: shift.clickTotal ?? null,
+      paymeTotal: shift.paymeTotal ?? null,
+      familiarTotal: shift.familiarTotal ?? null,
+      otherPaymentTotal: shift.otherPaymentTotal ?? null,
       branch: { id: branchId, name: shift.branch.name ?? "" },
       employee: {
         firstName: shift.employee?.firstName ?? "",

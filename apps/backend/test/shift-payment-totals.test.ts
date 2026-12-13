@@ -36,16 +36,19 @@ test("smena hisobotida Uzcard va Humo terminalga, naqd esa kassaga yoziladi", ()
       { amount: new Prisma.Decimal(40000), method: { code: "HUMO" } },
       { amount: new Prisma.Decimal(5000), method: { code: "CLICK" } },
       { amount: new Prisma.Decimal(7000), method: { code: "ONLINE" } },
+      { amount: new Prisma.Decimal(911), method: { code: "FAMILIAR" } },
     ],
     [],
-    6,
+    7,
   );
 
   assert.equal((totals.cashTotal as Prisma.Decimal).toFixed(0), "10000");
   assert.equal((totals.terminalTotal as Prisma.Decimal).toFixed(0), "90000");
   assert.equal((totals.clickTotal as Prisma.Decimal).toFixed(0), "5000");
   assert.equal((totals.otherPaymentTotal as Prisma.Decimal).toFixed(0), "7000");
-  assert.equal(totals.orderCount, 6);
+  assert.equal((totals.familiarTotal as Prisma.Decimal).toFixed(0), "911");
+  assert.equal((totals.salesTotal as Prisma.Decimal).toFixed(0), "112911");
+  assert.equal(totals.orderCount, 7);
 });
 
 test("smena jami eski SALE va yangi to'lovlarni aynan bir marta sanaydi", () => {

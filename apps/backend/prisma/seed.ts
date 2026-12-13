@@ -292,6 +292,7 @@ const paymentMethodDefinitions = [
   { code: "CLICK", name: "Click", sortOrder: 50 },
   { code: "PAYME", name: "Payme", sortOrder: 60 },
   { code: "ONLINE", name: "Online", sortOrder: 70 },
+  { code: "FAMILIAR", name: "Tanishlarga", sortOrder: 80 },
 ] as const;
 
 async function main(): Promise<void> {

@@ -31,7 +31,7 @@ type SettingRule =
   | { kind: "csv-enum"; values: readonly string[]; fallback: string }
   | { kind: "string"; fallback: string };
 
-const CASHIER_PAYMENT_METHOD_CODES = ["CASH", "CARD"] as const;
+const CASHIER_PAYMENT_METHOD_CODES = ["CASH", "CARD", "CLICK", "PAYME", "FAMILIAR"] as const;
 
 export type CashierPaymentMethodCode =
   (typeof CASHIER_PAYMENT_METHOD_CODES)[number];
@@ -88,7 +88,8 @@ const SETTING_RULES = {
     values: ["CASH"],
     fallback: "CASH",
   },
-  // Karta kassada tashqi terminal tasdiqlagan to'lovni qayd etadi.
+  // Noncash tender codes are manual confirmed collections, not payment initiators.
+  // Newly added types are enabled only if the tenant explicitly selects them.
   cashier_payment_methods: {
     kind: "csv-enum",
     values: CASHIER_PAYMENT_METHOD_CODES,

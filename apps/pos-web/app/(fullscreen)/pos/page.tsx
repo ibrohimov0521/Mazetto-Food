@@ -57,7 +57,8 @@ import {
 import { useStaffRealtime } from "../../../lib/use-staff-realtime";
 import { AddonIcon } from "../../../components/addon-icon";
 import { CatalogProductImage } from "../../../components/catalog-product-image";
-import { paymentMethodLabel } from "../../../components/payment/payment-methods";
+import { CashierPaymentPicker } from "../../../components/payment/cashier-payment-picker";
+import { isCashierOtherPayment, paymentMethodLabel } from "../../../components/payment/payment-methods";
 import { PartialCashFields } from "../../../components/payment/partial-cash-fields";
 import { PARTIAL_CASH, canSplitCashAndCard, splitCashAndCard } from "../../../lib/partial-cash-payment.mjs";
 import { CashierWorkspaceNavigation, notifyCashierQueueChanged } from "../../../components/staff/staff-panel-navigation";
@@ -445,6 +446,7 @@ function PosTerminal() {
     name: paymentMethodLabel(method.code),
   }));
   const isCashPayment = paymentCode === cashMethodCode;
+  const methodAvailable = paymentMethods.some((method) => method.code === paymentCode);
   const isPartialCash = paymentCode === PARTIAL_CASH;
   const partialAllowed = canSplitCashAndCard(paymentMethods.map(({ code }) => code));
   const split = isPartialCash && partialAllowed ? splitCashAndCard(total, partialCash) : null;
@@ -468,7 +470,7 @@ function PosTerminal() {
     paymentMethodCount: paymentMethods.length,
     isCashPayment,
     validCash,
-  }) && (deferPayment || !isPartialCash || split !== null);
+  }) && (deferPayment || (isPartialCash ? split !== null : methodAvailable));
 
   /*
    * Server tanlagan usulni bilmasa (masalan sozlamadan o'chirilgan),
@@ -476,9 +478,11 @@ function PosTerminal() {
    * yuborib, faqat serverdan xato olardi.
    */
   useEffect(() => {
-    if (paymentCode === PARTIAL_CASH || paymentMethods.some((method) => method.code === paymentCode)) return;
+    // Never convert a selected manual electronic payment into a cash sale
+    // while its method is temporarily unavailable or has been disabled.
+    if (paymentCode === PARTIAL_CASH || isCashierOtherPayment(paymentCode) || methodAvailable) return;
     setPaymentCode(paymentMethods[0]?.code ?? "");
-  }, [paymentMethods, paymentCode]);
+  }, [methodAvailable, paymentMethods, paymentCode]);
 
   /*
    * Zaldan olib ketishga o'tilsa tanlangan stol tozalanadi: server
@@ -804,6 +808,14 @@ function PosTerminal() {
     }
     if (!deferPayment && isCashPayment && !validCash) {
       setError("Qabul qilingan naqd summani tekshiring");
+      return;
+    }
+    if (!deferPayment && !isPartialCash && !methodAvailable) {
+      setError("Tanlangan to‘lov usuli faol emas. Boshqa usulni tanlang.");
+      return;
+    }
+    if (!deferPayment && !isCashPayment && !isPartialCash && navigator.onLine === false) {
+      setError("Naqd bo‘lmagan to‘lovni qayd etish uchun internetga ulaning.");
       return;
     }
     if (!deferPayment && isPartialCash && (!split || navigator.onLine === false)) {
@@ -1411,26 +1423,14 @@ function PosTerminal() {
             {!deferPayment && paymentMethods.length > 0 ? (
               <div className={styles.checkoutSheetSection}>
                 <span className={styles.checkoutLabel}>To'lov turi</span>
-                {paymentMethods.length === 1 && !isPartialCash ? (
-                  <strong>{paymentMethodLabel(paymentCode)}</strong>
-                ) : (
-                  <StaffSelect
-                    aria-label="To'lov turi"
-                    className={styles.input}
-                    disabled={isSubmitting}
-                    onChange={(event) => setPaymentCode(event.target.value)}
-                    value={paymentCode}
-                  >
-                    {paymentMethods.map((method) => (
-                      <option key={method.code} value={method.code}>
-                        {paymentMethodLabel(method.code)}
-                      </option>
-                    ))}
-                    {partialAllowed || isPartialCash ? (
-                      <option disabled={!partialAllowed} value={PARTIAL_CASH}>Qisman naqd</option>
-                    ) : null}
-                  </StaffSelect>
-                )}
+                <CashierPaymentPicker
+                  disabled={isSubmitting}
+                  methods={paymentMethods.map(({ code }) => code)}
+                  onChange={setPaymentCode}
+                  partialAllowed={partialAllowed}
+                  partialValue={PARTIAL_CASH}
+                  value={paymentCode}
+                />
                 {isPartialCash ? (
                   partialAllowed ? (
                     <PartialCashFields value={partialCash} card={split?.card ?? null} onChange={setPartialCash} disabled={isSubmitting} />
@@ -1438,9 +1438,12 @@ function PosTerminal() {
                     <p className={styles.note}>Qisman naqd uchun Naqd va Karta faol, internet ulangan bo‘lishi kerak.</p>
                   )
                 ) : null}
+                {!isPartialCash && !methodAvailable && paymentCode ? (
+                  <p className={styles.note} role="alert">Tanlangan to‘lov usuli faol emas. Boshqa usulni tanlang.</p>
+                ) : null}
                 {!isCashPayment ? (
                   <p className={styles.note}>
-                    Naqd bo'lmagan to'lovni terminal ma'lumotidan tekshiring.
+                    Naqd bo'lmagan to'lovni terminalda yoki tegishli xizmatda tekshiring.
                     Tizim uni provayder orqali avtomatik tasdiqlamaydi.
                   </p>
                 ) : null}

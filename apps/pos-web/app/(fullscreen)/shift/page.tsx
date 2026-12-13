@@ -3,6 +3,7 @@
 import { StaffSelect } from "../../../components/staff/staff-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ArrowRight,
   Banknote,
@@ -20,7 +21,7 @@ import {
   StaffShell,
 } from "../../../components/staff/staff-shell";
 import styles from "../../../components/staff/staff.module.css";
-import { apiFetch } from "../../../lib/api";
+import { apiFetch, ApiRequestError, SessionExpiredError } from "../../../lib/api";
 import { getIdempotencyIntent } from "../../../lib/idempotency-intent.mjs";
 import { hasPermission } from "../../../lib/auth";
 import {
@@ -30,6 +31,9 @@ import {
 } from "../../../components/staff/cash-handover";
 import { CashTransferDetailButton } from "../../../components/staff/cash-transfer-detail";
 import { CashierWorkspaceNavigation } from "../../../components/staff/staff-panel-navigation";
+import { getApiFreshnessScope, isApiResponseCached } from "../../../lib/offline-freshness.mjs";
+import { readSession } from "../../../lib/session";
+import { ShiftPaymentSummary, type ShiftPaymentTotals } from "../../../components/staff/shift-payment-summary";
 import { ShiftClosePrintReport } from "../../../components/staff/shift-close-print-report";
 import { readAllShiftOrders } from "../../../lib/shift-close-report.mjs";
 
@@ -52,7 +56,7 @@ type Branch = {
   name: string;
   address?: string | null;
 };
-type Shift = {
+type Shift = ShiftPaymentTotals & {
   outgoingCashTransfers?: OutgoingTransfer[];
   id: string;
   shiftNumber: number;
@@ -63,8 +67,6 @@ type Shift = {
   expectedCash?: string | null;
   cashDifference?: string | null;
   currentBalance?: string;
-  cashSales?: string;
-  salesTotal?: string | null;
   orderCount?: number;
   openedAt: string;
   closedAt?: string | null;
@@ -110,6 +112,7 @@ function ShiftConsole() {
     ? (Math.round(countedTransferAmount * 100) - Math.round(Number(transferConfirmation.transfer.amount) * 100)) / 100
     : null;
   const [shift, setShift] = useState<Shift | null>(null);
+  const [shiftCached, setShiftCached] = useState(false);
   const [closedShift, setClosedShift] = useState<Shift | null>(null);
   const [closedShiftOrders, setClosedShiftOrders] = useState<ShiftSummaryOrder[]>([]);
   const [closingOrders, setClosingOrders] = useState<ShiftSummaryOrder[] | null>(null);
@@ -172,12 +175,14 @@ function ShiftConsole() {
     setError(null);
     try {
       const current = await apiFetch<Shift | null>("/cash-register/shift", {
+        cache: "no-store",
         signal: AbortSignal.any([
           controller.signal,
           AbortSignal.timeout(12000),
         ]),
       });
       if (!controller.signal.aborted) {
+        setShiftCached(isCachedShift());
         setShift(current?.status === "OPEN" ? current : null);
         if (current?.status === "OPEN") {
           const [pending, availableReceivers] = await Promise.all([
@@ -221,6 +226,44 @@ function ShiftConsole() {
     void loadShift();
     return () => loadRequest.current?.abort();
   }, [loadShift]);
+
+  const openShiftId = shift?.id;
+  useEffect(() => {
+    if (!openShiftId || isConfirmingClose || isSaving) return;
+    const stop = new AbortController();
+    let running = false;
+    const refresh = async () => {
+      if (running || document.visibilityState !== "visible") return;
+      running = true;
+      try {
+        const current = await apiFetch<Shift | null>("/cash-register/shift", {
+          cache: "no-store",
+          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+        });
+        if (!stop.signal.aborted) {
+          setShiftCached(isCachedShift());
+          setShift((previous) => previous?.id === openShiftId
+            ? current?.status === "OPEN" ? current : null
+            : previous);
+        }
+      } catch (caught) {
+        if (stop.signal.aborted) return;
+        if (caught instanceof SessionExpiredError) void logout();
+        else if (caught instanceof ApiRequestError && [401, 403].includes(caught.status)) setShift(null);
+        else setShiftCached(true);
+      } finally {
+        running = false;
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 15000);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stop.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [openShiftId, isConfirmingClose, isSaving, logout]);
 
   useEffect(() => {
     if (!isConfirmingClose || !shift) return;
@@ -448,14 +491,18 @@ function ShiftConsole() {
                 <strong>{money(shift.openingBalance)}</strong>
               </div>
               <div className={styles.stat} data-tone="ready">
-                <span>Naqd savdo</span>
-                <strong>{money(shift.cashSales ?? 0)}</strong>
+                <span>Kassadagi naqd</span>
+                <strong>{money(expectedCash)}</strong>
               </div>
               <div className={styles.stat} data-tone="waiting">
                 <span>Buyurtmalar</span>
                 <strong>{shift.orderCount ?? 0} ta</strong>
               </div>
             </section>
+            <ShiftPaymentSummary totals={shift} cached={shiftCached} />
+            <Link className={styles.button} href={"/pos/history?shiftId=" + encodeURIComponent(shift.id)}>
+              Smena buyurtmalarini izlash va filtrlash
+            </Link>
             <CashHandover
               shiftId={shift.id}
               balance={expectedCash}
@@ -637,6 +684,7 @@ function ShiftConsole() {
                       </strong>
                     </div>
                   </div>
+                  <ShiftPaymentSummary totals={closedShift} />
                   <ShiftClosePrintReport
                     shift={closedShift}
                     autoPrint
@@ -836,6 +884,13 @@ function transferMoney(value: number | string) {
 
 function money(value: number | string) {
   return `${new Intl.NumberFormat("uz-UZ").format(Math.round(Number(value || 0)))} so'm`;
+}
+
+function isCachedShift() {
+  return isApiResponseCached(
+    "/cash-register/shift", window.location.pathname,
+    getApiFreshnessScope(readSession()?.user ?? null),
+  );
 }
 
 async function readShiftOrders(shiftId: string): Promise<ShiftSummaryOrder[]> {

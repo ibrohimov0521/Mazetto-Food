@@ -1778,6 +1778,12 @@ test("offline payment is projected as paid and blocks unsafe shift close", async
             currentBalance: "0",
             expectedCash: "0",
             cashSales: "0",
+            cashTotal: "0",
+            terminalTotal: "12300",
+            clickTotal: "700",
+            paymeTotal: "1000",
+            familiarTotal: "6000",
+            salesTotal: "20000",
             orderCount: 0,
             cashTransactions: [],
             revenueRecords: [],
@@ -2153,6 +2159,13 @@ test("offline payment is projected as paid and blocks unsafe shift close", async
     assert.equal(pendingShiftPayload.data.expectedCash, "42000");
     assert.equal(pendingShiftPayload.data.currentBalance, "42000");
     assert.equal(pendingShiftPayload.data.cashSales, "42000");
+    assert.equal(pendingShiftPayload.data.cashTotal, "42000");
+    assert.equal(pendingShiftPayload.data.terminalTotal, "12300");
+    assert.equal(pendingShiftPayload.data.clickTotal, "700");
+    assert.equal(pendingShiftPayload.data.paymeTotal, "1000");
+    assert.equal(pendingShiftPayload.data.familiarTotal, "6000");
+    assert.equal(pendingShiftPayload.data.salesTotal, "62000");
+    assert.equal(pendingShiftPayload.data.pendingSync, true);
     assert.equal(pendingShiftPayload.data.orderCount, 1);
     assert.deepEqual(
       pendingShiftPayload.data.cashTransactions.map((transaction) => [
@@ -2168,6 +2181,7 @@ test("offline payment is projected as paid and blocks unsafe shift close", async
     const repeatedShiftPayload = await repeatedShift.json();
     assert.equal(repeatedShiftPayload.data.expectedCash, "42000");
     assert.equal(repeatedShiftPayload.data.cashSales, "42000");
+    assert.equal(repeatedShiftPayload.data.salesTotal, "62000");
     assert.equal(repeatedShiftPayload.data.orderCount, 1);
 
     const close = await fetch(

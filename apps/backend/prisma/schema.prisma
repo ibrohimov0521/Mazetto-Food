@@ -1953,6 +1953,7 @@ model Shift {
   terminalTotal      Decimal     @default(0) @db.Decimal(12, 2)
   clickTotal         Decimal     @default(0) @db.Decimal(12, 2)
   paymeTotal         Decimal     @default(0) @db.Decimal(12, 2)
+  familiarTotal      Decimal     @default(0) @db.Decimal(12, 2)
   otherPaymentTotal  Decimal     @default(0) @db.Decimal(12, 2)
   refundsTotal       Decimal     @default(0) @db.Decimal(12, 2)
   cancellationsTotal Decimal     @default(0) @db.Decimal(12, 2)

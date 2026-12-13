@@ -105,6 +105,7 @@ test("receipt payment codes use the same readable labels as cashier screens", ()
     ["HUMO", "Humo"],
     ["CLICK", "Click"],
     ["PAYME", "Payme"],
+    ["FAMILIAR", "Tanishlarga"],
     ["ONLINE", "Onlayn to'lov"],
   ] as const;
   const html = printableReceiptHtml({
@@ -559,7 +560,13 @@ test("shift report renders grouped order details, totals, escaping and printer p
           expectedCash: "30000",
           closingBalance: "30000",
           cashDifference: "0",
-          salesTotal: "17000",
+          salesTotal: "23000",
+          cashTotal: "1000",
+          terminalTotal: "2000",
+          clickTotal: "3000",
+          paymeTotal: "4000",
+          familiarTotal: "6000",
+          otherPaymentTotal: "7000",
           branch: { id: "branch-1", name: "<Sergeli>" },
           employee: { firstName: "Ali", lastName: "Valiyev" },
         },
@@ -585,6 +592,10 @@ test("shift report renders grouped order details, totals, escaping and printer p
   );
 
   assert.match(html, /@page\{size:90mm 80mm;margin:0\}/);
+  for (const [label, amount] of [["Naqd tushum", "1"], ["Karta tushumi", "2"], ["Click tushumi", "3"],
+    ["Paymi tushumi", "4"], ["Tanishlarga tushumi", "6"], ["Boshqa to&#039;lovlar", "7"], ["Jami savdo tushumi", "23"]]) {
+    assert.match(html, new RegExp(label + "</dt><dd>" + amount + ".000"));
+  }
   assert.match(html, /Topshirilgan \/ yakunlangan: 1/);
   assert.match(html, /Bekor qilingan: 1/);
   assert.match(html, /Lavash &amp; choy/);

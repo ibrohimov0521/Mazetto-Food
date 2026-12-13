@@ -8,9 +8,7 @@ import {
 import {
   CashTransactionType,
   CashTransferStatus,
-  PaymentStatus,
   Prisma,
-  RevenueRecordSource,
   ShiftStatus,
   ShiftType,
 } from "@prisma/client";
@@ -40,6 +38,7 @@ import type {
   OpenShiftDto,
 } from "./dto/shift.dto";
 import { countOrdersForShifts } from "./shift-order-count";
+import { calculateShiftPaymentTotals, readShiftSalePayments } from "./shift-payment-report";
 import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
@@ -2275,64 +2274,7 @@ export class ShiftsService {
     }[],
     orderCount: number,
   ) {
-    const cashSaleTransactions = cashTransactions.filter(
-      (transaction) => transaction.type === CashTransactionType.SALE,
-    );
-    const paymentIds = new Set(
-      payments.flatMap((payment) => (payment.id ? [payment.id] : [])),
-    );
-    const cashSalePaymentIds = new Set(
-      cashSaleTransactions.flatMap((transaction) =>
-        transaction.paymentId ? [transaction.paymentId] : [],
-      ),
-    );
-    const legacySalesTotal = cashSaleTransactions.reduce(
-      (total, transaction) =>
-        transaction.paymentId && paymentIds.has(transaction.paymentId)
-          ? total
-          : total.add(transaction.amount),
-      new Prisma.Decimal(0),
-    );
-    const salesTotal = payments
-      .reduce(
-        (total, payment) => total.add(payment.amount),
-        new Prisma.Decimal(0),
-      )
-      .add(legacySalesTotal);
-    const cashSaleTotal = this.sumCashTransactions(cashTransactions, [
-      CashTransactionType.SALE,
-    ]);
-    const cashPaymentFallbackTotal = payments.reduce(
-      (total, payment) =>
-        payment.method.code === "CASH" &&
-        (!payment.id || !cashSalePaymentIds.has(payment.id))
-          ? total.add(payment.amount)
-          : total,
-      new Prisma.Decimal(0),
-    );
-    const cashTotal = cashSaleTotal.add(cashPaymentFallbackTotal);
-    const terminalTotal = this.sumPaymentsByCodes(payments, [
-      "CARD",
-      "TERMINAL",
-      "UZCARD",
-      "HUMO",
-    ]);
-    const clickTotal = this.sumPaymentsByCodes(payments, ["CLICK"]);
-    const paymeTotal = this.sumPaymentsByCodes(payments, ["PAYME"]);
-    const knownCodes = new Set([
-      "CASH",
-      "CARD",
-      "TERMINAL",
-      "UZCARD",
-      "HUMO",
-      "CLICK",
-      "PAYME",
-    ]);
-    const otherPaymentTotal = payments.reduce(
-      (total, payment) =>
-        knownCodes.has(payment.method.code) ? total : total.add(payment.amount),
-      new Prisma.Decimal(0),
-    );
+    const paymentTotals = calculateShiftPaymentTotals(payments, cashTransactions);
     const expensesTotal = this.sumCashTransactions(cashTransactions, [
       CashTransactionType.EXPENSE,
     ]);
@@ -2345,12 +2287,7 @@ export class ShiftsService {
     ]);
 
     return {
-      salesTotal,
-      cashTotal,
-      terminalTotal,
-      clickTotal,
-      paymeTotal,
-      otherPaymentTotal,
+      ...paymentTotals,
       expensesTotal,
       incomeTotal,
       refundsTotal,
@@ -2363,22 +2300,7 @@ export class ShiftsService {
     shift: { id: string; branchId: string; openingBalance: Prisma.Decimal },
   ) {
     const shiftRevenue = { shiftId: shift.id, branchId: shift.branchId };
-    const payments = await tx.payment.findMany({
-      where: {
-        status: {
-          in: [
-            PaymentStatus.PAID,
-            PaymentStatus.SUCCESS,
-            PaymentStatus.REFUNDED,
-            PaymentStatus.PARTIALLY_REFUNDED,
-          ],
-        },
-        revenueRecords: {
-          some: { ...shiftRevenue, source: RevenueRecordSource.ORDER },
-        },
-      },
-      include: { method: true },
-    });
+    const payments = await readShiftSalePayments(tx, shift);
     const cashTransactions = await tx.cashTransaction.findMany({
       where: shiftRevenue,
     });
@@ -2436,17 +2358,6 @@ export class ShiftsService {
       .sub(totals.expensesTotal)
       .sub(totals.refundsTotal)
       .sub(withdrawalsTotal);
-  }
-
-  private sumPaymentsByCodes(
-    payments: { amount: Prisma.Decimal; method: { code: string } }[],
-    codes: string[],
-  ) {
-    return payments.reduce(
-      (total, payment) =>
-        codes.includes(payment.method.code) ? total.add(payment.amount) : total,
-      new Prisma.Decimal(0),
-    );
   }
 
   private sumCashTransactions(
