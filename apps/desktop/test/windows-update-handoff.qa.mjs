@@ -33,6 +33,7 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 
 let desktop;
+let desktopProcess;
 try {
   const endpoint = "http://127.0.0.1:" + server.address().port;
   desktop = await _electron.launch({
@@ -46,6 +47,7 @@ try {
       MAZETTO_DESKTOP_UPDATE_URL: endpoint + "/updates/",
     },
   });
+  desktopProcess = desktop.process();
   const page = await desktop.firstWindow();
   await page.waitForURL("http://127.0.0.1:7360/login", { timeout: 45_000 });
   const update = await page.evaluate(() => window.mazettoDesktop.updates.check());
@@ -64,7 +66,7 @@ try {
       return "";
     };
   }, receipt);
-  const electronExit = once(desktop.process(), "exit");
+  const electronExit = once(desktopProcess, "exit");
   await page.evaluate(() => window.mazettoDesktop.updates.install());
   const exited = await Promise.race([electronExit, delay(35_000, null, { ref: false })]);
   assert.deepEqual(exited, [0, null], "Desktop did not exit after the installer handoff");
@@ -78,7 +80,9 @@ try {
   assert.deepEqual(await once(result, "exit"), [0, null], "Downloaded installer failed");
   console.log("Installed a real update from the packaged Desktop download and handoff.");
 } finally {
-  if (desktop && desktop.process().exitCode === null) await desktop.close();
+  if (desktopProcess && desktopProcess.exitCode === null && desktopProcess.signalCode === null) {
+    await desktop.close();
+  }
   server.closeAllConnections();
   server.close();
 }
