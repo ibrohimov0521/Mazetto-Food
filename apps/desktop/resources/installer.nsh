@@ -1,5 +1,5 @@
-; Older Windows packages can fail during silent uninstall after Desktop exits.
-; Preserve affected default per-user installs and replace their program files in place.
+; Replace a registered standard per-user installation on its own volume.
+; Legacy uninstallers can fail even after Desktop has released its executable.
 !ifndef BUILD_UNINSTALLER
 Var MAZETTO_PREVIOUS_INSTALL_DIR
 
@@ -115,68 +115,47 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
   !ifndef BUILD_UNINSTALLER
     ReadRegStr $MAZETTO_PREVIOUS_INSTALL_DIR SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
     ReadRegStr $R6 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
-    ReadRegStr $R7 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     ${If} $installMode == "CurrentUser"
     ${AndIf} $R6 == "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
     ${AndIf} $INSTDIR == $R6
-      ${If} $R7 == "0.1.115"
-      ${OrIf} $R7 == "0.1.116"
-      ${OrIf} $R7 == "0.1.117"
-      ${OrIf} $R7 == "0.1.118"
-      ${OrIf} $R7 == "0.1.119"
-      ${OrIf} $R7 == "0.1.120"
-      ${OrIf} $R7 == "0.1.121"
-      ${OrIf} $R7 == "0.1.127"
-      ${OrIf} $R7 == "0.1.128"
-      ${OrIf} $R7 == "0.2.0"
-      ${OrIf} $R7 == "0.2.1"
-      ${OrIf} $R7 == "0.2.2"
-      ${OrIf} $R7 == "0.2.3"
-      ${OrIf} $R7 == "0.2.4"
-        ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-          System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
-          Pop $R9
-          IntOp $R9 $R9 & 0x400
-          ${If} $R9 != 0
-            MessageBox MB_OK|MB_ICONEXCLAMATION "Cannot preserve an installation directory that is a Windows link." /SD IDOK
-            SetErrorLevel 2
-            Quit
-          ${EndIf}
-          StrCpy $R8 "$INSTDIR.previous-$R7"
-          ${If} ${FileExists} "$R8"
-            MessageBox MB_OK|MB_ICONEXCLAMATION "A MAZETTO Desktop rollback folder already exists. Move that copy before retrying." /SD IDOK
-            SetErrorLevel 2
-            Quit
-          ${EndIf}
-
-          ; Preserve the affected default installs without invoking their uninstallers.
-          ; The old registered executable and uninstaller move together; do not
-          ; touch the separate AppData directory, even if the new install fails.
-          ; Rename within the same user directory. This also refuses files
-          ; Windows still has open. Application data lives in AppData separately.
-          SetOutPath "$TEMP"
-          StrCpy $R5 0
-          StrCpy $R9 1
-          ${Do}
-            ClearErrors
-            Rename "$INSTDIR" "$R8"
-            ${IfNot} ${Errors}
-              StrCpy $R9 0
-              ${Break}
-            ${EndIf}
-            IntOp $R5 $R5 + 1
-            ${If} $R5 >= 20
-              ${Break}
-            ${EndIf}
-            Sleep 250
-          ${Loop}
-          ${If} $R9 != 0
-            MessageBox MB_OK|MB_ICONEXCLAMATION "Windows eski MAZETTO fayllarini band qilib turibdi. Ilovani o’chirib tashlamang. Windows’ni qayta ishga tushirib, dasturni ochmasdan o’rnatgichni qayta oching." /SD IDOK
-            SetErrorLevel 2
-            Quit
-          ${EndIf}
-        ${EndIf}
+    ${AndIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ${AndIf} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
+      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
+      Pop $R9
+      IntOp $R9 $R9 & 0x400
+      ${If} $R9 != 0
+        MessageBox MB_OK|MB_ICONEXCLAMATION "MAZETTO Desktop papkasi Windows havolasi orqali ochilgan. O'rnatish to'xtatildi." /SD IDOK
+        SetErrorLevel 2
+        Quit
       ${EndIf}
+
+      ; Keep each rollback available without overwriting an earlier backup.
+      StrCpy $R8 "$INSTDIR.previous-upgrade"
+      StrCpy $R7 0
+      ${While} ${FileExists} "$R8"
+        IntOp $R7 $R7 + 1
+        StrCpy $R8 "$INSTDIR.previous-upgrade-$R7"
+      ${EndWhile}
+
+      ; Move only the program directory. The old uninstaller is no longer
+      ; at its registered path, so electron-builder skips it. AppData is separate.
+      SetOutPath "$TEMP"
+      StrCpy $R5 0
+      ${Do}
+        ClearErrors
+        Rename "$INSTDIR" "$R8"
+        ${IfNot} ${Errors}
+          DetailPrint "Previous MAZETTO Desktop files preserved in $R8."
+          ${Break}
+        ${EndIf}
+        IntOp $R5 $R5 + 1
+        ${If} $R5 >= 20
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Windows eski MAZETTO fayllarini band qilib turibdi. Windows'ni qayta ishga tushirib, MAZETTO'ni ochmasdan o'rnatgichni qayta ishga tushiring." /SD IDOK
+          SetErrorLevel 2
+          Quit
+        ${EndIf}
+        Sleep 250
+      ${Loop}
     ${EndIf}
   !endif
 !macroend

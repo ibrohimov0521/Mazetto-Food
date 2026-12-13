@@ -65,18 +65,18 @@ test("retry uses the selected install location and preserves app data", () => {
   assert.ok(installer.includes("/KEEP_APP_DATA"));
 });
 
-test("the installer preserves known problematic versions before replacing program files", () => {
-  assert.ok(installer.includes('R7 == "0.1.115"'));
-  assert.ok(installer.includes('R7 == "0.1.121"'));
-  assert.ok(installer.includes('R7 == "0.1.127"'));
-  assert.ok(installer.includes('R7 == "0.1.128"'));
-  for (const version of ["0.2.0", "0.2.1", "0.2.2", "0.2.3", "0.2.4"]) {
-    assert.ok(installer.includes('R7 == "' + version + '"'));
-  }
-  assert.ok(installer.includes("Windows link"));
-  const move = installer.indexOf('Rename "$INSTDIR" "$R8"');
-  assert.ok(move > installer.indexOf('$installMode == "CurrentUser"'));
-  assert.ok(move > installer.indexOf('$INSTDIR == $R6'));
-  assert.ok(move > installer.indexOf('${FileExists} "$R8"'));
+test("the installer protects a registered standard installation across versions", () => {
+  const start = installer.indexOf('ReadRegStr $R6 HKCU');
+  const move = installer.indexOf('Rename "$INSTDIR" "$R8"', start);
+  const guards = installer.slice(start, move);
+  assert.ok(start >= 0);
+  assert.ok(move > start);
+  assert.ok(guards.includes('$installMode == "CurrentUser"'));
+  assert.ok(guards.includes('$INSTDIR == $R6'));
+  assert.ok(guards.includes('GetFileAttributesW'));
+  assert.ok(guards.includes('IntOp $R9 $R9 & 0x400'));
+  assert.ok(guards.includes('${FileExists} "$R8"'));
+  assert.ok(guards.includes('$INSTDIR.previous-upgrade-$R7'));
+  assert.ok(!guards.includes("DisplayVersion"));
   assert.ok(installer.indexOf("SetErrorLevel 2", move) > move);
 });

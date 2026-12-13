@@ -1,15 +1,26 @@
-param([string]$PreviousVersion = '0.1.127')
+param([string]$PreviousVersion, [ValidateRange(0, 10)][int]$BaselineIndex = 0)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
   throw 'Run this installer test only on a disposable GitHub-hosted Windows runner.'
 }
 $desktop = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $next = (Get-Content (Join-Path $desktop 'package.json') -Raw | ConvertFrom-Json).version
+if (!$PreviousVersion) {
+  $tags = git ls-remote --tags --refs origin 'refs/tags/desktop-v*'
+  if ($LASTEXITCODE -ne 0) { throw 'Cannot list published Desktop versions' }
+  $prior = @($tags | ForEach-Object {
+    if ($_ -match 'refs/tags/desktop-v(\d+\.\d+\.\d+)$') { [version]$Matches[1] }
+  } | Where-Object { $_ -lt [version]$next } | Sort-Object -Descending)
+  if ($prior.Count -eq 0) { throw "No published Desktop baseline older than $next" }
+  $PreviousVersion = $prior[[Math]::Min($BaselineIndex, $prior.Count - 1)].ToString()
+}
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\MAZETTO Desktop'
 $installedExe = Join-Path $installDir 'MAZETTO Desktop.exe'
-$previousCopy = "$installDir.previous-$PreviousVersion"
+$previousCopy = "$installDir.previous-upgrade"
 $appData = Join-Path $env:APPDATA 'mazetto-desktop'
 $fixture = Join-Path $appData 'ci-keep-app-data.txt'
+$runtime = Join-Path $appData 'runtime'
+$offlineFixture = Join-Path $runtime 'ci-keep-offline-data.txt'
 $download = Join-Path $env:RUNNER_TEMP "MAZETTO-Desktop-$PreviousVersion-x64.exe"
 $candidate = Join-Path $desktop "release\MAZETTO-Desktop-$next-x64.exe"
 $base = "https://github.com/ibrohimov0521/Mazetto-Food/releases/download/desktop-v$PreviousVersion"
@@ -30,6 +41,13 @@ function Assert-Version([string]$Executable, [string]$Expected) {
   }
 }
 
+function Assert-AppData {
+  if ((Get-Content -LiteralPath $fixture -Raw) -cne 'legacy-settings-marker' -or
+      (Get-Content -LiteralPath $offlineFixture -Raw) -cne 'offline-sales-marker') {
+    throw 'Existing settings or offline data was not preserved'
+  }
+}
+
 if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $appData)) {
   throw 'The Windows runner is not clean; refusing to overwrite its installation or app data.'
 }
@@ -44,13 +62,21 @@ if ([Convert]::ToBase64String([Convert]::FromHexString($hex)) -cne $expected) { 
 
 Invoke-Installer $download
 Assert-Version $installedExe $PreviousVersion
-New-Item -ItemType Directory -Path $appData -Force | Out-Null
+New-Item -ItemType Directory -Path $runtime -Force | Out-Null
 'legacy-settings-marker' | Set-Content -LiteralPath $fixture -NoNewline
+'offline-sales-marker' | Set-Content -LiteralPath $offlineFixture -NoNewline
+
+$qa = Join-Path $desktop 'test/windows-update-handoff.qa.mjs'
+node $qa $installedExe $candidate $next $appData
+if ($LASTEXITCODE -ne 0) { throw "In-app upgrade from $PreviousVersion failed" }
+Assert-Version $installedExe $next
+Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
+Assert-AppData
+Write-Host "Windows in-app upgrade $PreviousVersion -> $next passed; app data retained."
 
 Invoke-Installer $candidate
 Assert-Version $installedExe $next
-if ($PreviousVersion -in @('0.1.115','0.1.116','0.1.117','0.1.118','0.1.119','0.1.120','0.1.121','0.1.127','0.1.128','0.2.0','0.2.1','0.2.2','0.2.3','0.2.4')) {
-  Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
-}
-if ((Get-Content -LiteralPath $fixture -Raw) -cne 'legacy-settings-marker') { throw 'Existing app data was not preserved' }
-Write-Host "Windows in-place upgrade $PreviousVersion -> $next passed; app data retained."
+Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
+Assert-Version (Join-Path "$previousCopy-1" 'MAZETTO Desktop.exe') $next
+Assert-AppData
+Write-Host "Windows manual in-place reinstall of $next passed; both rollback folders and app data retained."
