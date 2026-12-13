@@ -119,6 +119,10 @@ jobs:
         shell: pwsh
         run: pnpm --filter mazetto-desktop exec electron-builder --win nsis --publish never
 
+      - name: Verify upgrade from the previous Windows release
+        shell: pwsh
+        run: ./apps/desktop/scripts/verify-windows-upgrade.ps1
+
       - name: Publish release assets
         shell: pwsh
         env:
