@@ -88,6 +88,7 @@ type Shift = {
   terminalTotal?: string | null;
   clickTotal?: string | null;
   paymeTotal?: string | null;
+  familiarTotal?: string | null;
   otherPaymentTotal?: string | null;
   refundsTotal?: string | null;
   cancellationsTotal?: string | null;
@@ -1128,6 +1129,7 @@ function ShiftDetailModal({
             />
             <Row label="Click" numeric value={formatMoney(shift.clickTotal)} />
             <Row label="Payme" numeric value={formatMoney(shift.paymeTotal)} />
+            <Row label="Tanishlarga" numeric value={formatMoney(shift.familiarTotal)} />
             <Row
               label="Boshqa to'lov"
               numeric

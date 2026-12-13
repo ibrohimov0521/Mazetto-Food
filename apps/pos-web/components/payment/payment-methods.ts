@@ -1,5 +1,6 @@
 /*
- * Kassada CASH va CARD ishlatiladi; qolgan kodlar tarix uchun saqlanadi.
+ * Kassada CASH, CARD va sozlamalarda yoqilgan boshqa usullar ishlatiladi.
+ * Boshqa eski kodlar avvalgi yozuvlarni o‘qish uchun qoladi.
  */
 
 export type PaymentMethodCode =
@@ -9,7 +10,14 @@ export type PaymentMethodCode =
   | "HUMO"
   | "CLICK"
   | "PAYME"
+  | "FAMILIAR"
   | "ONLINE";
+
+export const cashierOtherPaymentCodes = ["CLICK", "PAYME", "FAMILIAR"] as const;
+
+export function isCashierOtherPayment(code: string): boolean {
+  return cashierOtherPaymentCodes.some((method) => method === code);
+}
 
 /** Kassir ekranida xom kod ("UZCARD") emas, odam o'qiydigan nom ko'rinadi. */
 const paymentMethodNames: Record<string, string> = {
@@ -18,7 +26,8 @@ const paymentMethodNames: Record<string, string> = {
   UZCARD: "Uzcard",
   HUMO: "Humo",
   CLICK: "Click",
-  PAYME: "Payme",
+  PAYME: "Paymi",
+  FAMILIAR: "Tanishlarga",
   ONLINE: "Onlayn to'lov",
 };
 

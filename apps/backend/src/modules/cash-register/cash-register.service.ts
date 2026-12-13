@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -24,6 +25,7 @@ import type {
 } from "../shifts/dto/shift.dto";
 import { ShiftsService } from "../shifts/shifts.service";
 import { countOrdersForShifts } from "../shifts/shift-order-count";
+import { readLiveShiftPaymentTotals, shiftOrderPaymentFilter, SHIFT_PAYMENT_SORT_ORDER } from "../shifts/shift-payment-report";
 import { calculateCashBalance } from "./cash-balance";
 
 @Injectable()
@@ -103,6 +105,7 @@ export class CashRegisterService {
               orderBy: { id: "asc" },
             });
         const shiftOrderIds = shiftOrders.map(({ id }) => id);
+        const reportTotals = await readLiveShiftPaymentTotals(tx, shift);
 
         return {
           ...shift,
@@ -113,6 +116,7 @@ export class CashRegisterService {
             (transfer) => transfer.branchId === shift.branchId,
           ),
           revenueRecords: shiftOrderIds.map((orderId) => ({ orderId })),
+          ...reportTotals,
           ...this.calculateShiftSummary(
             shift.openingBalance,
             cashTransactionTotals,
@@ -398,6 +402,10 @@ export class CashRegisterService {
         salesTotal: true,
         cashTotal: true,
         terminalTotal: true,
+        clickTotal: true,
+        paymeTotal: true,
+        familiarTotal: true,
+        otherPaymentTotal: true,
         branch: { select: { id: true, name: true } },
       },
       orderBy: { openedAt: "desc" },
@@ -465,6 +473,10 @@ export class CashRegisterService {
         salesTotal: true,
         cashTotal: true,
         terminalTotal: true,
+        clickTotal: true,
+        paymeTotal: true,
+        familiarTotal: true,
+        otherPaymentTotal: true,
         branch: { select: { id: true, name: true } },
         employee: { select: { firstName: true, lastName: true } },
       },
@@ -479,9 +491,13 @@ export class CashRegisterService {
       throw new ForbiddenException("Cannot access another employee shift");
     }
 
-    const orderCounts = await countOrdersForShifts(this.prisma, [shift.id]);
+    const [orderCounts, reportTotals] = await Promise.all([
+      countOrdersForShifts(this.prisma, [shift.id]),
+      shift.status === ShiftStatus.OPEN ? readLiveShiftPaymentTotals(this.prisma, shift) : null,
+    ]);
     return {
       ...shift,
+      ...reportTotals,
       orderCount: orderCounts.get(shift.id) ?? 0,
     };
   }
@@ -492,6 +508,7 @@ export class CashRegisterService {
       status?: string;
       search?: string;
       sort?: string;
+      paymentMethod?: string;
       limit?: string;
       offset?: string;
     },
@@ -513,8 +530,12 @@ export class CashRegisterService {
     }
 
     const status = this.toOrderStatus(query.status);
-    const search = query.search?.trim();
-    return this.prisma.order.findMany({
+    const normalizedSearch = typeof query.search === "string" ? query.search.trim().slice(0, 120) : "";
+    const exactNumber = /^#[^\s]+$/.test(normalizedSearch);
+    const search = exactNumber ? normalizedSearch.slice(1) : normalizedSearch;
+    const paymentFilter = query.paymentMethod ? shiftOrderPaymentFilter(shift, query.paymentMethod) : null;
+    if (query.paymentMethod && !paymentFilter) throw new BadRequestException("To'lov turi noto'g'ri");
+    const options = {
       where: {
         AND: [
           {
@@ -530,11 +551,17 @@ export class CashRegisterService {
               },
             ],
           },
+          ...(paymentFilter ? [paymentFilter] : []),
         ],
         branchId: shift.branchId,
         branch: { tenantId },
         ...(status ? { status } : {}),
-        ...(search
+        ...(search && exactNumber
+          ? { OR: [
+              { orderNumber: { equals: search, mode: "insensitive" } },
+              { displayOrderNumber: { equals: search, mode: "insensitive" } },
+            ] }
+          : search
           ? {
               OR: [
                 { orderNumber: { contains: search, mode: "insensitive" } },
@@ -586,6 +613,15 @@ export class CashRegisterService {
           },
           orderBy: { createdAt: "asc" },
         },
+        revenueRecords: {
+          where: { shiftId: shift.id, branchId: shift.branchId, source: "ORDER", paymentId: { not: null } },
+          select: { paymentId: true },
+        },
+        cashTransactions: {
+          where: { shiftId: shift.id, branchId: shift.branchId, type: CashTransactionType.SALE },
+          select: { id: true },
+          take: 1,
+        },
         receipts: {
           where: { documentType: "RECEIPT" },
           select: { id: true, receiptNumber: true, printed: true },
@@ -600,9 +636,42 @@ export class CashRegisterService {
             : query.sort === "oldest"
               ? [{ createdAt: "asc" }, { id: "asc" }]
               : [{ createdAt: "desc" }, { id: "desc" }],
-      skip: this.parseOffset(query.offset),
-      take: this.parseLimit(query.limit),
-    });
+    } satisfies Prisma.OrderFindManyArgs;
+    const take = this.parseLimit(query.limit);
+    let skip = this.parseOffset(query.offset);
+    if (query.sort !== "payment-method") {
+      return this.prisma.order.findMany({ ...options, skip, take });
+    }
+
+    // A split tender belongs to its first matching bucket, so pages never
+    // duplicate orders. Count only when skipping a bucket.
+    return this.prisma.$transaction(async (tx) => {
+      const filters = SHIFT_PAYMENT_SORT_ORDER.map((method) => shiftOrderPaymentFilter(shift, method)!);
+      const readBucket = (where: Prisma.OrderWhereInput, skip: number, take: number) =>
+        tx.order.findMany({ ...options, where, skip, take });
+      const pages: Awaited<ReturnType<typeof readBucket>> = [];
+      for (let i = 0; i <= filters.length && pages.length < take; i += 1) {
+        const prev = filters.slice(0, i);
+        const current = filters[i];
+        const where: Prisma.OrderWhereInput = {
+          AND: [
+            options.where,
+            ...(current ? [current] : []),
+            ...(prev.length ? [{ NOT: { OR: prev } }] : []),
+          ],
+        };
+        if (skip > 0) {
+          const count = await tx.order.count({ where });
+          if (skip >= count) {
+            skip -= count;
+            continue;
+          }
+        }
+        pages.push(...await readBucket(where, skip, take - pages.length));
+        skip = 0;
+      }
+      return pages;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   private calculateShiftSummary(

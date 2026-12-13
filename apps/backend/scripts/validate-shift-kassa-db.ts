@@ -101,7 +101,7 @@ async function main(): Promise<void> {
         source: OrderSource.WEB,
         type: OrderType.DELIVERY,
         paymentStatus: PaymentStatus.PAID,
-        total: new Prisma.Decimal(5000),
+        total: new Prisma.Decimal(6100),
       },
     });
     assert.equal(await prisma.revenueRecord.count({ where: { orderId: sale.order.id, shiftId: opened.id } }), 1);
@@ -133,13 +133,59 @@ async function main(): Promise<void> {
       1,
     );
 
+    // One order split between card and the two non-cash providers. This
+    // verifies the actual Prisma relations as well as close and history totals.
+    for (const [code, amount] of [["CARD", 2000], ["CLICK", 1300], ["PAYME", 1700], ["FAMILIAR", 1100]] as const) {
+      const method = await prisma.paymentMethod.create({
+        data: { branchId: fixture.branchId, code, name: code },
+      });
+      const tender = await prisma.payment.create({
+        data: { orderId: legacyOrder.id, paymentMethodId: method.id, methodCode: code,
+          // Reports are gross (before refunds). A partially refunded row
+          // must still appear once in its own noncash tender bucket.
+          status: code === "FAMILIAR" ? PaymentStatus.PARTIALLY_REFUNDED : PaymentStatus.PAID,
+          amount, paidAt: new Date() },
+      });
+      await prisma.revenueRecord.create({
+        data: { branchId: fixture.branchId, orderId: legacyOrder.id, paymentId: tender.id, shiftId: opened.id,
+          employeeId: fixture.cashier.employeeId ?? null, source: RevenueRecordSource.ORDER, amount },
+      });
+    }
     const current = await cashRegisterService.getCurrentShift(fixture.cashier);
     assert.ok(current);
     assert.equal(current.orderCount, 2);
     assert.equal(current.cashSales.toFixed(0), "24000");
+    assert.equal(current.cashTotal.toFixed(0), "24000");
+    assert.equal(current.terminalTotal.toFixed(0), "2000");
+    assert.equal(current.clickTotal.toFixed(0), "1300");
+    assert.equal(current.paymeTotal.toFixed(0), "1700");
+    assert.equal(current.familiarTotal.toFixed(0), "1100");
+    assert.equal(current.otherPaymentTotal.toFixed(0), "0");
+    assert.equal(current.salesTotal.toFixed(0), "30100");
     assert.equal(current.expectedCash.toFixed(0), "124000");
     const currentOrders = await cashRegisterService.getShiftOrders(opened.id, {}, fixture.cashier);
     assert.deepEqual(new Set(currentOrders.map(({ id }) => id)), new Set([sale.order.id, legacyOrder.id]));
+
+    assert.equal((await cashRegisterService.getShiftHistoryDetail(opened.id, fixture.cashier)).terminalTotal.toFixed(0), "2000");
+    for (const paymentMethod of ["CARD", "CLICK", "PAYME", "FAMILIAR"]) {
+      const matches = await cashRegisterService.getShiftOrders(opened.id, {
+        paymentMethod, search: "#" + legacyOrder.orderNumber,
+      }, fixture.cashier);
+      assert.deepEqual(matches.map(({ id }) => id), [legacyOrder.id]);
+    }
+    assert.deepEqual(await cashRegisterService.getShiftOrders(opened.id, {
+      paymentMethod: "OTHER",
+    }, fixture.cashier), []);
+    const exactMiss = await cashRegisterService.getShiftOrders(opened.id, {
+      paymentMethod: "CARD", search: "#" + legacyOrder.orderNumber.slice(0, -1),
+    }, fixture.cashier);
+    assert.equal(exactMiss.length, 0);
+    const sorted = await Promise.all([0, 1, 2].map((offset) =>
+      cashRegisterService.getShiftOrders(opened.id, {
+        sort: "payment-method", limit: "1", offset: String(offset),
+      }, fixture.cashier),
+    ));
+    assert.deepEqual(sorted.flat().map(({ id }) => id), [sale.order.id, legacyOrder.id]);
 
     const cashierEmployeeId = fixture.cashier.employeeId;
     assert.ok(cashierEmployeeId);
@@ -231,8 +277,16 @@ async function main(): Promise<void> {
     assert.equal(closed.cashDifference?.toFixed(0), "1500");
     assert.equal(closed.orderCount, 2);
     assert.equal(closed.cashTotal.toFixed(0), "24000");
+    assert.equal(closed.terminalTotal.toFixed(0), "2000");
+    assert.equal(closed.clickTotal.toFixed(0), "1300");
+    assert.equal(closed.paymeTotal.toFixed(0), "1700");
+    assert.equal(closed.familiarTotal.toFixed(0), "1100");
+    assert.equal(closed.salesTotal.toFixed(0), "30100");
     const historyDetail = await cashRegisterService.getShiftHistoryDetail(opened.id, fixture.cashier);
     assert.equal(historyDetail.orderCount, 2);
+    assert.equal(historyDetail.salesTotal.toFixed(0), "30100");
+    assert.equal(historyDetail.familiarTotal.toFixed(0), "1100");
+    assert.equal(historyDetail.clickTotal.toFixed(0), "1300");
     const ownShift = (await cashRegisterService.listOwnShifts({}, fixture.cashier)).find(({ id }) => id === opened.id);
     assert.equal(ownShift?.orderCount, 2);
     assert.equal(await prisma.cashTransaction.count({ where: { shiftId: opened.id, type: CashTransactionType.CLOSING_BALANCE } }), 1);

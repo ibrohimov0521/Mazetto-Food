@@ -404,8 +404,12 @@ export class PaymentsService {
             );
           }
 
-          if (method.code === "CARD" && !dto.shiftId) {
-            throw new BadRequestException("Card payments require an open employee shift");
+          if (method.code !== "CASH" && !dto.shiftId) {
+            throw new BadRequestException(
+              method.code === "CARD"
+                ? "Card payments require an open employee shift"
+                : "Non-cash payments require an open employee shift",
+            );
           }
 
           const payment = await tx.payment.create({

@@ -125,7 +125,7 @@ const SETTING_LABELS: Record<
   },
   cashier_payment_methods: {
     title: "Kassada qabul qilinadigan to'lovlar",
-    hint: "Kassada Naqd va Karta tanlanadi. Karta to'lovini tashqi terminal tasdiqlagach kassaga kiriting; u naqd qoldiqqa qo'shilmaydi.",
+    hint: "Naqd, Karta, Click, Paymi va Tanishlarga alohida yoqiladi. Naqd bo‘lmagan to‘lovni tashqarida tekshirgach kassaga kiriting; u naqd qoldiqqa qo‘shilmaydi.",
     group: "cashier-payments",
   },
   kitchen_pos_orders_enabled: {
@@ -368,7 +368,7 @@ export function AdminSettings() {
       />
 
       <SettingsGroup
-        description="Internet bor paytda kassir yoqilgan usullardan tanlaydi; Click/Payme va karta tushumini alohida tekshiradi, avtomatik bank tasdig'i yo'q. Oflayn kassa oxirgi sinxronlangan sozlamada ruxsat etilgan naqd savdoni qo'llaydi; boshqa qurilmadagi o'zgarish internet qaytgach olinadi. To'lov usulini o'chirishdan oldin Desktop navbatidagi kutayotgan amallarni sinxronlang."
+        description="Internet bor paytda kassir yoqilgan usullardan tanlaydi; Click/Paymi va karta tushumini alohida tekshiradi, avtomatik bank tasdig'i yo'q. Tanishlarga to'lovni faqat to'langan bo'lsa qayd etadi; nasiya emas. Oflayn kassa oxirgi sinxronlangan sozlamada ruxsat etilgan naqd savdoni qo'llaydi; boshqa qurilmadagi o'zgarish internet qaytgach olinadi. To'lov usulini o'chirishdan oldin Desktop navbatidagi kutayotgan amallarni sinxronlang."
         drafts={drafts}
         onDraftChange={(key, value) =>
           setDrafts((previous) => ({ ...previous, [key]: value }))

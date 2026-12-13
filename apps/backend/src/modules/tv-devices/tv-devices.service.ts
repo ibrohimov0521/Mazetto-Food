@@ -300,7 +300,14 @@ export class TvDevicesService {
         }),
         db.order.findMany({
           where: { ...where, status: OrderStatus.READY },
-          select, take: MAX_BOARD_ROWS, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          select: {
+            ...select,
+            kitchenTickets: {
+              where: { status: { not: KitchenTicketStatus.CANCELLED } },
+              select: { status: true },
+            },
+          },
+          take: MAX_BOARD_ROWS, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
         }),
       ]);
       const visibleNumbers = (orders: typeof preparing) => orders.map(({ id, orderNumber, displayOrderNumber }) => ({
@@ -310,9 +317,17 @@ export class TvDevicesService {
         device,
         board: {
           preparing: visibleNumbers(preparing),
-          ready: ready.map((order) => ({
-            id: order.id, number: order.displayOrderNumber || order.orderNumber, announce: policy.announces(order.type),
-          })),
+          ready: ready.map((order) => {
+            // KDS hands a delivery to the courier before they depart. The order
+            // stays READY in that interval, but the in-store TV must stop calling it.
+            const handedToCourier = order.type === OrderType.DELIVERY &&
+              order.kitchenTickets.length > 0 &&
+              order.kitchenTickets.every((ticket) => ticket.status === KitchenTicketStatus.COMPLETED);
+            return {
+              id: order.id, number: order.displayOrderNumber || order.orderNumber,
+              announce: !handedToCourier && policy.announces(order.type),
+            };
+          }),
           soundEnabled: policy.legacySoundEnabled,
           selectiveSound: true,
           scopeVersion: hash("scope", JSON.stringify([device.branchId, [...device.displaySources].sort(), [...device.displayTypes].sort()])),

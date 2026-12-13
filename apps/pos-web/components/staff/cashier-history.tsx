@@ -13,19 +13,22 @@ import { useAuth } from "../auth/auth-provider";
 import { Select } from "../admin-ui/form";
 import { CashierWorkspaceNavigation } from "./staff-panel-navigation";
 import { ShiftClosePrintReport } from "./shift-close-print-report";
+import { SHIFT_PAYMENT_METHODS, ShiftPaymentSummary, type ShiftPaymentTotals } from "./shift-payment-summary";
+import { getApiFreshnessScope, isApiResponseCached } from "../../lib/offline-freshness.mjs";
+import { readSession } from "../../lib/session";
 import {
   StaffDialog,
   StaffEmpty,
   StaffShell,
 } from "./staff-shell";
 import styles from "./staff.module.css";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, ApiRequestError, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { hasIssuedReceiptOrPayment, isReceiptCorrectionAdmin } from "../../lib/issued-receipt-policy";
 import { orderItemCancellationRefundPlan } from "../../lib/order-item-cancellation.mjs";
 import { formatMoney, orderStatusLabels } from "../../lib/order-display";
 
-type ShiftRow = {
+type ShiftRow = ShiftPaymentTotals & {
   id: string;
   shiftNumber: number;
   employeeId?: string | null;
@@ -65,6 +68,8 @@ type OrderRow = {
     status?: string;
     cancellationReason?: string | null;
   }[];
+  revenueRecords?: { paymentId: string | null }[];
+  cashTransactions?: { id: string }[];
   receipts?: {
     id: string;
     documentType?: string;
@@ -103,11 +108,13 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   const [hasMoreShifts, setHasMoreShifts] = useState(false);
   const [loadingMoreShifts, setLoadingMoreShifts] = useState(false);
   const [shiftId, setShiftId] = useState("");
+  const [reportState, setReportState] = useState<{ id: string; cached: boolean } | null>(null);
   const [requestedShiftId, setRequestedShiftId] = useState("");
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [sort, setSort] = useState("newest");
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -255,31 +262,36 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   }, [canViewBranch, hasMoreShifts, shiftOffset]);
 
   const loadOrders = useCallback(
-    async (nextOffset = 0, append = false) => {
+    async (nextOffset = 0, append = false, quiet = false) => {
+      if (quiet && orderRequest.current) return;
       orderRequest.current?.abort();
       const controller = new AbortController();
       orderRequest.current = controller;
       if (!shiftId) {
+        orderRequest.current = null;
         setOrders([]);
         setSelectedOrderId("");
         setHasMore(false);
         setLoadingOrders(false);
         return;
       }
-      if (!append) {
+      if (!append && !quiet) {
         setOrders([]);
         setSelectedOrderId("");
         setOffset(nextOffset);
         setHasMore(false);
       }
-      setLoadingOrders(true);
-      setError("");
+      if (!quiet) {
+        setLoadingOrders(true);
+        setError("");
+      }
       const params = new URLSearchParams({
         limit: String(pageSize),
         offset: String(nextOffset),
         sort,
       });
       if (status) params.set("status", status);
+      if (paymentMethod) params.set("paymentMethod", paymentMethod);
       if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
       try {
         const page = await apiFetch<OrderRow[]>(
@@ -307,14 +319,20 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
         setHasMore(page.length === pageSize);
       } catch (caught) {
         if (controller.signal.aborted) return;
+        if (caught instanceof SessionExpiredError || (caught instanceof ApiRequestError && [401, 403].includes(caught.status))) {
+          setOrders([]);
+          setSelectedOrderId("");
+          setHasMore(false);
+        }
         setError(
           caught instanceof Error ? caught.message : "Buyurtmalar yuklanmadi.",
         );
       } finally {
-        if (!controller.signal.aborted) setLoadingOrders(false);
+        if (orderRequest.current === controller) orderRequest.current = null;
+        if (!controller.signal.aborted && !quiet) setLoadingOrders(false);
       }
     },
-    [appliedSearch, shiftId, status, sort],
+    [appliedSearch, shiftId, status, sort, paymentMethod],
   );
 
   useEffect(() => {
@@ -322,8 +340,66 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     return () => orderRequest.current?.abort();
   }, [loadOrders]);
 
+  const shiftStatus = shifts.find((row) => row.id === shiftId)?.status;
+  useEffect(() => {
+    if (!shiftId || !shiftStatus) return;
+    const stop = new AbortController();
+    let running = false;
+    const path = "/cash-register/shifts/" + encodeURIComponent(shiftId);
+    const refresh = async () => {
+      if (running || document.visibilityState !== "visible") return;
+      running = true;
+      try {
+        const detail = await apiFetch<ShiftRow>(path, {
+          cache: "no-store",
+          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+        });
+        if (stop.signal.aborted || detail.id !== shiftId) return;
+        setShifts((current) => current.map((row) => row.id === shiftId ? { ...row, ...detail } : row));
+        setReportState({ id: shiftId, cached: isApiResponseCached(
+          path, window.location.pathname, getApiFreshnessScope(readSession()?.user ?? null),
+        ) });
+      } catch (caught) {
+        if (stop.signal.aborted) return;
+        if (caught instanceof SessionExpiredError || (caught instanceof ApiRequestError && [401, 403, 404].includes(caught.status))) {
+          setShifts((current) => current.filter((row) => row.id !== shiftId));
+          setOrders([]);
+          setSelectedOrderId("");
+          setShiftId("");
+        } else {
+          setReportState({ id: shiftId, cached: true });
+        }
+      } finally {
+        running = false;
+      }
+    };
+    void refresh();
+    const onFocus = () => void refresh();
+    const timer = shiftStatus === "OPEN" ? window.setInterval(onFocus, 15000) : null;
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stop.abort();
+      if (timer !== null) window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [shiftId, shiftStatus]);
+
+  useEffect(() => {
+    if (shiftStatus !== "OPEN" || offset > 0 || selectedOrderId) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadOrders(0, false, true);
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [loadOrders, shiftStatus, offset, selectedOrderId]);
+
   const HistorySelect = administrative ? Select : StaffSelect;
   const sortedOrders = useMemo(() => {
+    if (sort === "payment-method") return orders;
     const result = [...orders];
     result.sort((a, b) => {
       if (sort === "oldest") return a.createdAt.localeCompare(b.createdAt);
@@ -456,7 +532,13 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
         </div>
 
         {shift && (
-          <ShiftClosePrintReport key={"report-" + shift.id} shift={shift} compact />
+          <>
+            <ShiftPaymentSummary totals={shift} cached={!isOnline || (reportState?.id === shift.id && reportState.cached)} />
+            <ShiftClosePrintReport key={"report-" + shift.id} shift={{
+              ...shift,
+              pendingSync: shift.pendingSync || !isOnline || (reportState?.id === shift.id && reportState.cached),
+            }} compact />
+          </>
         )}
         <div className={styles.historyControls}>
           <label className={styles.field}>
@@ -483,7 +565,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           </label>
           <SearchInput
             aria-label="Buyurtma qidirish"
-            placeholder="Raqam, mijoz yoki mahsulot"
+            placeholder="#123, mijoz yoki mahsulot"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -504,6 +586,17 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
             ))}
           </HistorySelect>
           <HistorySelect
+            aria-label="To'lov turi"
+            className={styles.historySelect}
+            value={paymentMethod}
+            onChange={(event) => setPaymentMethod(event.target.value)}
+          >
+            <option value="">Barcha to'lov turlari</option>
+            {SHIFT_PAYMENT_METHODS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </HistorySelect>
+          <HistorySelect
             aria-label="Tartiblash"
             className={styles.historySelect}
             value={sort}
@@ -511,6 +604,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           >
             <option value="newest">Yangi avval</option>
             <option value="oldest">Eski avval</option>
+            <option value="payment-method">To'lov turi bo'yicha</option>
             <option value="amount-high">Summa: ko'pdan kamga</option>
             <option value="amount-low">Summa: kamdan ko'pga</option>
           </HistorySelect>
@@ -581,25 +675,33 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           <StaffEmpty title="Buyurtmalar yuklanmoqda..." />
         ) : sortedOrders.length === 0 ? (
           <StaffEmpty title="Buyurtmalar topilmadi">
-            Qidiruv yoki tanlangan holat bo'yicha natija yo'q.
+            Qidiruv yoki tanlangan filtrlar bo'yicha natija yo'q.
           </StaffEmpty>
         ) : (
           <div className={styles.historyList}>
-            <OrderGroup
-              title="Topshirilgan / yakunlangan"
-              rows={completedOrders}
-              onSelect={setSelectedOrderId}
-            />
-            <OrderGroup
-              title="Jarayonda"
-              rows={inProgressOrders}
-              onSelect={setSelectedOrderId}
-            />
-            <OrderGroup
-              title="Bekor qilingan"
-              rows={cancelledOrders}
-              onSelect={setSelectedOrderId}
-            />
+            {sort === "payment-method" ? (
+              [...SHIFT_PAYMENT_METHODS, ["UNPAID", "Smenada to'lov qayd etilmagan"]].map(([key, label]) => (
+                <OrderGroup key={key} title={label} rows={sortedOrders.filter((row) => (shiftOrderMethods(row)[0] ?? "UNPAID") === key)} onSelect={setSelectedOrderId} />
+              ))
+            ) : (
+              <>
+                <OrderGroup
+                  title="Topshirilgan / yakunlangan"
+                  rows={completedOrders}
+                  onSelect={setSelectedOrderId}
+                />
+                <OrderGroup
+                  title="Jarayonda"
+                  rows={inProgressOrders}
+                  onSelect={setSelectedOrderId}
+                />
+                <OrderGroup
+                  title="Bekor qilingan"
+                  rows={cancelledOrders}
+                  onSelect={setSelectedOrderId}
+                />
+              </>
+            )}
             <div className={styles.totalRow}>
               <span>Ko'rsatilgan buyurtmalar jami</span>
               <strong>
@@ -914,6 +1016,20 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   );
 }
 
+const settledStatuses = new Set(["PAID", "SUCCESS", "REFUNDED", "PARTIALLY_REFUNDED"]);
+function shiftOrderMethods(row: OrderRow) {
+  const attributable = new Set(row.revenueRecords?.map((record) => record.paymentId));
+  const codes = new Set((row.payments ?? [])
+    .filter((payment) => attributable.has(payment.id) && settledStatuses.has(payment.status))
+    .flatMap((payment) => payment.method?.code ? [payment.method.code] : []));
+  if (row.cashTransactions?.length) codes.add("CASH");
+  const normalized = new Set([...codes].map((code) =>
+    ["CARD", "TERMINAL", "UZCARD", "HUMO"].includes(code)
+      ? "CARD" : ["CASH", "CLICK", "PAYME", "FAMILIAR"].includes(code) ? code : "OTHER",
+  ));
+  return SHIFT_PAYMENT_METHODS.map(([key]) => key).filter((key) => normalized.has(key));
+}
+
 function OrderGroup({
   title,
   rows,
@@ -941,6 +1057,7 @@ function OrderGroup({
               <strong>#{row.displayOrderNumber ?? row.orderNumber}</strong>
               <span className={styles.muted}>
                 {formatDate(row.createdAt)} · {row.items.length} ta mahsulot
+                {shiftOrderMethods(row).map((key) => " · " + SHIFT_PAYMENT_METHODS.find(([method]) => method === key)?.[1]).join("")}
               </span>
             </span>
             <span className={styles.historyAmount}>

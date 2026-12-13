@@ -15,6 +15,7 @@ import {
   shiftReportHtml,
 } from "../../lib/shift-close-report.mjs";
 import styles from "./staff.module.css";
+import type { ShiftPaymentTotals } from "./shift-payment-summary";
 
 type ShiftCloseOrder = {
   id: string;
@@ -31,7 +32,7 @@ type ShiftCloseOrder = {
   }[];
 };
 
-type ReportShift = {
+type ReportShift = ShiftPaymentTotals & {
   id: string;
   shiftNumber: number;
   employeeId?: string | null;
@@ -40,10 +41,6 @@ type ReportShift = {
   expectedCash?: string | null;
   closingBalance?: string | null;
   cashDifference?: string | null;
-  salesTotal?: string | null;
-  cashTotal?: string | null;
-  terminalTotal?: string | null;
-  pendingSync?: boolean;
   branch?: { id?: string; name?: string | null } | null;
   employee?: {
     id?: string;

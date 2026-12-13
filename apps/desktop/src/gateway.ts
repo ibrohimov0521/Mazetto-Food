@@ -2917,6 +2917,16 @@ function applyCashTransactionToShift(
   return true;
 }
 
+function addPendingCashSaleToReport(shift: Record<string, unknown>, amount: number) {
+  // Offline checkout admits only cash. Do not backfill unknown totals when an
+  // older server's cached shift did not have payment-method summaries.
+  for (const key of ["cashSales", "cashTotal", "salesTotal"]) {
+    const base = finiteAmount(shift[key]);
+    if (base !== null) shift[key] = ((Math.round(base * 100) + Math.round(amount * 100)) / 100).toString();
+  }
+  shift.pendingSync = true;
+}
+
 function responseDataRecord(value: unknown): Record<string, unknown> | null {
   if (!isRecord(value)) return null;
   const data = value.data;
@@ -3013,6 +3023,8 @@ function applyOptimisticProjection(
 
   const pathname = new URL(targetUrl).pathname;
   const applied: string[] = [];
+  const isCurrentCashShift = pathname === "/api/v1/cash-register/shift";
+  const isCashShiftReport = isCurrentCashShift || /^\/api\/v1\/cash-register\/shifts\/[^/]+$/.test(pathname);
   for (const command of commands) {
     const payload = parseJsonObject(command.payloadJson);
     const commandPath = stringField(payload, "pathname") ?? "";
@@ -3042,6 +3054,25 @@ function applyOptimisticProjection(
         : optimisticOrder(command, commandBody ?? {}, commandPath);
       const orderId = command.aggregateId ?? command.id;
       const orderPath = `/api/v1/orders/${orderId}`;
+      if (command.commandType === "pos.order.create" && isCashShiftReport && commandBody?.payLater !== true && snapshot) {
+        const shift = responseDataRecord(projected);
+        const shiftId = stringField(commandBody, "shiftId");
+        const transactions = optimisticCashPaymentTransactions(command, payload, {
+          ...commandBody, orderId,
+        });
+        if (shift && shiftId && shift.id === shiftId && shift.status === "OPEN") {
+          let appliedAmount = 0;
+          for (const item of transactions) {
+            if (applyCashTransactionToShift(shift, item)) appliedAmount += finiteAmount(item.amount) ?? 0;
+          }
+          if (appliedAmount > 0) {
+            addPendingCashSaleToReport(shift, appliedAmount);
+            const count = finiteAmount(shift.orderCount);
+            if (count !== null) shift.orderCount = count + 1;
+            applied.push(command.id);
+          }
+        }
+      }
       if (pathname === "/api/v1/orders") {
         if (prependProjection(projected, order)) applied.push(command.id);
       } else if (pathname === orderPath) {
@@ -3216,7 +3247,7 @@ function applyOptimisticProjection(
 
     if (
       command.commandType === "payment.process" &&
-      pathname === "/api/v1/cash-register/shift"
+      isCashShiftReport
     ) {
       const shift = responseDataRecord(projected);
       const shiftId = stringField(commandBody, "shiftId");
@@ -3249,12 +3280,9 @@ function applyOptimisticProjection(
           }
         }
         if (amountApplied > 0) {
-          const cashSales = finiteAmount(shift.cashSales);
-          if (cashSales !== null) {
-            shift.cashSales = String(cashSales + amountApplied);
-          }
+          addPendingCashSaleToReport(shift, amountApplied);
           const orderCount = finiteAmount(shift.orderCount);
-          if (!wasOrderCounted && orderCount !== null) {
+          if (isCurrentCashShift && !wasOrderCounted && orderCount !== null) {
             shift.orderCount = orderCount + 1;
           }
           applied.push(command.id);
@@ -3576,6 +3604,15 @@ function optimisticCashShift(
     status: "OPEN",
     openingBalance: String(openingBalance),
     currentCash: String(openingBalance),
+    cashSales: "0",
+    salesTotal: "0",
+    cashTotal: "0",
+    terminalTotal: "0",
+    clickTotal: "0",
+    paymeTotal: "0",
+    familiarTotal: "0",
+    otherPaymentTotal: "0",
+    orderCount: 0,
     openedAt: stringField(payload, "queuedAt") ?? new Date().toISOString(),
     pendingSync: true,
     offlineQueued: true,

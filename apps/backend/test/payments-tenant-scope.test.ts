@@ -43,6 +43,7 @@ test("payment listing filters through the order tenant", async () => {
 
 test("cashier payment method list follows tenant toggles and active methods", async () => {
   let methodWhere: Record<string, unknown> | undefined;
+  let configured = ["CASH", "CLICK", "UNKNOWN"];
   const service = new PaymentsService(
     {
       ...tenantLookup,
@@ -87,6 +88,13 @@ test("cashier payment method list follows tenant toggles and active methods", as
             },
             {
               branchId: null,
+              code: "FAMILIAR",
+              name: "Tanishlarga",
+              sortOrder: 7,
+              isActive: true,
+            },
+            {
+              branchId: null,
               code: "UNKNOWN",
               name: "Noma'lum",
               sortOrder: 6,
@@ -96,7 +104,7 @@ test("cashier payment method list follows tenant toggles and active methods", as
         },
       },
     } as never,
-    { getCsv: async () => ["CASH", "CLICK", "UNKNOWN"] } as never,
+    { getCsv: async () => configured } as never,
   );
 
   const methods = await service.listPaymentMethods(cashier);
@@ -106,6 +114,13 @@ test("cashier payment method list follows tenant toggles and active methods", as
   });
   assert.deepEqual(methods, [
     { code: "CASH", name: "Filial naqd" },
+  ]);
+
+  configured = ["CASH", "CLICK", "PAYME", "FAMILIAR"];
+  assert.deepEqual(await service.listPaymentMethods(cashier), [
+    { code: "CASH", name: "Filial naqd" },
+    { code: "PAYME", name: "Payme" },
+    { code: "FAMILIAR", name: "Tanishlarga" },
   ]);
 });
 
@@ -219,11 +234,125 @@ test("disabled payment method cannot be collected against an existing order", as
       undefined,
       transaction as never,
     ),
-    /CLICK payment provider is not enabled/,
+    /CLICK to'lov usuli tizim sozlamalarida o'chirilgan/,
   );
   assert.equal(paymentWrites, 0);
   assert.equal(revenueWrites, 0);
   assert.equal(settingsReadClient, transaction);
+});
+
+test("enabled manual electronic tender still requires an open shift", async () => {
+  for (const code of ["CLICK", "PAYME", "FAMILIAR"]) {
+    let orderReads = 0;
+    const order = {
+      id: "order-a", branchId: "branch-a", total: new Prisma.Decimal(10000),
+      status: "READY", source: "WEB", payments: [], receipts: [],
+    };
+    const transaction = {
+      $executeRaw: async () => 1,
+      order: { findFirst: async () => ++orderReads === 1 ? { id: order.id } : order },
+      paymentOperation: {
+        findUnique: async () => null,
+        create: async () => ({ id: "operation-a" }),
+      },
+      employee: { findFirst: async () => ({ id: "employee-a" }) },
+      paymentMethod: {
+        findFirst: async () => ({ id: "enabled-method", code, name: code, isActive: true }),
+      },
+      payment: { create: async () => assert.fail("no shift must not create a payment") },
+      revenueRecord: { create: async () => assert.fail("no shift must not create revenue") },
+      cashTransaction: { create: async () => assert.fail("manual electronic tender is not cash") },
+    };
+    const service = new PaymentsService(tenantLookup as never, {
+      getCsv: async () => [code],
+    } as never);
+    await assert.rejects(
+      service.processOrderPayment(
+        {
+          orderId: order.id, idempotencyKey: "missing-shift",
+          payments: [{ paymentMethodCode: code, amount: 10000 }],
+        } as never,
+        cashier,
+        undefined, undefined, undefined,
+        transaction as never,
+      ),
+      /Non-cash payments require an open employee shift/,
+    );
+  }
+});
+
+test("a confirmed Tanishlarga payment settles the order and posts noncash revenue to its shift", async () => {
+  const amount = new Prisma.Decimal(10000);
+  const order = {
+    id: "order-a", branchId: "branch-a", total: amount, status: "READY",
+    source: "WEB", paymentStatus: PaymentStatus.PENDING as PaymentStatus,
+    payments: [], receipts: [{ documentType: "RECEIPT" }],
+  };
+  const method = { id: "familiar-method", code: "FAMILIAR", name: "Tanishlarga", isActive: true };
+  const writes: { payment?: Record<string, unknown>; revenue?: Record<string, unknown> } = {};
+  const tx = {
+    $executeRaw: async () => 1,
+    employee: { findFirst: async () => ({ id: "employee-a" }) },
+    shift: {
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        assert.deepEqual(where, {
+          id: "shift-a", branchId: "branch-a", employeeId: "employee-a", status: "OPEN",
+        });
+        return { id: "shift-a" };
+      },
+      updateMany: async () => ({ count: 1 }),
+    },
+    order: {
+      findFirst: async () => order,
+      findUnique: async () => order,
+      update: async ({ data }: { data: { paymentStatus: PaymentStatus } }) => {
+        order.paymentStatus = data.paymentStatus;
+        return order;
+      },
+    },
+    paymentMethod: { findFirst: async () => method },
+    paymentOperation: {
+      findUnique: async ({ where }: { where: { id?: string } }) =>
+        where.id ? { id: where.id, status: "COMPLETED" } : null,
+      create: async () => ({ id: "operation-a" }),
+      update: async () => ({}),
+    },
+    payment: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        writes.payment = data;
+        return { id: "payment-a", amount, ...data };
+      },
+      findMany: async () => [{ id: "payment-a", ...writes.payment }],
+    },
+    revenueRecord: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        writes.revenue = data;
+      },
+    },
+    cashTransaction: { create: async () => assert.fail("Tanishlarga must not write cash") },
+    auditLog: { create: async () => ({}) },
+  };
+  const service = new PaymentsService(tenantLookup as never, {
+    getCsv: async () => ["CASH", "FAMILIAR"],
+  } as never);
+
+  await service.processOrderPayment(
+    {
+      orderId: order.id,
+      shiftId: "shift-a",
+      idempotencyKey: "familiar-verified",
+      payments: [{ paymentMethodCode: "FAMILIAR", amount: 10000 }],
+    },
+    cashier,
+    undefined, undefined, undefined,
+    tx as never,
+  );
+  assert.equal(order.paymentStatus, PaymentStatus.PAID);
+  assert.equal(writes.payment?.status, PaymentStatus.SUCCESS);
+  assert.equal(writes.payment?.methodCode, "FAMILIAR");
+  assert.equal(writes.payment?.transactionId, null);
+  assert.equal(writes.revenue?.shiftId, "shift-a");
+  assert.equal(writes.revenue?.paymentId, "payment-a");
 });
 
 test("disabled payment method does not block replay of a completed payment", async () => {

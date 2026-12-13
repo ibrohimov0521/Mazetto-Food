@@ -2,7 +2,7 @@
 
 import { SearchInput } from "../../../../components/ui/search-input";
 
-import { StaffSelect } from "../../../../components/staff/staff-select";
+import { CashierPaymentPicker } from "../../../../components/payment/cashier-payment-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +27,7 @@ import {
   resolveCash,
 } from "../../../../components/payment/cash-change-panel";
 import {
+  isCashierOtherPayment,
   paymentMethodLabel,
   type PaymentMethodCode,
 } from "../../../../components/payment/payment-methods";
@@ -342,7 +343,9 @@ function PaymentTerminal() {
 
   useEffect(() => {
     const fallback = enabledPaymentMethods[0];
-    if (fallback && paymentChoice !== PARTIAL_CASH && !enabledPaymentMethods.includes(paymentChoice)) {
+    // No silent substitution after the cashier picks an electronic transfer.
+    if (fallback && paymentChoice !== PARTIAL_CASH &&
+        !isCashierOtherPayment(paymentChoice) && !enabledPaymentMethods.includes(paymentChoice)) {
       setPaymentChoice(fallback);
     }
   }, [enabledPaymentMethods, paymentChoice]);
@@ -380,8 +383,8 @@ function PaymentTerminal() {
       return;
     }
 
-    if (isSplit && navigator.onLine === false) {
-      setSubmitError("Qisman naqd to‘lov uchun internetga ulaning.");
+    if (payload.some(({ code }) => code !== "CASH") && navigator.onLine === false) {
+      setSubmitError("Naqd bo‘lmagan to‘lovni qayd etish uchun internetga ulaning.");
       return;
     }
     submissionLock.current = true;
@@ -574,31 +577,21 @@ function PaymentTerminal() {
                 <div className={styles.payPanel}>
                   <h3 className={styles.subheading}>To'lov usuli</h3>
                   <div className={styles.payTenderRow}>
-                    <label className={styles.field}>
+                    <div className={styles.field}>
                       <span>Usul</span>
-                      {enabledPaymentMethods.length === 1 && !isSplit ? (
-                        <strong className={styles.payTenderSelect}>{paymentMethodLabel(paymentChoice)}</strong>
-                      ) : (
-                        <StaffSelect
-                          aria-label="To'lov usuli 1"
-                          className={styles.payTenderSelect}
-                          disabled={isSubmitting}
-                          value={paymentChoice}
-                          onChange={(event) => {
-                            setSubmitError(null);
-                            setPaymentChoice(event.target.value as PaymentChoice);
-                            setCashReceived("");
-                          }}
-                        >
-                          {enabledPaymentMethods.map((code) => (
-                            <option key={code} value={code}>{paymentMethodLabel(code)}</option>
-                          ))}
-                          {partialAllowed || isSplit ? (
-                            <option disabled={!partialAllowed} value={PARTIAL_CASH}>Qisman naqd</option>
-                          ) : null}
-                        </StaffSelect>
-                      )}
-                    </label>
+                      <CashierPaymentPicker<PaymentChoice>
+                        disabled={isSubmitting}
+                        methods={enabledPaymentMethods}
+                        onChange={(value) => {
+                          setSubmitError(null);
+                          setPaymentChoice(value);
+                          setCashReceived("");
+                        }}
+                        partialAllowed={partialAllowed}
+                        partialValue={PARTIAL_CASH}
+                        value={paymentChoice}
+                      />
+                    </div>
                     <div className={styles.payFixedAmount}>
                       <span>Summa</span>
                       <strong>{outstandingLabel}</strong>
@@ -613,6 +606,9 @@ function PaymentTerminal() {
                     ) : (
                       <p className={styles.note}>Qisman naqd uchun Naqd va Karta faol bo‘lishi kerak.</p>
                     )
+                  ) : null}
+                  {!isSplit && !enabledPaymentMethods.includes(paymentChoice) ? (
+                    <p className={styles.note} role="alert">Tanlangan to‘lov usuli faol emas. Boshqa usulni tanlang.</p>
                   ) : null}
                   {(isSplit || paymentChoice === "CARD") ? (
                     <p className={styles.note}>Karta qismini terminalda tasdiqlagandan keyin to‘lovni qabul qiling.</p>
