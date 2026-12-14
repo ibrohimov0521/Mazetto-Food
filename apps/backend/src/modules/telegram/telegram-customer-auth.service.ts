@@ -13,7 +13,7 @@ import { SettingsService } from "../settings/settings.service";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { TelegramCustomerOrderingService } from "./telegram-customer-ordering.service";
 import { customerCallbackPrefix } from "./telegram-customer-presentation";
-import { telegramChatOrderLabel } from "./telegram-menu-config";
+import { telegramChatOrderLabel, telegramMenuUrl } from "./telegram-menu-config";
 
 type TelegramMessage = {
   chat?: { id?: number | string; type?: string };
@@ -157,11 +157,24 @@ export class TelegramCustomerAuthService {
 
     try {
       if (callback?.data?.startsWith(`${customerCallbackPrefix}:`)) {
-        await this.handleCustomerCallback(callback);
+        const chat = callback.message?.chat;
+        if (!chat || !callback.from || !this.isOwnPrivateChat(chat, callback.from.id)) {
+          if (callback.id) await this.telegramRequest("answerCallbackQuery", { callback_query_id: callback.id });
+          return { ok: true, handled: true };
+        }
+        // Historical bot messages remain clickable; only read-only actions may
+        // reach the old router. In particular, confirm and order:repeat never place or edit a cart.
+        const action = callback.data.slice(customerCallbackPrefix.length + 1);
+        if (/^(?:orders|branches|profile|order:detail:[A-Za-z0-9_-]+)$/.test(action)) {
+          await this.telegramCustomerOrderingService.handleCustomerCallback(callback);
+        } else {
+          if (callback.id) await this.telegramRequest("answerCallbackQuery", { callback_query_id: callback.id });
+          await this.sendStartOrMainMenu({ chat, from: callback.from }, tenantId);
+        }
         return { ok: true, handled: true };
       }
 
-      if (!message) {
+      if (!message || !this.isOwnPrivateChat(message.chat, message.from?.id)) {
         return { ok: true, handled: false };
       }
 
@@ -170,64 +183,29 @@ export class TelegramCustomerAuthService {
         return { ok: true, handled: true };
       }
 
+      const text = message.text?.trim() ?? "";
+      const command = text.startsWith("/") ? text.split(/\s+/, 1)[0]?.toLowerCase().replace(/@[A-Za-z0-9_]+$/, "") : undefined;
+      const oldKeyboard =
+        ["🍽 Menyu", telegramChatOrderLabel, "💬 Chatda buyurtma", "🏠 Bosh menyu"].includes(text) ||
+        /^🛒 Savat(?: \(\d+\))?$/.test(text);
       if (
-        message.location &&
-        (await this.telegramCustomerOrderingService.handleCustomerLocation(
-          message,
-        ))
+        oldKeyboard || message.location || text === "Menyuni ochish" ||
+        ["/start", "/miniapp", "/menu", "/buy", "/cart", "/checkout", "/cancel"].includes(command ?? "")
       ) {
+        await this.sendStartOrMainMenu(message, tenantId, oldKeyboard || Boolean(message.location));
+        return { ok: true, handled: true };
+      }
+      const readOnly = new Map([
+        ["📦 Buyurtmalarim", "/orders"],
+        ["📍 Filial", "/branches"],
+        ["👤 Profil", "/profile"],
+      ]);
+      const safeCommand = readOnly.get(text) ?? command;
+      if (safeCommand && ["/orders", "/branches", "/profile", "/help", "/support", "/terms"].includes(safeCommand)) {
+        await this.telegramCustomerOrderingService.handleCustomerCommand(message, safeCommand);
         return { ok: true, handled: true };
       }
 
-      if (
-        process.env.TELEGRAM_MINI_APP_URL &&
-        message.chat?.type === "private" &&
-        message.chat.id === message.from?.id &&
-        message.text?.trim() === "/start mazetto_cart"
-      ) {
-        await this.telegramCustomerOrderingService.sendCartFromMessage(message);
-        return { ok: true, handled: true };
-      }
-
-      if (message.text?.trim().startsWith("/start")) {
-        await this.sendStartOrMainMenu(message);
-        return { ok: true, handled: true };
-      }
-
-      const text = message.text?.trim();
-
-      if (
-        text?.startsWith("/") &&
-        (await this.telegramCustomerOrderingService.handleCustomerCommand(
-          message,
-          text,
-        ))
-      ) {
-        return { ok: true, handled: true };
-      }
-
-      if (text === "🍽 Menyu" || text === telegramChatOrderLabel) {
-        await this.telegramCustomerOrderingService.sendCategoryMenu(message);
-        return { ok: true, handled: true };
-      }
-
-      if (text === "📍 Filial") {
-        await this.telegramCustomerOrderingService.sendBranches(message);
-        return { ok: true, handled: true };
-      }
-
-      if (text === "🛒 Savat") {
-        await this.telegramCustomerOrderingService.sendCartFromMessage(message);
-        return { ok: true, handled: true };
-      }
-
-      if (
-        await this.telegramCustomerOrderingService.handleCustomerMessage(
-          message,
-        )
-      ) {
-        return { ok: true, handled: true };
-      }
     } catch (error) {
       if (error instanceof BadRequestException) {
         this.logger.warn(error.message);
@@ -389,59 +367,66 @@ export class TelegramCustomerAuthService {
       return { customer, challenge: { ...challenge, code } };
     });
 
-    await this.sendVerificationCode(chatId, challenge.code);
-    await this.telegramCustomerOrderingService.sendMainMenuFromMessage(
-      message,
-      displayName,
-    );
+    // Phone linking is committed at this point. The Mini App does not need
+    // the web-login code, so a notification hiccup must not hide its entry.
+    try {
+      await this.sendVerificationCode(chatId, challenge.code);
+    } catch (error) {
+      if (!(error instanceof ServiceUnavailableException)) throw error;
+    }
+    await this.sendMiniAppEntry(chatId);
   }
 
-  private async sendStartOrMainMenu(message: TelegramMessage) {
+  private isOwnPrivateChat(chat: TelegramMessage["chat"], userId: number | string | undefined) {
+    return chat?.type === "private" && userId !== undefined && String(chat.id) === String(userId);
+  }
+
+  private async sendStartOrMainMenu(message: TelegramMessage, tenantId: string, clearKeyboard = false) {
     const chatId = message.chat?.id;
-
-    if (!chatId || !this.hasBotToken()) {
-      return;
-    }
-
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+    if (!chatId || !this.hasBotToken()) return;
     const fromId = message.from?.id ? String(message.from.id) : undefined;
     const linkedCustomer = fromId
       ? await this.prisma.customer.findUnique({
-          where: {
-            tenantId_telegramUserId: {
-              tenantId,
-              telegramUserId: fromId,
-            },
-          },
-          select: { name: true },
+          where: { tenantId_telegramUserId: { tenantId, telegramUserId: fromId } },
+          select: { id: true },
         })
       : null;
 
     if (linkedCustomer) {
-      await this.telegramCustomerOrderingService.sendMainMenuFromMessage(
-        message,
-        linkedCustomer.name,
-      );
+      // Telegram cannot combine ReplyKeyboardRemove and an inline Web App button.
+      // Retire the persistent legacy keyboard only when the customer comes from it.
+      if (clearKeyboard) {
+        await this.telegramRequest("sendMessage", {
+          chat_id: String(chatId),
+          text: "Chatda buyurtma berish olib tashlandi.",
+          reply_markup: { remove_keyboard: true },
+        }).catch(() => undefined);
+      }
+      await this.sendMiniAppEntry(String(chatId));
       return;
     }
-
     await this.telegramRequest("sendMessage", {
       chat_id: String(chatId),
-      text: "MAZETTO FOOD profilini ulash uchun telefon raqamingizni yuboring. Keyin web sahifada kodni kiriting.",
+      text: "MAZETTO FOOD profilini ulash uchun telefon raqamingizni yuboring.",
       reply_markup: {
-        keyboard: [
-          [{ text: "📱 Telefon raqamni yuborish", request_contact: true }],
-        ],
+        keyboard: [[{ text: "📱 Telefon raqamni yuborish", request_contact: true }]],
         resize_keyboard: true,
         one_time_keyboard: true,
       },
     });
   }
 
-  private async handleCustomerCallback(
-    callback: TelegramCallbackQuery,
-  ): Promise<void> {
-    await this.telegramCustomerOrderingService.handleCustomerCallback(callback);
+  private async sendMiniAppEntry(chatId: string) {
+    const url = telegramMenuUrl();
+    await this.telegramRequest("sendMessage", {
+      chat_id: chatId,
+      text: url
+        ? "Buyurtma berish uchun menyuni oching. Buyurtma holati shu chatga yuboriladi."
+        : "Menyu hozircha ochilmayapti. Birozdan keyin /menu orqali qayta urinib ko‘ring.",
+      reply_markup: url
+        ? { inline_keyboard: [[{ text: "Menyuni ochish", web_app: { url } }]] }
+        : { remove_keyboard: true },
+    });
   }
 
   private async sendVerificationCode(

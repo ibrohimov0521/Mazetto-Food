@@ -107,7 +107,6 @@ export class TelegramCustomerOrderHistoryService {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "🔁 Savatga qayta qo'shish", callback_data: `${customerCallbackPrefix}:order:repeat:${customerOrder.id}` }],
           [{ text: "⬅️ Buyurtmalarim", callback_data: `${customerCallbackPrefix}:orders` }],
           [{ text: "🏠 Bosh menyu", callback_data: `${customerCallbackPrefix}:home` }],
         ],

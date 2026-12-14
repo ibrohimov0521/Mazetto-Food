@@ -258,6 +258,14 @@ async function main(): Promise<void> {
       fixture.telegramCustomer.id, telegramDeliveryDto, { source: OrderSource.TELEGRAM },
     );
     assert.equal(telegramReplay.customerOrder.orderId, telegramDeliveryId);
+    const initialTelegramStatuses = await prisma.notificationOutbox.findMany({
+      where: { orderId: telegramDeliveryId, kind: "customer_status" },
+      select: { dedupeKey: true, payload: true },
+    });
+    assert.deepEqual(initialTelegramStatuses, [{
+      dedupeKey: `customer_status:created:${telegramDeliveryId}`,
+      payload: { status: OrderStatus.CONFIRMED },
+    }], "Mini App places one initial chat status even when confirmation is replayed");
     await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, telegramDeliveryId);
 
     // Start from an already dispatched fixture; the actual courier completion

@@ -53,6 +53,7 @@ type SentTelegramPayload = {
   reply_markup?: {
     keyboard?: { text: string; request_contact?: boolean }[][];
     remove_keyboard?: boolean;
+    inline_keyboard?: { text: string; web_app: { url: string } }[][];
   };
 };
 
@@ -456,9 +457,9 @@ async function testOrderingCallbackErrorsDoNotSendAuthError(): Promise<void> {
   const result = await controller.handleWebhook("test-secret", {
     callback_query: {
       id: "callback-note-skip",
-      data: "cust:note:skip",
+      data: "cust:order:detail:order-1",
       from: { id: 8001 },
-      message: { chat: { id: 7001 }, message_id: 9001 },
+      message: { chat: { id: 8001, type: "private" }, message_id: 9001 },
     },
   });
 
@@ -491,7 +492,7 @@ async function testStartFlow(): Promise<void> {
   const { telegramCustomerAuthService } = createServices();
   const result = await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 1001 },
+      chat: { id: 2001, type: "private" },
       from: { id: 2001, first_name: "Ali" },
       text: "/start",
     },
@@ -511,7 +512,7 @@ async function testForeignContactRejected(): Promise<void> {
   const { prisma, telegramCustomerAuthService } = createServices();
   await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 1002 },
+      chat: { id: 2002, type: "private" },
       from: { id: 2002, first_name: "Vali" },
       contact: { user_id: 9999, phone_number: "+998901112244" },
     },
@@ -522,22 +523,26 @@ async function testForeignContactRejected(): Promise<void> {
 }
 
 async function testSelfContactAcceptedAndVerify(): Promise<void> {
+  process.env.TELEGRAM_MINI_APP_URL = "https://menu.example.com/telegram";
   sentTelegramPayloads.length = 0;
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
   const { prisma, telegramCustomerAuthService, customersService } = createServices();
   await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 1003 },
+      chat: { id: 2003, type: "private" },
       from: { id: 2003, first_name: "Sardor" },
       contact: { user_id: 2003, phone_number: "998901112255", first_name: "Sardor" },
     },
   });
   const code = latestCode();
+  assert.deepEqual(sentTelegramPayloads.at(-1)?.reply_markup?.inline_keyboard, [
+    [{ text: "Menyuni ochish", web_app: { url: "https://menu.example.com/telegram" } }],
+  ]);
 
   assert.equal(prisma.customers.length, 1);
   assert.equal(prisma.customers[0]?.phone, "+998901112255");
   assert.equal(prisma.customers[0]?.telegramUserId, "2003");
-  assert.equal(prisma.customers[0]?.telegramChatId, "1003");
+  assert.equal(prisma.customers[0]?.telegramChatId, "2003");
   assert.notEqual(prisma.challenges[0]?.codeHash, code);
 
   const auth = await customersService.verifyCode({
@@ -556,7 +561,7 @@ async function testCodeRotationReuseExpiryAndAttempts(): Promise<void> {
   const { prisma, telegramCustomerAuthService, customersService } = createServices();
   await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 1004 },
+      chat: { id: 2004, type: "private" },
       from: { id: 2004, first_name: "Madina" },
       contact: { user_id: 2004, phone_number: "998901112266" },
     },
@@ -665,7 +670,7 @@ async function testWebhookSecretAndStaffRegression(): Promise<void> {
 
   const startResult = await controller.handleWebhook("test-secret", {
     message: {
-      chat: { id: 7001 },
+      chat: { id: 8001, type: "private" },
       from: { id: 8001, first_name: "Test" },
       text: "/start",
     },

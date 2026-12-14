@@ -164,12 +164,10 @@ async function configureBotInterface(
 
   const customerCommands = [
       { command: "start", description: "Bosh menyu" },
-      { command: "menu", description: "Menyu" },
-      { command: "cart", description: "Savat" },
+      { command: "menu", description: "Menyuni ochish" },
       { command: "orders", description: "Buyurtmalarim" },
       { command: "profile", description: "Profil" },
       { command: "branches", description: "Filiallar" },
-      { command: "cancel", description: "Jarayonni bekor qilish" },
       { command: "support", description: "Yordam" },
       { command: "help", description: "Yordam" },
       { command: "terms", description: "Foydalanish shartlari" },

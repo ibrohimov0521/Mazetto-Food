@@ -1,19 +1,13 @@
+import { telegramMenuUrl } from "./telegram-menu-config";
 import { TelegramInteractiveCheckout } from "./telegram-interactive-checkout.service";
-import {
-  telegramChatOrderLabel,
-  telegramMenuUrl,
-  telegramWidgetEnabled,
-} from "./telegram-menu-config";
+
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { deflateSync } from "node:zlib";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
@@ -21,21 +15,11 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { CourierTrackingService } from "../customers/courier-tracking.service";
 import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { TelegramCartService } from "./telegram-cart.service";
-import { customerCallbackPrefix } from "./telegram-customer-presentation";
 import {
   resolveTelegramPhotoUrl,
-  TelegramCustomerApiError,
   TelegramCustomerScreenService,
 } from "./telegram-customer-screen.service";
-import { buildTelegramMenuWidget } from "./telegram-menu-widget";
 
-const featuredCodes = [
-  "CLASSIC_BURGER",
-  "CLASSIC_LAVASH",
-  "FRESH_HOT_DOG",
-  "NUGGETS",
-  "DONER_PLATE",
-];
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,36}$/);
 const selection = z.object({
   productId: id,
@@ -55,24 +39,6 @@ const privateActor = z.object({
   from: z.object({ id: telegramId }),
   chat: z.object({ id: telegramId, type: z.literal("private") }),
 });
-const legacyMenuCallback = z.object({
-  id: z.string().min(1).max(100),
-  data: z.literal(`${customerCallbackPrefix}:menu`),
-  from: privateActor.shape.from,
-  message: z.object({
-    chat: privateActor.shape.chat,
-    reply_markup: z.object({
-      inline_keyboard: z.array(
-        z.array(
-          z.object({
-            text: z.string(),
-            callback_data: z.string().optional(),
-          }),
-        ),
-      ),
-    }),
-  }),
-});
 const widgetQuery = privateActor.extend({
   id: z.string().min(1).max(100),
   data: z
@@ -81,32 +47,6 @@ const widgetQuery = privateActor.extend({
     .refine((value) => Buffer.byteLength(value) <= 64),
   type: z.object({ type: z.literal("data") }).optional(),
 });
-
-function widgetSendFailure(error: unknown): string {
-  if (!(error instanceof TelegramCustomerApiError)) {
-    return error instanceof Error && error.name === "TimeoutError"
-      ? "timeout"
-      : "transport";
-  }
-  let description = "";
-  try {
-    const response = z
-      .object({ description: z.string() })
-      .safeParse(JSON.parse(error.responseBody));
-    if (response.success) description = response.data.description;
-  } catch {
-    // A proxy can return a non-JSON error response.
-  }
-  const code = description.match(
-    /\b(?:INPUT_MEDIA_WIDGET|WIDGET|BUTTON|CHAT)_[A-Z_]{2,60}\b/,
-  )?.[0];
-  if (code) return `HTTP ${error.status} ${code}`;
-  if (/chat not found/i.test(description))
-    return `HTTP ${error.status} chat_not_found`;
-  if (/not supported|not allowed|unsupported/i.test(description))
-    return `HTTP ${error.status} unsupported`;
-  return `HTTP ${error.status}`;
-}
 
 export function validateTelegramMiniAppUser(
   initData: string,
@@ -220,18 +160,12 @@ function menuProduct(row: ProductRow) {
 
 @Injectable()
 export class TelegramMiniAppService {
-  private readonly logger = new Logger(TelegramMiniAppService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly cart: TelegramCartService,
     private readonly screen: TelegramCustomerScreenService,
     private readonly checkout?: TelegramInteractiveCheckout,
   ) {}
-
-  private appUrl() {
-    return telegramMenuUrl();
-  }
 
   private botLink() {
     const url = httpsUrl(
@@ -265,7 +199,7 @@ export class TelegramMiniAppService {
 
   private async webActor(body: unknown, trustedTenantId: string) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
-    if (!this.appUrl() || !token)
+    if (!telegramMenuUrl() || !token)
       throw new NotFoundException("Telegram menyusi hozir yopiq.");
     const params = webRequest.safeParse(body);
     if (!params.success)
@@ -437,244 +371,18 @@ export class TelegramMiniAppService {
     );
   }
 
-  async handleUpdate(update: unknown, tenantId: string): Promise<boolean> {
-    if (typeof update !== "object" || update === null) return false;
-    const appUrl = this.appUrl();
-    if (!appUrl) return false;
-
-    if ("widget_query" in update) {
-      const query = widgetQuery.safeParse(update.widget_query);
-      if (!query.success) return false;
-      const { chat, from, id: queryId, data } = query.data;
-      if (chat.id !== from.id) return false;
-      let result: object;
-      try {
-        if (!telegramWidgetEnabled())
-          throw new BadRequestException("Tezkor menyu vaqtincha yopiq.");
-        if (
-          /^(?:cart(?::|$)|orders$|quote:|confirm:|edit:|location:)/.test(
-            data,
-          ) &&
-          this.checkout
-        ) {
-          const customer = await this.findCustomer(tenantId, String(from.id));
-          result = customer
-            ? await this.checkout.widgetAction(
-                tenantId,
-                customer,
-                data,
-                String(chat.id),
-              )
-            : {
-                message: "Telefon raqamingizni botdagi tugma orqali bog‘lang.",
-              };
-        } else {
-          result = await this.addFromWidget(tenantId, String(from.id), data);
-        }
-      } catch (error) {
-        result = {
-          message:
-            error instanceof BadRequestException ||
-            error instanceof NotFoundException ||
-            error instanceof ConflictException
-              ? error.message
-              : "Qayta urinib ko‘ring.",
-          accepted: false,
-        };
-      }
-      await this.screen.telegramRequest("answerWidgetQuery", {
-        widget_query_id: queryId,
-        data: JSON.stringify(result),
-      });
-      return true;
-    }
-
-    if ("callback_query" in update) {
-      if (!telegramWidgetEnabled()) return false;
-      const parsed = legacyMenuCallback.safeParse(update.callback_query);
-      if (!parsed.success) return false;
-      const { data, from, id: callbackId, message } = parsed.data;
-      if (
-        message.chat.id !== from.id ||
-        !message.reply_markup.inline_keyboard.some((row) =>
-          row.some(
-            (button) =>
-              button.text === "💬 Chatda buyurtma" &&
-              button.callback_data === data,
-          ),
-        )
-      )
-        return false;
-      await this.screen.telegramRequest("answerCallbackQuery", {
-        callback_query_id: callbackId,
-      });
-      await this.sendMenu(String(message.chat.id), tenantId, appUrl);
-      return true;
-    }
-
-    if (!("message" in update)) return false;
-    const message = privateActor
-      .extend({ text: z.string() })
-      .safeParse(update.message);
-    if (!message.success || message.data.chat.id !== message.data.from.id)
-      return false;
-    const text = message.data.text.trim();
-    if (
-      text !== "/miniapp" &&
-      !(
-        telegramWidgetEnabled() &&
-        ["🍽 Menyu", telegramChatOrderLabel].includes(text)
-      )
-    )
-      return false;
-    await this.sendMenu(String(message.data.chat.id), tenantId, appUrl);
-    return true;
-  }
-
-  async offerAfterStart(update: unknown, tenantId: string) {
-    const appUrl = this.appUrl();
-    if (
-      !appUrl ||
-      !telegramWidgetEnabled() ||
-      typeof update !== "object" ||
-      update === null ||
-      !("message" in update)
-    )
-      return;
-    const message = privateActor
-      .extend({ text: z.literal("/start") })
-      .safeParse(update.message);
-    if (!message.success || message.data.chat.id !== message.data.from.id)
-      return;
-    await this.sendMenu(String(message.data.chat.id), tenantId, appUrl);
-  }
-
-  private async sendMenu(
-    chatId: string,
-    tenantId: string,
-    appUrl: string,
-  ): Promise<void> {
-    const reply_markup = {
-      inline_keyboard: [
-        [
-          {
-            text: "Mini App · To‘liq menyu",
-            web_app: { url: appUrl },
-          },
-        ],
-        [
-          {
-            text: "Matnli menyu",
-            callback_data: `${customerCallbackPrefix}:menu`,
-          },
-        ],
-      ],
-    };
-
-    if (telegramWidgetEnabled()) {
-      const rows = await this.prisma.product.findMany({
-        where: {
-          ...this.productsWhere(tenantId),
-          branchId: null,
-          code: { in: featuredCodes },
-        },
-        select: selectProduct,
-      });
-      const products = featuredCodes
-        .flatMap((code) => rows.filter((row) => row.code === code).slice(0, 1))
-        .map(menuProduct)
-        .filter(
-          (product) =>
-            product.variants.length <= 5 && product.modifiers.length <= 5,
-        );
-      const html = buildTelegramMenuWidget(products);
-      if (html) {
-        try {
-          await this.screen.telegramRequest("sendWidget", {
-            chat_id: chatId,
-            html,
-            allow_queries: true,
-            caption: "Mazetto Food · Chatda buyurtma",
-            reply_markup,
-          });
-          return;
-        } catch (error) {
-          const bytes = Buffer.byteLength(html);
-          const compressed = deflateSync(html, { level: 9 }).length;
-          this.logger.warn(
-            `Telegram Widget delivery failed: ${widgetSendFailure(error)} (HTML ${bytes} bytes, compressed ${compressed} bytes)`,
-          );
-        }
-      } else {
-        this.logger.warn(
-          "Telegram Widget delivery skipped: no compatible menu layout",
-        );
-      }
-    }
-    await this.screen.telegramRequest("sendMessage", {
-      chat_id: chatId,
-      text: telegramWidgetEnabled()
-        ? "Chat ichidagi karta vaqtincha ochilmadi. Buyurtma uchun quyidagi menyulardan birini tanlang."
-        : "Mazetto menyusini oching.",
-      reply_markup,
-    });
-  }
-
-  private async addFromWidget(tenantId: string, userId: string, input: string) {
-    const match =
-      /^([A-Za-z0-9_-]{1,26}):([a-f0-9]{8}):([0-4]):([1-9][0-9]?):([0-9a-z]{0,10}):([a-f0-9]{12})$/.exec(
-        input,
-      );
-    if (!match || !telegramWidgetEnabled())
-      throw new BadRequestException("Tezkor menyuni qayta oching.");
-    const [
-      ,
-      productId = "",
-      revision = "",
-      variantIndex = "",
-      quantity = "",
-      modifierCodes = "",
-      operationKey = "",
-    ] = match;
-    const customer = await this.findCustomer(tenantId, userId);
-    if (!customer)
-      return {
-        message: "Telefon raqamingizni botdagi tugma orqali bog‘lang.",
+  async handleUpdate(update: unknown): Promise<boolean> {
+    if (typeof update !== "object" || update === null || !("widget_query" in update)) return false;
+    const query = widgetQuery.safeParse(update.widget_query);
+    if (!query.success || query.data.chat.id !== query.data.from.id) return false;
+    // Messages sent before the rollout can no longer add, quote or confirm.
+    await this.screen.telegramRequest("answerWidgetQuery", {
+      widget_query_id: query.data.id,
+      data: JSON.stringify({
         accepted: false,
-      };
-    const row = await this.prisma.product.findFirst({
-      where: {
-        ...this.productsWhere(tenantId),
-        id: productId,
-        branchId: null,
-        code: { in: featuredCodes },
-      },
-      select: selectProduct,
+        message: "Chatda buyurtma berish yopildi. Mini App’ni /menu orqali oching.",
+      }),
     });
-    if (!row) throw new NotFoundException("Mahsulot hozir mavjud emas.");
-    const product = menuProduct(row);
-    if (
-      !product.revision.startsWith(revision) ||
-      modifierCodes.length !== product.modifiers.length * 2 ||
-      Number(variantIndex) >= Math.max(1, product.variants.length)
-    )
-      throw new BadRequestException(
-        "Menyu o‘zgardi. Mini App tugmasidan yangilang.",
-      );
-    const parsed = selection.safeParse({
-      productId,
-      revision: product.revision,
-      variantId: product.variants[Number(variantIndex)]?.id ?? null,
-      quantity: Number(quantity),
-      operationKey,
-      modifiers: product.modifiers.map((item, index) => ({
-        modifierId: item.id,
-        quantity: parseInt(modifierCodes.slice(index * 2, index * 2 + 2), 36),
-      })),
-    });
-    if (!parsed.success)
-      throw new BadRequestException("Mahsulot tanlovi yaroqsiz.");
-    await this.addSelection(tenantId, customer.id, parsed.data, row);
-    return { message: "Savatga qo‘shildi", accepted: true };
+    return true;
   }
 }
