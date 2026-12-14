@@ -331,87 +331,19 @@ function printableShiftReportHtml(
       timeZone: "Asia/Tashkent",
     }).format(parsed);
   };
-  const total = (rows: Record<string, unknown>[]): string => {
-    let cents = 0;
-    for (const row of rows) {
-      if (row.total == null || String(row.total).trim() === "") {
-        return "Ma'lumot yo'q";
-      }
-      const amount = Number(row.total);
-      if (!Number.isFinite(amount)) return "Ma'lumot yo'q";
-      const rowCents = Math.round(amount * 100);
-      if (!Number.isSafeInteger(rowCents)) return "Ma'lumot yo'q";
-      cents += rowCents;
-      if (!Number.isSafeInteger(cents)) return "Ma'lumot yo'q";
-    }
-    return money(cents / 100);
-  };
-  const definitions = [
-    {
-      label: "Topshirilgan / yakunlangan",
-      matches: (order: Record<string, unknown>) =>
-        order.status === "COMPLETED" || order.status === "SERVED",
-    },
-    {
-      label: "Bekor qilingan",
-      matches: (order: Record<string, unknown>) => order.status === "CANCELLED",
-    },
-    {
-      label: "Jarayonda",
-      matches: (order: Record<string, unknown>) =>
-        order.status !== "COMPLETED" &&
-        order.status !== "SERVED" &&
-        order.status !== "CANCELLED",
-    },
-  ];
-  const groups = definitions
-    .map(({ label, matches }) => {
-      const rows = orders.filter(matches);
-      if (compact && rows.length === 0) return "";
-      const body = rows
-        .map((order) => {
-          const items = Array.isArray(order.items)
-            ? order.items.map(asRecord)
-            : [];
-          const itemText = items
-            .map(
-              (item) =>
-                text(item.quantity ?? 1) +
-                " x " +
-                text(item.productName ?? "Mahsulot") +
-                (item.status === "CANCELLED" ? " (bekor qilingan)" : ""),
-            )
-            .join(", ");
-          return (
-            "<tr><td><b>#" +
-            text(order.displayOrderNumber ?? order.orderNumber) +
-            "</b><small>" +
-            text(date(order.createdAt)) +
-            "</small>" +
-            (compact ? "" : "<div>" + (itemText || "Mahsulot yo'q") + "</div>") +
-            "</td><td>" +
-            text(money(order.total)) +
-            "</td></tr>"
-          );
-        })
-        .join("");
-      return (
-        "<section><h2>" +
-        text(label) +
-        ": " +
-        rows.length +
-        "</h2><table><thead><tr><th>" +
-        (compact ? "Buyurtma" : "Buyurtma / tarkibi") +
-        "</th><th>Summa</th></tr></thead><tbody>" +
-        (body || '<tr><td colspan="2">Buyurtma yo\'q</td></tr>') +
-        '</tbody></table><p class="subtotal">' +
-        text(label) +
-        " jami: <b>" +
-        text(total(rows)) +
-        "</b></p></section>"
-      );
-    })
-    .join("");
+  const products = Array.isArray(content.productSales)
+    ? content.productSales.map(asRecord).flatMap(({ productName, quantity }) =>
+        typeof productName === "string" && productName.trim() &&
+        typeof quantity === "string" && /^[0-9]+(?:\.[0-9]+)?$/.test(quantity) &&
+        Number.isFinite(Number(quantity)) && Number(quantity) > 0
+          ? [{ productName, quantity }] : [],
+      ).sort((a, b) => Number(b.quantity) - Number(a.quantity) || a.productName.localeCompare(b.productName, "uz"))
+    : null;
+  const section = "<section><h2>Sotilgan mahsulotlar</h2>" + (products?.length
+    ? "<table><thead><tr><th>Mahsulot</th><th>Miqdor</th></tr></thead><tbody>" +
+      products.map(({ productName, quantity }) => "<tr><td>" + text(productName) + "</td><td>" + text(quantity) + "</td></tr>").join("") +
+      "</tbody></table>"
+    : products ? "<p>Sotilgan mahsulot yo'q.</p>" : "<p>Mahsulotlar bo'yicha ma'lumot yo'q.</p>") + "</section>";
   const employeeName = [employee.firstName, employee.lastName]
     .filter((value) => typeof value === "string" && value.trim())
     .join(" ");
@@ -462,20 +394,18 @@ function printableShiftReportHtml(
     pageStyle +
     "*{box-sizing:border-box}body{width:" +
     width +
-    ";max-width:100%;margin:0 auto;color:#000;background:#fff;font:10px/1.25 Arial,sans-serif;overflow-wrap:anywhere}h1{font-size:15px;margin:0 0 5px;text-align:center}h2{font-size:11px;margin:9px 0 3px;break-after:avoid}dl{margin:0 0 5px}dl div{display:flex;justify-content:space-between;gap:5px}dt,dd{margin:0}dd{text-align:right}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{padding:2px 0;border-bottom:1px dashed #777;text-align:left;vertical-align:top}th:last-child,td:last-child{width:27%;text-align:right;padding-left:4px}tr{break-inside:avoid}small{display:block}.subtotal{text-align:right;margin:2px 0 5px}footer{border-top:2px solid #000;margin-top:7px;padding-top:4px;text-align:right;break-inside:avoid}</style></head><body><h1>Smena #" +
+    ";max-width:100%;margin:0 auto;color:#000;background:#fff;font:10px/1.25 Arial,sans-serif;overflow-wrap:anywhere}h1{font-size:15px;margin:0 0 5px;text-align:center}h2{font-size:11px;margin:9px 0 3px;break-after:avoid}dl{margin:0 0 5px}dl div{display:flex;justify-content:space-between;gap:5px}dt,dd{margin:0}dd{text-align:right}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{padding:2px 0;border-bottom:1px dashed #777;text-align:left;vertical-align:top}th:last-child,td:last-child{width:27%;text-align:right;padding-left:4px}tr{break-inside:avoid}footer{border-top:2px solid #000;margin-top:7px;padding-top:4px;text-align:right;break-inside:avoid}</style></head><body><h1>Smena #" +
     text(shift.shiftNumber) +
-    (compact ? " buyurtmalari" : " hisoboti") +
+    " hisoboti" +
     "</h1>" +
     (compact && !shift.closedAt ? "<p><b>Ochiq smena: yakuniy hisobot emas.</b></p>" : "") +
     offlineNotice +
     "<dl>" +
     metaRows +
     "</dl>" +
-    (compact && !orders.length ? "<p>Bu smenada buyurtma yo'q.</p>" : groups) +
+    section +
     "<footer><b>Buyurtmalar soni: " +
-    orders.length +
-    "</b><br>Buyurtmalar summasi (bekor qilinganlar bilan): <b>" +
-    text(total(orders)) +
+    (typeof shift.orderCount === "number" && Number.isSafeInteger(shift.orderCount) && shift.orderCount >= 0 ? shift.orderCount : orders.length) +
     "</b><p>Savdo summalari qaytarimlardan oldin hisoblanadi.</p></footer></body></html>"
   );
 }

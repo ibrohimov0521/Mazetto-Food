@@ -792,3 +792,46 @@ test("cash register excludes count snapshots while preserving signed cash moveme
   assert.equal(shift?.expectedCash.toFixed(2), "135000.00");
   assert.equal(shift?.currentBalance.toFixed(2), "135000.00");
 });
+
+test("product sales group quantities in the database and stay scoped to the shift", async () => {
+  const service = new CashRegisterService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    shift: { findFirst: async (args: Prisma.ShiftFindFirstArgs) => {
+      assert.deepEqual(args.where, { id: "shift-a", branch: { tenantId: "tenant-a" } });
+      return { id: "shift-a", branchId: "branch-a", employeeId: "employee-a" };
+    } },
+    orderItem: { groupBy: async (args: Prisma.OrderItemGroupByArgs) => {
+      assert.deepEqual(args.by, ["productName"]);
+      assert.deepEqual(args._sum, { quantity: true });
+      assert.deepEqual(args.orderBy, [{ _sum: { quantity: "desc" } }, { productName: "asc" }]);
+      assert.deepEqual(args.where, {
+        status: "ACTIVE",
+        order: {
+          tenantId: "tenant-a", branchId: "branch-a", status: { not: "CANCELLED" },
+          paymentStatus: { in: ["PAID", "SUCCESS", "PARTIALLY_REFUNDED"] },
+          OR: [
+            { revenueRecords: { some: { shiftId: "shift-a", branchId: "branch-a", source: "ORDER", paymentId: { not: null } } } },
+            { shiftId: "shift-a", revenueRecords: { none: { branchId: "branch-a", source: "ORDER", paymentId: { not: null } } } },
+          ],
+        },
+      });
+      return [
+        { productName: "Coffee", _sum: { quantity: new Prisma.Decimal("8.5") } },
+        { productName: "Lavash", _sum: { quantity: new Prisma.Decimal(3) } },
+      ];
+    } },
+  } as never, {} as never);
+  assert.deepEqual(await service.getShiftProductSales("shift-a", cashier), [
+    { productName: "Coffee", quantity: "8.5" },
+    { productName: "Lavash", quantity: "3" },
+  ]);
+});
+
+test("product sales cannot read another employee's shift without branch scope", async () => {
+  const service = new CashRegisterService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    shift: { findFirst: async () => ({ id: "shift-a", branchId: "branch-a", employeeId: "employee-b" }) },
+    orderItem: { groupBy: async () => assert.fail("Read attempted after scope rejection") },
+  } as never, {} as never);
+  await assert.rejects(service.getShiftProductSales("shift-a", cashier), /Cannot access another employee shift/);
+});

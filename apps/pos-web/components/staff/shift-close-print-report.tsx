@@ -11,30 +11,19 @@ import { readSession } from "../../lib/session";
 import {
   createShiftReportPrintPayload,
   printShiftReport,
-  readAllShiftOrders,
   shiftReportHtml,
 } from "../../lib/shift-close-report.mjs";
 import styles from "./staff.module.css";
 import type { ShiftPaymentTotals } from "./shift-payment-summary";
 
-type ShiftCloseOrder = {
-  id: string;
-  orderNumber: string;
-  displayOrderNumber?: string | null;
-  status: string;
-  createdAt?: string;
-  total: string;
-  items: {
-    id: string;
-    productName: string;
-    quantity: string;
-    status?: string;
-  }[];
-};
+type ProductSale = { productName: string; quantity: string };
+type ProductResult = { rows: ProductSale[]; cached: boolean };
+const quantities = new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 3 });
 
 type ReportShift = ShiftPaymentTotals & {
   id: string;
   shiftNumber: number;
+  orderCount?: number;
   employeeId?: string | null;
   openedAt: string;
   closedAt?: string | null;
@@ -52,12 +41,10 @@ type ReportShift = ShiftPaymentTotals & {
 export function ShiftClosePrintReport({
   shift,
   autoPrint = false,
-  fallbackOrders,
   compact = false,
 }: {
   shift: ReportShift;
   autoPrint?: boolean;
-  fallbackOrders?: ShiftCloseOrder[];
   compact?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -65,6 +52,39 @@ export function ShiftClosePrintReport({
   const [notice, setNotice] = useState("");
   const printing = useRef(false);
   const autoPrinted = useRef<string | null>(null);
+  const productRequest = useRef<{ id: string; promise: Promise<ProductResult> } | null>(null);
+  const [productResult, setProductResult] = useState<
+    { id: string; result: ProductResult | null } | undefined
+  >();
+  const readProducts = useCallback(() => {
+    if (productRequest.current?.id === shift.id) return productRequest.current.promise;
+    const path = `/cash-register/shift/${encodeURIComponent(shift.id)}/product-sales`;
+    const scope = getApiFreshnessScope(readSession()?.user ?? null);
+    const promise = apiFetch<ProductSale[]>(path, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(7000),
+    }).then((rows) => {
+      if (!Array.isArray(rows)) throw new Error("Mahsulotlar hisoboti yuklanmadi.");
+      return {
+        rows,
+        cached: isApiResponseCached(path, window.location.pathname, scope),
+      };
+    }).finally(() => {
+      if (productRequest.current?.promise === promise) productRequest.current = null;
+    });
+    productRequest.current = { id: shift.id, promise };
+    return promise;
+  }, [shift.id]);
+
+  useEffect(() => {
+    let ignore = false;
+    readProducts().then(
+      (result) => { if (!ignore) setProductResult({ id: shift.id, result }); },
+      () => { if (!ignore) setProductResult({ id: shift.id, result: null }); },
+    );
+    return () => { ignore = true; };
+  }, [readProducts, shift.id]);
+
   const print = useCallback(async () => {
     if (printing.current) return;
     printing.current = true;
@@ -72,37 +92,10 @@ export function ShiftClosePrintReport({
     setError("");
     setNotice("");
     try {
-      let usedFallback = false;
-      let usedCachedOrders = false;
-      const freshnessScope = getApiFreshnessScope(readSession()?.user ?? null);
-      const orders = await readAllShiftOrders(
-        shift.id,
-        (id: string, offset: number) => {
-          const path = `/cash-register/shift/${encodeURIComponent(id)}/orders?limit=100&offset=${offset}`;
-          return apiFetch<ShiftCloseOrder[]>(path, {
-            cache: "no-store",
-            signal: AbortSignal.timeout(15000),
-          }).then((page) => {
-            if (
-              isApiResponseCached(
-                path,
-                window.location.pathname,
-                freshnessScope,
-              )
-            ) {
-              usedCachedOrders = true;
-            }
-            return page;
-          });
-        },
-      ).catch((caught) => {
-        if (!fallbackOrders) throw caught;
-        usedFallback = true;
-        return fallbackOrders;
-      });
+      const result = await readProducts().catch(() => null);
       const reportShift = {
         ...shift,
-        pendingSync: shift.pendingSync || usedCachedOrders || usedFallback,
+        pendingSync: shift.pendingSync || Boolean(result?.cached),
       };
       const desktopApi = window.mazettoDesktop?.api;
       if (desktopApi && reportShift.branch?.id) {
@@ -114,9 +107,10 @@ export function ShiftClosePrintReport({
               : Date.now() + "-" + Math.random().toString(36).slice(2);
           const payload = createShiftReportPrintPayload(
             reportShift,
-            orders,
+            [],
             requestId,
             compact,
+            result?.rows,
           );
           const response = await desktopApi.request({
             path: "/desktop/prints/shift-report",
@@ -144,7 +138,7 @@ export function ShiftClosePrintReport({
           }
         }
       }
-      await printShiftReport(shiftReportHtml(reportShift, orders, compact));
+      await printShiftReport(shiftReportHtml(reportShift, [], compact, result?.rows));
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -155,14 +149,32 @@ export function ShiftClosePrintReport({
       printing.current = false;
       setBusy(false);
     }
-  }, [shift, fallbackOrders, compact]);
+  }, [shift, readProducts, compact]);
   useEffect(() => {
     if (!autoPrint || autoPrinted.current === shift.id) return;
     autoPrinted.current = shift.id;
     void print();
   }, [autoPrint, print, shift.id]);
+  const display = productResult?.id === shift.id ? productResult.result : undefined;
   return (
     <div>
+      <section className={styles.shiftSummary} aria-label="Sotilgan mahsulotlar">
+        <h2>Sotilgan mahsulotlar</h2>
+        {display === undefined && <p className={styles.muted} role="status">Yuklanmoqda…</p>}
+        {display === null && <p className={styles.muted}>Mahsulotlar hisoboti mavjud emas.</p>}
+        {display?.cached && <p className={styles.muted}>Oxirgi saqlangan nusxa.</p>}
+        {display?.rows.length === 0 && <p className={styles.muted}>Sotilgan mahsulot yo‘q.</p>}
+        {display && display.rows.length > 0 && (
+          <table className={styles.shiftProducts}>
+            <thead><tr><th>Mahsulot</th><th>Soni</th></tr></thead>
+            <tbody>
+              {display.rows.map(({ productName, quantity }) => (
+                <tr key={productName}><td>{productName}</td><td>{quantities.format(Number(quantity))}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
       <button
         className={styles.secondary}
         type="button"

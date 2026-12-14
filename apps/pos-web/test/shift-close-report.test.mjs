@@ -39,15 +39,16 @@ test("decimal totals and missing values are handled explicitly", () => {
   assert.equal(sumAmounts([]), 0);
 });
 
-test("report escapes user text, includes cancelled items and separates orders from revenue", () => {
+test("report hides order detail and sorts escaped product totals by units", () => {
   const html = shiftReportHtml({ shiftNumber: 7, salesTotal: "5000", branch: { name: "<script>bad</script>" } }, [
     { id: '"unsafe', orderNumber: "A-1", status: "SERVED", total: "10000", items: [{ quantity: "1", productName: "Tea & cake", status: "CANCELLED" }] },
     { id: "b", orderNumber: "B-2", status: "CANCELLED", total: "3000", items: [] },
-  ]);
+  ], false, [{ productName: "Tea & cake", quantity: "2" }, { productName: "Burger <large>", quantity: "11" }]);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /&lt;script&gt;/);
-  assert.match(html, /Tea &amp; cake \(bekor qilingan\)/);
-  assert.match(html, /data-order-id="&quot;unsafe"/);
+  assert.match(html, /Burger &lt;large&gt;<\/td><td>11/);
+  assert.ok(html.indexOf("Burger &lt;large&gt;") < html.indexOf("Tea &amp; cake"));
+  assert.doesNotMatch(html, /data-order-id|#A-1|#B-2|Buyurtmalar summasi|10.000|3.000/);
   assert.match(html, /Jami savdo tushumi/);
   assert.match(html, /Buyurtmalar soni: 2/);
   assert.doesNotMatch(html, /Yakunlangan savdo:/);
@@ -88,17 +89,18 @@ test("shift printer payload contains only the report data and is branch-bound", 
       items: [{ productName: "Lavash", quantity: "1", private: "omit" }],
       payment: { secret: "omit" },
     },
-  ], "request-1");
+  ], "request-1", false, [{ productName: "Lavash", quantity: "1", internal: "omit" }]);
 
   assert.equal(payload.documentType, "SHIFT_REPORT");
   assert.equal(payload.branchId, "branch-1");
   assert.equal(payload.requestId, "request-1");
   assert.equal(payload.shift.employeeId, "employee-1");
-  assert.equal(payload.orders[0].items[0].productName, "Lavash");
+  assert.deepEqual(payload.orders, []);
+  assert.equal(payload.shift.orderCount, 1);
+  assert.deepEqual(payload.productSales, [{ productName: "Lavash", quantity: "1" }]);
+  assert.doesNotMatch(JSON.stringify(payload), /10000|order-1|M-1/);
   assert.equal("payments" in payload.shift, false);
-  assert.equal("payment" in payload.orders[0], false);
   assert.equal("internalSecret" in payload.shift.branch, false);
-  assert.equal("private" in payload.orders[0].items[0], false);
   assert.throws(
     () => createShiftReportPrintPayload({ id: "shift-1", branch: { id: "" } }, [], "request-2"),
     /ma'lumoti noto'g'ri/,
@@ -120,23 +122,24 @@ test("report does not turn missing or blank shift amounts into zero", () => {
   assert.match(html, /Jami savdo tushumi<\/dt><dd>0 so&#39;m/);
   assert.match(html, /Tanishlarga tushumi<\/dt><dd>Ma&#39;lumot yo&#39;q/);
 });
-test("compact report shows only selected-shift order rows and nonempty groups", () => {
+test("compact report never prints selected-shift order details", () => {
   const shift = { id: "selected", shiftNumber: 23, branch: { id: "branch", name: "Sergeli" } };
   const orders = [
     { id: "picked", orderNumber: "Q-1", status: "PREPARING", total: "4000", items: [{ productName: "Private & long menu name", quantity: 10 }] },
     { id: "cancelled", orderNumber: "Q-2", status: "CANCELLED", total: "5000", items: [] },
   ];
   const html = shiftReportHtml(shift, orders, true);
-  assert.match(html, /Smena #23 buyurtmalari/);
+  assert.match(html, /Smena #23 hisoboti/);
   assert.match(html, /Ochiq smena: yakuniy hisobot emas/);
-  assert.match(html, /#Q-1/);
-  assert.match(html, /#Q-2/);
+  assert.doesNotMatch(html, /#Q-1/);
+  assert.doesNotMatch(html, /#Q-2/);
   assert.match(html, /Buyurtmalar soni: 2/);
   assert.doesNotMatch(html, /Private|Buyurtma \/ tarkibi|Topshirilgan \/ yakunlangan: 0/);
-  assert.match(shiftReportHtml({ ...shift, closedAt: "2026-12-09T16:00:00Z" }, [], true), /Bu smenada buyurtma yo'q/);
+  assert.match(shiftReportHtml({ ...shift, closedAt: "2026-12-09T16:00:00Z" }, [], true, []), /Sotilgan mahsulot yo'q/);
   const payload = createShiftReportPrintPayload(shift, orders, "print-1", true);
   assert.equal(payload.reportFormat, "COMPACT_ORDERS");
-  assert.deepEqual(payload.orders.map(({ id, items }) => [id, items]), [["picked", []], ["cancelled", []]]);
+  assert.deepEqual(payload.orders, []);
+  assert.equal(payload.shift.orderCount, 2);
 });
 
 test("printed shift and Desktop payload include every method and collected total", () => {
