@@ -10,6 +10,9 @@ code, and the app will normally load the staff site version already deployed.
   providers or phone dialer is triggered only by a user action and leaves the
   WebView. Cleartext and mixed content, arbitrary external navigation, file URL
   access and Android JavaScript bridges are not enabled.
+- Staff file uploads use Android’s system document picker for accepted images
+  and PDFs; the app does not request storage permission. Returned document
+  URIs must carry a temporary read grant and match the requested MIME types.
 - When the staff site requests courier GPS, Android asks at runtime for location
   permission if it has not already been granted. The app only answers positively
   to the approved staff origin and does not persist a separate WebView grant.

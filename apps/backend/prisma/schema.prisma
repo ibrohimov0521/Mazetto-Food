@@ -424,6 +424,8 @@ model TelegramBotUser {
   firstSeenAt    DateTime @default(now())
   lastSeenAt     DateTime @default(now())
   isBlocked      Boolean?
+  displayName    String?
+  username       String?
   marketingOptIn Boolean @default(false)
   marketingPreferenceMessageId Int @default(0)
   createdAt      DateTime @default(now())

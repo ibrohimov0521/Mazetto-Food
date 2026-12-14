@@ -146,8 +146,6 @@ export class TelegramCustomerScreenService implements OnModuleInit {
       commands: [
         { command: "start", description: "Foydalanishni boshlash" },
         { command: "menu", description: "Menyuni ochish" },
-        { command: "reklama_on", description: "Aksiya xabarlariga obuna bo‘lish" },
-        { command: "reklama_off", description: "Aksiya xabarlarini to‘xtatish" },
         { command: "orders", description: "Buyurtmalarim" },
         { command: "profile", description: "Profil" },
         { command: "branches", description: "Filiallar" },
