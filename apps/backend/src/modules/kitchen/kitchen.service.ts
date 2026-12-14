@@ -23,7 +23,7 @@ import {
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normalizePaginationOffset } from "../../common/utils/pagination-offset";
 import { PrismaService } from "../../prisma/prisma.service";
-import { kitchenRoutedItems } from "../menu/product-printer-routing";
+import { kitchenDisplayItems } from "../menu/product-printer-routing";
 import {
   MAX_ACTIVE_KITCHEN_TICKETS,
   trimKitchenQueue,
@@ -275,7 +275,7 @@ export class KitchenService {
         "Oshxona chiptasi uchun kamida bitta faol mahsulot kerak",
       );
     }
-    const kitchenItems = kitchenRoutedItems(order.items);
+    const kitchenItems = kitchenDisplayItems(order.items);
     if (kitchenItems.length === 0) return null;
 
     const initialStatus = order.status === OrderStatus.PREPARING

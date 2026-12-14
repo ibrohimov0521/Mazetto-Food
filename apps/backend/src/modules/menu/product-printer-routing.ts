@@ -1,7 +1,7 @@
 function isKitchenPrinterRouting(
   routing: string | null | undefined,
 ): boolean {
-  // BAR is a legacy route and currently shares the kitchen ticket/receipt path.
+  // BAR is a legacy route that still prints on the kitchen path.
   return (
     routing === null ||
     routing === undefined ||
@@ -15,5 +15,15 @@ export function kitchenRoutedItems<
 >(items: T[]): T[] {
   return items.filter((item) =>
     isKitchenPrinterRouting(item.product?.printerRouting),
+  );
+}
+
+/** Screen workflow is independent of the kitchen printer. NONE remains excluded. */
+export function kitchenDisplayItems<
+  T extends { product?: { printerRouting?: string | null } | null },
+>(items: T[]): T[] {
+  return items.filter(({ product }) =>
+    product?.printerRouting === "RECEIPT" ||
+    isKitchenPrinterRouting(product?.printerRouting),
   );
 }
