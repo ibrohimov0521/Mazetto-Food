@@ -39,7 +39,13 @@ function fixture(
     }) },
     tenantFeature: { findFirst: async () => ({ id: "feature" }) },
     order: { findMany: async (query: Prisma.OrderFindManyArgs) => {
-      if (query.where?.status !== Status.READY) return [];
+      if (query.where?.status !== Status.READY) {
+        assert.equal(query.where?.tenantId, "tenant-a");
+        assert.equal(query.where?.branchId, "branch-a");
+        assert.deepEqual(query.where?.type, { in: settings.displayTypes });
+        return rows.filter((r) => r.tenantId === "tenant-a" && r.branchId === "branch-a" &&
+          r.status === Status.PREPARING && r.source === Source.POS && settings.displayTypes.includes(r.type));
+      }
       readyQuery = query;
       assert.deepEqual(query.where, {
         tenantId: "tenant-a", branchId: "branch-a", type: { in: settings.displayTypes },
@@ -90,10 +96,10 @@ test("delivery handoff stops selective TV audio while preserving the visible REA
   assert.equal(snapshot.soundEnabled, true);
   assert.deepEqual(snapshot.ready, [
     { id: "01", number: "#01", announce: true },
-    { id: "02", number: "#02", announce: false },
-    { id: "03", number: "#03", announce: true },
-    { id: "04", number: "#04", announce: false },
-    { id: "05", number: "#05", announce: true },
+    { id: "02", number: "#02", delivery: true, announce: false },
+    { id: "03", number: "#03", delivery: true, announce: true },
+    { id: "04", number: "#04", delivery: true, announce: false },
+    { id: "05", number: "#05", delivery: true, announce: true },
     { id: "06", number: "#06", announce: true },
   ]);
   delivery.status = Status.SERVED;
@@ -117,6 +123,25 @@ test("branch, tenant, source, type and selective sound filters stay in force", a
   assert.equal(snapshot.soundEnabled, false);
   assert.deepEqual(snapshot.ready, [
     { id: "01", number: "#01", announce: true },
-    { id: "02", number: "#02", announce: false },
+    { id: "02", number: "#02", delivery: true, announce: false },
+  ]);
+});
+
+
+test("marks delivery beside the same public number in both TV lanes without enabling its voice", async () => {
+  const { board } = fixture([
+    row("01", Type.DELIVERY, [Ticket.COOKING], { status: Status.PREPARING }),
+    row("02", Type.TAKEAWAY, [Ticket.COOKING], { status: Status.PREPARING }),
+    row("03", Type.DELIVERY, [Ticket.READY]),
+    row("04", Type.TAKEAWAY, [Ticket.READY]),
+  ], { displayTypes: [Type.TAKEAWAY, Type.DELIVERY], announceTypes: [Type.TAKEAWAY], soundEnabled: true });
+  const snapshot = await board();
+  assert.deepEqual(snapshot.preparing, [
+    { id: "01", number: "#01", delivery: true },
+    { id: "02", number: "#02" },
+  ]);
+  assert.deepEqual(snapshot.ready, [
+    { id: "03", number: "#03", delivery: true, announce: false },
+    { id: "04", number: "#04", announce: true },
   ]);
 });
