@@ -29,8 +29,6 @@ try {
     let added = 0;
     let quickAdds = 0;
     let edits = 0;
-    let marketing = false;
-    let preferenceWrites = 0;
     try {
       await page.route("**/*", async (route) => {
         const request = route.request();
@@ -43,14 +41,6 @@ try {
         const input = request.postDataJSON();
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
-        if (action === "profile/marketing") {
-          if (input.enabled !== undefined) {
-            assert.equal(input.expected, marketing);
-            marketing = input.enabled;
-            preferenceWrites++;
-          }
-          return reply({ available: true, enabled: marketing });
-        }
         if (action === "menu") return reply({ products: [product, burger, set, noImage], linked: true, cart });
         if (action === "cart" && input.productId === burger.id) {
           assert.equal(input.variantId, null);
@@ -95,17 +85,8 @@ try {
       assert.ok(profileBox && profileBox.width <= 36 && profileBox.height <= 36, "Profile icon should stay compact");
       await profile.tap();
       const profileDialog = page.getByRole("dialog", { name: "Profil" });
-      const preference = profileDialog.getByRole("switch", { name: "Aksiya xabarlari" });
-      await visible(preference);
-      assert.equal(await preference.isChecked(), false);
-      assert.equal(preferenceWrites, 0, "Opening Profile does not subscribe automatically");
-      await preference.tap();
-      await profileDialog.getByText(/yoqildi/).waitFor();
-      assert.equal(await preference.isChecked(), true);
-      await preference.tap();
-      await profileDialog.getByText(/o‘chirildi/).waitFor();
-      assert.equal(await preference.isChecked(), false);
-      assert.equal(preferenceWrites, 2);
+      await visible(profileDialog.getByText(/Buyurtma holati/));
+      assert.equal(await profileDialog.getByRole('switch').count(), 0);
       await profileDialog.getByRole("button", { name: "Profilni yopish" }).tap();
       await profileDialog.waitFor({ state: "hidden" });
       const sb = await search.boundingBox();

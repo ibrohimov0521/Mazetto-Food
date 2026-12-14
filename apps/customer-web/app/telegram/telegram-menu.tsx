@@ -569,10 +569,7 @@ export function TelegramMenu() {
           </nav>
         )}
         {menu && (
-          <TelegramProfile
-            read={(signal) => post("profile/marketing", { initData: telegram()?.initData }, signal)}
-            save={(enabled, expected) => post("profile/marketing", { initData: telegram()?.initData, enabled, expected })}
-          />
+          <TelegramProfile />
         )}
       </header>
 
