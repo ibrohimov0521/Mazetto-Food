@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
 import {
@@ -23,7 +24,12 @@ import checkoutStyles from "./telegram-checkout.module.css";
 
 type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
-  branches: { id: string; name: string; pickup: boolean; delivery: boolean }[];
+  branches: {
+    id: string; name: string; pickup: boolean; delivery: boolean;
+    coordinates?: DeliveryMapCenter | null;
+    deliveryTiers?: DeliveryMapTier[] | null;
+    deliveryMaxKm?: number | null;
+  }[];
   addresses: { id: string; label: string }[];
   delivery: boolean;
 };
@@ -128,6 +134,7 @@ export function TelegramCheckout({
   const [options, setOptions] = useState<Options | null>(null);
   const [type, setType] = useState<OrderType>("pickup");
   const [branch, setBranch] = useState("");
+  const mapBranch = options?.branches.find((item) => item.id === branch);
   const [saved, setSaved] = useState("");
   const [point, setPoint] = useState<DeliveryPoint | null>(null);
   const [address, setAddress] = useState("");
@@ -431,6 +438,9 @@ export function TelegramCheckout({
                       >
                         <DeliveryMap
                           point={point}
+                          center={mapBranch?.coordinates}
+                          deliveryTiers={mapBranch?.deliveryTiers}
+                          deliveryMaxKm={mapBranch?.deliveryMaxKm}
                           locateDevice={locateDevice}
                           onChange={choosePoint}
                         />

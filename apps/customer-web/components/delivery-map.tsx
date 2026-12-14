@@ -1,9 +1,10 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Minus, Plus, RotateCw } from "lucide-react";
 import type { Map as LeafletMap } from "leaflet";
+import { normalizeDeliveryRadius, type DeliveryMapTier } from "../lib/delivery-radius.mjs";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import type { DeliveryPoint } from "../lib/delivery-location";
 import {
@@ -16,6 +17,8 @@ import {
 type Props = {
   point: DeliveryPoint | null;
   center?: { latitude: number; longitude: number } | null | undefined;
+  deliveryTiers?: DeliveryMapTier[] | null | undefined;
+  deliveryMaxKm?: number | null | undefined;
   onChange: (point: DeliveryPoint) => void;
   locateDevice?: (() => Promise<DeliveryPoint | null | undefined>) | undefined;
 };
@@ -23,6 +26,8 @@ type Props = {
 export default function DeliveryMap({
   point,
   center,
+  deliveryTiers,
+  deliveryMaxKm,
   onChange,
   locateDevice,
 }: Props) {
@@ -39,6 +44,17 @@ export default function DeliveryMap({
   );
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
+  const [mapApi, setMapApi] = useState<typeof import("leaflet") | null>(null);
+  const centerLatitude = center?.latitude;
+  const centerLongitude = center?.longitude;
+  const coverage = useMemo(
+    () => normalizeDeliveryRadius(centerLatitude === undefined || centerLongitude === undefined
+      ? null : { latitude: centerLatitude, longitude: centerLongitude }, deliveryTiers, deliveryMaxKm),
+    [centerLatitude, centerLongitude, deliveryTiers, deliveryMaxKm],
+  );
+  const maxRadiusKm = coverage?.extentKm;
+  const distance = new Intl.NumberFormat(locale === "ru" ? "ru-RU" : "uz-UZ", { maximumFractionDigits: 2 });
+  const ringColor = (fee: number | null) => fee === 0 ? "#087c66" : fee === null ? "#486174" : "#99500c";
   const [mapError, setMapError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
@@ -71,6 +87,7 @@ export default function DeliveryMap({
     const element = container.current;
     setLocating(false);
     setReady(false);
+    setMapApi(null);
     setMapError(null);
     void import("leaflet")
       .then((L) => {
@@ -93,6 +110,7 @@ export default function DeliveryMap({
           currentPoint.current ? 17 : 14,
         );
         map.current = instance;
+        setMapApi(L);
         const tiles = L.tileLayer(
           process.env.NEXT_PUBLIC_MAP_TILE_URL ||
             "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -199,12 +217,39 @@ export default function DeliveryMap({
   }, [attempt]);
 
   useEffect(() => {
-    if (!point && center && map.current) {
-      map.current.setView([center.latitude, center.longitude], 14, {
-        animate: false,
-      });
+    const instance = map.current;
+    if (!mapApi || !instance || !coverage || centerLatitude === undefined || centerLongitude === undefined) return;
+    const origin: [number, number] = [centerLatitude, centerLongitude];
+    const group = mapApi.layerGroup().addTo(instance);
+    for (const { maxKm, fee } of [...coverage.rings].reverse()) {
+      mapApi.circle(origin, {
+        radius: maxKm * 1000,
+        color: fee === 0 ? "#087c66" : fee === null ? "#486174" : "#99500c",
+        weight: 2,
+        ...(maxKm === coverage.maxKm ? { dashArray: "6 5" } : {}),
+        fillOpacity: fee === 0 ? 0.08 : 0,
+        interactive: false,
+      }).addTo(group);
     }
-  }, [center, point]);
+    mapApi.circleMarker(origin, {
+      radius: 5, color: "#fff", weight: 2, fillColor: "#133f38", fillOpacity: 1,
+      interactive: false,
+    }).addTo(group);
+    return () => { group.remove(); };
+  }, [centerLatitude, centerLongitude, coverage, mapApi]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (point || !mapApi || !instance || centerLatitude === undefined || centerLongitude === undefined ||
+        !Number.isFinite(centerLatitude) || !Number.isFinite(centerLongitude)) return;
+    const origin: [number, number] = [centerLatitude, centerLongitude];
+    if (maxRadiusKm) {
+      instance.fitBounds(mapApi.circle(origin, { radius: maxRadiusKm * 1000 }).getBounds(),
+        { padding: [20, 20], maxZoom: 15, animate: false });
+    } else {
+      instance.setView(origin, 14, { animate: false });
+    }
+  }, [centerLatitude, centerLongitude, maxRadiusKm, mapApi, point]);
 
   useEffect(() => {
     if (!point || !map.current) return;
@@ -299,6 +344,21 @@ export default function DeliveryMap({
 
   return (
     <div className="mf-delivery-map">
+      {coverage ? (
+        <div className="mf-map-coverage" aria-label={locale === "ru" ? "Зоны доставки" : "Yetkazish hududlari"}>
+          {coverage.maxKm !== null ? <strong>{locale === "ru" ? "Максимум" : "Eng uzoq masofa"}: {distance.format(coverage.maxKm)} {locale === "ru" ? "км" : "km"}</strong> : null}
+          <ul>
+            {coverage.rings.filter(({ fee }) => fee !== null).map(({ maxKm, fee }) => (
+              <li key={maxKm}>
+                <span aria-hidden="true" className="mf-map-coverage-swatch" style={{ backgroundColor: ringColor(fee) }} />
+                {locale === "ru" ? "До" : ""} {distance.format(maxKm)} {locale === "ru" ? "км" : "km gacha"}:{" "}
+                {fee === 0 ? (locale === "ru" ? "бесплатно" : "bepul")
+                  : `${distance.format(fee ?? 0)} ${locale === "ru" ? "сум" : "so‘m"}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="mf-map-surface">
         <div
           className="mf-map-canvas"

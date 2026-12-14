@@ -1,3 +1,4 @@
+import type { DeliveryMapTier } from "./delivery-radius.mjs";
 import type { CatalogMiniCategory } from "../../../packages/ui/src/catalog-category-icon";
 
 export type Branch = {
@@ -7,6 +8,8 @@ export type Branch = {
   address?: string | null;
   phone?: string | null;
   coordinates?: { latitude: number; longitude: number } | null;
+  deliveryTiers?: DeliveryMapTier[] | null;
+  deliveryMaxKm?: number | null;
   isOpen?: boolean;
   acceptsOrders?: boolean;
   deliveryEnabled?: boolean;

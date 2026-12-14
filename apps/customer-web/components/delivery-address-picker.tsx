@@ -53,6 +53,8 @@ export function DeliveryAddressPicker({
   value,
   onChange,
   center,
+  deliveryTiers,
+  deliveryMaxKm,
   error,
   disabled = false,
   onBusyChange,
@@ -61,6 +63,8 @@ export function DeliveryAddressPicker({
   value: DeliveryLocation | null;
   onChange: (value: DeliveryLocation | null) => void;
   center?: { latitude: number; longitude: number } | null | undefined;
+  deliveryTiers?: import("../lib/delivery-radius.mjs").DeliveryMapTier[] | null | undefined;
+  deliveryMaxKm?: number | null | undefined;
   error?: string | undefined;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
@@ -575,6 +579,8 @@ export function DeliveryAddressPicker({
             <DeliveryMap
               point={point}
               center={center}
+              deliveryTiers={deliveryTiers}
+              deliveryMaxKm={deliveryMaxKm}
               onChange={(next) => {
                 setPoint(next);
                 setFormError(null);

@@ -230,6 +230,8 @@ export default function FulfillmentDialog({
             key={customer?.id ?? "guest"}
             value={location}
             center={branch?.coordinates}
+            deliveryTiers={branch?.deliveryTiers}
+            deliveryMaxKm={branch?.deliveryMaxKm}
             onBusyChange={setSaving}
             onRemove={(removed) => {
               if (
