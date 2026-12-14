@@ -688,7 +688,6 @@ function ShiftConsole() {
                   <ShiftClosePrintReport
                     shift={closedShift}
                     autoPrint
-                    fallbackOrders={closedShiftOrders}
                   />
                   {closedShiftOrders.length ? (
                     <details>

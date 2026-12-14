@@ -7,11 +7,12 @@ const base = process.env.POS_WEB_URL ?? "http://127.0.0.1:3117";
 const output = "/tmp/mazetto-shift-report-qa";
 await mkdir(output, { recursive: true });
 const shift = {
-  id: "qa-shift", shiftNumber: 47, status: "OPEN",
+  id: "qa-shift", shiftNumber: 47, orderCount: 205, status: "OPEN",
   openedAt: "2026-10-09T06:00:00Z", expectedCash: "240000", openingBalance: "10000",
   salesTotal: "230000", branch: { id: "branch", name: "Test filial" },
   employee: { firstName: "Sinov", lastName: "Kassir" },
 };
+const productSales = [{ productName: "Test choy", quantity: "2" }, { productName: "Test lavash", quantity: "10" }];
 const orders = Array.from({ length: 205 }, (_, i) => ({
   id: "qa-order-" + i, orderNumber: "Q" + (i + 1),
   status: ["SERVED", "COMPLETED", "CANCELLED", "PREPARING"][i % 4],
@@ -19,13 +20,13 @@ const orders = Array.from({ length: 205 }, (_, i) => ({
   items: [{ id: "item-" + i, productName: "Lavash pishloqli, sous alohida", quantity: "1", status: "ACTIVE" }],
 }));
 const closed = { ...shift, status: "CLOSED", closedAt: "2026-10-09T19:00:00Z", closingBalance: "240000", cashDifference: "0" };
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   for (const width of [302, 794]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    await page.setContent(shiftReportHtml(closed, orders));
+    await page.setContent(shiftReportHtml(closed, orders, false, productSales));
     await page.emulateMedia({ media: "print" });
-    assert.equal(await page.locator("tbody tr").count(), 205);
+    assert.equal(await page.locator("tbody tr").count(), 2);
     assert.equal(await page.locator("footer").isVisible(), true);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.equal(await page.locator("body").evaluate((el) => window.getComputedStyle(el).color), "rgb(0, 0, 0)");
@@ -90,12 +91,10 @@ try {
       if (path === "/auth/me") data = user;
       else if (path === "/cash-register/shift") data = closedNow ? null : shift;
       else if (path === "/cash-register/shift/qa-shift/close") { closeCalls++; closedNow = true; data = closed; }
-      else if (path === "/cash-register/shift/qa-shift/orders") {
-        if (closedNow) reportReads++;
-        if (closedNow && width === 375) {
-          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ success: false, error: { message: "Offline" } }) });
-          return;
-        }
+      else if (path === "/cash-register/shift/qa-shift/product-sales") {
+        reportReads++;
+        data = productSales;
+      } else if (path === "/cash-register/shift/qa-shift/orders") {
         const offset = Number(url.searchParams.get("offset") ?? 0);
         data = orders.slice(offset, offset + 100);
       }
@@ -121,15 +120,19 @@ try {
       await page.waitForFunction(() => window.__printCount === 1);
     }
     assert.equal(closeCalls, 1);
-    assert.equal(reportReads, width === 375 ? 1 : 3, "fetch all available pages after close");
+    assert.equal(reportReads, 1, "fetch product sales once after close");
     if (width === 768) {
       const queuedReport = await page.evaluate(() => window.__queuedShiftReports[0]);
-      assert.equal(queuedReport.orders.length, 205);
+      assert.deepEqual(queuedReport.productSales, productSales);
+      assert.equal(queuedReport.shift.orderCount, 205);
       assert.equal(queuedReport.documentType, "SHIFT_REPORT");
       assert.equal(queuedReport.branchId, "branch");
     } else {
-      assert.equal((await page.evaluate(() => window.__printedHtml)).match(/data-order-id=/g).length, 205);
-      if (width === 375) assert.match(await page.evaluate(() => window.__printedHtml), /Oflayn nusxa/);
+      const html = await page.evaluate(() => window.__printedHtml);
+      assert.match(html, /Sotilgan mahsulotlar/);
+      assert.match(html, /Buyurtmalar soni: 205/);
+      assert.ok(html.indexOf("Test lavash") < html.indexOf("Test choy"));
+      assert.doesNotMatch(html, /data-order-id|#Q205|Buyurtmalar summasi/);
     }
     await page.getByRole("button", { name: "Smena hisobotini chop etish" }).click();
     if (width === 768) {
@@ -144,7 +147,7 @@ try {
     await page.close();
   }
   await writeFile(output + "/result.json", JSON.stringify({ orders: 205, printWidths: [302, 794], uiWidths: [375, 768, 1366], passed: true }, null, 2));
-  console.log("PASS: 205 orders; narrow/A4 print; offline browser fallback, Desktop printer queue and browser dialog at 375/768/1366px");
+  console.log("PASS: 205 orders; narrow/A4 print; ranked product table, Desktop printer queue and browser dialog at 375/768/1366px");
 } finally {
   await browser.close();
 }

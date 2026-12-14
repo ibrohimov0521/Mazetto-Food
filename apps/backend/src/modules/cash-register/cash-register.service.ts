@@ -6,7 +6,10 @@ import {
 } from "@nestjs/common";
 import {
   CashTransactionType,
+  OrderItemStatus,
   OrderStatus,
+  PaymentStatus,
+  RevenueRecordSource,
   Prisma,
   ShiftStatus,
 } from "@prisma/client";
@@ -500,6 +503,55 @@ export class CashRegisterService {
       ...reportTotals,
       orderCount: orderCounts.get(shift.id) ?? 0,
     };
+  }
+
+  async getShiftProductSales(shiftId: string, user: AuthenticatedUser) {
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
+    const shift = await this.prisma.shift.findFirst({
+      where: { id: shiftId, branch: { tenantId } },
+      select: { id: true, branchId: true, employeeId: true },
+    });
+    if (!shift) throw new NotFoundException("Shift not found");
+
+    resolveBranchScope(user, shift.branchId);
+    if (
+      shift.employeeId !== user.employeeId &&
+      !hasPermission(user, PERMISSIONS.SHIFT_VIEW_BRANCH)
+    ) {
+      throw new ForbiddenException("Cannot access another employee shift");
+    }
+
+    const saleRevenue = {
+      branchId: shift.branchId,
+      source: RevenueRecordSource.ORDER,
+      paymentId: { not: null },
+    };
+    // Aggregate physical quantities once per line even with split tenders.
+    // Use the sale's collecting shift; older orders without a sale ledger
+    // keep their direct shift attribution.
+    const groups = await this.prisma.orderItem.groupBy({
+      by: ["productName"],
+      where: {
+        status: OrderItemStatus.ACTIVE,
+        order: {
+          tenantId,
+          branchId: shift.branchId,
+          status: { not: OrderStatus.CANCELLED },
+          paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.SUCCESS, PaymentStatus.PARTIALLY_REFUNDED] },
+          OR: [
+            { revenueRecords: { some: { ...saleRevenue, shiftId: shift.id } } },
+            { shiftId: shift.id, revenueRecords: { none: saleRevenue } },
+          ],
+        },
+      },
+      _sum: { quantity: true },
+      orderBy: [{ _sum: { quantity: "desc" } }, { productName: "asc" }],
+    });
+    return groups.flatMap(({ productName, _sum }) =>
+      _sum.quantity?.greaterThan(0)
+        ? [{ productName, quantity: _sum.quantity.toString() }]
+        : [],
+    );
   }
 
   async getShiftOrders(

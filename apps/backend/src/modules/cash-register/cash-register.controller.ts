@@ -59,6 +59,12 @@ export class CashRegisterController {
     return this.cashRegisterService.getShiftHistoryDetail(id, user);
   }
 
+  @Get("shift/:id/product-sales")
+  @PermissionsAny(PERMISSIONS.SHIFT_VIEW_OWN, PERMISSIONS.SHIFT_VIEW_BRANCH)
+  getShiftProductSales(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.cashRegisterService.getShiftProductSales(id, user);
+  }
+
   @Get("shift/:id/orders")
   @PermissionsAny(PERMISSIONS.SHIFT_VIEW_OWN, PERMISSIONS.SHIFT_VIEW_BRANCH)
   getShiftOrders(

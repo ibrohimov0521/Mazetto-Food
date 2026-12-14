@@ -49,8 +49,7 @@ const date = (value) => {
   });
 };
 
-export function shiftReportHtml(shift, orders, compact = false) {
-  const groups = groupShiftOrders(orders);
+export function shiftReportHtml(shift, orders, compact = false, productSales) {
   const meta = [
     ["Filial", shift.branch?.name ?? "-"],
     ["Kassir", [shift.employee?.firstName, shift.employee?.lastName].filter(Boolean).join(" ") || "-"],
@@ -67,14 +66,16 @@ export function shiftReportHtml(shift, orders, compact = false) {
     ["Boshqa to'lovlar", money(shift.otherPaymentTotal)],
     ["Jami savdo tushumi", money(shift.salesTotal)],
   ];
-  const sections = groups.filter((group) => !compact || group.orders.length).map((group) => `
-    <section><h2>${escape(group.label)}: ${group.orders.length}</h2>
-    <table><thead><tr><th>${compact ? "Buyurtma" : "Buyurtma / tarkibi"}</th><th>Summa</th></tr></thead><tbody>
-    ${group.orders.map((order) => `<tr data-order-id="${escape(order.id)}"><td>
-      <b>#${escape(order.displayOrderNumber ?? order.orderNumber)}</b> <small>${escape(date(order.createdAt))}</small>
-      ${compact ? "" : `<div>${(order.items ?? []).map((item) => escape(item.quantity + " x " + item.productName + (item.status === "CANCELLED" ? " (bekor qilingan)" : ""))).join(", ") || "Mahsulot yo'q"}</div>`}
-      </td><td>${escape(money(order.total))}</td></tr>`).join("")}
-    </tbody></table><p class="subtotal">${escape(group.label)} jami: <b>${escape(money(group.total))}</b></p></section>`).join("");
+  const products = Array.isArray(productSales) ? productSales.filter((row) =>
+    typeof row?.productName === "string" && row.productName.trim() &&
+    typeof row.quantity === "string" && /^[0-9]+(?:\.[0-9]+)?$/.test(row.quantity) &&
+    Number.isFinite(Number(row.quantity)) && Number(row.quantity) > 0
+  ).sort((a, b) => Number(b.quantity) - Number(a.quantity) || a.productName.localeCompare(b.productName, "uz")) : null;
+  const section = '<section><h2>Sotilgan mahsulotlar</h2>' + (products?.length
+    ? '<table><thead><tr><th>Mahsulot</th><th>Miqdor</th></tr></thead><tbody>' +
+      products.map(({ productName, quantity }) => "<tr><td>" + escape(productName) + "</td><td>" + escape(quantity) + "</td></tr>").join("") +
+      "</tbody></table>"
+    : products ? "<p>Sotilgan mahsulot yo'q.</p>" : "<p>Mahsulotlar bo'yicha ma'lumot yo'q.</p>") + "</section>";
   return `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>Smena #${escape(shift.shiftNumber)}</title>
   <style>
     @page { margin: 5mm; }
@@ -87,18 +88,18 @@ export function shiftReportHtml(shift, orders, compact = false) {
     th, td { padding: 3px 0; border-bottom: 1px dashed #777; text-align: left; vertical-align: top; }
     th:last-child, td:last-child { width: 29%; text-align: right; padding-left: 5px; }
     thead { display: table-header-group; } tr { break-inside: avoid; }
-    small { display: block; } .subtotal, footer { break-inside: avoid; text-align: right; }
+    footer { break-inside: avoid; text-align: right; }
     footer { border-top: 2px solid #000; margin-top: 10px; padding-top: 5px; }
-  </style></head><body><h1>Smena #${escape(shift.shiftNumber)} ${compact ? "buyurtmalari" : "hisoboti"}</h1>
+  </style></head><body><h1>Smena #${escape(shift.shiftNumber)} hisoboti</h1>
   ${compact && !shift.closedAt ? "<p><b>Ochiq smena: yakuniy hisobot emas.</b></p>" : ""}
   ${shift.pendingSync ? "<p><b>Oflayn nusxa: server tasdig'i kutilmoqda. Ro'yxat to'liq bo'lmasligi mumkin.</b></p>" : ""}
   <dl>${meta.map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>
-  ${compact && !orders.length ? "<p>Bu smenada buyurtma yo'q.</p>" : sections}<footer><b>Buyurtmalar soni: ${orders.length}</b><br>
-  Buyurtmalar summasi (bekor qilinganlar bilan): <b>${escape(money(sumAmounts(orders.map((order) => order.total))))}</b>
-  <p>Buyurtma summasi va smena tushumi alohida hisoblanadi. Savdo summalari qaytarimlardan oldin hisoblanadi.</p></footer></body></html>`;
+  ${section}<footer><b>Buyurtmalar soni: ${Number.isSafeInteger(shift.orderCount) && shift.orderCount >= 0 ? shift.orderCount : orders.length}</b><br>
+  <p>Savdo summalari qaytarimlardan oldin hisoblanadi.</p></footer></body></html>`;
 }
 
-export function createShiftReportPrintPayload(shift, orders, requestId, compact = false) {
+/** @param {Array<{productName: string, quantity: string}>} [productSales] */
+export function createShiftReportPrintPayload(shift, orders, requestId, compact = false, productSales = undefined) {
   const branchId = shift?.branch?.id;
   if (
     !shift?.id ||
@@ -118,6 +119,9 @@ export function createShiftReportPrintPayload(shift, orders, requestId, compact 
     shift: {
       id: shift.id,
       shiftNumber: shift.shiftNumber,
+      orderCount: Number.isSafeInteger(shift.orderCount) && shift.orderCount >= 0
+        ? shift.orderCount
+        : (orders.length || null),
       employeeId: shift.employeeId ?? shift.employee?.id ?? null,
       openedAt: shift.openedAt ?? null,
       closedAt: shift.closedAt ?? null,
@@ -138,19 +142,14 @@ export function createShiftReportPrintPayload(shift, orders, requestId, compact 
         lastName: shift.employee?.lastName ?? "",
       },
     },
-    orders: orders.map((order) => ({
-      id: order.id,
-      orderNumber: order.orderNumber,
-      displayOrderNumber: order.displayOrderNumber ?? null,
-      status: order.status,
-      createdAt: order.createdAt ?? null,
-      total: order.total,
-      items: (compact ? [] : (order.items ?? [])).map((item) => ({
-        productName: item.productName,
-        quantity: item.quantity,
-        status: item.status ?? null,
-      })),
-    })),
+    // Keep an empty array for the Windows bridge contract. Per-order details
+    // (especially amounts and identifiers) should never enter the print spool.
+    orders: [],
+    ...(Array.isArray(productSales) ? {
+      productSales: productSales.filter((row) =>
+        typeof row?.productName === "string" && typeof row?.quantity === "string"
+      ).map(({ productName, quantity }) => ({ productName, quantity })),
+    } : {}),
   };
 }
 

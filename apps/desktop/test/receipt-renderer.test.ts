@@ -546,7 +546,7 @@ test("version-two receipt settings migrate with default footer enabled", () => {
   assert.equal(migrated.documents.RECEIPT.defaultFooterEnabled, true);
 });
 
-test("shift report renders grouped order details, totals, escaping and printer paper size", () => {
+test("shift report renders ranked product quantities, totals, escaping and printer paper size", () => {
   const html = printableReceiptHtml(
     {
       documentType: "SHIFT_REPORT",
@@ -570,6 +570,7 @@ test("shift report renders grouped order details, totals, escaping and printer p
           branch: { id: "branch-1", name: "<Sergeli>" },
           employee: { firstName: "Ali", lastName: "Valiyev" },
         },
+        productSales: [{ productName: "Lavash & choy", quantity: "2" }, { productName: "Burger <large>", quantity: "11" }],
         orders: [
           {
             id: "order-1",
@@ -596,12 +597,13 @@ test("shift report renders grouped order details, totals, escaping and printer p
     ["Paymi tushumi", "4"], ["Tanishlarga tushumi", "6"], ["Boshqa to&#039;lovlar", "7"], ["Jami savdo tushumi", "23"]]) {
     assert.match(html, new RegExp(label + "</dt><dd>" + amount + ".000"));
   }
-  assert.match(html, /Topshirilgan \/ yakunlangan: 1/);
-  assert.match(html, /Bekor qilingan: 1/);
+  assert.match(html, /Burger &lt;large&gt;<\/td><td>11/);
+  assert.ok(html.indexOf("Burger &lt;large&gt;") < html.indexOf("Lavash &amp; choy"));
+  assert.doesNotMatch(html, /#M-1|#M-2|Buyurtmalar summasi/);
   assert.match(html, /Lavash &amp; choy/);
   assert.match(html, /&lt;Sergeli&gt;/);
   assert.match(html, /Buyurtmalar soni: 2/);
-  assert.match(html, /Buyurtmalar summasi \(bekor qilinganlar bilan\):/);
+
   assert.doesNotMatch(html, /<Sergeli>/);
 });
 
@@ -637,7 +639,7 @@ test("shift report keeps missing money distinct from zero and uses Tashkent time
   assert.match(html, /Haqiqiy naqd<\/dt><dd>Ma&#039;lumot yo&#039;q/);
   assert.match(html, /09\/10\/2026/);
   assert.match(html, /19:30/);
-  assert.match(html, /Topshirilgan \/ yakunlangan jami: <b>Ma&#039;lumot yo&#039;q/);
+  assert.match(html, /Mahsulotlar bo.yicha ma.lumot yo.q/);
 });
 
 test("hall and takeaway are equally bold and five pixels above the document font", () => {
@@ -686,10 +688,10 @@ test("compact selected shift report fits thermal layout without empty groups or 
   }, { paperFormat: "ROLL", paperWidthMm: 58 });
 
   assert.match(html, /width:52mm/);
-  assert.match(html, /Smena #89 buyurtmalari/);
+  assert.match(html, /Smena #89 hisoboti/);
   assert.match(html, /Ochiq smena: yakuniy hisobot emas/);
-  assert.match(html, /Jarayonda: 1/);
-  assert.match(html, /#P-5/);
+  assert.match(html, /Sotilgan mahsulotlar/);
+  assert.doesNotMatch(html, /#P-5/);
   assert.doesNotMatch(html, /Should not appear|Buyurtma \/ tarkibi|Topshirilgan \/ yakunlangan: 0/);
 });
 

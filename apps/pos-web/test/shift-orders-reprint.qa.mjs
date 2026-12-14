@@ -9,8 +9,9 @@ const common = { branch: { id: "qa-branch", name: "Sergeli" }, employeeId: "qa-e
   employee: { id: "qa-employee", firstName: "QA" }, openingBalance: "0", openedAt: "2026-12-09T12:00:00Z" };
 const shifts = [
   { ...common, id: "other-shift", shiftNumber: 12, status: "CLOSED", closedAt: "2026-12-09T13:00:00Z" },
-  { ...common, id: "chosen-shift", shiftNumber: 41, status: "OPEN" },
+  { ...common, id: "chosen-shift", shiftNumber: 41, orderCount: 101, status: "OPEN" },
 ];
+const productSales = [{ productName: "Test choy", quantity: "2" }, { productName: "Test lavash", quantity: "10" }];
 const orders = Array.from({ length: 101 }, (_, i) => ({
   id: "chosen-" + i, orderNumber: "CH-" + i, createdAt: "2026-12-09T12:15:00Z",
   status: i === 100 ? "CANCELLED" : "COMPLETED", paymentStatus: "PAID", total: "12000",
@@ -51,6 +52,7 @@ try {
         }
         requests.push({ path, params: Object.fromEntries(url.searchParams) });
         let data = [];
+        if (path === "/cash-register/shift/chosen-shift/product-sales") data = productSales;
         if (path === "/operations-history/shifts/chosen-shift") {
           data = {
             opened: { at: "2026-12-09T03:00:00Z", actor: null },
@@ -90,13 +92,16 @@ try {
       const before = requests.length;
       await print.click();
       await page.waitForFunction(() => window.__reportPrints.length === 1);
-      assert.ok(requests.slice(before).some(({ path, params }) => path.endsWith("/chosen-shift/orders") && params.offset === "100" && !params.search));
+      assert.ok(requests.slice(before).some(({ path, params }) => path.endsWith("/chosen-shift/product-sales") && !params.search));
       const [result] = await page.evaluate(() => window.__reportPrints);
       if (options.mode === "browser") {
-        assert.match(result.html, /Smena #41 buyurtmalari/);
+        assert.match(result.html, /Smena #41 hisoboti/);
         assert.match(result.html, /Ochiq smena/);
         assert.match(result.html, /Buyurtmalar soni: 101/);
-        assert.match(result.html, /#CH-100/);
+        assert.match(result.html, /Sotilgan mahsulotlar/);
+        assert.match(result.html, /Test lavash/);
+        assert.ok(result.html.indexOf("Test lavash") < result.html.indexOf("Test choy"));
+        assert.doesNotMatch(result.html, /#CH-100|Buyurtmalar summasi/);
         assert.doesNotMatch(result.html, /OTHER-SHIFT-NUMBER|Not included in print/);
       } else {
         const payload = JSON.parse(result.request.body);
@@ -105,11 +110,11 @@ try {
         assert.equal(payload.shift.id, "chosen-shift");
         assert.equal(payload.branchId, "qa-branch");
         assert.equal(payload.reportFormat, "COMPACT_ORDERS");
-        assert.equal(payload.orders.length, 101);
-        assert.ok(payload.orders.every((order) => order.id.startsWith("chosen-") && order.items.length === 0));
+        assert.deepEqual(payload.productSales, productSales);
+        assert.equal(payload.shift.orderCount, 101);
         await page.getByText("Hisobot sozlangan printerlar navbatiga yuborildi.").waitFor();
       }
-      console.log(options.width + "px " + options.mode + ": selected open shift, all 101 orders, mock print only");
+      console.log(options.width + "px " + options.mode + ": selected open shift, ranked products, mock print only");
     } finally {
       await context.close();
     }
