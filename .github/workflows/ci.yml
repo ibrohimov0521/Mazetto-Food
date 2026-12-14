@@ -129,7 +129,7 @@ jobs:
           node-version: 24
 
       - name: Manual release guard tests
-        run: node --test scripts/manual-release-guard.test.mjs
+        run: node --test scripts/manual-release-guard.test.mjs scripts/desktop-release-ci.test.mjs
 
       # pnpm versiyasi package.json dagi `packageManager` dan olinadi —
       # Dockerfile'lar bilan bir xil, ya'ni versiya ikki joyda yozilmaydi.

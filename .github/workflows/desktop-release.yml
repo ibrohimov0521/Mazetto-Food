@@ -1,72 +1,33 @@
 name: Desktop Release
 
 on:
-  push:
-    branches: [main, fix/telegram-photo-url-fallback]
-    paths:
-      - "apps/desktop/**"
-      - "apps/pos-web/**"
-      - "packages/**"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - ".github/workflows/desktop-release.yml"
+  # CI builds an unpublished installer. Publish only after the release pilot.
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-release
   cancel-in-progress: false
 
 jobs:
-  detect-runtime-changes:
-    name: Detect packaged runtime changes
-    runs-on: ubuntu-latest
-    outputs:
-      should_release: ${{ steps.skip-published.outputs.should_release }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Decide whether a Windows release is needed
-        id: filter
-        shell: bash
-        run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          base="${{ github.event.before }}"
-          if [[ "$base" =~ ^0+$ ]]; then base="${{ github.sha }}^"; fi
-          changed_files="$(git diff --name-only "$base" "${{ github.sha }}")"
-          runtime_files="$(printf '%s\n' "$changed_files" | grep -Ev '(^|/)(test|tests)/|(^|/)[^/]+\.(test|spec)\.[^/]+$|\.md$' || true)"
-          if printf '%s\n' "$runtime_files" | grep -Eq '^(apps/desktop/|apps/pos-web/|packages/|pnpm-lock\.yaml$|package\.json$)'; then
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Skip already published Desktop versions
-        id: skip-published
-        shell: bash
-        run: |
-          should_release="${{ steps.filter.outputs.should_release }}"
-          version="$(node -p "require('./apps/desktop/package.json').version")"
-          if [[ "$should_release" == "true" ]] && git show-ref --verify --quiet "refs/tags/desktop-v$version"; then
-            echo "::notice::Desktop $version is already published; skipping duplicate release."
-            should_release=false
-          fi
-          echo "should_release=$should_release" >> "$GITHUB_OUTPUT"
   release:
-    needs: detect-runtime-changes
-    if: needs.detect-runtime-changes.outputs.should_release == 'true'
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write
     name: build and publish Windows app
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Require successful CI for the exact main commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-release-ci.mjs
 
       - name: Validate release tag
         shell: pwsh
@@ -123,6 +84,11 @@ jobs:
         shell: pwsh
         run: ./apps/desktop/scripts/verify-windows-upgrade.ps1
 
+      - name: Require successful CI for the exact main commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-release-ci.mjs
+
       - name: Publish release assets
         shell: pwsh
         env:
@@ -139,4 +105,4 @@ jobs:
             "apps/desktop/release/MAZETTO-Desktop-$version-x64.exe.blockmap",
             "apps/desktop/release/latest.yml"
           )
-          gh release create $tag $assets --title "MAZETTO Desktop $version" --notes "Windows desktop release $version" --latest
+          gh release create $tag $assets --title "MAZETTO Desktop $version" --notes "Windows desktop release $version" --target $env:GITHUB_SHA --latest
