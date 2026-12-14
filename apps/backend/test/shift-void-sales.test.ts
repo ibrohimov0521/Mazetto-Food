@@ -7,9 +7,9 @@ import { ShiftsService } from "../src/modules/shifts/shifts.service";
 const complete = { status: OrderStatus.COMPLETED };
 const cancelled = { status: OrderStatus.CANCELLED };
 const money = (n: number) => new Prisma.Decimal(n);
-const payment = (id: string, code: string, amount: number, order = complete) =>
+const payment = (id: string, code: string, amount: number, order: { status: OrderStatus } = complete) =>
   ({ id, amount: money(amount), method: { code }, order });
-const sale = (amount: number, paymentId: string | null, order = complete) =>
+const sale = (amount: number, paymentId: string | null, order: { status: OrderStatus } = complete) =>
   ({ amount: money(amount), paymentId, type: CashTransactionType.SALE, order });
 const shift = { id: "shift-report", branchId: "branch-report", openingBalance: money(10_000) };
 const payments = [
