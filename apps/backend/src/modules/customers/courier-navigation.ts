@@ -178,45 +178,84 @@ export type CustomerRoadEstimate = {
 
 type PendingEstimate = {
   courierId: string;
+  sessionId: string;
+  destination: RoutePoint;
+  refreshAt: number;
   expiresAt: number;
+  pending: boolean;
   result?: CustomerRoadEstimate;
+  cleanup?: ReturnType<typeof setTimeout>;
 };
 
+const REFRESH_MS = 12_000;
+const HARD_EXPIRY_MS = 28_000;
 const customerEstimates = new Map<string, PendingEstimate>();
 
 export function discardCustomerRoadEstimate(orderId: string) {
+  const entry = customerEstimates.get(orderId);
+  if (entry?.cleanup) clearTimeout(entry.cleanup);
   customerEstimates.delete(orderId);
 }
 
-// Never block GPS reads on route calculation. The next authorized poll can
-// display a successful estimate. This bounded in-memory cache is not a history.
+// GPS reads don't wait for routing. Keep the last verified route for this
+// session and destination during a refresh, but never past its hard expiry.
 export function customerRoadEstimate(
   id: string,
   courierId: string,
+  sessionId: string,
   origin: RoutePoint,
   destination: RoutePoint,
 ): CustomerRoadEstimate | undefined {
-  if (!process.env.MAZETTO_PRIVATE_OSRM_URL) return;
-  const now = Date.now();
-  const current = customerEstimates.get(id);
-  if (current?.courierId === courierId && current.expiresAt > now)
-    return current.result;
-  for (const [key, entry] of customerEstimates) {
-    if (entry.expiresAt <= now) customerEstimates.delete(key);
+  if (!process.env.MAZETTO_PRIVATE_OSRM_URL) {
+    discardCustomerRoadEstimate(id);
+    return;
   }
-  if (customerEstimates.size >= 250 && !customerEstimates.has(id)) return;
-  const next: PendingEstimate = { courierId, expiresAt: now + 18_000 };
-  customerEstimates.set(id, next);
-  setTimeout(() => {
-    if (customerEstimates.get(id) === next) customerEstimates.delete(id);
-  }, 18_000).unref();
-  void buildCourierRoute(origin, destination)
-    .then(({ geometry, distanceMeters, durationSeconds }) => {
-      if (customerEstimates.get(id) === next && next.expiresAt > Date.now()) {
-        next.result = { geometry, distanceMeters, durationSeconds };
-      }
-    })
-    .catch(() => {
-      // Wait until the short cooldown after failures. No approximation.
-    });
+  const now = Date.now();
+  for (const [key, entry] of customerEstimates) {
+    if (!entry.pending && entry.expiresAt <= now && entry.refreshAt <= now)
+      discardCustomerRoadEstimate(key);
+  }
+  let entry = customerEstimates.get(id);
+  if (
+    entry &&
+    (entry.courierId !== courierId ||
+      entry.sessionId !== sessionId ||
+      entry.destination.latitude !== destination.latitude ||
+      entry.destination.longitude !== destination.longitude)
+  ) {
+    discardCustomerRoadEstimate(id);
+    entry = undefined;
+  }
+  if (!entry) {
+    if (customerEstimates.size >= 250) return;
+    entry = { courierId, sessionId, destination, refreshAt: 0, expiresAt: 0, pending: false };
+    customerEstimates.set(id, entry);
+  }
+  const current = entry;
+  if (!current.pending && now >= current.refreshAt) {
+    current.pending = true;
+    current.refreshAt = now + REFRESH_MS;
+    if (current.cleanup) clearTimeout(current.cleanup);
+    current.cleanup = setTimeout(() => {
+      if (customerEstimates.get(id) === current) discardCustomerRoadEstimate(id);
+    }, HARD_EXPIRY_MS).unref();
+    void buildCourierRoute(origin, destination)
+      .then(({ geometry, distanceMeters, durationSeconds }) => {
+        if (customerEstimates.get(id) === current && now + HARD_EXPIRY_MS > Date.now()) {
+          current.result = { geometry, distanceMeters, durationSeconds };
+          current.expiresAt = now + HARD_EXPIRY_MS;
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof UnprocessableEntityException) {
+          // An authoritative no-route response supersedes any previous result.
+          delete current.result;
+          current.expiresAt = 0;
+        }
+      })
+      .finally(() => {
+        current.pending = false;
+      });
+  }
+  return current.expiresAt > now ? current.result : undefined;
 }

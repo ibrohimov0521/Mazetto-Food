@@ -67,6 +67,7 @@ export class CourierTrackingService {
         courierTracking: {
           select: {
             courierId: true,
+            sessionId: true,
             latitude: true,
             longitude: true,
             accuracyMeters: true,
@@ -102,10 +103,12 @@ export class CourierTrackingService {
       discardCustomerRoadEstimate(id);
       return { status: "waiting", location: null, ...target };
     }
+    if (!point) discardCustomerRoadEstimate(id);
     const route = point
       ? customerRoadEstimate(
           id,
           value.courierId,
+          value.sessionId,
           { latitude: value.latitude, longitude: value.longitude },
           point,
         )
