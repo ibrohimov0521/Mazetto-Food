@@ -164,7 +164,9 @@ async function requestWithSession(
   baseUrl = getApiBaseUrl(),
 ): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set("Content-Type", "application/json");
+  const isMultipart = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  if (isMultipart) headers.delete("Content-Type");
+  else headers.set("Content-Type", "application/json");
   if (session) {
     headers.set(
       "Authorization",
@@ -181,7 +183,7 @@ async function requestWithSession(
     return await fetch(`${baseUrl}${path}`, request);
   } catch (error) {
     const desktopApi = window.mazettoDesktop?.api;
-    if (!desktopApi || !allowDesktopJsonFallback) throw error;
+    if (!desktopApi || !allowDesktopJsonFallback || isMultipart) throw error;
     const body = typeof init?.body === "string" ? init.body : undefined;
     const nativeResponse = await desktopApi.request({
       path,

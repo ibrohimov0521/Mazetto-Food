@@ -24,6 +24,10 @@ import { TelegramOrderNotificationService } from "./telegram-order-notification.
 import { TelegramCustomerOrderHistoryService } from "./telegram-customer-order-history.service";
 import { TelegramStaffService } from "./telegram-staff.service";
 
+import { TelegramCampaignController } from "./telegram-campaign.controller";
+import { TelegramCampaignService } from "./telegram-campaign.service";
+import { TelegramCampaignWorker } from "./telegram-campaign.worker";
+
 @Module({
   imports: [
     PrismaModule,
@@ -35,7 +39,7 @@ import { TelegramStaffService } from "./telegram-staff.service";
     PaymentsModule,
     GeocodingModule,
   ],
-  controllers: [TelegramController, TelegramMiniAppController],
+  controllers: [TelegramController, TelegramMiniAppController, TelegramCampaignController],
   providers: [
     CustomerCourierService,
     CustomerOrderEngineService,
@@ -51,6 +55,8 @@ import { TelegramStaffService } from "./telegram-staff.service";
     TelegramCustomerOrderingService,
     TelegramCustomerProductConfiguratorService,
     TelegramStaffService,
+    TelegramCampaignService,
+    TelegramCampaignWorker,
   ],
   exports: [TelegramOrderNotificationService, TelegramCustomerAuthService],
 })

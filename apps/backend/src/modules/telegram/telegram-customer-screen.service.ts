@@ -145,9 +145,9 @@ export class TelegramCustomerScreenService implements OnModuleInit {
     await this.telegramRequest("setMyCommands", {
       commands: [
         { command: "start", description: "Foydalanishni boshlash" },
-        { command: "buy", description: "Buyurtma berish" },
-        { command: "menu", description: "Menyu" },
-        { command: "cart", description: "Savat" },
+        { command: "menu", description: "Menyuni ochish" },
+        { command: "reklama_on", description: "Aksiya xabarlariga obuna bo‘lish" },
+        { command: "reklama_off", description: "Aksiya xabarlarini to‘xtatish" },
         { command: "orders", description: "Buyurtmalarim" },
         { command: "profile", description: "Profil" },
         { command: "branches", description: "Filiallar" },
