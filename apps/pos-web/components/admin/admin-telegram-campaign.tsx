@@ -1,5 +1,6 @@
 "use client";
 
+import { Paperclip } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { Button } from "../admin-ui/button";
@@ -22,6 +23,7 @@ export function AdminTelegramCampaign() {
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [audienceOpen, setAudienceOpen] = useState(false);
   const [recipientView, setRecipientView] = useState<RecipientView>("choice");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -166,16 +168,25 @@ export function AdminTelegramCampaign() {
           <FormField label="Xabar matni" hint={text.trim().length + " / " + limit + " belgi"}>
             {field => <Textarea {...field} rows={4} value={text} onChange={event => {setText(event.target.value); setError("");}} placeholder="Masalan: Bugun lavashga yangi aksiya!" />}
           </FormField>
-          <FormField label="Ilova fayli" hint="Ixtiyoriy: PDF, JPG, PNG yoki WebP, 5 MB gacha.">
-            {field => <input {...field} key={fileKey} className="w-full max-w-full text-sm" type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event => chooseFile(event.target.files?.[0] ?? null)} />}
-          </FormField>
-          {attachment ? (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="break-all">{attachment.name}</span>
-              <Button type="button" variant="ghost" onClick={() => { chooseFile(null); setFileKey(n => n + 1); }}>Faylni olib tashlash</Button>
+          <div className="grid gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={fileInput} key={fileKey} type="file" hidden aria-label="Ilova fayli"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                onChange={event => chooseFile(event.target.files?.[0] ?? null)} />
+              <Button type="button" variant="secondary" aria-describedby="campaign-file-hint"
+                onClick={() => fileInput.current?.click()}>
+                <Paperclip size={16} aria-hidden="true" />
+                Fayl biriktirish
+              </Button>
+              {attachment ? (
+                <>
+                  <span className="min-w-0 break-all text-sm" role="status">{attachment.name}</span>
+                  <Button type="button" variant="ghost" onClick={() => { chooseFile(null); setFileKey(n => n + 1); }}>Faylni olib tashlash</Button>
+                </>
+              ) : null}
             </div>
-          ) : null}
+            <p id="campaign-file-hint" className="text-xs text-mz-muted">Ixtiyoriy: PDF, JPG, PNG yoki WebP, 5 MB gacha.</p>
+          </div>
           <div><Button type="submit" disabled={(!text.trim() && !attachment) || text.trim().length > limit}>Yuborish</Button></div>
         </form>
         {!audienceOpen && error ? <p role="alert" className="text-sm text-mz-danger">{error}</p> : null}

@@ -61,7 +61,20 @@ try {
       await page.getByRole("tab", { name: "Aksiyalar" }).click();
       await page.getByRole("heading", { name: "Telegram orqali reklama" }).waitFor();
       await page.getByLabel("Xabar matni").fill("Test aksiya");
-      await page.getByLabel("Ilova fayli").setInputFiles({ name: "offer.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.5\nlocal test") });
+      const attach = page.getByRole("button", { name: "Fayl biriktirish" });
+      const offer = { name: "offer.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.5\nlocal test") };
+      async function pick(file) {
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), attach.click()]);
+        await chooser.setFiles(file);
+      }
+      assert.equal(await attach.locator("svg").count(), 1);
+      assert.equal(await page.getByLabel("Ilova fayli").isVisible(), false);
+      await pick(offer);
+      await page.getByRole("status").getByText("offer.pdf").waitFor();
+      await page.getByRole("button", { name: "Faylni olib tashlash" }).click();
+      await page.getByRole("status").getByText("offer.pdf").waitFor({ state: "hidden" });
+      await pick(offer);
+      await page.getByRole("status").getByText("offer.pdf").waitFor();
       await page.getByRole("button", { name: "Yuborish", exact: true }).click();
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       assert.equal(await dialog.getByText(/obunachi|rozilik|ruxsat/i).count(), 0);
