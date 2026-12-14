@@ -14,7 +14,8 @@ const accepted = new Set(["application/pdf", "image/jpeg", "image/png", "image/w
 const unsubscribe = "\n\nReklamani to‘xtatish: /reklama_off";
 type Row = { id: string; name: string | null; linked: boolean; lastSeenAt: string; username?: string | null; phone?: string | null; eligible?: boolean };
 type Audience = { rows: Row[]; total: number; eligibleCount?: number; size: number; page: number };
-type Campaign = { id: string; createdAt: string; summary: string; fileName: string | null; total: number; sent: number; pending: number; failed: number; uncertain: number };
+type Campaign = { id: string; createdAt: string; summary: string; fileName: string | null; cancelledAt: string | null; total: number; sent: number; pending: number; processing: number; failed: number; skipped: number; cancelled: number; uncertain: number };
+type QueueStatus = { paused: boolean; cooldownUntil: string | null; updatedAt: string | null; pending: number; processing: number; sent: number; failed: number; skipped: number; cancelled: number; uncertain: number };
 type Selection = { mode: "ALL" } | { mode: "SELECTED"; ids: string[] } | { mode: "FILTERED"; q: string; profile: string };
 type RecipientView = "choice" | "select";
 type Preview = { count: number; digest: string; selection: Selection; requestId: string };
@@ -39,10 +40,15 @@ export function AdminTelegramCampaign() {
   const [queueError, setQueueError] = useState("");
   const [notice, setNotice] = useState("");
   const [history, setHistory] = useState<Campaign[]>([]);
+  const [queue, setQueue] = useState<QueueStatus | null>(null);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Campaign | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [historyRevision, refreshHistory] = useState(0);
   const [listRevision, refreshList] = useState(0);
   const lock = useRef(false);
-  const hasPending = history.some(row => row.pending > 0);
+  const hasPending = (queue?.pending ?? 0) > 0 || (queue?.processing ?? 0) > 0
+    || history.some(row => row.pending > 0 || row.processing > 0);
   const limit = (attachment ? 1024 : 4096) - unsubscribe.length;
 
   useEffect(() => {
@@ -50,12 +56,18 @@ export function AdminTelegramCampaign() {
     async function readHistory() {
       try {
         const rows = await apiFetch<Campaign[]>(path, { signal: ctrl.signal, cache: "no-store" });
+        if (!ctrl.signal.aborted) setHistory(rows);
+      } catch (e) {
+        if (!ctrl.signal.aborted) setQueueError(e instanceof Error ? e.message : "Tarix yuklanmadi.");
+      }
+      try {
+        const status = await apiFetch<QueueStatus>(path + "/queue", { signal: ctrl.signal, cache: "no-store" });
         if (!ctrl.signal.aborted) {
-          setHistory(rows);
+          setQueue(status);
           setQueueError("");
         }
       } catch (e) {
-        if (!ctrl.signal.aborted) setQueueError(e instanceof Error ? e.message : "Tarix yuklanmadi.");
+        if (!ctrl.signal.aborted) setQueueError(e instanceof Error ? e.message : "Navbat holati yuklanmadi.");
       }
     }
     void readHistory();
@@ -160,6 +172,43 @@ export function AdminTelegramCampaign() {
     }
   }
 
+  async function toggleQueue() {
+    if (queueBusy) return;
+    setQueueBusy(true);
+    setQueueError("");
+    try {
+      const result = await apiFetch<{ paused: boolean; changed: boolean; updatedAt?: string }>(path + "/queue", {
+        method: "PATCH", body: JSON.stringify({ paused: !queue?.paused }),
+      });
+      setQueue(current => current ? { ...current, paused: result.paused, updatedAt: result.updatedAt ?? current.updatedAt } : current);
+      setNotice(result.paused ? "Telegram reklama navbati pauzaga qo‘yildi." : "Telegram reklama navbati davom ettirildi.");
+      refreshHistory(n => n + 1);
+    } catch (e) {
+      setQueueError(e instanceof Error ? e.message : "Navbat holatini o‘zgartirib bo‘lmadi.");
+    } finally {
+      setQueueBusy(false);
+    }
+  }
+
+  async function confirmCancel() {
+    if (!cancelTarget || cancelBusy) return;
+    setCancelBusy(true);
+    setQueueError("");
+    try {
+      const result = await apiFetch<{ pendingCancelled: number; inFlight: number }>(
+        path + "/" + encodeURIComponent(cancelTarget.id) + "/cancel", { method: "POST" },
+      );
+      setNotice(result.pendingCancelled + " ta xabar navbatdan olindi."
+        + (result.inFlight ? " " + result.inFlight + " ta yuborilayotgan xabar yakunlanishi mumkin." : ""));
+      setCancelTarget(null);
+      refreshHistory(n => n + 1);
+    } catch (e) {
+      setQueueError(e instanceof Error ? e.message : "Kampaniyani bekor qilib bo‘lmadi.");
+    } finally {
+      setCancelBusy(false);
+    }
+  }
+
   return (
     <Card>
       <CardHeader title="Telegram orqali reklama" description="Xabar va ilova tayyorlang, keyin qabul qiluvchilarni tanlang." />
@@ -192,14 +241,44 @@ export function AdminTelegramCampaign() {
         {!audienceOpen && error ? <p role="alert" className="text-sm text-mz-danger">{error}</p> : null}
         <p role="status" className="text-sm">{notice}</p>
         <div className="grid gap-2 border-t border-mz-border pt-3">
-          <h3 className="font-semibold">Yuborish tarixi</h3>
-          {queueError ? <p className="text-sm text-mz-danger">{queueError}</p> : null}
+          <h3 className="font-semibold">Telegram navbati va yuborish tarixi</h3>
+          <div className="grid gap-3 rounded-mz-control border border-mz-border bg-mz-surface-sunken p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <strong>{queue ? queue.paused ? "Navbat pauzada" : "Navbat faol" : "Navbat holati yuklanmoqda…"}</strong>
+                <p className="text-sm text-mz-text-muted">
+                  {queue?.paused ? "Yangi xabarlar yuborilmaydi; davom ettirishni istalgan payt bosishingiz mumkin."
+                    : queue?.cooldownUntil && new Date(queue.cooldownUntil).getTime() > Date.now()
+                      ? "Telegram cheklovi sabab navbat " + new Date(queue.cooldownUntil).toLocaleTimeString("uz-UZ") + " gacha kutmoqda."
+                      : "Xabarlar eski kampaniyadan boshlab ketma-ket yuboriladi."}
+                </p>
+              </div>
+              <Button variant={queue?.paused ? "secondary" : "ghost"} disabled={!queue || queueBusy} onClick={() => void toggleQueue()}>
+                {queueBusy ? "Saqlanmoqda…" : queue?.paused ? "Navbatni davom ettirish" : "Navbatni pauza qilish"}
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+              <span>Navbatda: <strong>{queue?.pending ?? "—"}</strong></span>
+              <span>Yuborilmoqda: <strong>{queue?.processing ?? "—"}</strong></span>
+              <span>Yuborildi: <strong>{queue?.sent ?? "—"}</strong></span>
+              <span>Xatolik: <strong>{queue?.failed ?? "—"}</strong></span>
+              <span>O‘tkazib yuborildi: <strong>{queue?.skipped ?? "—"}</strong></span>
+              <span>Bekor qilindi: <strong>{queue?.cancelled ?? "—"}</strong></span>
+              <span>Natija noma’lum: <strong>{queue?.uncertain ?? "—"}</strong></span>
+            </div>
+          </div>
+          {queueError ? <p role="alert" className="text-sm text-mz-danger">{queueError}</p> : null}
           {history.length === 0 && !queueError ? <p className="text-sm text-mz-text-muted">Hali reklama xabari yuborilmagan.</p> : null}
           {history.map(row => (
-            <div key={row.id} className="min-w-0 rounded-mz-control border border-mz-border p-2 text-sm">
-              <strong className="block truncate">{row.summary || row.fileName || "Reklama xabari"}</strong>
-              <span className="block text-mz-text-muted">{new Date(row.createdAt).toLocaleString("uz-UZ")}</span>
-              <span>Yuborildi: {row.sent}/{row.total} · Navbatda: {row.pending} · Yuborilmadi: {row.failed} · Natija noma’lum: {row.uncertain}</span>
+            <div key={row.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-mz-control border border-mz-border p-2 text-sm">
+              <div className="min-w-0">
+                <strong className="block truncate">{row.summary || row.fileName || "Reklama xabari"}</strong>
+                <span className="block text-mz-text-muted">{new Date(row.createdAt).toLocaleString("uz-UZ")}</span>
+                <span>Yuborildi: {row.sent}/{row.total} · Navbatda: {row.pending} · Jarayonda: {row.processing} · Yuborilmadi: {row.failed} · O‘tkazildi: {row.skipped} · Bekor qilindi: {row.cancelled} · Natija noma’lum: {row.uncertain}</span>
+              </div>
+              {!row.cancelledAt && (row.pending > 0 || row.processing > 0) ? (
+                <Button type="button" variant="ghost" disabled={cancelBusy} onClick={() => setCancelTarget(row)}>Kampaniyani bekor qilish</Button>
+              ) : row.cancelledAt ? <span className="text-mz-text-muted">Bekor qilingan</span> : null}
             </div>
           ))}
         </div>
@@ -283,6 +362,19 @@ export function AdminTelegramCampaign() {
             </div> : null}
           </div>
         )}
+      </Modal>
+      <Modal
+        title="Kampaniyani bekor qilish"
+        description="Navbatdagi yuborilmagan xabarlar bekor qilinadi. Ayni vaqtda yuborilayotgan xabar tugashi mumkin."
+        isOpen={!!cancelTarget}
+        dismissOnBackdrop={!cancelBusy}
+        onClose={() => { if (!cancelBusy) setCancelTarget(null); }}
+        footer={<>
+          <Button variant="ghost" disabled={cancelBusy} onClick={() => setCancelTarget(null)}>Ortga qaytish</Button>
+          <Button disabled={cancelBusy} onClick={() => void confirmCancel()}>{cancelBusy ? "Bekor qilinmoqda…" : "Ha, kampaniyani bekor qilish"}</Button>
+        </>}
+      >
+        {cancelTarget ? <p className="break-words text-sm">{cancelTarget.summary || cancelTarget.fileName || "Reklama xabari"} — {cancelTarget.pending} ta navbatda, {cancelTarget.processing} ta yuborilmoqda.</p> : null}
       </Modal>
     </Card>
   );

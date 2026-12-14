@@ -1,4 +1,4 @@
-import { Body, Controller, FileTypeValidator, Get, Header, MaxFileSizeValidator, ParseFilePipe, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, FileTypeValidator, Get, Header, MaxFileSizeValidator, ParseFilePipe, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
 import { PERMISSIONS } from "../../common/auth/permissions";
@@ -26,6 +26,21 @@ export class TelegramCampaignController {
   @Get()
   history(@CurrentUser() actor: AuthenticatedUser) {
     return this.campaigns.history(actor);
+  }
+
+  @Get("queue")
+  queue(@CurrentUser() actor: AuthenticatedUser) {
+    return this.campaigns.queueStatus(actor);
+  }
+
+  @Patch("queue")
+  setQueue(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {
+    return this.campaigns.setQueuePaused(actor, body);
+  }
+
+  @Post(":campaignId/cancel")
+  cancel(@CurrentUser() actor: AuthenticatedUser, @Param("campaignId") campaignId: string) {
+    return this.campaigns.cancel(actor, campaignId);
   }
 
   @Post()
