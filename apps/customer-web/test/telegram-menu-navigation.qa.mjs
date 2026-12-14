@@ -127,7 +127,7 @@ try {
     const product = page.getByRole("button", { name: /^Qo‘y go‘shtli lavash \d/ });
     await product.scrollIntoViewIfNeeded();
     const scroll = await page.evaluate(() => window.scrollY);
-    await product.click();
+    await product.click({ position: { x: 20, y: 20 } });
     await page.getByText("Sinov tarkibi").waitFor();
     await page.waitForFunction(() => window.fixtureBackVisible === true);
     await page.getByRole("checkbox", { name: /Bodiringsiz/ }).check();
