@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { deflateSync } from "node:zlib";
 import test from "node:test";
-import { Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { TelegramCartService } from "../src/modules/telegram/telegram-cart.service";
-import { TelegramCustomerApiError } from "../src/modules/telegram/telegram-customer-screen.service";
 import { buildTelegramMenuWidget } from "../src/modules/telegram/telegram-menu-widget";
 import {
   TelegramMiniAppService,
@@ -76,140 +73,29 @@ test("Widget embeds product names as text and fits the Telegram message budget",
   assert.match(html, /widget\.request\(request\)/);
 });
 
-test("Chatda buyurtma sends a Widget and keeps the text and web entry points distinct", async (t) => {
-  const saved = process.env.TELEGRAM_MINI_APP_URL;
-  const savedFlag = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
-  process.env.TELEGRAM_MINI_APP_URL = "https://menu.example.com/telegram";
-  process.env.TELEGRAM_MENU_WIDGET_ENABLED = "true";
-  t.after(() => {
-    if (saved === undefined) delete process.env.TELEGRAM_MINI_APP_URL;
-    else process.env.TELEGRAM_MINI_APP_URL = saved;
-    if (savedFlag === undefined)
-      delete process.env.TELEGRAM_MENU_WIDGET_ENABLED;
-    else process.env.TELEGRAM_MENU_WIDGET_ENABLED = savedFlag;
-  });
-
-  const codes = [
-    "CLASSIC_BURGER",
-    "CLASSIC_LAVASH",
-    "FRESH_HOT_DOG",
-    "NUGGETS",
-    "DONER_PLATE",
-  ];
-  const rows = codes.map((code, index) => ({
-    code,
-    id: "p" + index,
-    name: code,
-    sellingPrice: new Prisma.Decimal(24_000),
-    category: { id: "demo", name: "Demo" },
-    imageUrl: null,
-    variants: [],
-    modifiers: [],
-  }));
-  const sent: Array<{
-    method: string;
-    body: { html?: string; reply_markup?: { inline_keyboard: object[][] } };
-  }> = [];
-  let rejectWidget = false;
-  const warn = t.mock.method(Logger.prototype, "warn", () => {});
-  const traceMarker = "PRIVATE_PAYLOAD_MARKER";
-  const service = new TelegramMiniAppService(
-    { product: { findMany: async () => rows } } as never,
-    {} as never,
-    {
-      telegramRequest: async (
-        method: string,
-        body: (typeof sent)[number]["body"],
-      ) => {
-        sent.push({ method, body });
-        if (rejectWidget && method === "sendWidget")
-          throw new TelegramCustomerApiError(
-            method,
-            400,
-            JSON.stringify({
-              ok: false,
-              description: "INPUT_MEDIA_WIDGET_HTML_INVALID " + traceMarker,
-            }),
-          );
-      },
-    } as never,
-  );
+test("previously sent widgets reject old order actions without reading the catalog or mutating the cart", async () => {
+  const sent: Array<{ method: string; body: unknown }> = [];
+  const noUse = new Proxy({}, { get() { assert.fail("legacy widget reached an ordering dependency"); } });
+  const service = new TelegramMiniAppService(noUse as never, noUse as never, {
+    telegramRequest: async (method: string, body: unknown) => { sent.push({ method, body }); },
+  } as never, noUse as never);
   const chat = { id: 42, type: "private" };
-  const from = { id: 42 };
-  assert.equal(
-    await service.handleUpdate(
-      { message: { chat, from, text: "🍽 Chatda buyurtma" } },
-      "tenant",
-    ),
-    true,
-  );
-  assert.equal(sent[0]?.method, "sendWidget");
-  const message = sent[0]?.body;
-  assert.ok(message?.html);
-  assert.ok(deflateSync(message.html, { level: 9 }).length <= 4096);
-  for (const code of codes) assert.ok(message.html.includes(code));
-  assert.deepEqual(message.reply_markup?.inline_keyboard, [
-    [
-      {
-        text: "Mini App · To‘liq menyu",
-        web_app: { url: "https://menu.example.com/telegram" },
-      },
-    ],
-    [{ text: "Matnli menyu", callback_data: "cust:menu" }],
-  ]);
-
-  const legacyButton = {
-    text: "💬 Chatda buyurtma",
-    callback_data: "cust:menu",
-  };
-  const callback_query = {
-    id: "callback",
-    from,
-    data: "cust:menu",
-    message: { chat, reply_markup: { inline_keyboard: [[legacyButton]] } },
-  };
-  assert.equal(await service.handleUpdate({ callback_query }, "tenant"), true);
-  assert.deepEqual(
-    sent.slice(1).map(({ method }) => method),
-    ["answerCallbackQuery", "sendWidget"],
-  );
-  assert.equal(
-    await service.handleUpdate(
-      {
-        callback_query: { ...callback_query, from: { id: 43 } },
-      },
-      "tenant",
-    ),
-    false,
-  );
-  assert.equal(
-    await service.handleUpdate(
-      {
-        callback_query: {
-          ...callback_query,
-          message: { chat, reply_markup: message.reply_markup },
-        },
-      },
-      "tenant",
-    ),
-    false,
-  );
-
-  rejectWidget = true;
-  await service.handleUpdate(
-    { message: { chat, from, text: "🍽 Menyu" } },
-    "tenant",
-  );
-  assert.deepEqual(
-    sent.slice(-2).map(({ method }) => method),
-    ["sendWidget", "sendMessage"],
-  );
-  const warning = String(warn.mock.calls[0]?.arguments[0]);
-  assert.match(warning, /HTTP 400 INPUT_MEDIA_WIDGET_HTML_INVALID/);
-  assert.doesNotMatch(warning, new RegExp(traceMarker));
+  for (const data of ["cart", "confirm:old", "prod:old", "quote:old", "edit:old", "p:old"]) {
+    assert.equal(await service.handleUpdate({ widget_query: { id: data, chat, from: { id: 42 }, data } }), true);
+  }
+  assert.equal(sent.length, 6);
+  for (const { method, body } of sent) {
+    assert.equal(method, "answerWidgetQuery");
+    const result = JSON.parse((body as { data: string }).data);
+    assert.equal(result.accepted, false);
+    assert.match(result.message, /Mini App.*\/menu/);
+  }
+  assert.equal(await service.handleUpdate({ widget_query: { id: "foreign", chat, from: { id: 43 }, data: "confirm:old" } }), false);
+  assert.equal(await service.handleUpdate({ message: { chat, from: { id: 42 }, text: "/start" } }), false);
+  assert.equal(sent.length, 6);
 });
 
-test("Widget selection and Mini App use the same linked customer's cart", async (t) => {
+test("Signed Mini App selection uses the linked customer cart without exposing it to another tenant", async (t) => {
   const previousUrl = process.env.TELEGRAM_MINI_APP_URL;
   const previousFlag = process.env.TELEGRAM_MENU_WIDGET_ENABLED;
   const previousToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -324,38 +210,18 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
   const menu = await service.menu(request, "tenant");
   assert.equal(menu.cart?.total, "0");
   const product = menu.products[0]!;
-  const query = {
-    id: "widget-query",
-    chat: { id: 42, type: "private" },
-    from: { id: 42 },
-    data: [
-      row.id,
-      product.revision.slice(0, 8),
-      0,
-      2,
-      "02",
-      "abcdef012345",
-    ].join(":"),
+  const selection = {
+    ...request, productId: row.id, revision: product.revision,
+    variantId: "regular", quantity: 2,
+    modifiers: [{ modifierId: "sauce", quantity: 2 }],
+    operationKey: "abcdef012345",
   };
-
-  assert.equal(
-    await service.handleUpdate(
-      { widget_query: { ...query, type: { type: "data" } } },
-      "tenant",
-    ),
-    true,
-  );
-  assert.equal(answers[0]?.method, "answerWidgetQuery");
-  assert.equal(JSON.parse(answers[0]?.payload.data ?? "{}").accepted, true);
+  await assert.rejects(service.addFromWeb({ ...selection, revision: "000000000000" }, "tenant"));
+  const added = await service.addFromWeb(selection, "tenant");
+  assert.equal(added.total, "58000");
   assert.equal((await service.menu(request, "tenant")).cart?.total, "58000");
   await assert.rejects(service.menu(request, "other-tenant"));
-
-  const invalid = {
-    ...query,
-    data: query.data.replace(product.revision.slice(0, 8), "00000000"),
-  };
-  await service.handleUpdate({ widget_query: invalid }, "tenant");
-  assert.equal(JSON.parse(answers[1]?.payload.data ?? "{}").accepted, false);
+  assert.equal(answers.length, 0, "Mini App shopping never sends a widget callback");
 
   const remove = {
     ...request,
@@ -374,24 +240,9 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
   });
   assert.equal((await service.changeQuantity(remove, "tenant")).changed, false);
 
-  assert.equal(
-    await service.handleUpdate({ widget_query: query }, "tenant"),
-    true,
-  );
-  assert.equal(JSON.parse(answers.at(-1)?.payload.data ?? "{}").accepted, true);
-  assert.equal(
-    await service.handleUpdate(
-      {
-        widget_query: { ...query, type: { type: "sent_transaction" } },
-      },
-      "tenant",
-    ),
-    false,
-  );
-
   linked = false;
   assert.equal((await service.menu(request, "tenant")).cart, null);
-  await assert.rejects(service.addFromWeb(request, "tenant"));
+  await assert.rejects(service.addFromWeb(selection, "tenant"));
 });
 
 test("Cart insertion accepts a repeated operation once and rejects changed data for the same key", async () => {

@@ -33,21 +33,33 @@ test("retry loop never overlaps a slow check", async () => {
   let maxActive = 0;
   let runs = 0;
   const errors: unknown[] = [];
+  let finishSecond!: () => void;
+  const second = new Promise<void>((resolve) => { finishSecond = resolve; });
   const stop = startRetryLoop(
     async () => {
       active += 1;
       maxActive = Math.max(maxActive, active);
       await delay(25);
       active -= 1;
-      runs += 1;
+      if (++runs === 2) finishSecond();
     },
     5,
     (error) => errors.push(error),
   );
 
-  await delay(70);
-  stop();
-  assert.equal(maxActive, 1);
-  assert.ok(runs >= 2);
-  assert.deepEqual(errors, []);
+  // Wait for the checks, not a wall-clock guess: Windows can coalesce timers.
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      second,
+      new Promise<never>((_, reject) => {
+        watchdog = setTimeout(() => reject(new Error("The second check did not finish")), 3000);
+      }),
+    ]);
+    assert.equal(maxActive, 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    clearTimeout(watchdog);
+    stop();
+  }
 });

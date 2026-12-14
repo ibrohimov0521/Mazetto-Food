@@ -311,6 +311,19 @@ export class CustomerOrderEngineService {
               },
             });
 
+            if (orderSource === OrderSource.TELEGRAM) {
+              // Commit the first customer status with the order, never in the webhook/checkout response.
+              await tx.notificationOutbox.create({
+                data: {
+                  tenantId: customer.tenantId,
+                  dedupeKey: `customer_status:created:${order.id}`,
+                  kind: "customer_status",
+                  orderId: order.id,
+                  payload: { status: OrderStatus.CONFIRMED },
+                },
+              });
+            }
+
             if (attempt) {
               await tx.customerOrderAttempt.update({
                 where: { id: attempt.id },

@@ -55,24 +55,17 @@ export class TelegramController {
     }
 
     try {
-      if (await this.miniApp?.handleUpdate(update, tenantId)) {
+      if (await this.miniApp?.handleUpdate(update)) {
         return { ok: true, handled: true };
       }
     } catch {
-      this.logger.warn("Could not send interactive Telegram menu response.");
+      this.logger.warn("Could not respond to a retired Telegram widget.");
     }
 
     const customerResult =
       await this.telegramCustomerAuthService.handleWebhookUpdate(update);
 
-    if (customerResult.handled) {
-      try {
-        await this.miniApp?.offerAfterStart(update, tenantId);
-      } catch {
-        this.logger.warn("Could not send Telegram welcome menu.");
-      }
-      return customerResult;
-    }
+    if (customerResult.handled) return customerResult;
 
     return this.telegramOrderNotificationService.handleWebhook(secret, update);
   }

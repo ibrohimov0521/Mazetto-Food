@@ -164,7 +164,7 @@ async function testSelfContactLink(
   sentTelegramPayloads.length = 0;
   await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 87002 },
+      chat: { id: 97002, type: "private" },
       from: { id: 97002, first_name: "DB Test" },
       contact: {
         user_id: 97002,
@@ -180,7 +180,7 @@ async function testSelfContactLink(
     },
   });
   assert.equal(customer.telegramUserId, "97002");
-  assert.equal(customer.telegramChatId, "87002");
+  assert.equal(customer.telegramChatId, "97002");
   assert.ok(customer.telegramLinkedAt);
   assert.match(latestCode(), /^\d{6}$/);
   assert.equal(
@@ -199,7 +199,7 @@ async function testEquivalentPhoneFormatting(
   sentTelegramPayloads.length = 0;
   await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 87008 },
+      chat: { id: 97008, type: "private" },
       from: { id: 97008, first_name: "Format" },
       contact: {
         user_id: 97008,
@@ -239,7 +239,7 @@ async function testConcurrentEquivalentContactLink(
   const updates = [
     {
       message: {
-        chat: { id: 87009 },
+        chat: { id: 97009, type: "private" },
         from: { id: 97009, first_name: "Concurrent" },
         contact: {
           user_id: 97009,
@@ -250,7 +250,7 @@ async function testConcurrentEquivalentContactLink(
     },
     {
       message: {
-        chat: { id: 87009 },
+        chat: { id: 97009, type: "private" },
         from: { id: 97009, first_name: "Concurrent" },
         contact: {
           user_id: 97009,
@@ -280,7 +280,7 @@ async function testTelegramUniqueness(
 ): Promise<void> {
   const result = await telegramCustomerAuthService.handleWebhookUpdate({
     message: {
-      chat: { id: 87003 },
+      chat: { id: 97002, type: "private" },
       from: { id: 97002, first_name: "Hijack" },
       contact: {
         user_id: 97002,
@@ -440,7 +440,7 @@ async function testWebhookSecurityAndStaffRegression(
 
   const startResult = await controller.handleWebhook("mock-webhook-secret", {
     message: {
-      chat: { id: 87007 },
+      chat: { id: 97007, type: "private" },
       from: { id: 97007, first_name: "Start" },
       text: "/start",
     },
