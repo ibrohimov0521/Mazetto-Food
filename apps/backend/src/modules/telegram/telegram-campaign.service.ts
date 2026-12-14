@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { hasPermission } from "../../common/auth/authorization";
+import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveBranchScope } from "../../common/auth/access-scope";
 import { resolveRestaurantTenantId, resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -12,14 +14,20 @@ export const CAMPAIGN_MAX_RECIPIENTS = 25_000;
 export const CAMPAIGN_FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp))$/;
 export const UNSUBSCRIBE_LINE = "\n\nReklamani to‘xtatish: /reklama_off";
 const fileSuffix: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
+const audienceFilters = {
+  q: z.string().trim().max(96).default(""),
+  profile: z.enum(["all", "linked", "unlinked"]).default("all"),
+};
 const selectionSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("ALL") }),
+  z.strictObject({ mode: z.literal("FILTERED"), ...audienceFilters }),
   z.strictObject({ mode: z.literal("SELECTED"), ids: z.array(z.string().regex(/^[a-z0-9]{8,45}$/i)).min(1).max(CAMPAIGN_MAX_RECIPIENTS) }),
 ]);
 type Selection = z.infer<typeof selectionSchema>;
 const listSchema = z.object({
-  q: z.string().trim().max(96).default(""),
-  profile: z.enum(["all", "linked", "unlinked"]).default("all"),
+  ...audienceFilters,
+  scope: z.enum(["registered", "eligible"]).default("eligible"),
+  consent: z.enum(["ALL", "YES", "NO"]).default("ALL"),
   sort: z.enum(["recent", "older", "name"]).default("recent"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
@@ -29,9 +37,26 @@ const requestSchema = z.strictObject({
   selection: z.string().max(1_250_000),
   body: z.string().max(4096).default(""),
 });
+const privateRegistration = Prisma.sql`b."telegramUserId" = b."chatId"
+  AND b."chatId" ~ '^[1-9][0-9]{0,19}$'`;
 const eligibility = Prisma.sql`b."marketingOptIn" = TRUE AND b."isBlocked" IS NOT TRUE
-  AND b."telegramUserId" = b."chatId" AND b."chatId" ~ '^[1-9][0-9]{0,19}$'`;
-type AudienceRow = { id: string; name: string | null; linked: boolean; lastSeenAt: Date };
+  AND ${privateRegistration}`;
+const customerJoin = Prisma.sql`LEFT JOIN "customers" c
+  ON c."tenantId" = b."tenantId" AND c."telegramUserId" = b."telegramUserId"`;
+const recipientName = Prisma.sql`coalesce(c."name", b."displayName")`;
+type AudienceRow = {
+  id: string; name: string | null; linked: boolean; lastSeenAt: Date;
+  username: string | null; phone: string | null; eligible: boolean;
+};
+
+function filterAudience(q: string, profile: z.infer<typeof audienceFilters.profile>, canReadPhone: boolean) {
+  const phone = canReadPhone ? Prisma.sql`OR strpos(coalesce(c."phone", ''), ${q}) > 0` : Prisma.empty;
+  return Prisma.sql`AND (${profile} = 'all' OR (c."id" IS NOT NULL) = (${profile} = 'linked'))
+    AND (${q} = ''
+      OR strpos(lower(coalesce(${recipientName},'')), lower(${q})) > 0
+      OR strpos(lower(coalesce(b."username",'')), lower(${q.replace(/^@(?=.)/, "")})) > 0
+      OR strpos(lower(b."id"), lower(${q})) > 0 ${phone})`;
+}
 type Db = Prisma.TransactionClient;
 
 function checked<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -56,7 +81,8 @@ export function campaignContent(text: string, file?: Express.Multer.File) {
   return { body, attachment: file.buffer, mimeType: file.mimetype, fileName: (safe || "mazetto") + suffix };
 }
 export function audienceDigest(tenantId: string, selection: Selection, ids: string[]) {
-  return sha(JSON.stringify([tenantId, selection.mode, [...ids].sort()]));
+  const filter = selection.mode === "FILTERED" ? [selection.q, selection.profile] : null;
+  return sha(JSON.stringify([tenantId, selection.mode, [...ids].sort(), ...(filter ? [filter] : [])]));
 }
 
 @Injectable()
@@ -72,31 +98,41 @@ export class TelegramCampaignService {
 
   async list(user: AuthenticatedUser, raw: unknown) {
     const tenantId = await this.tenant(user);
-    const { q, profile, sort, page } = checked(listSchema, raw);
+    const { q, profile, sort, page, scope, consent } = checked(listSchema, raw);
+    const canReadPhone = typeof raw === "object" && raw !== null && "scope" in raw &&
+      hasPermission(user, PERMISSIONS.CUSTOMER_VIEW);
+    const phone = canReadPhone ? Prisma.sql`c."phone"` : Prisma.sql`NULL::text`;
     const size = 40;
-    const order = sort === "name" ? Prisma.sql`c."name" ASC NULLS LAST, b."id" ASC`
+    const order = sort === "name" ? Prisma.sql`${recipientName} ASC NULLS LAST, b."id" ASC`
       : sort === "older" ? Prisma.sql`b."lastSeenAt" ASC, b."id" ASC`
         : Prisma.sql`b."lastSeenAt" DESC, b."id" ASC`;
-    const base = Prisma.sql`FROM "telegram_bot_users" b
-      LEFT JOIN "customers" c ON c."tenantId" = b."tenantId" AND c."telegramUserId" = b."telegramUserId"
-      WHERE b."tenantId" = ${tenantId} AND ${eligibility}
-        AND (${profile} = 'all' OR (c."id" IS NOT NULL) = (${profile} = 'linked'))
-        AND (${q} = '' OR strpos(lower(coalesce(c."name",'')), lower(${q})) > 0 OR strpos(lower(b."id"), lower(${q})) > 0)`;
+    const base = Prisma.sql`FROM "telegram_bot_users" b ${customerJoin}
+      WHERE b."tenantId" = ${tenantId} AND ${privateRegistration}
+        AND (${scope} <> 'eligible' OR (${eligibility}))
+        AND (${consent} = 'ALL' OR b."marketingOptIn" = (${consent} = 'YES'))
+        ${filterAudience(q, profile, canReadPhone)}`;
     const [rows, totals, all] = await Promise.all([
-      this.prisma.$queryRaw<AudienceRow[]>`SELECT b."id", c."name", c."id" IS NOT NULL AS "linked", b."lastSeenAt"
+      this.prisma.$queryRaw<AudienceRow[]>`
+        SELECT b."id", ${recipientName} AS "name", c."id" IS NOT NULL AS "linked",
+          b."lastSeenAt", b."username", ${phone} AS "phone", (${eligibility}) AS "eligible"
         ${base} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`,
-      this.prisma.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS count ${base}`,
+      this.prisma.$queryRaw<[{ count: number; eligibleCount: number }]>`
+        SELECT count(*)::int AS "count", (count(*) FILTER (WHERE ${eligibility}))::int AS "eligibleCount" ${base}`,
       this.prisma.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS count FROM "telegram_bot_users" b
         WHERE b."tenantId" = ${tenantId} AND ${eligibility}`,
     ]);
-    return { rows, total: totals[0].count, eligibleTotal: all[0].count, size, page };
+    return { rows, total: totals[0].count, eligibleCount: totals[0].eligibleCount, eligibleTotal: all[0].count, size, page };
   }
 
-  private async snapshot(db: Db, tenantId: string, selection: Selection) {
+  private async snapshot(db: Db, tenantId: string, selection: Selection, canReadPhone: boolean) {
     const only = selection.mode === "SELECTED"
-      ? Prisma.sql`AND b."id" IN (${Prisma.join([...new Set(selection.ids)])})` : Prisma.empty;
+      ? Prisma.sql`AND b."id" IN (${Prisma.join([...new Set(selection.ids)])})`
+      : selection.mode === "FILTERED"
+        ? filterAudience(selection.q, selection.profile, canReadPhone)
+        : Prisma.empty;
+    const join = selection.mode === "FILTERED" ? customerJoin : Prisma.empty;
     const rows = await db.$queryRaw<{ id: string }[]>`
-      SELECT b."id" FROM "telegram_bot_users" b WHERE b."tenantId" = ${tenantId} AND ${eligibility}
+      SELECT b."id" FROM "telegram_bot_users" b ${join} WHERE b."tenantId" = ${tenantId} AND ${eligibility}
       ${only} ORDER BY b."id" LIMIT ${CAMPAIGN_MAX_RECIPIENTS + 1}`;
     if (rows.length > CAMPAIGN_MAX_RECIPIENTS) throw new BadRequestException("Bir xabar uchun 25 000 tagacha obunachi tanlang.");
     if (!rows.length || (selection.mode === "SELECTED" && rows.length !== new Set(selection.ids).size)) {
@@ -108,7 +144,7 @@ export class TelegramCampaignService {
 
   async preview(user: AuthenticatedUser, raw: unknown) {
     const tenantId = await this.tenant(user);
-    const { count, digest } = await this.snapshot(this.prisma, tenantId, checked(selectionSchema, raw));
+    const { count, digest } = await this.snapshot(this.prisma, tenantId, checked(selectionSchema, raw), hasPermission(user, PERMISSIONS.CUSTOMER_VIEW));
     return { count, digest };
   }
 
@@ -136,7 +172,7 @@ export class TelegramCampaignService {
     const [prior] = await existing();
     if (prior) return same(prior);
     const result = await this.prisma.$transaction(async tx => {
-      const audience = await this.snapshot(tx, tenantId, selection);
+      const audience = await this.snapshot(tx, tenantId, selection, hasPermission(user, PERMISSIONS.CUSTOMER_VIEW));
       if (audience.digest !== input.digest) throw new ConflictException("Ro‘yxat o‘zgargan. Qayta ko‘rib chiqing.");
       const id = randomUUID();
       const inserted = await tx.$executeRaw`INSERT INTO "telegram_campaigns"

@@ -15,14 +15,16 @@ import { TelegramCustomerOrderingService } from "./telegram-customer-ordering.se
 import { customerCallbackPrefix } from "./telegram-customer-presentation";
 import { telegramChatOrderLabel, telegramMenuUrl } from "./telegram-menu-config";
 
+type TelegramSender = {
+  id?: number | string;
+  first_name?: string;
+  username?: string;
+};
+
 type TelegramMessage = {
   message_id?: number;
   chat?: { id?: number | string; type?: string };
-  from?: {
-    id?: number | string;
-    first_name?: string;
-    last_name?: string;
-  };
+  from?: TelegramSender & { last_name?: string };
   text?: string;
   contact?: {
     phone_number?: string;
@@ -43,7 +45,7 @@ type TelegramCallbackQuery = {
     chat?: { id?: number | string; type?: string };
     message_id?: number;
   };
-  from?: { id?: number | string };
+  from?: TelegramSender;
 };
 type TelegramChatMemberUpdate = {
   chat?: { id?: number | string; type?: string };
@@ -256,14 +258,16 @@ export class TelegramCustomerAuthService {
     callback: TelegramCallbackQuery | undefined,
   ): Promise<void> {
     const chat = message?.chat ?? callback?.message?.chat;
-    const userId = message?.from?.id ?? callback?.from?.id;
-    if (chat?.type !== "private" || !chat.id || !userId) return;
+    const sender = message?.from ?? callback?.from;
+    const userId = sender?.id;
+    if (chat?.type !== "private" || !chat.id || !userId || String(chat.id) !== String(userId)) return;
 
+    const username = typeof sender?.username === "string" && /^[A-Za-z0-9_]{1,64}$/.test(sender.username)
+      ? sender.username : null;
+    const displayName = typeof sender?.first_name === "string"
+      ? sender.first_name.trim().slice(0, 80) || null : null;
     await this.upsertBotUser(
-      tenantId,
-      String(userId),
-      String(chat.id),
-      false,
+      tenantId, String(userId), String(chat.id), false, { displayName, username },
     );
   }
 
@@ -290,6 +294,7 @@ export class TelegramCustomerAuthService {
     telegramUserId: string,
     chatId: string,
     isBlocked: boolean,
+    profile?: { displayName: string | null; username: string | null },
   ): Promise<void> {
     const now = new Date();
     try {
@@ -304,8 +309,9 @@ export class TelegramCustomerAuthService {
           firstSeenAt: now,
           lastSeenAt: now,
           isBlocked,
+          ...profile,
         },
-        update: { chatId, lastSeenAt: now, isBlocked },
+        update: { chatId, lastSeenAt: now, isBlocked, ...profile },
       });
     } catch {
       // Statistics must not interrupt customer ordering if telemetry is unavailable.

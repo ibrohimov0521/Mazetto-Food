@@ -18,8 +18,10 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/classes" "$work/dex" "$work/unit" "$(dirname "$output")"
 "$JAVA_HOME/bin/javac" -source 8 -target 8 -Xlint:-options -d "$work/unit" \
   "$root/src/main/java/uz/mazettofood/staff/StaffOrigin.java" \
-  "$root/test/StaffOriginTest.java"
+  "$root/src/main/java/uz/mazettofood/staff/StaffUploadTypes.java" \
+  "$root/test/StaffOriginTest.java" "$root/test/StaffUploadTypesTest.java"
 "$JAVA_HOME/bin/java" -cp "$work/unit" uz.mazettofood.staff.StaffOriginTest
+"$JAVA_HOME/bin/java" -cp "$work/unit" uz.mazettofood.staff.StaffUploadTypesTest
 
 "$tools/aapt2" compile --dir "$root/src/main/res" -o "$work/resources.zip"
 "$tools/aapt2" link -o "$work/base.apk" -I "$platform" \

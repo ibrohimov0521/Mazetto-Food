@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audienceDigest, campaignContent, UNSUBSCRIBE_LINE } from "../src/modules/telegram/telegram-campaign.service";
+import { Prisma } from "@prisma/client";
+import { audienceDigest, campaignContent, TelegramCampaignService, UNSUBSCRIBE_LINE } from "../src/modules/telegram/telegram-campaign.service";
 import { sendCampaignMessage } from "../src/modules/telegram/telegram-campaign.worker";
 
 const base = { chatId: "100000001", body: "Aksiya", attachment: null, fileName: null, mimeType: null, telegramFileId: null };
@@ -59,4 +60,51 @@ test("429 honors retry_after while denied and unknown deliveries are never resen
   assert.deepEqual(await sendCampaignMessage("mock", base, limited), { state: "PENDING", seconds: 19 });
   assert.deepEqual(await sendCampaignMessage("mock", base, blocked), { state: "SKIPPED" });
   assert.deepEqual(await sendCampaignMessage("mock", base, failed), { state: "UNCERTAIN" });
+});
+
+const manager = { id: "owner", branchId: null, roles: ["SUPER_ADMIN"], permissions: ["HOMEPAGE_MANAGE"] };
+function audienceFixture() {
+  const queries: Prisma.Sql[] = [];
+  const service = new TelegramCampaignService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant-a" }] },
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const query = Prisma.sql(strings, ...values);
+      queries.push(query);
+      if (query.sql.includes('AS "eligibleCount"')) return [{ count: 48, eligibleCount: 1 }];
+      if (query.sql.includes("count(*)")) return [{ count: 1 }];
+      return [{ id: "eligible-id" }];
+    },
+  } as never);
+  return { service, queries };
+}
+
+test("registered preview can list all profiles but requires customer permission for phone", async () => {
+  const { service, queries } = audienceFixture();
+  const preview = await service.list(manager as never, { scope: "registered", q: "@ali", consent: "NO" });
+  assert.equal(preview.total, 48);
+  assert.equal(preview.eligibleCount, 1);
+  assert.equal(preview.eligibleTotal, 1);
+  const query = queries[0];
+  assert.ok(query);
+  assert.match(query.sql, /NULL::text AS "phone"/);
+  assert.doesNotMatch(query.sql, /c\."phone"/);
+  assert.match(query.sql, /b\."tenantId" = \?/);
+  assert.ok(query.values.includes("registered"));
+  assert.ok(query.values.includes("ali"));
+  assert.ok(query.values.includes("NO"));
+});
+
+test("filtered preview still enforces consent and ignores pagination; a direct noneligible selection conflicts", async () => {
+  const { service, queries } = audienceFixture();
+  const result = await service.preview(manager as never, { mode: "FILTERED", q: "Ali", profile: "linked" });
+  assert.equal(result.count, 1);
+  const query = queries[0];
+  assert.ok(query);
+  assert.match(query.sql, /b\."marketingOptIn" = TRUE AND b\."isBlocked" IS NOT TRUE/);
+  assert.match(query.sql, /LEFT JOIN "customers"/);
+  assert.doesNotMatch(query.sql, /OFFSET/);
+  assert.ok(query.values.includes("linked"));
+  assert.notEqual(audienceDigest("tenant-a", { mode: "FILTERED", q: "Ali", profile: "all" }, []),
+    audienceDigest("tenant-a", { mode: "FILTERED", q: "Ali", profile: "linked" }, []));
+  await assert.rejects(service.preview(manager as never, { mode: "SELECTED", ids: ["abc123456", "def123456"] }), /qayta tanlang/);
 });
