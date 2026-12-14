@@ -380,14 +380,19 @@ export class CashRegisterService {
   }
 
   async listOwnShifts(
-    query: { limit?: string; offset?: string },
+    query: { limit?: string; offset?: string; adminArchive?: "visible" | "archived" },
     user: AuthenticatedUser,
   ) {
     const employeeId = this.requireEmployee(user);
     const tenantId = await resolveRestaurantTenantId(this.prisma, user);
 
     const shifts = await this.prisma.shift.findMany({
-      where: { employeeId, branch: { tenantId } },
+      where: {
+        employeeId, branch: { tenantId },
+        ...(query.adminArchive === "archived"
+          ? { adminArchivedAt: { not: null }, status: ShiftStatus.CLOSED }
+          : { OR: [{ adminArchivedAt: null }, { status: ShiftStatus.OPEN }] }),
+      },
       select: {
         id: true,
         branchId: true,

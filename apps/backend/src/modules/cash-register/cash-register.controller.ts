@@ -14,6 +14,7 @@ import {
   CreateCashTransferDto,
   OpenShiftDto,
 } from "../shifts/dto/shift.dto";
+import { ShiftArchiveQueryDto } from "../shifts/dto/shift-archive.dto";
 import { CashRegisterService } from "./cash-register.service";
 
 @Controller("cash-register")
@@ -45,9 +46,10 @@ export class CashRegisterController {
   @Permissions(PERMISSIONS.SHIFT_VIEW_OWN)
   listOwnShifts(
     @Query() query: { limit?: string; offset?: string },
+    @Query("adminArchive") adminArchive: ShiftArchiveQueryDto["adminArchive"],
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.cashRegisterService.listOwnShifts(query, user);
+    return this.cashRegisterService.listOwnShifts({ ...query, ...(adminArchive ? { adminArchive } : {}) }, user);
   }
 
   @Get("shifts/:id")

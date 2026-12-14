@@ -444,6 +444,7 @@ test("cashier shift history only requests their own tenant-scoped shifts", async
   assert.deepEqual(captured.shiftQuery?.where, {
     employeeId: "employee-a",
     branch: { tenantId: "tenant-a" },
+    OR: [{ adminArchivedAt: null }, { status: "OPEN" }],
   });
   assert.equal(captured.shiftQuery?.take, 25);
   assert.equal(captured.shiftQuery?.skip, 50);

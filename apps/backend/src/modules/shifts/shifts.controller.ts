@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -6,6 +6,7 @@ import { IsIn, IsString, MaxLength } from "class-validator";
 import { varianceDecisions } from "./handover-variance-review";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { ArchiveClosedShiftsDto } from "./dto/shift-archive.dto";
 import { ListShiftsDto } from "./dto/list-shifts.dto";
 import {
   CloseShiftDto,
@@ -40,6 +41,15 @@ export class ShiftsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.shiftsService.listShifts(query, user);
+  }
+
+  @Patch("bulk/archive")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH)
+  setClosedShiftsArchived(
+    @Body() dto: ArchiveClosedShiftsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.shiftsService.setClosedShiftsArchived(dto, user);
   }
 
   @Get("handover-variances")

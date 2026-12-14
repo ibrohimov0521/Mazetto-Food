@@ -219,6 +219,8 @@ export function AdminShiftsPage() {
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [status, setStatus] = useState("");
+  const [archived, setArchived] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [branchId, setBranchId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -271,16 +273,30 @@ export function AdminShiftsPage() {
         offset: String(offset),
       });
       if (status) params.set("status", status);
+      if (archived) params.set("adminArchive", "archived");
       if (branchId) params.set("branchId", branchId);
       /* Date inputs represent Tashkent calendar days, not UTC days. */
       if (from) params.set("from", tashkentDateStartUtc(from));
       if (to) params.set("to", tashkentDateEndUtc(to));
       return apiFetch<Shift[]>(`/shifts?${params.toString()}`);
     },
-    [branchId, offset, status, from, to, rangeError],
+    [branchId, offset, status, from, to, rangeError, archived],
     "Smenalarni yuklab bo'lmadi.",
   );
   const shifts = data ?? [];
+
+  async function changeArchive(shift: Shift) {
+    if (archiveBusy || !shift.branch?.id) return;
+    setArchiveBusy(true);
+    try {
+      await apiFetch("/shifts/bulk/archive", { method: "PATCH", body: JSON.stringify({ branchId: shift.branch.id, shiftIds: [shift.id], archived: !archived }) });
+      void load();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Smena arxiv holati o’zgarmadi.");
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
 
   const stats = useMemo(() => {
     const open = shifts.filter((shift) => shift.status === "OPEN").length;
@@ -594,6 +610,8 @@ export function AdminShiftsPage() {
             </FormField>
           </div>
 
+          <label><input type="checkbox" checked={archived} onChange={(event) => { setArchived(event.target.checked); setStatus(""); setOffset(0); }} /> Arxivlangan smenalar</label>
+
           {showBranchFilter ? (
             <div className="w-56">
               <FormField label="Filial">
@@ -669,6 +687,11 @@ export function AdminShiftsPage() {
                 label={`#${shift.shiftNumber} smenani ochish`}
                 onClick={() => setDetail(shift)}
               />
+              {shift.status === "CLOSED" && shift.branch?.id && hasPermission(user, "ADMIN_ACCESS") ? (
+                <button type="button" disabled={archiveBusy} onClick={() => void changeArchive(shift)}>
+                  {archived ? "Tiklash" : "Arxivlash"}
+                </button>
+              ) : null}
               {/*
                * Yopilgan smenada tugma UMUMAN chizilmaydi. `RowAction` da
                * `disabled` yo'q, shuning uchun uni `onClick` siz chizish

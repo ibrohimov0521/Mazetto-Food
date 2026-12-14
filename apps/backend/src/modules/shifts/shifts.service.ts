@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -12,7 +13,7 @@ import {
   ShiftStatus,
   ShiftType,
 } from "@prisma/client";
-import { hasPermission } from "../../common/auth/authorization";
+import { assertPermission, hasPermission } from "../../common/auth/authorization";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveRequiredBranchScope } from "../../common/auth/access-scope";
 import { IdempotencyService } from "../../common/idempotency/idempotency.service";
@@ -28,6 +29,7 @@ import {
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { writeAuditLog } from "../audit/audit-write";
+import type { ArchiveClosedShiftsDto } from "./dto/shift-archive.dto";
 import type { ListShiftsDto } from "./dto/list-shifts.dto";
 import type {
   CloseShiftDto,
@@ -71,6 +73,43 @@ export class ShiftsService {
    * `resolveRestaurantScope` orqali tenant va filial bilan majburlanadi: branch-scoped rol boshqa
    * filialni so'rasa `ForbiddenException` qaytadi.
    */
+  async setClosedShiftsArchived(dto: ArchiveClosedShiftsDto, user: AuthenticatedUser) {
+    assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
+    assertPermission(user, PERMISSIONS.SHIFT_VIEW_BRANCH);
+    const tenantId = await assertBranchBelongsToActor(this.prisma, user, dto.branchId);
+    const ids = [...new Set(dto.shiftIds)];
+    const scope = { branchId: dto.branchId, branch: { tenantId } };
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.shift.findMany({
+        where: { ...scope, id: { in: ids } },
+        select: { id: true, status: true, adminArchivedAt: true },
+      });
+      if (rows.length !== ids.length) throw new NotFoundException("Shift not found");
+      if (rows.some(({ status }) => status !== ShiftStatus.CLOSED)) {
+        throw new ConflictException("Faqat yopilgan smenani arxivlash yoki tiklash mumkin.");
+      }
+      const changed = rows.filter(({ adminArchivedAt }) => Boolean(adminArchivedAt) !== dto.archived);
+      if (!changed.length) return { updatedCount: 0 };
+      const changedIds = changed.map(({ id }) => id);
+      const result = await tx.shift.updateMany({
+        where: {
+          ...scope, id: { in: changedIds }, status: ShiftStatus.CLOSED,
+          adminArchivedAt: dto.archived ? null : { not: null },
+        },
+        data: {
+          adminArchivedAt: dto.archived ? new Date() : null,
+          adminArchivedByUserId: dto.archived ? user.id : null,
+        },
+      });
+      if (result.count !== changedIds.length) throw new ConflictException("Smena o'zgargan.");
+      await writeAuditLog(tx, {
+        tenantId, userId: user.id, action: dto.archived ? "SHIFTS_ARCHIVED" : "SHIFTS_RESTORED",
+        entity: "Shift", entityId: null, metadata: { branchId: dto.branchId, shiftIds: changedIds },
+      });
+      return { updatedCount: result.count };
+    });
+  }
+
   async listShifts(query: ListShiftsDto, user: AuthenticatedUser) {
     const scope = await resolveRestaurantScope(
       this.prisma,
@@ -92,6 +131,9 @@ export class ShiftsService {
           : { branch: { tenantId: scope.tenantId } }),
         ...(query.employeeId ? { employeeId: query.employeeId } : {}),
         ...(query.status ? { status: query.status } : {}),
+        ...(query.adminArchive === "archived"
+          ? { adminArchivedAt: { not: null }, AND: [{ status: ShiftStatus.CLOSED }] }
+          : { OR: [{ adminArchivedAt: null }, { status: ShiftStatus.OPEN }] }),
         ...(openedAt ? { openedAt } : {}),
       },
       orderBy: { openedAt: "desc" },

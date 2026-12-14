@@ -2001,6 +2001,8 @@ model Shift {
   familiarTotal      Decimal     @default(0) @db.Decimal(12, 2)
   otherPaymentTotal  Decimal     @default(0) @db.Decimal(12, 2)
   refundsTotal       Decimal     @default(0) @db.Decimal(12, 2)
+  adminArchivedAt DateTime?
+  adminArchivedByUserId String?
   cancellationsTotal Decimal     @default(0) @db.Decimal(12, 2)
   expensesTotal      Decimal     @default(0) @db.Decimal(12, 2)
   incomeTotal        Decimal     @default(0) @db.Decimal(12, 2)
