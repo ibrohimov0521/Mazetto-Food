@@ -183,6 +183,46 @@ function post<T>(route: string, body: object, signal?: AbortSignal) {
   });
 }
 
+// Only toggle the bars at the start and end of vertical scrolling.
+function usePageScrollChrome(view: string, menu: Menu | null) {
+  const appRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app || !menu) return;
+    let lastY = window.scrollY;
+    let idle: number | undefined;
+    let scrolling = false;
+    function reveal() {
+      window.clearTimeout(idle);
+      if (!scrolling) return;
+      scrolling = false;
+      app?.removeAttribute("data-page-scrolling");
+    }
+    function onScroll() {
+      const y = window.scrollY;
+      if (y === lastY) return;
+      lastY = y;
+      if (!scrolling) {
+        scrolling = true;
+        app?.setAttribute("data-page-scrolling", "");
+      }
+      window.clearTimeout(idle);
+      idle = window.setTimeout(reveal, 150);
+    }
+    // Start after the initial scroll restoration for this view.
+    const frame = window.requestAnimationFrame(() => {
+      lastY = window.scrollY;
+      window.addEventListener("scroll", onScroll, { passive: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      reveal();
+    };
+  }, [view, menu]);
+  return appRef;
+}
+
 export function TelegramMenu() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [error, setError] = useState("");
@@ -288,6 +328,8 @@ export function TelegramMenu() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [tab, selected, menu]);
+
+  const appRef = usePageScrollChrome(selected ? "product:" + selected.id : tab, menu);
 
   useEffect(() => {
     if (tab === "checkout" || (tab === "menu" && !selected)) return;
@@ -483,7 +525,7 @@ export function TelegramMenu() {
     cart?.items.reduce((total, item) => total + item.quantity, 0) ?? 0;
 
   return (
-    <main className={styles.app} data-product-view={tab === "menu" && !!selected}>
+    <main ref={appRef} className={styles.app} data-product-view={tab === "menu" && !!selected}>
       <header className={styles.header}>
         <Image
           src="/brand/mazetto-food-logo.webp"
@@ -926,7 +968,7 @@ function ProductForm({
   }
 
   return (
-    <section className={`${styles.panel} ${styles.productPanel}`}>
+    <section className={`${styles.panel} ${styles.productPanel}`} data-floating-add={linked} data-add-error={!!error}>
       <div className={styles.productMedia} data-has-photo={!!product.imageUrl}>
         {product.imageUrl && (
           <CatalogPhoto key={product.imageUrl} src={product.imageUrl} detail />
@@ -1022,28 +1064,30 @@ function ProductForm({
             }}
           />
         </div>
+      </fieldset>
+      {contactPrompt}
+      <div className={styles.productDock}>
+        {error && (
+          <div className={styles.productAddError} role="alert">
+            {error}{" "}
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={onRefresh}
+            >
+              Menyuni yangilash
+            </button>
+          </div>
+        )}
         <button
           className={`${styles.primary} ${styles.productAdd}`}
           type="button"
-          disabled={!linked}
+          disabled={!linked || busy}
           onClick={add}
         >
           {busy ? "Qo‘shilmoqda…" : "Savatga qo‘shish · " + money(total)}
         </button>
-      </fieldset>
-      {contactPrompt}
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          <button
-            className={styles.secondary}
-            type="button"
-            onClick={onRefresh}
-          >
-            Menyuni yangilash
-          </button>
-        </p>
-      )}
+      </div>
     </section>
   );
 }
