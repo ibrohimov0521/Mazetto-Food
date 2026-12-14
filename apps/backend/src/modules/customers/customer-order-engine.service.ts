@@ -357,7 +357,11 @@ export class CustomerOrderEngineService {
     }
   }
 
-  async quoteCheckout(customerId: string, dto: CustomerCheckoutQuoteDto) {
+  async quoteCheckout(
+    customerId: string,
+    dto: CustomerCheckoutQuoteDto,
+    includeItems = false,
+  ) {
     const customer = await this.prisma.customer.findUnique({
       where: { id: customerId },
       select: { id: true, tenantId: true },
@@ -384,19 +388,28 @@ export class CustomerOrderEngineService {
       deliveryLocation,
     );
 
-    const pricing = await this.prisma.$transaction(async (tx) =>
-      this.composeCustomerOrderPricing(
-        (await this.calculateCustomerOrderPricing(tx, dto.branchId, dto.items))
-          .subtotal,
-        deliveryFee,
-      ),
+    const { subtotal, snapshots } = await this.prisma.$transaction((tx) =>
+      this.calculateCustomerOrderPricing(tx, dto.branchId, dto.items),
     );
+    const pricing = this.composeCustomerOrderPricing(subtotal, deliveryFee);
 
     return {
       subtotal: pricing.subtotal.toFixed(2),
       deliveryFee: pricing.deliveryFee.toFixed(2),
       total: pricing.total.toFixed(2),
       paymentMethods: this.customerPaymentMethods(),
+      ...(includeItems ? { items: snapshots.map((item) => ({
+        name: item.productName,
+        variant: item.variantName ?? null,
+        quantity: item.quantity.toNumber(),
+        unitPrice: item.unitPrice.toFixed(2),
+        lineTotal: item.totalPrice.toFixed(2),
+        modifiers: item.modifiers.map((modifier) => ({
+          name: modifier.name,
+          quantity: Number(modifier.quantity),
+          price: modifier.unitPrice,
+        })),
+      })) } : {}),
     };
   }
 
@@ -730,9 +743,7 @@ export class CustomerOrderEngineService {
       new Prisma.Decimal(0),
     );
 
-    return {
-      subtotal,
-    };
+    return { subtotal, snapshots };
   }
 
   private composeCustomerOrderPricing(

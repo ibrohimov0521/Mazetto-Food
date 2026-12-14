@@ -69,6 +69,7 @@ export class TelegramMiniAppController {
       action !== "quote" &&
       action !== "confirm" &&
       action !== "orders" &&
+      action !== "order" &&
       action !== "tracking"
     )
       throw new NotFoundException();

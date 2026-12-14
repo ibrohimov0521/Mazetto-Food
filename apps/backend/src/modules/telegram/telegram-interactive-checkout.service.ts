@@ -2,8 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from "@nestjs/common";
-import { OrderSource, Prisma } from "@prisma/client";
+import { CustomerOrderType, OrderItemStatus, OrderSource, OrderStatus, Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { RedisCacheService } from "../../cache/redis-cache.service";
@@ -58,6 +59,39 @@ type Preview = {
   page?: number;
 };
 type Quote = { dto: CreateOnlineOrderDto; revision: string; total: string };
+
+const webOrderSelect = {
+  id: true,
+  type: true,
+  createdAt: true,
+  order: { select: { orderNumber: true, displayOrderNumber: true, status: true, total: true } },
+} satisfies Prisma.CustomerOrderSelect;
+
+function webOrderSummary(row: Prisma.CustomerOrderGetPayload<{ select: typeof webOrderSelect }>) {
+  return {
+    id: row.id,
+    type: row.type,
+    createdAt: row.createdAt,
+    total: row.order.total.toFixed(2),
+    number: row.order.displayOrderNumber ?? row.order.orderNumber,
+    status: orderStatusLabel(row.order.status, row.type),
+    statusCode: row.order.status,
+  };
+}
+
+const modifierPresentation = z.object({
+  name: z.string().min(1).max(300),
+  quantity: z.coerce.number().positive().finite(),
+  unitPrice: z.string().regex(/^\d+(?:\.\d+)?$/),
+});
+
+function readOrderModifierPresentation(snapshot: Prisma.JsonValue | null) {
+  if (!Array.isArray(snapshot)) return [];
+  return snapshot.flatMap((raw) => {
+    const result = modifierPresentation.safeParse(raw);
+    return result.success ? [{ name: result.data.name, quantity: result.data.quantity, price: result.data.unitPrice }] : [];
+  });
+}
 
 const widgetPageSize = 3;
 
@@ -152,6 +186,65 @@ export class TelegramInteractiveCheckout {
     }));
   }
 
+  async webOrders(tenantId: string, customer: Customer) {
+    // A busy customer's recent completed orders must not hide an earlier active order.
+    const terminal: Prisma.CustomerOrderWhereInput = {
+      OR: [
+        { order: { status: { in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED] } } },
+        { type: CustomerOrderType.PICKUP, order: { status: OrderStatus.SERVED } },
+      ],
+    };
+    const scoped = { customerId: customer.id, order: { tenantId } };
+    const list = (history: boolean) => this.prisma.customerOrder.findMany({
+      where: { ...scoped, AND: history ? terminal : { NOT: terminal } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 10,
+      select: webOrderSelect,
+    });
+    const [active, history] = await Promise.all([list(false), list(true)]);
+    return [...active, ...history].map(webOrderSummary);
+  }
+
+  async orderDetails(tenantId: string, customer: Customer, orderId: string) {
+    const row = await this.prisma.customerOrder.findFirst({
+      where: { id: orderId, customerId: customer.id, order: { tenantId } },
+      select: {
+        ...webOrderSelect,
+        deliveryAddress: true,
+        paymentMethod: true,
+        branch: { select: { name: true, address: true, phone: true } },
+        order: { select: {
+          ...webOrderSelect.order.select,
+          subtotal: true,
+          deliveryFeeTotal: true,
+          items: {
+            where: { status: OrderItemStatus.ACTIVE },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { productName: true, variantName: true, quantity: true, unitPrice: true, totalPrice: true, modifierSnapshot: true },
+          },
+        } },
+      },
+    });
+    if (!row) throw new NotFoundException("Buyurtma topilmadi.");
+    return {
+      ...webOrderSummary(row),
+      address: row.type === CustomerOrderType.DELIVERY ? row.deliveryAddress : row.branch.address,
+      branchName: row.branch.name,
+      supportPhone: row.branch.phone,
+      paymentMethod: row.paymentMethod,
+      subtotal: row.order.subtotal.toFixed(2),
+      deliveryFee: row.order.deliveryFeeTotal.toFixed(2),
+      items: row.order.items.map((item) => ({
+        name: item.productName,
+        variant: item.variantName,
+        quantity: item.quantity.toNumber(),
+        unitPrice: item.unitPrice.toFixed(2),
+        lineTotal: item.totalPrice.toFixed(2),
+        modifiers: readOrderModifierPresentation(item.modifierSnapshot),
+      })),
+    };
+  }
+
   parseChoice(value: unknown): Choice {
     const input = selection.safeParse(value);
     if (!input.success)
@@ -159,7 +252,7 @@ export class TelegramInteractiveCheckout {
     return input.data;
   }
 
-  async quote(tenantId: string, customer: Customer, choice: Choice) {
+  async quote(tenantId: string, customer: Customer, choice: Choice, includeItems = false) {
     const cart = await this.cart.getCheckoutCart(customer.id);
     if (!cart?.items.length) throw new BadRequestException("Savat bo‘sh.");
     const type =
@@ -236,7 +329,7 @@ export class TelegramInteractiveCheckout {
         ? { deliveryLocation, address: deliveryAddressText(deliveryLocation) }
         : {}),
     };
-    const price = await this.orders.quoteCheckout(customer.id, dto);
+    const price = await this.orders.quoteCheckout(customer.id, dto, includeItems);
     await this.cache.setJson(
       this.key(customer, "quote", ref),
       { dto, revision: revision(cart), total: price.total } satisfies Quote,

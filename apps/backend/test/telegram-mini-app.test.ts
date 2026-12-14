@@ -308,7 +308,10 @@ test("Widget selection and Mini App use the same linked customer's cart", async 
         return true;
       },
       getCartWithItems: async () => ({ items: cartItem ? [cartItem] : [] }),
-      calculateCartTotals: async () => ({ total: cartItem ? 58000 : 0 }),
+      calculateCartTotals: async () => ({
+        total: cartItem ? 58000 : 0,
+        details: cartItem ? [{ ...cartItem, name: "Burger", variant: "Oddiy" }] : [],
+      }),
     } as never,
     {
       telegramRequest: async (method: string, payload: { data?: string }) => {

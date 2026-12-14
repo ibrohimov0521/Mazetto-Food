@@ -286,10 +286,10 @@ export class TelegramMiniAppService {
         { sortOrder: "asc" },
         { id: "asc" },
       ],
-      select: selectProduct,
+      select: { ...selectProduct, description: true },
     });
     return {
-      products: rows.map(menuProduct),
+      products: rows.map((row) => ({ ...menuProduct(row), description: row.description ?? null })),
       linked: Boolean(customer),
       botLink: this.botLink(),
       cart: customer ? await this.cartSummary(customer.id) : null,
@@ -340,7 +340,7 @@ export class TelegramMiniAppService {
   }
 
   async webCheckout(
-    action: "options" | "quote" | "confirm" | "orders" | "tracking",
+    action: "options" | "quote" | "confirm" | "orders" | "order" | "tracking",
     body: unknown,
     trustedTenantId: string,
   ) {
@@ -349,18 +349,20 @@ export class TelegramMiniAppService {
       throw new UnauthorizedException(
         "Telefon raqamingizni Telegram botida bog‘lang.",
       );
-    if (action === "tracking") {
+    if (action === "tracking" || action === "order") {
       const payload = z.object({ orderId: id }).safeParse(body);
       if (!payload.success) throw new BadRequestException("Buyurtma raqamini tekshiring.");
+      if (action === "order") return this.checkout.orderDetails(tenantId, customer, payload.data.orderId);
       return CourierTrackingService.read(this.prisma, payload.data.orderId, customer.id, tenantId);
     }
-    if (action === "orders") return this.checkout.tracking(customer);
+    if (action === "orders") return this.checkout.webOrders(tenantId, customer);
     if (action === "options") return this.checkout.options(tenantId, customer);
     if (action === "quote")
       return this.checkout.quote(
         tenantId,
         customer,
         this.checkout.parseChoice(body),
+        true,
       );
     const payload = z.object({ ref: z.string() }).safeParse(body);
     if (!payload.success)
@@ -371,16 +373,8 @@ export class TelegramMiniAppService {
   private async cartSummary(customerId: string) {
     const cart = await this.cart.getCartWithItems(customerId);
     const items = cart?.items ?? [];
-    const { total } = await this.cart.calculateCartTotals(items);
-    return {
-      total: total.toString(),
-      items: items.map((item) => ({
-        id: item.id,
-        name: item.product.name,
-        variant: item.variant?.name ?? null,
-        quantity: Number(item.quantity),
-      })),
-    };
+    const { total, details } = await this.cart.calculateCartTotals(items);
+    return { total: total.toString(), items: details };
   }
 
   private async addSelection(

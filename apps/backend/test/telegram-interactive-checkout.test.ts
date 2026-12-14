@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
 import { TelegramCheckoutService } from "../src/modules/telegram/telegram-checkout.service";
+import { TelegramCartService } from "../src/modules/telegram/telegram-cart.service";
 import { TelegramInteractiveCheckout } from "../src/modules/telegram/telegram-interactive-checkout.service";
 import { TelegramMiniAppService } from "../src/modules/telegram/telegram-mini-app.service";
 
@@ -313,4 +314,100 @@ test("Widget location keeps the detected street when house and floor include a c
     checkout.requestWidgetDeliveryLocation({ chatId: "123" }, customer, branch),
     /yakunlang/,
   );
+});
+
+test("Mini App active/history summaries and details scope the customer and tenant", async () => {
+  const decimal = (value: string) => new Prisma.Decimal(value);
+  const date = new Date("2026-12-13T11:00:00Z");
+  const row = {
+    id: "order-visible",
+    type: "DELIVERY",
+    createdAt: date,
+    branch: { name: "Sergeli", address: "Filial manzili", phone: "+998900000000" },
+    deliveryAddress: "Mijoz manzili",
+    paymentMethod: "CASH",
+    order: {
+      orderNumber: "TG-42",
+      displayOrderNumber: "42",
+      status: "SERVED",
+      subtotal: decimal("56000"),
+      total: decimal("61000"),
+      deliveryFeeTotal: decimal("5000"),
+      items: [{
+        productName: "Lavash", variantName: "Katta", quantity: decimal("2"),
+        unitPrice: decimal("23000"), totalPrice: decimal("56000"),
+        modifierSnapshot: [
+          { name: "Go‘sht", quantity: "1", unitPrice: "5000" },
+          { name: "Invalid modifier", quantity: "-3", unitPrice: "999" },
+        ],
+      }],
+    },
+  };
+  const reads: Array<Record<string, unknown>> = [];
+  const service = new TelegramInteractiveCheckout({
+    customerOrder: {
+      findMany: async (query: { where: Record<string, unknown>; take: number }) => {
+        assert.equal(query.take, 10);
+        reads.push(query.where);
+        return reads.length === 1 ? [row] : [];
+      },
+      findFirst: async (query: {
+        where: Record<string, unknown>;
+        select: { order: { select: { items: { where: unknown } } } };
+      }) => {
+        reads.push(query.where);
+        assert.deepEqual(query.select.order.select.items.where, { status: "ACTIVE" });
+        return query.where.id === row.id ? row : null;
+      },
+    },
+  } as never, {} as never, {} as never, {} as never, {} as never);
+  const customer = { id: "customer-owner", name: "Mijoz" };
+  const summaries = await service.webOrders("tenant-1", customer);
+  assert.equal(summaries[0]?.total, "61000.00");
+  assert.equal(summaries[0]?.createdAt, date);
+  assert(!("items" in summaries[0]!));
+  for (const query of reads) {
+    assert.equal(query.customerId, customer.id);
+    assert.deepEqual(query.order, { tenantId: "tenant-1" });
+  }
+  assert.match(JSON.stringify(reads[0]), /"NOT"/);
+  assert.doesNotMatch(JSON.stringify(reads[1]), /"NOT"/);
+  const detail = await service.orderDetails("tenant-1", customer, row.id);
+  assert.deepEqual(reads[2], { id: row.id, customerId: customer.id, order: { tenantId: "tenant-1" } });
+  assert.equal(detail.number, "42");
+  assert.equal(detail.deliveryFee, "5000.00");
+  assert.equal(detail.address, "Mijoz manzili");
+  assert.equal(detail.branchName, "Sergeli");
+  assert.deepEqual(detail.items, [{
+    name: "Lavash", variant: "Katta", quantity: 2, unitPrice: "23000.00", lineTotal: "56000.00",
+    modifiers: [{ name: "Go‘sht", quantity: 1, price: "5000" }],
+  }]);
+  await assert.rejects(service.orderDetails("tenant-1", customer, "other-order"), /Buyurtma topilmadi/);
+});
+
+test("Mini App cart exposes verified line totals and active add-ons without changing the chat total", async () => {
+  const cart = new TelegramCartService({
+    modifier: {
+      findMany: async (query: { where: unknown }) => {
+        assert.deepEqual(query.where, { id: { in: ["m1", "hidden"] }, isActive: true });
+        return [{ id: "m1", name: "Go‘sht", price: new Prisma.Decimal("5000") }];
+      },
+    },
+  } as never, {} as never);
+  const result = await cart.calculateCartTotals([{
+    id: "row",
+    product: { id: "product-lavash", name: "Lavash", sellingPrice: new Prisma.Decimal("20000") },
+    variant: { name: "Katta", sellingPrice: new Prisma.Decimal("25000") },
+    quantity: new Prisma.Decimal(2),
+    modifierSnapshot: [{ modifierId: "m1", quantity: 2 }, { modifierId: "hidden", quantity: 1 }],
+  }] as never);
+  assert.equal(result.total.toString(), "70000");
+  assert.deepEqual(result.details, [{
+    id: "row", productId: "product-lavash", name: "Lavash", variant: "Katta", quantity: 2,
+    unitPrice: "25000", lineTotal: "70000",
+    modifiers: [{ name: "Go‘sht", quantity: 2, price: "5000" }],
+  }]);
+  assert.match(result.lines[0]!, /Lavash.*Katta/);
+  assert.match(result.lines[0]!, /Go‘sht/);
+  assert.doesNotMatch(result.lines[0]!, /hidden/);
 });

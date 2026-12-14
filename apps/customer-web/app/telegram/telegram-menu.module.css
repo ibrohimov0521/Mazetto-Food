@@ -391,3 +391,354 @@
   .header nav { width: 100%; }
   .header nav button { padding-inline: 4px; }
 }
+
+.menuHeading {
+  margin: 2px 0 9px;
+  font-size: clamp(21px, 5vw, 26px);
+}
+
+.searchBox,
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.searchBox {
+  margin-bottom: 8px;
+}
+
+.searchBox input {
+  flex: 1 1 155px;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.searchBox input:focus-visible {
+  outline: 2px solid #026458;
+  outline-offset: 2px;
+}
+
+.contactPrompt {
+  padding: 10px 12px;
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.contactPrompt p {
+  margin: 0 0 8px;
+}
+
+.contactPrompt p:last-child {
+  margin: 8px 0 0;
+}
+
+.cartDetails {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modifierList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mf-muted);
+  font-size: 0.87rem;
+}
+
+.cartList .modifierList li {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.linePrice {
+  color: #006753;
+  font-weight: 750;
+}
+
+.menuCartBar {
+  position: sticky;
+  z-index: 4;
+  bottom: 0;
+  margin: 12px -14px -12px;
+  padding: 5px 14px
+    max(
+      8px,
+      env(safe-area-inset-bottom),
+      var(--tg-content-safe-area-inset-bottom, 0px)
+    );
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.menuCartBar p {
+  margin: 0 0 4px;
+  color: #146150;
+  font-size: 0.85rem;
+}
+
+.menuCartBar p:empty {
+  margin: 0;
+}
+
+.menuCartBar button {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.menuCartBar button {
+  margin-top: 0;
+}
+
+.app > .header {
+  padding-top: max(
+    6px,
+    env(safe-area-inset-top),
+    var(--tg-content-safe-area-inset-top, 0px)
+  );
+}
+
+/* Keep the catalog and the product chooser compact without clipping longer labels. */
+.app .tabs button {
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+.app .categories button,
+.searchBox button {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: .875rem;
+}
+
+.searchBox {
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.searchBox input {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font: 400 .875rem/1.3 system-ui, sans-serif;
+}
+
+.searchBox input:focus-visible {
+  border-color: #026458;
+  outline: 1px solid #026458;
+  outline-offset: 1px;
+}
+
+.app[data-product-view="true"] > .header {
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+}
+
+.app[data-product-view="true"] > .header img {
+  height: 29px;
+  width: 90px;
+}
+
+.panel.productPanel {
+  margin-top: 5px;
+  padding: 8px 11px 11px;
+}
+
+.productMedia {
+  position: relative;
+}
+
+.productMedia .hero {
+  display: block;
+  width: 100%;
+  height: clamp(144px, 42vw, 190px);
+  margin: 0;
+  border-radius: 11px;
+}
+
+.app .productBack {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: .875rem;
+  line-height: 1.2;
+}
+
+.productMedia[data-has-photo="true"] .productBack {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  border-color: #d4e2de;
+  background: #fff;
+  box-shadow: 0 2px 6px #0b212651;
+}
+
+.productPanel h1 {
+  margin: 8px 0 4px;
+  font-size: clamp(20px, 5.8vw, 25px);
+  line-height: 1.15;
+}
+
+.productDescription {
+  margin: 0 0 7px;
+  font-size: .875rem;
+  line-height: 1.35;
+}
+
+.productVariants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 7px 0 3px;
+}
+
+.app .productVariants button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 41px;
+  padding: 3px 5px;
+  border-radius: 9px;
+  font-size: .8125rem;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.productVariants small {
+  font-size: .75rem;
+}
+
+.productPanel .line {
+  min-height: 40px;
+  padding-block: 4px;
+  gap: 6px;
+  font-size: .875rem;
+}
+
+.productPanel .line small {
+  margin-top: 0;
+  font-size: .75rem;
+}
+
+.productPanel .stepper {
+  display: grid;
+  grid-template-columns: 36px 27px 36px;
+  gap: 3px;
+}
+
+.app .productPanel .stepper button {
+  min-height: 36px;
+  width: 36px;
+  height: 36px;
+  font-size: 1rem;
+}
+
+.productPanel .stepper output {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.app .productAdd {
+  min-height: 42px;
+  margin-top: 7px;
+  padding: 5px 8px;
+  font-size: .925rem;
+}
+
+.productVariants button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc((100% - 5px) / 2);
+}
+
+/* Anchor the independent touch controls inside the photo, never inside a button. */
+.card {
+  position: relative;
+  display: block;
+  min-width: 0;
+  padding: 0;
+}
+.card:not(:has(img))::before { content: none; }
+.cardOpen {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: auto 1fr auto;
+  gap: 6px;
+  padding: 0 0 10px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+}
+.app .cardOpen:focus-visible { outline-offset: -3px; }
+.cardMedia,
+.cardMediaOverlay {
+  aspect-ratio: 4 / 3;
+}
+.cardMedia {
+  overflow: hidden;
+  background: #e5f1ea;
+}
+.cardMedia img {
+  display: block;
+  height: 100%;
+}
+.cardMediaOverlay {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.cardStepper {
+  position: absolute;
+  inset: auto 6px 6px auto;
+  display: grid;
+  grid-template-columns: 32px minmax(19px, auto) 32px;
+  align-items: center;
+  justify-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid #fff9;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px #092b2860;
+  color: #103c34;
+  pointer-events: auto;
+}
+.cardStepper button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  color: inherit;
+  font: 700 20px/1 system-ui, sans-serif;
+  touch-action: manipulation;
+}
+.cardStepper button:disabled { opacity: .42; cursor: default; }
+.cardMinus { background: #edf4ef; }
+.cardPlus { background: #ffda35; }
+.cardStepper output { font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
