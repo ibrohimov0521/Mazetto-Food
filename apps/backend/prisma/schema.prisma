@@ -296,6 +296,7 @@ model RestaurantTenant {
   customers                      Customer[]
   customerVerificationChallenges CustomerVerificationChallenge[]
   telegramBotUsers               TelegramBotUser[]
+  telegramCampaigns              TelegramCampaign[]
   settings                       Setting[]
   tvPairings                     TvPairing[]
   tvDisplaySettings              TvDisplaySettings?
@@ -423,15 +424,59 @@ model TelegramBotUser {
   firstSeenAt    DateTime @default(now())
   lastSeenAt     DateTime @default(now())
   isBlocked      Boolean?
+  marketingOptIn Boolean @default(false)
+  marketingPreferenceMessageId Int @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  campaignDeliveries TelegramCampaignDelivery[]
+
   @@unique([tenantId, telegramUserId])
+  @@index([tenantId, marketingOptIn, lastSeenAt], map: "telegram_bot_users_tenant_marketing_idx")
   @@index([tenantId, isBlocked, lastSeenAt])
   @@index([tenantId, firstSeenAt])
   @@map("telegram_bot_users")
+}
+
+model TelegramCampaign {
+  id          String   @id
+  tenantId    String
+  createdById String
+  requestId   String
+  fingerprint String
+  telegramFileId String?
+  body        String
+  attachment  Bytes?
+  fileName    String?
+  mimeType    String?
+  createdAt   DateTime @default(now())
+
+  tenant     RestaurantTenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "telegram_campaigns_tenantId_fkey")
+  deliveries TelegramCampaignDelivery[]
+
+  @@unique([tenantId, requestId])
+  @@index([tenantId, createdAt])
+  @@map("telegram_campaigns")
+}
+
+model TelegramCampaignDelivery {
+  campaignId  String
+  botUserId   String
+  state       String   @default("PENDING")
+  attempts    Int      @default(0)
+  scheduledAt DateTime @default(now())
+  leaseUntil   DateTime?
+
+  campaign TelegramCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  botUser  TelegramBotUser  @relation(fields: [botUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([campaignId, botUserId])
+  @@index([state, scheduledAt])
+  @@index([state, leaseUntil])
+  @@index([botUserId])
+  @@map("telegram_campaign_deliveries")
 }
 
 model Customer {

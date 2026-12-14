@@ -16,6 +16,7 @@ import { customerCallbackPrefix } from "./telegram-customer-presentation";
 import { telegramChatOrderLabel, telegramMenuUrl } from "./telegram-menu-config";
 
 type TelegramMessage = {
+  message_id?: number;
   chat?: { id?: number | string; type?: string };
   from?: {
     id?: number | string;
@@ -185,6 +186,25 @@ export class TelegramCustomerAuthService {
 
       const text = message.text?.trim() ?? "";
       const command = text.startsWith("/") ? text.split(/\s+/, 1)[0]?.toLowerCase().replace(/@[A-Za-z0-9_]+$/, "") : undefined;
+      if (command === "/reklama_on" || command === "/reklama_off") {
+        const telegramId = String(message.from?.id);
+        const sequence = message.message_id;
+        if (typeof sequence !== "number" || !Number.isInteger(sequence) || sequence < 1 || sequence > 2147483647) {
+          throw new BadRequestException("Buyruqni qayta yuboring.");
+        }
+        const optIn = command === "/reklama_on";
+        const changed = await this.prisma.$executeRaw`UPDATE "telegram_bot_users"
+          SET "marketingOptIn" = ${optIn}, "marketingPreferenceMessageId" = ${sequence}
+          WHERE "tenantId" = ${tenantId} AND "telegramUserId" = ${telegramId}
+            AND "chatId" = ${telegramId} AND "marketingPreferenceMessageId" < ${sequence}`;
+        if (changed) await this.telegramRequest("sendMessage", {
+          chat_id: telegramId,
+          text: optIn
+            ? "Mazetto aksiyalariga obuna bo‘ldingiz. To‘xtatish: /reklama_off"
+            : "Reklama xabarlari o‘chirildi. Buyurtma holati xabarlari davom etadi.",
+        });
+        return { ok: true, handled: true };
+      }
       const oldKeyboard =
         ["🍽 Menyu", telegramChatOrderLabel, "💬 Chatda buyurtma", "🏠 Bosh menyu"].includes(text) ||
         /^🛒 Savat(?: \(\d+\))?$/.test(text);

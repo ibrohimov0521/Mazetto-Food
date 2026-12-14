@@ -20,6 +20,7 @@ import { Modal } from "../admin-ui/modal";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 
+import { AdminTelegramCampaign } from "./admin-telegram-campaign";
 import { CatalogPickerField } from "./catalog-picker";
 import { AdminHomepageSections, type HomepageSectionsData } from "./admin-homepage-sections";
 
@@ -560,6 +561,8 @@ export function AdminHomepagePage() {
           />}
         </div>
       </Card>
+
+      {tab === "promotion" ? <AdminTelegramCampaign /> : null}
 
       {/* --- Tahrirlash formasi -------------------------------------------- */}
       <Modal
