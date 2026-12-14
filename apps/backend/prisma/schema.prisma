@@ -302,6 +302,10 @@ model RestaurantTenant {
   tvDisplaySettings              TvDisplaySettings?
   orders                         Order[]
 
+  catalogCategories              Category[]
+  catalogProducts                Product[]
+  catalogModifiers               Modifier[]
+
   @@index([status, createdAt])
   @@map("restaurant_tenants")
 }
@@ -1047,6 +1051,7 @@ model Printer {
 
 model Category {
   id          String   @id @default(cuid())
+  tenantId    String?
   branchId    String?
   parentId    String?
   code        String
@@ -1058,6 +1063,7 @@ model Category {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  tenant     RestaurantTenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch     Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   parent     Category?   @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
   children   Category[]  @relation("CategoryTree")
@@ -1067,6 +1073,7 @@ model Category {
 
   @@unique([branchId, code])
   @@index([branchId, isActive])
+  @@index([tenantId, branchId, isActive])
   @@index([parentId])
   @@index([sortOrder])
   @@map("categories")
@@ -1087,6 +1094,7 @@ model MiniCategory {
 
 model Product {
   id              String                @id @default(cuid())
+  tenantId        String?
   branchId        String?
   categoryId      String
   miniCategoryId  String?
@@ -1106,6 +1114,7 @@ model Product {
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
+  tenant               RestaurantTenant?           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch               Branch?                     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   category             Category                    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   miniCategory          MiniCategory?               @relation(fields: [miniCategoryId], references: [id], onDelete: SetNull)
@@ -1126,6 +1135,7 @@ model Product {
   @@index([categoryId, isAvailable])
   @@index([miniCategoryId])
   @@index([branchId, isAvailable])
+  @@index([tenantId, branchId, isAvailable])
   @@index([isRecommended])
   @@index([sortOrder])
   @@map("products")
@@ -1217,6 +1227,7 @@ model ProductVariant {
 
 model Modifier {
   id          String   @id @default(cuid())
+  tenantId    String?
   code        String   @unique
   name        String
   description String?
@@ -1227,9 +1238,11 @@ model Modifier {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  tenant   RestaurantTenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   products ProductModifier[]
 
   @@index([isActive])
+  @@index([tenantId, isActive])
   @@index([sortOrder])
   @@map("modifiers")
 }

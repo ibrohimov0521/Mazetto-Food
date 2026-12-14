@@ -1,0 +1,6 @@
+# Catalog ownership rollout
+
+1. Expand the schema only. No default tenant, no data rewrite, no behavior changes. `tenantId: null` means unclassified, never a shared entitlement. Keep the multi-restaurant activation gate closed.
+2. Build an owner manifest in an isolated DB copy. Check branch, category, availability and historical order references; references are corroboration, not sufficient authorization. Review conflicts and records without evidence explicitly. Follow category parent links, mini-categories, product variants, bundle links and product modifiers. Never apply assignment to a real catalog by assuming the first active tenant owns all rows.
+3. Add explicit owner scope to catalog writes, and check linked rows in the same transaction. Backfill from the reviewed manifest next, retain existing IDs, and verify row counts and link ownership. For reads use indexed tenant predicates and keep current page/response sizes. Do not resolve membership per product.
+4. Gate migration and code deployment independently. Compare before/after API query counts, plans and latency on the same fixture; verify cached catalogs and the public/staff surfaces in two isolated restaurants before opening activation. Test old clients against the compatible schema and retain the previous deploy artifact.
