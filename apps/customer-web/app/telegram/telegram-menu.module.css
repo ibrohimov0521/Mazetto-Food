@@ -742,3 +742,67 @@
 .cardMinus { background: #edf4ef; }
 .cardPlus { background: #ffda35; }
 .cardStepper output { font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+/* Reserve room so the last modifier remains reachable above the floating action. */
+.productPanel[data-floating-add="true"] {
+  --product-dock-inset: max(8px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  --product-dock-height: calc(56px + var(--product-dock-inset));
+  --product-dock-error-height: min(26dvh, 7rem);
+  padding-bottom: calc(var(--product-dock-height) + 8px);
+}
+.productPanel[data-floating-add="true"][data-add-error="true"] {
+  padding-bottom: calc(var(--product-dock-height) + var(--product-dock-error-height) + 8px);
+}
+.productPanel[data-floating-add="true"] > .productDock {
+  position: fixed;
+  z-index: 4;
+  inset: auto max(14px, calc((100% - 742px) / 2)) 0;
+  padding: 6px 11px var(--product-dock-inset);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -3px 14px #113e3614;
+}
+.productPanel[data-floating-add="true"] .productAdd {
+  min-height: 46px;
+  margin-top: 0;
+}
+.productAddError {
+  max-height: var(--product-dock-error-height, 7rem);
+  overflow: auto;
+  padding: 4px 0;
+  color: var(--danger);
+  font-size: .875rem;
+}
+.productAddError button {
+  white-space: normal;
+}
+.productPanel :is(button, input) {
+  scroll-margin-block: 96px;
+}
+
+/* Hide the Mini App bars without moving the content underneath them. */
+.app > .header,
+.menuCartBar,
+.productPanel[data-floating-add="true"] > .productDock {
+  transition: transform 150ms ease-out, visibility 0s;
+}
+.app[data-page-scrolling] > .header:not(:has(:focus-visible)),
+.app[data-page-scrolling] .menuCartBar:not(:has(:focus-visible)),
+.app[data-page-scrolling] .productPanel[data-floating-add="true"] > .productDock:not(:has(:focus-visible)) {
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(105%);
+  transition: transform 130ms ease-in, visibility 0s 130ms;
+}
+.app[data-page-scrolling] > .header:not(:has(:focus-visible)) {
+  transform: translateY(-105%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app > .header,
+  .app .menuCartBar,
+  .app .productPanel[data-floating-add="true"] > .productDock {
+    transition: none !important;
+  }
+}
