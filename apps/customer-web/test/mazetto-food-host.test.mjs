@@ -42,7 +42,7 @@ test("Mazetto restaurant subdomains use same-origin tenant API proxy", () => {
 test("Telegram Mini App uses the storefront origin for every supported operation", () => {
   const direct = "https://api.mazettofood.uz/api/v1";
   for (const action of [
-    "menu", "cart", "cart/view", "cart/quantity", "checkout/options",
+    "menu", "profile/marketing", "cart", "cart/view", "cart/quantity", "checkout/options",
     "checkout/quote", "checkout/confirm", "checkout/orders", "checkout/order", "checkout/tracking",
   ]) {
     const path = "/telegram/mini-app/" + action;

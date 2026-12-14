@@ -12,6 +12,7 @@ import {
   TelegramOrders,
   type TrackedOrder,
 } from "./telegram-checkout";
+import { TelegramProfile } from "./telegram-profile";
 import styles from "./telegram-menu.module.css";
 
 type TelegramApp = {
@@ -566,6 +567,12 @@ export function TelegramMenu() {
               Buyurtmalar
             </button>
           </nav>
+        )}
+        {menu && (
+          <TelegramProfile
+            read={(signal) => post("profile/marketing", { initData: telegram()?.initData }, signal)}
+            save={(enabled, expected) => post("profile/marketing", { initData: telegram()?.initData, enabled, expected })}
+          />
         )}
       </header>
 

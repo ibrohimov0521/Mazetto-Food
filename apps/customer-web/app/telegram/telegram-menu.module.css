@@ -788,7 +788,7 @@
 .productPanel[data-floating-add="true"] > .productDock {
   transition: transform 150ms ease-out, visibility 0s;
 }
-.app[data-page-scrolling] > .header:not(:has(:focus-visible)),
+.app[data-page-scrolling] > .header:not(:has(.profileDialog[open], :focus-visible)),
 .app[data-page-scrolling] .menuCartBar:not(:has(:focus-visible)),
 .app[data-page-scrolling] .productPanel[data-floating-add="true"] > .productDock:not(:has(:focus-visible)) {
   visibility: hidden;
@@ -796,7 +796,7 @@
   transform: translateY(105%);
   transition: transform 130ms ease-in, visibility 0s 130ms;
 }
-.app[data-page-scrolling] > .header:not(:has(:focus-visible)) {
+.app[data-page-scrolling] > .header:not(:has(.profileDialog[open], :focus-visible)) {
   transform: translateY(-105%);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -806,3 +806,48 @@
     transition: none !important;
   }
 }
+
+.profileTrigger {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #eaf4ef;
+  color: var(--ink);
+  line-height: 1;
+}
+@media (max-width: 460px) {
+  .header nav { order: 1; }
+}
+.profileDialog {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 28px), 380px);
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 12px 40px #113e3633;
+}
+.profileDialog::backdrop { background: #132e2b66; }
+.profileHeading, .profilePreference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.profileHeading h2 { margin: 0; font-size: 1.15rem; }
+.profileSettings { display: grid; gap: 8px; margin-top: 12px; font-size: .875rem; }
+.profileSettings p { margin: 0; }
+.profilePreference { padding: 9px 10px; background: var(--surface); border-radius: 9px; }
+.profilePreference small { display: block; }
+.profilePreference input { flex: none; width: 20px; height: 20px; accent-color: #006753; }
+.profileHint { color: var(--mf-muted); font-size: .8rem; }

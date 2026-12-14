@@ -300,3 +300,44 @@ test("Cart insertion accepts a repeated operation once and rejects changed data 
   );
   assert.equal(writes, 1);
 });
+
+test("Mini App profile only reads and updates the signed user's existing bot preference", async (t) => {
+  const keys = ["TELEGRAM_MINI_APP_URL", "TELEGRAM_MENU_WIDGET_ENABLED", "TELEGRAM_BOT_TOKEN"] as const;
+  const values = keys.map(key => process.env[key]);
+  process.env.TELEGRAM_MINI_APP_URL = "https://menu.example.com/telegram";
+  process.env.TELEGRAM_MENU_WIDGET_ENABLED = "true";
+  process.env.TELEGRAM_BOT_TOKEN = "sample-bot-token";
+  t.after(() => keys.forEach((key, i) => {
+    const value = values[i];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }));
+  const args = { initData: initData(Date.now()).toString() };
+  let consent = false;
+  let writes = 0;
+  const db = {
+    restaurantTenant: { findMany: async () => [{ id: "tenant-main" }] },
+    $queryRaw: async (_strings: unknown, subject: Prisma.Sql) => {
+      assert.deepEqual(subject.values, ["tenant-main", "42", "42"]);
+      return [{ marketingOptIn: consent }];
+    },
+    $executeRaw: async (_strings: unknown, next: boolean, subject: Prisma.Sql, expected: boolean) => {
+      assert.deepEqual(subject.values, ["tenant-main", "42", "42"]);
+      if (expected !== consent) return 0;
+      writes++;
+      consent = next;
+      return 1;
+    },
+  };
+  const service = new TelegramMiniAppService(db as never, {} as never, {} as never);
+  assert.deepEqual(await service.marketingPreference(args, "tenant-main"), { available: true, enabled: false });
+  await assert.rejects(service.marketingPreference({ ...args, enabled: true }, "tenant-main"));
+  await assert.rejects(service.marketingPreference({ ...args, enabled: true, expected: false, userId: "777" }, "tenant-main"));
+  await assert.rejects(service.marketingPreference({ ...args, enabled: true, expected: false }, "other-tenant"));
+  await assert.rejects(service.marketingPreference({ initData: "forged" }, "tenant-main"));
+  assert.equal(writes, 0);
+  assert.deepEqual(await service.marketingPreference({ ...args, enabled: true, expected: false }, "tenant-main"), { available: true, enabled: true });
+  await assert.rejects(service.marketingPreference({ ...args, enabled: false, expected: false }, "tenant-main"));
+  assert.deepEqual(await service.marketingPreference({ ...args, enabled: false, expected: true }, "tenant-main"), { available: true, enabled: false });
+  assert.equal(writes, 2);
+});
