@@ -472,10 +472,10 @@ export class OrdersService {
             } else if (delivery) {
               const tariff = await this.posDeliveryFee(tx, tenantId, branchId);
               if (tariff === null) throw new ForbiddenException("Filialda yetkazib berish o‘chirilgan.");
-              if (tariff !== delivery.expectedFee) {
+              if (delivery.manualFee === undefined && tariff !== delivery.expectedFee) {
                 throw new ConflictException("Yetkazish tarifi o‘zgardi. Menyuni yangilang.");
               }
-              deliveryFee = tariff;
+              deliveryFee = delivery.manualFee ?? tariff;
               if (dto.payLater) {
                 const methods = await this.enabledCashierPaymentMethods(tenantId, tx);
                 const configured = resolveEffectiveBranchPaymentMethods(

@@ -399,6 +399,25 @@ test("POS delivery requires an address, quote, and online checkout", () => {
     createPosCheckoutRequestHash({ ...later, delivery: { ...delivery, address: "Toshkent, QA ko‘chasi 20" } }, "b1", "e1"));
 });
 
+test("POS manual delivery validates zero, nonzero and an explicit matching amount", () => {
+  const delivery = { phone: "+998901234567", address: "Toshkent, QA ko‘chasi 10", expectedFee: 0 };
+  const legacy = checkout({ type: OrderType.DELIVERY, delivery });
+  const manual = (fee: number) => ({
+    ...legacy, delivery: { ...delivery, expectedFee: fee, manualFee: fee },
+  });
+  assert.equal(assertPosCheckoutType(manual(0)), OrderType.DELIVERY);
+  assert.equal(assertPosCheckoutType(manual(12500)), OrderType.DELIVERY);
+  for (const fee of [-1, 1.5, 1_000_000_000, NaN]) {
+    assert.throws(() => assertPosCheckoutType(manual(fee)), BadRequestException);
+  }
+  assert.throws(() => assertPosCheckoutType({
+    ...manual(12500), delivery: { ...manual(12500).delivery, expectedFee: 0 },
+  }), BadRequestException);
+  const hash = (dto: CreatePosCheckoutDto) => createPosCheckoutRequestHash(dto, "b1", "e1");
+  assert.notEqual(hash(legacy), hash(manual(0)));
+  assert.notEqual(hash(manual(0)), hash(manual(12500)));
+});
+
 test("kassada zal buyurtmasi stol bilan ham, stolsiz ham qabul qilinadi", () => {
   assert.equal(
     assertPosCheckoutType(checkout({ type: OrderType.DINE_IN })),

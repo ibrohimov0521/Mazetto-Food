@@ -47,7 +47,8 @@ type SettingRule =
   | { kind: "int"; min: number; max: number; fallback: number }
   | { kind: "bool"; fallback: boolean }
   | { kind: "csv-enum"; values: string[]; fallback: string }
-  | { kind: "string"; fallback: string };
+  | { kind: "string"; fallback: string }
+  | { kind: "delivery-tiers"; fallback: string };
 
 type SettingRow = {
   key: string;
@@ -144,15 +145,20 @@ const SETTING_LABELS: Record<
     impact:
       "O'chirilsa hech bir mijoz yetkazib berishni tanlay olmaydi — faqat olib ketish qoladi. Yoqilsa yetkazish barcha filiallarda darhol ochiladi.",
   },
+  customer_delivery_tiers: {
+    title: "Onlayn yetkazib berish zonalari",
+    hint: "Har qatorning radiusigacha narx qo‘llanadi. 0 so‘m — tekin. Oxirgi radius xizmat chegarasi.",
+    impact: "Tarif va maksimal radius keyingi onlayn buyurtmalarga qo‘llanadi. Kassir kiritadigan narxga ta’sir qilmaydi.",
+  },
   customer_delivery_fee: {
     title: "Yetkazish narxi",
-    hint: "So'mda. Har qanday buyurtma uchun bir xil. Olib ketishda olinmaydi",
+    hint: "Zonalar belgilanmagandagi asosiy tarif. Olib ketishda olinmaydi.",
     impact:
       "Yangi narx mijoz savatida darhol ko'rinadi va keyingi buyurtmalarga qo'llanadi.",
   },
   customer_free_delivery_radius_meters: {
     title: "Tekin yetkazish radiusi",
-    hint: "Metrda. Shu masofa ichida yetkazish tekin. 0 — tekin zona yo'q",
+    hint: "Zonalar belgilanmaganda ishlaydi. Metrda; 0 — tekin zona yo‘q.",
     impact:
       "Radius ichidagi mijozlar yetkazish narxini to'lamaydi. O'zgarish savatda darhol hisoblanadi.",
   },
@@ -655,6 +661,13 @@ function SettingControl({
     );
   }
 
+  if (row.rule.kind === "delivery-tiers") {
+    return <DeliveryTierEditor
+      title={title} draft={draft} previous={row.value} saving={saving}
+      onChange={onChange} onSave={onSave}
+    />;
+  }
+
   const range =
     row.rule.kind === "int" ? `${row.rule.min}–${row.rule.max}` : undefined;
   const hint =
@@ -730,5 +743,64 @@ function SettingMeta({ row }: { row: SettingRow }) {
         </Badge>
       )}
     </div>
+  );
+}
+
+type DraftDeliveryTier = { maxKm: string | number; fee: string | number };
+
+function DeliveryTierEditor({
+  title, draft, previous, saving, onChange, onSave,
+}: {
+  title: string; draft: string; previous: string; saving: boolean;
+  onChange: (value: string) => void; onSave: (value: string) => void;
+}) {
+  let rows: DraftDeliveryTier[] = [];
+  try {
+    const parsed: unknown = JSON.parse(draft);
+    if (Array.isArray(parsed)) rows = parsed as DraftDeliveryTier[];
+  } catch { /* An empty editor can recover a malformed saved value. */ }
+  const sendDraft = (next: DraftDeliveryTier[]) => onChange(JSON.stringify(next));
+  const edit = (index: number, key: keyof DraftDeliveryTier, value: string) =>
+    sendDraft(rows.map((row, i) => i === index ? { ...row, [key]: value } : row));
+  const clean = rows.map(({ maxKm, fee }) => ({ maxKm: Number(maxKm), fee: Number(fee) }));
+  const valid = rows.every(({ maxKm, fee }, i) => {
+    const row = clean[i]!;
+    return String(maxKm).trim() && String(fee).trim() && row.maxKm > (clean[i - 1]?.maxKm ?? 0) &&
+      row.maxKm <= 100 && Math.abs(Math.round(row.maxKm * 1000) - row.maxKm * 1000) < 1e-6 &&
+      Number.isInteger(row.fee) && row.fee >= 0 && row.fee <= 1_000_000;
+  });
+  const dirty = draft !== previous;
+  return (
+    <section className="grid min-w-0 gap-3 border-b border-mz-border pb-4" aria-label={title}>
+      <div>
+        <h3 className="font-semibold">{title}</h3>
+        <p className="text-sm text-mz-text-muted">Radiuslar restoran joylashuvidan o‘lchanadi. Narx 0 bo‘lsa, zona tekin.</p>
+      </div>
+      {rows.map((row, i) => (
+        <div className="grid min-w-0 gap-2 rounded-mz-control border border-mz-border p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" key={i}>
+          <FormField label={`Radiusgacha, km (${i + 1})`}>
+            {props => <TextInput {...props} type="number" inputMode="decimal" step="0.001" min="0.001" max="100"
+              value={row.maxKm} disabled={saving} onChange={e => edit(i, "maxKm", e.target.value)} />}
+          </FormField>
+          <FormField label={`Yetkazish narxi, so‘m (${i + 1})`}>
+            {props => <TextInput {...props} type="number" inputMode="numeric" step="1" min="0" max="1000000"
+              value={row.fee} disabled={saving} onChange={e => edit(i, "fee", e.target.value)} />}
+          </FormField>
+          <Button variant="ghost" disabled={saving} onClick={() => sendDraft(rows.filter((_, n) => n !== i))}>Olib tashlash</Button>
+        </div>
+      ))}
+      <p className="text-sm text-mz-text-muted">
+        {rows.length ? `Maksimal radius: ${rows.at(-1)?.maxKm || "—"} km. Undan tashqariga yetkazilmaydi.`
+          : "Hozir avvalgi tekin radius va asosiy tarif ishlaydi."}
+      </p>
+      {dirty && !valid && <p className="text-sm text-mz-danger">Radiuslar oshib borsin va har qatorda narx ko‘rsating.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled={saving || rows.length >= 50}
+          onClick={() => sendDraft([...rows, { maxKm: rows.length ? "" : "1", fee: rows.length ? "" : "0" }])}>Zona qo‘shish</Button>
+        {dirty && <><Button variant="secondary" disabled={!valid} isLoading={saving}
+          onClick={() => onSave(JSON.stringify(clean))}>Saqlash</Button>
+          <Button variant="ghost" disabled={saving} onClick={() => onChange(previous)}>Qaytarish</Button></>}
+      </div>
+    </section>
   );
 }

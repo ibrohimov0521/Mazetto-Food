@@ -1,3 +1,4 @@
+import { deliveryDisplayCoverage } from "../settings/setting-rules";
 import {
   BadRequestException,
   ConflictException,
@@ -136,7 +137,7 @@ export class TelegramInteractiveCheckout {
   ) {}
 
   async options(tenantId: string, customer: Customer) {
-    const [branches, addresses, feature] = await Promise.all([
+    const [branches, addresses, feature, policy] = await Promise.all([
       this.branches.listCustomerBranches(tenantId),
       this.prisma.customerAddress.findMany({
         where: { customerId: customer.id },
@@ -147,6 +148,7 @@ export class TelegramInteractiveCheckout {
         where: { tenantId_code: { tenantId, code: "DELIVERY" } },
         select: { isEnabled: true },
       }),
+      this.orders.deliveryPolicy(tenantId),
     ]);
     const delivery = Boolean(feature?.isEnabled);
     return {
@@ -157,6 +159,9 @@ export class TelegramInteractiveCheckout {
           name: branch.name,
           pickup: branch.pickupEnabled,
           delivery: delivery && branch.deliveryEnabled,
+          ...(branch.coordinates ? { coordinates: branch.coordinates } : {}),
+          ...(delivery && branch.deliveryEnabled && branch.coordinates
+            ? deliveryDisplayCoverage(policy) : {}),
         }))
         .filter((branch) => branch.pickup || branch.delivery),
       addresses: delivery ? addresses : [],

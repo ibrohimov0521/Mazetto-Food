@@ -41,12 +41,12 @@ assert.match(
 // --- Server yagona manba ---
 assert.match(
   engine,
-  /this\.settings\.getInt\("customer_delivery_fee", tenantId\)/,
+  /this\.settings\.getDeliveryPolicy\(tenantId\)/,
   "Narx sozlamadan o'qilmayapti — kodda qattiq yozilgan bo'lishi mumkin.",
 );
 assert.match(
   engine,
-  /if \(type === OnlineOrderTypeDto\.PICKUP\) \{\s*return new Prisma\.Decimal\(0\);/,
+  /if \(type === OnlineOrderTypeDto\.PICKUP\)\s*return new Prisma\.Decimal\(0\);/,
   "Olib ketishda narx 0 emas — mijoz o'zi kelganda yetkazish xizmati yo'q.",
 );
 
@@ -107,7 +107,7 @@ assert.match(
  */
 assert.match(
   engine,
-  /deliveryDistanceKm\(branch, deliveryLocation\)/,
+  /deliveryDistanceKm\(branch, deliveryLocation, \{ precise: true \}\)/,
   "Masofa umumiy `delivery-distance` modulidan olinmayapti.",
 );
 assert.doesNotMatch(
@@ -116,23 +116,14 @@ assert.doesNotMatch(
   "Ichki Haversine nusxasi qaytib kelgan — u `asin` ishlatadi va NaN berishi mumkin.",
 );
 
-/*
- * FAIL-OPEN. Filial koordinatasi ixtiyoriy; sozlanmagan bo'lsa buyurtma
- * BLOKLANMASLIGI kerak. Ilgari bu yerda xato tashlanardi va
- * koordinatasiz filialdan yetkazib berishga buyurtma berib bo'lmasdi.
- */
+// Legacy flat pricing is retained, but explicit max-radius tiers must fail
+// closed if they cannot validate a location.
 const feeBody =
   engine.match(/private async resolveDeliveryFee\([\s\S]*?\n {2}\}/)?.[0] ?? "";
 assert.ok(feeBody, "resolveDeliveryFee topilmadi.");
-assert.doesNotMatch(
-  feeBody,
-  /throw new BadRequestException/,
-  "Narx hisoblash buyurtmani BLOKLAYAPTI — koordinatasiz filial yetkazib bera olmay qoladi.",
-);
-assert.match(
-  feeBody,
-  /if \(distanceKm === null\) \{\s+return flatFee;/,
-  "Masofa noma'lum bo'lganda oddiy narxga tushilmayapti.",
-);
+assert.match(feeBody, /policy\.tiers\.find/, "Configured tiers must determine the charge.");
+assert.match(feeBody, /tashqarida/, "The configured last tier must limit delivery.");
+assert.match(feeBody, /policy\.legacyFlatFee/, "Legacy delivery remains usable without coordinates.");
+assert.match(adminSettings, /customer_delivery_tiers: \{/, "Tier editor is not advertised.");
 
 console.log("Yetkazish narxi validatsiyasi o'tdi");

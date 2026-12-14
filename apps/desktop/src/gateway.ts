@@ -5037,6 +5037,9 @@ function offlinePosOrderQueueError(
 
   const source = parseJsonObject(Buffer.from(body).toString("utf8"));
   if (!source) return "Oflayn savdo so'rovi noto'g'ri.";
+  if (source.type === "DELIVERY" || source.delivery !== undefined) {
+    return "Yetkazish buyurtmasini qabul qilish uchun internet kerak.";
+  }
   const items = Array.isArray(source.items) ? source.items : [];
   if (
     items.some(

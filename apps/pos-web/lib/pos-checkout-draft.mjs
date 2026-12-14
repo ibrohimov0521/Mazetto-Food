@@ -6,14 +6,14 @@
  *   checkoutAttempt: PosCheckoutAttempt | null;
  *   orderType: "TAKEAWAY" | "DINE_IN" | "DELIVERY";
  *   payLater: boolean;
- *   delivery?: {name: string; phone: string; address: string};
+ *   delivery?: {name: string; phone: string; address: string; fee?: string};
  *   tableId: string;
  *   paymentCode: string;
  *   cashReceived: string;
  * }} PosCheckoutDraft
  * @typedef {{ modifierId: string; quantity?: number }} PosCheckoutModifier
  * @typedef {{ productId: string; variantId?: string | null; quantity: number; unitPriceOverride?: number | undefined; modifiers: PosCheckoutModifier[] }} PosCheckoutItem
- * @typedef {{ orderType: "TAKEAWAY" | "DINE_IN" | "DELIVERY"; deferPayment: boolean; tableId: string | null; paymentCode: string | null; cashReceived: number | null; total: number; delivery?: {name: string; phone: string; address: string; expectedFee: number}; items: PosCheckoutItem[] }} PosCheckoutSignatureInput
+ * @typedef {{ orderType: "TAKEAWAY" | "DINE_IN" | "DELIVERY"; deferPayment: boolean; tableId: string | null; paymentCode: string | null; cashReceived: number | null; total: number; delivery?: {name: string; phone: string; address: string; expectedFee: number; manualFee?: number}; items: PosCheckoutItem[] }} PosCheckoutSignatureInput
  */
 
 export const MAX_POS_UNIT_PRICE = 999_999_999;
@@ -115,7 +115,8 @@ export function parsePosCheckoutDraft(raw) {
         typeof delivery.name === "string" && delivery.name.length <= 120 &&
         typeof delivery.phone === "string" && delivery.phone.length <= 32 &&
         typeof delivery.address === "string" && delivery.address.length <= 500
-        ? { delivery: { name: delivery.name, phone: delivery.phone, address: delivery.address } }
+        ? { delivery: { name: delivery.name, phone: delivery.phone, address: delivery.address,
+          ...(typeof delivery.fee === "string" && /^[0-9]{0,9}$/.test(delivery.fee) ? { fee: delivery.fee } : {}) } }
         : {}),
       tableId: typeof parsed.tableId === "string" ? parsed.tableId : "",
       paymentCode:

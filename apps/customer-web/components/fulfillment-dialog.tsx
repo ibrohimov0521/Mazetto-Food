@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, MapPin, RotateCw, ShoppingBag, Truck, X } from "lucide-react";
 import { DeliveryAddressPicker } from "./delivery-address-picker";
+import { resolveCheckoutBranch } from "../lib/checkout-branch.mjs";
 import { useCheckoutRuntime } from "../lib/checkout-runtime";
 import type { Fulfillment } from "../lib/fulfillment";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
@@ -50,14 +51,17 @@ export default function FulfillmentDialog({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const version = useRef(0);
-  const branch = branches.find((item) => item.id === branchId);
-  const supportsMode = (item: Branch) =>
-    type === "DELIVERY"
-      ? item.deliveryEnabled !== false
-      : item.pickupEnabled !== false;
-  const available = (item: Branch) => supportsMode(item);
-  const isClosedNow = (item: Branch) => item.acceptsOrders === false;
-  const enabled = Boolean(branch && available(branch));
+  const eligible = branches.filter((item) =>
+    item.acceptsOrders !== false && item.isOpen !== false && item.temporarilyClosed !== true &&
+    (type === "DELIVERY" ? item.deliveryEnabled !== false : item.pickupEnabled !== false),
+  );
+  const branch = resolveCheckoutBranch(eligible, branchId);
+  const enabled = Boolean(branch && !loading && !error);
+  function selectType(next: "DELIVERY" | "PICKUP") {
+    if (next === type) return;
+    setBranchId(branch?.id ?? "");
+    setType(next);
+  }
   const load = useCallback(async () => {
     const current = ++version.current;
     setLoading(true);
@@ -82,14 +86,6 @@ export default function FulfillmentDialog({
       version.current++;
     };
   }, [load]);
-  useEffect(() => {
-    if (loading) return;
-    if (branches.some((item) => item.id === branchId && supportsMode(item)))
-      return;
-    const next = branches.find((item) => supportsMode(item));
-    setBranchId(next?.id ?? "");
-  }, [branches, branchId, type, loading]);
-
   useEffect(() => {
     const element = dialog.current;
     const opener =
@@ -152,7 +148,7 @@ export default function FulfillmentDialog({
           type="button"
           disabled={saving}
           aria-pressed={type === "DELIVERY"}
-          onClick={() => setType("DELIVERY")}
+          onClick={() => selectType("DELIVERY")}
         >
           <Truck size={20} />
           <span>{t("yetkazib_berish_199c427a")}</span>
@@ -161,7 +157,7 @@ export default function FulfillmentDialog({
           type="button"
           disabled={saving}
           aria-pressed={type === "PICKUP"}
-          onClick={() => setType("PICKUP")}
+          onClick={() => selectType("PICKUP")}
         >
           <ShoppingBag size={20} />
           <span>{t("olib_ketish_903d19bf")}</span>
@@ -184,45 +180,40 @@ export default function FulfillmentDialog({
               {t("qayta_urinish_422d2790")}</button>
           </div>
         ) : null}
-        {!loading && !error ? (
+        {!loading && !error && eligible.length === 0 ? (
+          <p className="mf-checkout-error" role="status">
+            {t("hozir_buyurtma_qabul_qiladigan_filial_d1d4aa45")}
+          </p>
+        ) : null}
+        {enabled && eligible.length === 1 && type === "DELIVERY" ? (
+          <p className="mf-fulfillment-single">
+            <span>{t("filial_71af259b")}</span>
+            <strong>{branch?.name}</strong>
+          </p>
+        ) : null}
+        {!loading && !error && eligible.length > 1 ? (
           <fieldset className="mf-fulfillment-branches" disabled={saving}>
             <legend>
               {type === "PICKUP" ? t("qaysi_filialdan_olasiz_b366994a") : t("filial_71af259b")}
             </legend>
-            {branches.map((item) => (
+            {eligible.map((item) => (
               <label
-                className={
-                  "mf-fulfillment-branch" +
-                  (item.id === branchId ? " is-selected" : "") +
-                  (!available(item) ? " is-unavailable" : "")
-                }
+                className={"mf-fulfillment-branch" + (item.id === branch?.id ? " is-selected" : "")}
                 key={item.id}
               >
                 <input
                   type="radio"
                   name="fulfillment-branch"
-                  checked={item.id === branchId}
-                  disabled={!available(item)}
+                  checked={item.id === branch?.id}
                   onChange={() => setBranchId(item.id)}
                 />
                 <MapPin size={20} />
                 <span>
                   <strong>{item.name}</strong>
-                  <small>
-                    {item.address ?? ""}
-                    {!available(item)
-                      ? t("bu_usul_mavjud_emas_f414335a")
-                      : isClosedNow(item)
-                        ? t("hozir_yopiq_64536a5f")
-                        : ""}
-                  </small>
+                  <small>{item.address ?? ""}</small>
                 </span>
               </label>
             ))}
-            {!branches.some(available) ? (
-              <p className="mf-checkout-error">
-                {t("hozir_buyurtma_qabul_qiladigan_filial_d1d4aa45")}</p>
-            ) : null}
           </fieldset>
         ) : null}
         {type === "DELIVERY" && enabled ? (
@@ -230,6 +221,8 @@ export default function FulfillmentDialog({
             key={customer?.id ?? "guest"}
             value={location}
             center={branch?.coordinates}
+            deliveryTiers={branch?.deliveryTiers}
+            deliveryMaxKm={branch?.deliveryMaxKm}
             onBusyChange={setSaving}
             onRemove={(removed) => {
               if (
@@ -249,7 +242,7 @@ export default function FulfillmentDialog({
             }}
           />
         ) : null}
-        {type === "PICKUP" && branch ? (
+        {type === "PICKUP" && enabled && branch ? (
           <div className="mf-pickup-location">
             <ShoppingBag size={28} />
             <strong>{branch.name}</strong>

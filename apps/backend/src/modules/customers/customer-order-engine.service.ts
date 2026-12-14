@@ -792,51 +792,39 @@ export class CustomerOrderEngineService {
    * ATAYLAB TRANZAKSIYADAN TASHQARIDA: sozlama o'qishi Redis yoki
    * bazaga boradi.
    */
+  deliveryPolicy(tenantId: string) {
+    return this.settings.getDeliveryPolicy(tenantId);
+  }
+
   private async resolveDeliveryFee(
     tenantId: string,
     type: OnlineOrderTypeDto,
     branchId: string,
     deliveryLocation?: { latitude: number; longitude: number },
   ): Promise<Prisma.Decimal> {
-    if (type === OnlineOrderTypeDto.PICKUP) {
-      return new Prisma.Decimal(0);
-    }
+    if (type === OnlineOrderTypeDto.PICKUP) return new Prisma.Decimal(0);
 
-    const flatFee = new Prisma.Decimal(
-      await this.settings.getInt("customer_delivery_fee", tenantId),
-    );
-
+    const policy = await this.settings.getDeliveryPolicy(tenantId);
     if (!deliveryLocation) {
-      return flatFee;
+      if (policy.tiers.length) throw new BadRequestException("Xaritadan yetkazish manzilini belgilang.");
+      return new Prisma.Decimal(policy.legacyFlatFee);
     }
 
-    const branch = await this.prisma.branch.findUnique({
-      where: { id: branchId },
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
       select: { latitude: true, longitude: true },
     });
+    const km = branch ? deliveryDistanceKm(branch, deliveryLocation, { precise: true }) : null;
 
-    /*
-     * FAIL-OPEN. Filial koordinatasi ixtiyoriy (`Decimal?`) va u
-     * sozlanmagan bo'lsa buyurtma BLOKLANMASLIGI kerak — ilgari bu yerda
-     * xato tashlanardi va koordinatasiz filialdan yetkazib berishga
-     * buyurtma berib bo'lmasdi. Masofani bilmasak, oddiy narx olinadi.
-     */
-    const distanceKm = branch
-      ? deliveryDistanceKm(branch, deliveryLocation)
-      : null;
-
-    if (distanceKm === null) {
-      return flatFee;
+    if (policy.tiers.length) {
+      if (km === null) throw new BadRequestException("Filialning xaritadagi manzili sozlanmagan.");
+      const tier = policy.tiers.find((row) => km <= row.maxKm + 1e-9);
+      if (!tier) throw new BadRequestException("Manzil yetkazib berish hududidan tashqarida.");
+      return new Prisma.Decimal(tier.fee);
     }
 
-    const freeRadiusMeters = await this.settings.getInt(
-      "customer_free_delivery_radius_meters",
-      tenantId,
-    );
-
-    return distanceKm * 1000 <= freeRadiusMeters
-      ? new Prisma.Decimal(0)
-      : flatFee;
+    return new Prisma.Decimal(km !== null && policy.legacyFreeMeters > 0 &&
+      km * 1000 <= policy.legacyFreeMeters + 1e-6 ? 0 : policy.legacyFlatFee);
   }
 
   private async recalculateOrderTotals(

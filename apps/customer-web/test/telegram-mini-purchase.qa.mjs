@@ -83,12 +83,13 @@ try {
       await visible(branch);
       await branch.selectOption("pickup");
       await button("Yetkazib berish").click();
-      assert.equal(await branch.inputValue(), "");
-      await branch.selectOption("both");
+      assert.equal(await branch.count(), 0);
+      await visible(page.getByText("Sinov A", { exact: true }));
       await button("Olib ketish").click();
       assert.equal(await branch.inputValue(), "both");
       await button("Yetkazib berish").click();
-      assert.equal(await branch.inputValue(), "both");
+      assert.equal(await branch.count(), 0);
+      await visible(page.getByText("Sinov A", { exact: true }));
       await page.getByLabel("Yetkazish manzili", { exact: true }).selectOption("saved");
       await visible(page.getByText(/Naqd/i).first());
       await button("Jami hisobni ko‘rish").click();
