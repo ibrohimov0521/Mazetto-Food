@@ -83,13 +83,13 @@ type Menu = {
 };
 
 const money = (value: number | string) =>
-  new Intl.NumberFormat("uz-UZ").format(Number(value)) + " so‘m";
+  new Intl.NumberFormat("uz-UZ").format(Number(value)) + " so`m";
 
 function searchText(value: string) {
   return value
     .toLocaleLowerCase("uz")
     .normalize("NFKC")
-    .replace(/[‘’ʻʼ`']/g, "")
+    .replace(/[`'?'`']/g, "")
     .trim();
 }
 
@@ -183,6 +183,46 @@ function post<T>(route: string, body: object, signal?: AbortSignal) {
   });
 }
 
+// Only toggle the bars at the start and end of vertical scrolling.
+function usePageScrollChrome(view: string, menu: Menu | null) {
+  const appRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app || !menu) return;
+    let lastY = window.scrollY;
+    let idle: number | undefined;
+    let scrolling = false;
+    function reveal() {
+      window.clearTimeout(idle);
+      if (!scrolling) return;
+      scrolling = false;
+      app?.removeAttribute("data-page-scrolling");
+    }
+    function onScroll() {
+      const y = window.scrollY;
+      if (y === lastY) return;
+      lastY = y;
+      if (!scrolling) {
+        scrolling = true;
+        app?.setAttribute("data-page-scrolling", "");
+      }
+      window.clearTimeout(idle);
+      idle = window.setTimeout(reveal, 150);
+    }
+    // Start after the initial scroll restoration for this view.
+    const frame = window.requestAnimationFrame(() => {
+      lastY = window.scrollY;
+      window.addEventListener("scroll", onScroll, { passive: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      reveal();
+    };
+  }, [view, menu]);
+  return appRef;
+}
+
 export function TelegramMenu() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [error, setError] = useState("");
@@ -214,7 +254,7 @@ export function TelegramMenu() {
         setBotEntry(
           ["mazettofood.uz", "www.mazettofood.uz"].includes(window.location.hostname),
         );
-        setError("Bu menyuni Mazetto Telegram botidagi «Menyu» tugmasidan oching.");
+        setError("Bu menyuni Mazetto Telegram botidagi �Menyu� tugmasidan oching.");
         return;
       }
       setBotEntry(false);
@@ -227,7 +267,7 @@ export function TelegramMenu() {
       if (response.linked) setContactMessage("");
       else if (keepProduct)
         setContactMessage(
-          "Telefon hali bog‘lanmagan. Botdagi holatni tekshiring yoki «Yangilash»ni bosing.",
+          "Telefon hali bog`lanmagan. Botdagi holatni tekshiring yoki �Yangilash�ni bosing.",
         );
       if (keepProduct)
         setSelected(
@@ -288,6 +328,8 @@ export function TelegramMenu() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [tab, selected, menu]);
+
+  const appRef = usePageScrollChrome(selected ? "product:" + selected.id : tab, menu);
 
   useEffect(() => {
     if (tab === "checkout" || (tab === "menu" && !selected)) return;
@@ -358,9 +400,9 @@ export function TelegramMenu() {
         modifiers: [],
       });
       setCart(next);
-      setMenuMessage(product.name + " savatga qo‘shildi.");
+      setMenuMessage(product.name + " savatga qo`shildi.");
     } catch (cause) {
-      setMenuMessage(cause instanceof Error ? cause.message : "Savatga qo‘shilmadi.");
+      setMenuMessage(cause instanceof Error ? cause.message : "Savatga qo`shilmadi.");
       // Resync before another add if the response was lost after a successful write.
       try {
         setCart(await post<Cart>("cart/view", { initData }));
@@ -393,10 +435,10 @@ export function TelegramMenu() {
       });
       setCart(next);
       if (!next.changed)
-        setMessage("Savat yangilandi. Qayta urinib ko‘ring.");
+        setMessage("Savat yangilandi. Qayta urinib ko`ring.");
     } catch (cause) {
       setMessage(
-        cause instanceof Error ? cause.message : "Savatni yangilab bo‘lmadi.",
+        cause instanceof Error ? cause.message : "Savatni yangilab bo`lmadi.",
       );
     } finally {
       editingCart.current = false;
@@ -411,11 +453,11 @@ export function TelegramMenu() {
       try {
         app.requestContact((shared) => {
           if (shared) {
-            setContactMessage("Telefon yuborildi. Bog‘lanishni tekshiryapmiz…");
+            setContactMessage("Telefon yuborildi. Bog`lanishni tekshiryapmiz.");
             void loadMenu(true);
           } else {
             setContactMessage(
-              "Telefon ulashilmadi. Menyuni ko‘rishda davom etishingiz yoki qayta urinishingiz mumkin.",
+              "Telefon ulashilmadi. Menyuni ko`rishda davom etishingiz yoki qayta urinishingiz mumkin.",
             );
           }
         });
@@ -427,7 +469,7 @@ export function TelegramMenu() {
     if (app?.openTelegramLink) {
       app.openTelegramLink(menu?.botLink ?? "https://t.me/mazettofoodbot");
       setContactMessage(
-        "Bot chatida telefonni ulashing, keyin menyuga qaytib «Yangilash»ni bosing.",
+        "Bot chatida telefonni ulashing, keyin menyuga qaytib �Yangilash�ni bosing.",
       );
     } else {
       setContactMessage(
@@ -442,7 +484,7 @@ export function TelegramMenu() {
         <p>{reason}</p>
         <div className={styles.actionRow}>
           <button className={styles.primary} type="button" onClick={linkPhone}>
-            Telefonni bog‘lash
+            Telefonni bog`lash
           </button>
           <button
             className={styles.secondary}
@@ -483,7 +525,7 @@ export function TelegramMenu() {
     cart?.items.reduce((total, item) => total + item.quantity, 0) ?? 0;
 
   return (
-    <main className={styles.app} data-product-view={tab === "menu" && !!selected}>
+    <main ref={appRef} className={styles.app} data-product-view={tab === "menu" && !!selected}>
       <header className={styles.header}>
         <Image
           src="/brand/mazetto-food-logo.webp"
@@ -508,7 +550,7 @@ export function TelegramMenu() {
               aria-pressed={tab === "cart" || tab === "checkout"}
               onClick={openCart}
             >
-              Savat · {itemCount}
+              Savat � {itemCount}
             </button>
             <button
               type="button"
@@ -530,14 +572,14 @@ export function TelegramMenu() {
       {!menu ? (
         <section className={styles.panel} aria-live="polite">
           <h1>Mazetto menyusi</h1>
-          <p>{error || "Menyu yuklanmoqda…"}</p>
+          <p>{error || "Menyu yuklanmoqda."}</p>
           {botEntry ? (
             <div className={styles.actionRow}>
               <a className={styles.primary} href="https://t.me/mazettofoodbot">
                 Telegram botini ochish
               </a>
               <a className={styles.secondary} href="/menu">
-                Saytda menyuni ko‘rish
+                Saytda menyuni ko`rish
               </a>
             </div>
           ) : (
@@ -584,7 +626,7 @@ export function TelegramMenu() {
               <section className={styles.panel}>
                 <h1>Buyurtmalar</h1>
                 {contactPrompt(
-                  "Buyurtmalaringizni ko‘rish uchun telefon raqamingizni bog‘lang.",
+                  "Buyurtmalaringizni ko`rish uchun telefon raqamingizni bog`lang.",
                 )}
               </section>
             )
@@ -594,23 +636,23 @@ export function TelegramMenu() {
               {cartMessage && <p role="status">{cartMessage}</p>}
               {!menu.linked
                 ? contactPrompt(
-                    "Savatdan foydalanish uchun telefon raqamingizni bog‘lang.",
+                    "Savatdan foydalanish uchun telefon raqamingizni bog`lang.",
                   )
                 : !itemCount &&
                   !cartBusy &&
                   !cartMessage && (
                     <div className={styles.contactPrompt}>
-                      <p>Savat hozircha bo‘sh.</p>
+                      <p>Savat hozircha bo`sh.</p>
                       <button
                         className={styles.primary}
                         type="button"
                         onClick={showMenu}
                       >
-                        Menyuga o‘tish
+                        Menyuga o`tish
                       </button>
                     </div>
                   )}
-              {cartBusy && <p role="status">Savat yangilanmoqda…</p>}
+              {cartBusy && <p role="status">Savat yangilanmoqda.</p>}
               {!!itemCount && (
                 <>
                   <ul className={styles.cartList}>
@@ -619,21 +661,21 @@ export function TelegramMenu() {
                         <div className={styles.cartDetails}>
                           <strong>
                             {item.name}
-                            {item.variant ? " · " + item.variant : ""}
+                            {item.variant ? " � " + item.variant : ""}
                           </strong>
                           {item.modifiers && item.modifiers.length > 0 && (
                             <ul
                               className={styles.modifierList}
-                              aria-label="Tanlangan qo‘shimchalar"
+                              aria-label="Tanlangan qo`shimchalar"
                             >
                               {item.modifiers.map((modifier, index) => (
                                 <li key={index}>
                                   {modifier.name}
                                   {modifier.quantity > 1
-                                    ? " × " + modifier.quantity
+                                    ? " x " + modifier.quantity
                                     : ""}
                                   {Number(modifier.price) > 0
-                                    ? " · " + money(modifier.price)
+                                    ? " � " + money(modifier.price)
                                     : ""}
                                 </li>
                               ))}
@@ -666,10 +708,10 @@ export function TelegramMenu() {
                           <button
                             type="button"
                             className={styles.secondary}
-                            aria-label={item.name + "ni savatdan o‘chirish"}
+                            aria-label={item.name + "ni savatdan o`chirish"}
                             onClick={() => void changeQuantity(item, "remove")}
                           >
-                            O‘chirish
+                            O`chirish
                           </button>
                         </fieldset>
                       </li>
@@ -700,13 +742,13 @@ export function TelegramMenu() {
               contactPrompt={
                 !menu.linked
                   ? contactPrompt(
-                      "Savatga qo‘shish uchun telefon raqamingizni bog‘lang.",
+                      "Savatga qo`shish uchun telefon raqamingizni bog`lang.",
                     )
                   : null
               }
               onAdded={(next) => {
                 setCart(next);
-                setMenuMessage(selected.name + " savatga qo‘shildi.");
+                setMenuMessage(selected.name + " savatga qo`shildi.");
                 showMenu();
               }}
             />
@@ -759,7 +801,7 @@ export function TelegramMenu() {
                   <p role="status">
                     {menu.products.length
                       ? "Mos taom topilmadi."
-                      : "Menyuda hozircha taom yo‘q."}
+                      : "Menyuda hozircha taom yo`q."}
                   </p>
                   {!!menu.products.length && (
                     <button
@@ -770,7 +812,7 @@ export function TelegramMenu() {
                         setCategory("");
                       }}
                     >
-                      Barcha taomlarni ko‘rish
+                      Barcha taomlarni ko`rish
                     </button>
                   )}
                 </div>
@@ -816,7 +858,7 @@ export function TelegramMenu() {
                               else if (items.length > 1) void openCart();
                             }}
                           >
-                            −
+                            -
                           </button>
                           <output aria-label={product.name + " savatdagi miqdori"}>{quantity}</output>
                           <button
@@ -846,7 +888,7 @@ export function TelegramMenu() {
                       type="button"
                       onClick={openCart}
                     >
-                      <span>Savatni ochish · {itemCount} ta</span>
+                      <span>Savatni ochish � {itemCount} ta</span>
                       <strong>{money(cart?.total ?? 0)}</strong>
                     </button>
                   )}
@@ -918,7 +960,7 @@ function ProductForm({
         }),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Savatga qo‘shilmadi.");
+      setError(cause instanceof Error ? cause.message : "Savatga qo`shilmadi.");
     } finally {
       setBusy(false);
       pending.current = false;
@@ -926,7 +968,7 @@ function ProductForm({
   }
 
   return (
-    <section className={`${styles.panel} ${styles.productPanel}`}>
+    <section className={`${styles.panel} ${styles.productPanel}`} data-floating-add={linked} data-add-error={!!error}>
       <div className={styles.productMedia} data-has-photo={!!product.imageUrl}>
         {product.imageUrl && (
           <CatalogPhoto key={product.imageUrl} src={product.imageUrl} detail />
@@ -937,7 +979,7 @@ function ProductForm({
           onClick={onBack}
           disabled={busy}
         >
-          ‹ Menyuga
+          < Menyuga
         </button>
       </div>
       <h1>{product.name}</h1>
@@ -1022,28 +1064,30 @@ function ProductForm({
             }}
           />
         </div>
+      </fieldset>
+      {contactPrompt}
+      <div className={styles.productDock}>
+        {error && (
+          <div className={styles.productAddError} role="alert">
+            {error}{" "}
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={onRefresh}
+            >
+              Menyuni yangilash
+            </button>
+          </div>
+        )}
         <button
           className={`${styles.primary} ${styles.productAdd}`}
           type="button"
-          disabled={!linked}
+          disabled={!linked || busy}
           onClick={add}
         >
-          {busy ? "Qo‘shilmoqda…" : "Savatga qo‘shish · " + money(total)}
+          {busy ? "Qo`shilmoqda." : "Savatga qo`shish � " + money(total)}
         </button>
-      </fieldset>
-      {contactPrompt}
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          <button
-            className={styles.secondary}
-            type="button"
-            onClick={onRefresh}
-          >
-            Menyuni yangilash
-          </button>
-        </p>
-      )}
+      </div>
     </section>
   );
 }
@@ -1069,7 +1113,7 @@ function Stepper({
         disabled={value <= min}
         onClick={() => onChange(value - 1)}
       >
-        −
+        -
       </button>
       <output aria-label={label}>{value}</output>
       <button
