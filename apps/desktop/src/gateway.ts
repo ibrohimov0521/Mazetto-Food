@@ -217,7 +217,8 @@ export class DesktopGateway {
     const method = (request.method ?? "GET").toUpperCase();
     const targetUrl = `${this.upstreamApiUrl}${url.pathname.slice("/api/v1".length)}${url.search}`;
     const isRealtimeCatchUp = url.pathname === "/api/v1/realtime/events";
-    const isPrivateHistory = url.pathname.startsWith("/api/v1/operations-history/");
+    const isPrivateHistory = url.pathname.startsWith("/api/v1/operations-history/") ||
+      url.pathname === "/api/v1/homepage/telegram-campaigns/audience";
     if (isPrivateHistory) response.setHeader("Cache-Control", "private, no-store");
     const privateHistoryUnavailable = () => this.sendJson(response, 503, {
       success: false,

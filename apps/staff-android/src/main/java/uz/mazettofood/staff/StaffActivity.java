@@ -10,6 +10,8 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
+import android.os.Process;
+import android.provider.DocumentsContract;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -33,7 +35,7 @@ import android.widget.Toast;
 
 public final class StaffActivity extends Activity {
     private static final int LOCATION_REQUEST = 3101;
-    private static final int IMAGE_REQUEST = 3102;
+    private static final int DOCUMENT_REQUEST = 3102;
     private static final int SURFACE = Color.rgb(246, 248, 244);
     private static final int INK = Color.rgb(9, 61, 59);
 
@@ -42,6 +44,9 @@ public final class StaffActivity extends Activity {
     private LinearLayout errorPanel;
     private TextView errorText;
     private ValueCallback<Uri[]> uploadCallback;
+    private String[] uploadTypes;
+    private boolean uploadMultiple;
+    private boolean documentPickerOpen;
     private GeolocationPermissions.Callback locationCallback;
     private String locationOrigin;
     private boolean didFail;
@@ -153,6 +158,7 @@ public final class StaffActivity extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+            finishUpload(null);
             if (!StaffOrigin.trusted(url)) {
                 view.stopLoading();
                 showError("Bu sahifani ilova ichida ochib bo‘lmaydi.");
@@ -216,24 +222,28 @@ public final class StaffActivity extends Activity {
         }
 
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result, FileChooserParams chooser) {
-            String[] types = chooser.getAcceptTypes();
-            boolean images = types != null && types.length > 0 &&
-                    java.util.Arrays.stream(types).allMatch(type -> type.startsWith("image/"));
-            if (!StaffOrigin.trusted(view.getUrl()) || !images || uploadCallback != null) {
+            String[] types = StaffUploadTypes.allowed(chooser.getAcceptTypes());
+            int mode = chooser.getMode();
+            if (view != web || !StaffOrigin.trusted(view.getUrl()) || types.length == 0 ||
+                    documentPickerOpen || (mode != FileChooserParams.MODE_OPEN &&
+                    mode != FileChooserParams.MODE_OPEN_MULTIPLE)) {
                 result.onReceiveValue(null);
                 return true;
             }
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("image/*");
-            if (chooser.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setType(StaffUploadTypes.pickerType(types));
+            if (types.length > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
+            uploadMultiple = mode == FileChooserParams.MODE_OPEN_MULTIPLE;
+            if (uploadMultiple) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            uploadTypes = types;
             uploadCallback = result;
-            try { startActivityForResult(intent, IMAGE_REQUEST); }
-            catch (ActivityNotFoundException missingPicker) {
-                uploadCallback = null;
-                result.onReceiveValue(null);
+            documentPickerOpen = true;
+            try { startActivityForResult(intent, DOCUMENT_REQUEST); }
+            catch (ActivityNotFoundException | SecurityException unavailable) {
+                documentPickerOpen = false;
+                finishUpload(null);
             }
             return true;
         }
@@ -262,29 +272,44 @@ public final class StaffActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == IMAGE_REQUEST && uploadCallback != null) {
-            ValueCallback<Uri[]> callback = uploadCallback;
-            uploadCallback = null;
-            Uri[] selected = FileChooserParamsCompat.parse(result, data);
-            callback.onReceiveValue(web != null && StaffOrigin.trusted(web.getUrl()) ? selected : null);
+        if (request != DOCUMENT_REQUEST) return;
+        documentPickerOpen = false;
+        if (uploadCallback == null) return;
+        Uri[] selected = null;
+        if (result == RESULT_OK && data != null && web != null &&
+                StaffOrigin.trusted(web.getUrl())) {
+            selected = validatedDocuments(data);
         }
+        finishUpload(selected);
     }
 
-    private static final class FileChooserParamsCompat {
-        static Uri[] parse(int result, Intent data) {
-            if (result != RESULT_OK || data == null) return null;
-            if (data.getClipData() != null) {
-                android.content.ClipData clip = data.getClipData();
-                Uri[] items = new Uri[clip.getItemCount()];
-                for (int i = 0; i < items.length; i++) {
-                    items[i] = clip.getItemAt(i).getUri();
-                    if (items[i] == null || !"content".equals(items[i].getScheme())) return null;
-                }
-                return items;
+    private void finishUpload(Uri[] selected) {
+        ValueCallback<Uri[]> callback = uploadCallback;
+        uploadCallback = null;
+        uploadTypes = null;
+        uploadMultiple = false;
+        if (callback != null) callback.onReceiveValue(selected);
+    }
+
+    private Uri[] validatedDocuments(Intent data) {
+        android.content.ClipData clip = data.getClipData();
+        int count = clip == null ? 1 : clip.getItemCount();
+        if (count == 0 || (!uploadMultiple && count != 1)) return null;
+        Uri[] uris = new Uri[count];
+        for (int i = 0; i < count; i++) {
+            Uri uri = clip == null ? data.getData() : clip.getItemAt(i).getUri();
+            if (uri == null || !"content".equals(uri.getScheme()) || uri.getAuthority() == null) return null;
+            try {
+                if (!DocumentsContract.isDocumentUri(this, uri) ||
+                        checkUriPermission(uri, Process.myPid(), Process.myUid(),
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED) return null;
+                if (!StaffUploadTypes.matches(uploadTypes, getContentResolver().getType(uri))) return null;
+            } catch (RuntimeException unavailable) {
+                return null;
             }
-            Uri item = data.getData();
-            return item != null && "content".equals(item.getScheme()) ? new Uri[] { item } : null;
+            uris[i] = uri;
         }
+        return uris;
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -303,10 +328,7 @@ public final class StaffActivity extends Activity {
 
     @Override protected void onDestroy() {
         resetLocation(false);
-        if (uploadCallback != null) {
-            uploadCallback.onReceiveValue(null);
-            uploadCallback = null;
-        }
+        finishUpload(null);
         if (web != null) {
             web.stopLoading();
             ((android.view.ViewGroup) web.getParent()).removeView(web);

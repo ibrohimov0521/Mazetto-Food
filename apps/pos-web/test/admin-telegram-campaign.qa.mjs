@@ -7,8 +7,8 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const path = "/homepage/telegram-campaigns";
 const rows = [
-  { id: "qaAudienceAlpha", name: "Madina QA", linked: true, lastSeenAt: "2026-12-14T10:00:00Z" },
-  { id: "qaAudienceBravo", name: "Aziza QA", linked: true, lastSeenAt: "2026-12-14T09:00:00Z" },
+  { id: "qaAudienceAlpha", name: "Madina QA", eligible: true, username: "madina_qa", phone: "+998900000001", linked: true, lastSeenAt: "2026-12-14T10:00:00Z" },
+  { id: "qaAudienceBravo", name: "Aziza QA", eligible: false, linked: true, lastSeenAt: "2026-12-14T09:00:00Z" },
 ];
 
 try {
@@ -34,11 +34,11 @@ try {
         listed = Object.fromEntries(url.searchParams);
         const scoped = rows.filter(row => row.name.toLowerCase().includes((listed.q ?? "").toLowerCase()));
         if (listed.sort === "name") scoped.sort((a, b) => a.name.localeCompare(b.name));
-        return send({ rows: scoped, eligibleTotal: rows.length, total: scoped.length, size: 40, page: 1 });
+        return send({ rows: scoped, eligibleTotal: 1, eligibleCount: scoped.filter(row => row.eligible).length, total: scoped.length, size: 40, page: 1 });
       }
       if (key === path + "/preview") {
         selection = req.postDataJSON();
-        return send({ digest: "d".repeat(64), count: selection.mode === "ALL" ? 2 : selection.ids.length });
+        return send({ digest: "d".repeat(64), count: selection.mode === "SELECTED" ? selection.ids.length : 1 });
       }
       if (key === path && req.method() === "POST") {
         assert.match(req.headers()["content-type"], /^multipart\/form-data; boundary=/);
@@ -62,7 +62,21 @@ try {
       await page.getByLabel("Ilova fayli").setInputFiles({ name: "offer.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.5\nlocal test") });
       await page.getByRole("button", { name: "Yuborish", exact: true }).click();
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
+      await dialog.getByRole("button", { name: "Barcha ro‘yxatdan o‘tganlar" }).click();
+      dialog = page.getByRole("dialog", { name: "Ro‘yxatdan o‘tganlar ko‘rigi" });
+      await dialog.getByText(/Ruxsat bermagan yoki yuborib bo‘lmaydi: 1/).waitFor();
+      assert.equal(await dialog.getByRole("checkbox").count(), 0);
+      assert.equal(await dialog.getByRole("button", { name: /yuborish/i }).count(), 0);
+      await dialog.getByRole("button", { name: "Qabul qiluvchi tanloviga qaytish" }).click();
+      dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
+      await dialog.getByRole("button", { name: "Faqat ruxsat etilganlarga" }).click();
+      await page.getByRole("button", { name: /Ro.yxatga qaytish/ }).click();
+      assert.deepEqual(selection, { mode: "ALL" });
+      await dialog.getByRole("button", { name: "User tanlash" }).click();
       await dialog.getByText("Madina QA").waitFor();
+      assert.equal(listed.scope, "registered");
+      assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
+      await dialog.getByText(/@madina_qa.*998900000001/).waitFor();
       await dialog.getByRole("combobox", { name: "Saralash" }).click();
       await page.getByRole("option", { name: "Ism bo‘yicha" }).click();
       await dialog.getByText("Madina QA").waitFor();
@@ -75,10 +89,10 @@ try {
       await dialog.getByText("Aziza QA").waitFor({ state: "hidden" });
       await dialog.getByText("Madina QA").waitFor();
       assert.equal(listed.q, "Madina");
-      await dialog.getByRole("button", { name: /Barchasiga yuborish/ }).click();
+      await dialog.getByRole("button", { name: /Filtrga mos barcha ruxsat etilganlar/ }).click();
       dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
-      await dialog.getByText(/filtrlar bu tanlovga/).waitFor();
-      assert.deepEqual(selection, { mode: "ALL" });
+      await dialog.getByText(/filtrga mos ruxsat etilgan/).waitFor();
+      assert.deepEqual(selection, { mode: "FILTERED", q: "Madina", profile: "linked" });
       assert.equal(delivered, 0, "All recipients only previews");
       await dialog.getByRole("button", { name: "Ro‘yxatga qaytish" }).click();
       dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
