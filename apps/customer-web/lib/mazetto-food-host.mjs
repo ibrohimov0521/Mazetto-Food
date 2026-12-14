@@ -23,7 +23,7 @@ export function isMazettoFoodHost(hostname) {
 // itself loads. Route their authenticated requests through the existing Next API
 // rewrite. Ordinary storefront requests keep their existing API host.
 export function resolveCustomerApiRequestUrl(path, defaultBaseUrl) {
-  if (/^\/telegram\/mini-app\/(?:menu|cart(?:\/(?:view|quantity))?|checkout\/(?:options|quote|confirm|orders|tracking))$/.test(path)) {
+  if (/^\/telegram\/mini-app\/(?:menu|cart(?:\/(?:view|quantity))?|checkout\/(?:options|quote|confirm|orders|order|tracking))$/.test(path)) {
     return "/api/v1" + path;
   }
   return defaultBaseUrl + path;

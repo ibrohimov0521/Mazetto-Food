@@ -5,6 +5,7 @@ import { AddonIcon } from "@/components/addon-icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
+import { loadTelegramBridge } from "@/lib/telegram-sdk.mjs";
 import type { DeliveryPoint } from "@/lib/delivery-location";
 import {
   TelegramCheckout,
@@ -203,26 +204,23 @@ export function TelegramMenu() {
   const [cartBusy, setCartBusy] = useState(false);
   const [cartMessage, setCartMessage] = useState("");
   const loadMenu = useCallback(async (keepProduct = false) => {
-    const app = telegram();
     if (loading.current) return;
-    if (!app?.initData) {
-      setBotEntry(
-        ["mazettofood.uz", "www.mazettofood.uz"].includes(
-          window.location.hostname,
-        ),
-      );
-      setError(
-        "Bu menyuni Mazetto Telegram botidagi «Menyu» tugmasidan oching.",
-      );
-      return;
-    }
     loading.current = true;
-    setBotEntry(false);
-    app.ready();
-    app.expand();
     setError("");
-    if (!keepProduct) setSelected(null);
     try {
+      await loadTelegramBridge(window, document);
+      const app = telegram();
+      if (!app?.initData) {
+        setBotEntry(
+          ["mazettofood.uz", "www.mazettofood.uz"].includes(window.location.hostname),
+        );
+        setError("Bu menyuni Mazetto Telegram botidagi «Menyu» tugmasidan oching.");
+        return;
+      }
+      setBotEntry(false);
+      app.ready();
+      app.expand();
+      if (!keepProduct) setSelected(null);
       const response = await post<Menu>("menu", { initData: app.initData });
       setMenu(response);
       setCart(response.cart);
