@@ -1,0 +1,206 @@
+.hint,
+.error,
+.confirmed,
+.empty {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eaf4ef;
+  color: #254c43;
+}
+
+.error {
+  background: #fff2ee;
+  color: #862c22;
+}
+
+.summary p,
+.hint,
+.orderReceipt p,
+.empty p {
+  margin: 0 0 8px;
+}
+
+.confirmed {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0 12px;
+}
+
+.empty {
+  margin: 10px 0;
+}
+
+.empty p,
+.confirmed span,
+.cardMeta {
+  font-size: .88rem;
+}
+
+.amounts,
+.lines {
+  margin: 0;
+  padding: 0;
+}
+
+.lines {
+  margin: 10px 0 2px;
+  list-style: none;
+}
+
+.lines li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line, #cfdfd8);
+}
+
+.line,
+.amounts > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.line > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.line > strong,
+.amounts dd {
+  text-align: end;
+}
+
+.line small {
+  color: #47655e;
+}
+
+.amounts > div {
+  margin-top: 7px;
+}
+
+.amounts dd {
+  margin: 0;
+}
+
+.grandTotal {
+  font-weight: 800;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line, #cfdfd8);
+}
+
+.switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  background: #eaf4ef;
+  border-radius: 12px;
+  padding: 4px;
+  margin: 8px 0;
+}
+
+.switcher button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+
+.orderCards {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.orderCard {
+  padding: 10px 12px;
+  border: 1px solid var(--line, #cfdfd8);
+  border-radius: 12px;
+}
+
+.cardHeader,
+.cardMeta,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.cardHeader,
+.cardMeta {
+  justify-content: space-between;
+}
+
+.cardHeader time {
+  display: block;
+  font-size: .76rem;
+  color: #47655e;
+}
+
+.cardMeta,
+.actions {
+  margin-top: 6px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #e8f6ed;
+  color: #13604f;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.status[data-tone="pending"] { background: #fff3bc; color: #503d08; }
+.status[data-tone="cancelled"] { background: #fff2ee; color: #862c22; }
+
+.orderReceipt {
+  border-top: 1px solid var(--line, #cfdfd8);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+
+.orderReceipt a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0 0 9px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: .8rem;
+}
+
+.timeline li {
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #f1f9f5;
+  color: #47655e;
+}
+
+.timeline li[aria-current="step"] {
+  color: #fff;
+  background: #1c5b4f;
+  font-weight: 700;
+}
+
+.timeline li[data-done="true"] {
+  color: #13604f;
+  background: #e8f6ed;
+}

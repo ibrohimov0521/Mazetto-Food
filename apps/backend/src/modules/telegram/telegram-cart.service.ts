@@ -274,44 +274,41 @@ export class TelegramCartService {
         })
       : [];
     let total = new Prisma.Decimal(0);
-    const lines = items.map((item) => {
+    const details = items.map((item) => {
       const quantity = new Prisma.Decimal(item.quantity);
-      const selectedModifiers = readCartModifiers(item.modifierSnapshot);
-      const modifierTotal = selectedModifiers.reduce((sum, selected) => {
-        const modifier = modifiers.find(
-          (candidate) => candidate.id === selected.modifierId,
-        );
-        /*
-         * Modifikator o'chirilgan bo'lsa narxi QO'SHILMAYDI, lekin qator
-         * yiqilmaydi: mijoz savatiga o'chirilgan qo'shimcha uchun pul
-         * to'lamasligi kerak.
-         */
-        return modifier
-          ? sum.add(modifier.price.mul(new Prisma.Decimal(selected.quantity)))
-          : sum;
-      }, new Prisma.Decimal(0));
+      // If a modifier is no longer active, the customer is not charged for it.
+      const selectedModifiers = readCartModifiers(item.modifierSnapshot).flatMap((selected) => {
+        const modifier = modifiers.find((candidate) => candidate.id === selected.modifierId);
+        return modifier ? [{ name: modifier.name, quantity: selected.quantity, price: modifier.price.toString() }] : [];
+      });
+      const modifierTotal = selectedModifiers.reduce(
+        (sum, selected) => sum.add(new Prisma.Decimal(selected.price).mul(selected.quantity)),
+        new Prisma.Decimal(0),
+      );
       const unitPrice = item.variant?.sellingPrice ?? item.product.sellingPrice;
       const lineTotal = unitPrice.add(modifierTotal).mul(quantity);
       total = total.add(lineTotal);
-      const modifierNames = selectedModifiers
-        .map(
-          (selected) =>
-            modifiers.find((modifier) => modifier.id === selected.modifierId)
-              ?.name,
-        )
-        .filter(Boolean)
-        .join(", ");
-
+      return {
+        id: item.id,
+        productId: item.product.id,
+        name: item.product.name,
+        variant: item.variant?.name ?? null,
+        quantity: quantity.toNumber(),
+        unitPrice: unitPrice.toString(),
+        lineTotal: lineTotal.toString(),
+        modifiers: selectedModifiers,
+      };
+    });
+    const lines = details.map((item) => {
+      const modifierNames = item.modifiers.map((modifier) => modifier.name).join(", ");
       return [
-        `${quantity.toNumber()}x <b>${escapeHtml(item.product.name)}</b>${item.variant ? ` ${escapeHtml(item.variant.name)}` : ""}`,
+        `${item.quantity}x <b>${escapeHtml(item.name)}</b>${item.variant ? ` ${escapeHtml(item.variant)}` : ""}`,
         modifierNames ? `  + ${escapeHtml(modifierNames)}` : "",
-        `  ${formatMoney(lineTotal)}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
+        `  ${formatMoney(new Prisma.Decimal(item.lineTotal))}`,
+      ].filter(Boolean).join("\n");
     });
 
-    return { lines, total };
+    return { lines, details, total };
   }
 
   /*

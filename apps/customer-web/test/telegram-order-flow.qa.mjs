@@ -56,6 +56,8 @@ try {
   assert.equal(await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).count(), 0);
   await page.getByText("Sizning manzilingiz", { exact: true }).waitFor();
   status = "COMPLETED";
+  await page.getByText("Faol buyurtma yo‘q", { exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Tarix", exact: true }).click();
   await page.getByText("Yetkazildi", { exact: true }).waitFor({ timeout: 10000 });
   assert.equal(await page.getByRole("button", { name: "Kuryerni kuzatish" }).count(), 0);
   assert.equal(await map.count(), 0);

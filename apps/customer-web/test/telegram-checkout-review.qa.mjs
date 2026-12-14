@@ -1,0 +1,119 @@
+/* global window */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const origin = new URL(process.argv[2] ?? "http://127.0.0.1:3307").origin;
+if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin))
+  throw new Error("Run this fixture only against the local customer app.");
+
+const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
+const cart = {
+  total: "110000.00",
+  items: [{
+    id: "line-1", name: "Sinov Lavash", variant: "Katta", quantity: 2,
+    unitPrice: "50000.00", lineTotal: "110000.00",
+    modifiers: [{ name: "Qo‘shimcha go‘sht", quantity: 1, price: "5000.00" }],
+  }],
+};
+const order = {
+  id: "order-one", number: "#42", status: "Yangi buyurtma", statusCode: "NEW", type: "DELIVERY",
+  total: "120000.00", createdAt: "2026-12-13T11:00:00Z",
+};
+const history = { ...order, id: "order-two", number: "#41", status: "Yetkazildi", statusCode: "COMPLETED" };
+const quote = {
+  ref: "ONLY-LOCAL", total: order.total, subtotal: cart.total, deliveryFee: "10000.00",
+  address: "Sinov ko‘chasi", items: cart.items,
+};
+
+try {
+  for (const width of [320, 390, 430]) {
+    const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+    const requests = [];
+    let confirmed = false;
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname === "telegram.org" && url.pathname === "/js/telegram-web-app.js")
+        return route.fulfill({
+          contentType: "application/javascript",
+          body: 'window.Telegram={WebApp:{initData:"checkout-fixture",ready(){},expand(){},BackButton:{show(){},hide(){},onClick(cb){window.qaNativeBack=cb},offClick(){window.qaNativeBack=null}}}};',
+        });
+      if (url.origin !== origin) return route.abort();
+      const key = url.pathname.split("/mini-app/")[1];
+      if (!key) return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
+      const payload = route.request().postDataJSON();
+      assert.equal(payload.initData, "checkout-fixture");
+      requests.push(key);
+      const reply = (data) => route.fulfill({ json: { success: true, data } });
+      if (key === "menu") return reply({ linked: true, cart, botLink: null, products: [] });
+      if (key === "cart/view") return reply(cart);
+      if (key === "checkout/options") return reply({
+        delivery: true,
+        branches: [
+          { id: "both", name: "Ikkala usul", pickup: true, delivery: true },
+          { id: "pickup", name: "Faqat olib ketish", pickup: true, delivery: false },
+        ],
+        addresses: [{ id: "saved", label: "Sinov manzil" }],
+      });
+      if (key === "checkout/quote") {
+        assert.deepEqual(payload, { initData: "checkout-fixture", branchId: "both", addressId: "saved" });
+        return reply(quote);
+      }
+      if (key === "checkout/confirm") {
+        assert.equal(payload.ref, quote.ref);
+        confirmed = true;
+        return reply(order);
+      }
+      if (key === "checkout/orders") return reply(confirmed ? [order, history] : [history]);
+      if (key === "checkout/order") {
+        assert.equal(payload.orderId, order.id);
+        return reply({
+          ...order, subtotal: cart.total, deliveryFee: quote.deliveryFee,
+          items: cart.items, address: quote.address, branchName: "Sinov filial", paymentMethod: "CASH", supportPhone: "+998900000000",
+        });
+      }
+      throw new Error("Unexpected fixture request: " + key);
+    });
+
+    const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
+    const heading = (name) => page.getByRole("heading", { name, exact: true });
+    await page.goto(origin + "/telegram");
+    await button(/Savat.*2/).first().click();
+    await button("Buyurtma berish").click();
+    await page.getByText(/^To‘lov: naqd/).waitFor();
+    const branch = page.getByRole("combobox", { name: "Filial" });
+    await branch.selectOption("pickup");
+    await button("Yetkazib berish").click();
+    assert.equal(await branch.inputValue(), "");
+    await branch.selectOption("both");
+    await button("Olib ketish").click();
+    assert.equal(await branch.inputValue(), "both");
+    await button("Yetkazib berish").click();
+    assert.equal(await branch.inputValue(), "both");
+    await page.getByRole("combobox", { name: "Yetkazish manzili" }).selectOption("saved");
+    await button("Jami hisobni ko‘rish").click();
+    await heading("Yakuniy hisob").waitFor();
+    assert.equal(await heading("Yakuniy hisob").evaluate((el) => el === el.ownerDocument.activeElement), true);
+    await page.getByText("Qo‘shimcha go‘sht").waitFor();
+    await page.getByText(/^120[\s.,]000 so‘m$/).waitFor();
+    assert.equal(requests.includes("checkout/confirm"), false);
+    await page.evaluate(() => { window.qaNativeBack?.(); });
+    await heading("Buyurtma berish").waitFor();
+    assert.equal(await branch.inputValue(), "both");
+    await button("Jami hisobni ko‘rish").click();
+    await button("Buyurtmani tasdiqlash").click();
+    await heading("Buyurtmalar").waitFor();
+    await page.getByText("Buyurtma yuborildi", { exact: true }).waitFor();
+    await page.getByText("Sinov filial", { exact: false }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Filialga qo‘ng‘iroq" }).getAttribute("href"), "tel:+998900000000");
+    assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
+    await button("Tarix").click();
+    await page.getByText("#41", { exact: true }).waitFor();
+    assert.equal(await page.getByText("#42", { exact: true }).count(), 0);
+    assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(requests.filter((key) => key === "checkout/confirm").length, 1);
+    console.log("Checkout review and order receipt passed at " + width + " px");
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
