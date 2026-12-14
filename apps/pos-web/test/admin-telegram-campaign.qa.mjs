@@ -74,10 +74,12 @@ try {
       assert.equal(listed.scope, "registered");
       assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
       await dialog.getByText(/@madina_qa.*998900000001/).waitFor();
-      await dialog.getByRole("combobox", { name: "Saralash" }).selectOption("name");
+      await dialog.getByRole("combobox", { name: "Saralash" }).click();
+      await page.getByRole("option", { name: /Ism bo.yicha/ }).click();
       await dialog.getByText("Madina QA").waitFor();
       assert.equal(listed.sort, "name");
-      await dialog.getByRole("combobox", { name: "Profil" }).selectOption("linked");
+      await dialog.getByRole("combobox", { name: "Profil" }).click();
+      await page.getByRole("option", { name: /Ro.yxatdan o.tgan/ }).click();
       await dialog.getByText("Madina QA").waitFor();
       assert.equal(listed.profile, "linked");
       assert.equal(await dialog.getByRole("combobox").count(), 2);
