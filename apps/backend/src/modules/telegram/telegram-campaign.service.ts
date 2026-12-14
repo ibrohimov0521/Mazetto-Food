@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -7,6 +7,7 @@ import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveBranchScope } from "../../common/auth/access-scope";
 import { resolveRestaurantTenantId, resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
+import { writeAuditLog } from "../audit/audit-write";
 import { PrismaService } from "../../prisma/prisma.service";
 
 export const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
@@ -31,6 +32,8 @@ const listSchema = z.object({
   sort: z.enum(["recent", "older", "name"]).default("recent"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
+const queueControlSchema = z.strictObject({ paused: z.boolean() });
+const campaignIdSchema = z.uuid();
 const requestSchema = z.strictObject({
   requestId: z.uuid(),
   digest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -190,21 +193,136 @@ export class TelegramCampaignService {
     throw new ConflictException("Xabar saqlanmadi. Qayta urinib ko‘ring.");
   }
 
+  async queueStatus(user: AuthenticatedUser) {
+    const tenantId = await this.tenant(user);
+    const [control, counts] = await Promise.all([
+      this.prisma.telegramCampaignQueueControl.findUnique({
+        where: { tenantId },
+        select: { isPaused: true, notBefore: true, updatedAt: true },
+      }),
+      this.prisma.$queryRaw<[{
+        pending: number;
+        processing: number;
+        sent: number;
+        failed: number;
+        skipped: number;
+        cancelled: number;
+        uncertain: number;
+      }]>`
+        SELECT
+          count(*) FILTER (WHERE d."state"='PENDING')::int AS "pending",
+          count(*) FILTER (WHERE d."state"='PROCESSING')::int AS "processing",
+          count(*) FILTER (WHERE d."state"='SENT')::int AS "sent",
+          count(*) FILTER (WHERE d."state"='FAILED')::int AS "failed",
+          count(*) FILTER (WHERE d."state"='SKIPPED')::int AS "skipped",
+          count(*) FILTER (WHERE d."state"='CANCELLED')::int AS "cancelled",
+          count(*) FILTER (WHERE d."state"='UNCERTAIN')::int AS "uncertain"
+        FROM "telegram_campaign_deliveries" d
+        JOIN "telegram_campaigns" p ON p."id"=d."campaignId"
+        WHERE p."tenantId"=${tenantId}`,
+    ]);
+    return {
+      paused: control?.isPaused ?? false,
+      cooldownUntil: control?.notBefore?.toISOString() ?? null,
+      updatedAt: control?.updatedAt.toISOString() ?? null,
+      ...counts[0],
+    };
+  }
+
+  async setQueuePaused(user: AuthenticatedUser, raw: unknown) {
+    const tenantId = await this.tenant(user);
+    const { paused } = checked(queueControlSchema, raw);
+    return this.prisma.$transaction(async tx => {
+      const current = await tx.telegramCampaignQueueControl.findUnique({
+        where: { tenantId },
+        select: { isPaused: true },
+      });
+      if ((current?.isPaused ?? false) === paused) return { paused, changed: false };
+      const now = new Date();
+      const control = await tx.telegramCampaignQueueControl.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          isPaused: paused,
+          pausedAt: paused ? now : null,
+          pausedById: paused ? user.id : null,
+        },
+        update: {
+          isPaused: paused,
+          pausedAt: paused ? now : null,
+          pausedById: paused ? user.id : null,
+        },
+        select: { isPaused: true, updatedAt: true },
+      });
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: paused ? "TELEGRAM_CAMPAIGN_QUEUE_PAUSED" : "TELEGRAM_CAMPAIGN_QUEUE_RESUMED",
+        entity: "TelegramCampaignQueue",
+        entityId: tenantId,
+        metadata: { previousPaused: current?.isPaused ?? false, paused },
+      });
+      return { paused: control.isPaused, changed: true, updatedAt: control.updatedAt.toISOString() };
+    });
+  }
+
+  async cancel(user: AuthenticatedUser, rawId: unknown) {
+    const tenantId = await this.tenant(user);
+    const campaignId = checked(campaignIdSchema, rawId);
+    return this.prisma.$transaction(async tx => {
+      const campaign = await tx.telegramCampaign.findFirst({
+        where: { id: campaignId, tenantId },
+        select: { id: true, cancelledAt: true },
+      });
+      if (!campaign) throw new NotFoundException("Reklama kampaniyasi topilmadi.");
+      if (campaign.cancelledAt) return { cancelled: true, alreadyCancelled: true, pendingCancelled: 0, inFlight: 0 };
+      const [counts] = await tx.$queryRaw<[{ pending: number; inFlight: number }]>`
+        SELECT
+          count(*) FILTER (WHERE "state"='PENDING')::int AS "pending",
+          count(*) FILTER (WHERE "state"='PROCESSING')::int AS "inFlight"
+        FROM "telegram_campaign_deliveries" WHERE "campaignId"=${campaignId}`;
+      if (counts.pending === 0 && counts.inFlight === 0) {
+        throw new ConflictException("Bu kampaniyada bekor qilinadigan xabar qolmagan.");
+      }
+      const updated = await tx.telegramCampaign.updateMany({
+        where: { id: campaignId, tenantId, cancelledAt: null },
+        data: { cancelledAt: new Date() },
+      });
+      if (!updated.count) return { cancelled: true, alreadyCancelled: true, pendingCancelled: 0, inFlight: 0 };
+      const cancelled = await tx.$executeRaw`
+        UPDATE "telegram_campaign_deliveries" SET "state"='CANCELLED',"leaseUntil"=NULL
+        WHERE "campaignId"=${campaignId} AND "state"='PENDING'`;
+      await writeAuditLog(tx, {
+        tenantId,
+        userId: user.id,
+        action: "TELEGRAM_CAMPAIGN_CANCELLED",
+        entity: "TelegramCampaign",
+        entityId: campaignId,
+        metadata: { pendingCancelled: cancelled, inFlight: counts.inFlight },
+      });
+      return { cancelled: true, alreadyCancelled: false, pendingCancelled: cancelled, inFlight: counts.inFlight };
+    });
+  }
+
   async history(user: AuthenticatedUser) {
     const tenantId = await this.tenant(user);
     return this.prisma.$queryRaw`
       WITH recent AS (
-        SELECT "id","createdAt","body","fileName" FROM "telegram_campaigns"
+        SELECT "id","createdAt","body","fileName","cancelledAt" FROM "telegram_campaigns"
         WHERE "tenantId" = ${tenantId} ORDER BY "createdAt" DESC, "id" DESC LIMIT 20
       )
-      SELECT p."id",p."createdAt",left(p."body",100) AS "summary",p."fileName",
+      SELECT p."id",p."createdAt",left(p."body",100) AS "summary",p."fileName",p."cancelledAt",
         count(d."botUserId")::int AS "total",
         (count(*) FILTER (WHERE d."state" = 'SENT'))::int AS "sent",
-        (count(*) FILTER (WHERE d."state" IN ('PENDING','PROCESSING')))::int AS "pending",
-        (count(*) FILTER (WHERE d."state" IN ('FAILED','SKIPPED')))::int AS "failed",
+        (count(*) FILTER (WHERE d."state" = 'PENDING'))::int AS "pending",
+        (count(*) FILTER (WHERE d."state" = 'PROCESSING'))::int AS "processing",
+        (count(*) FILTER (WHERE d."state" = 'FAILED'))::int AS "failed",
+        (count(*) FILTER (WHERE d."state" = 'SKIPPED'))::int AS "skipped",
+        (count(*) FILTER (WHERE d."state" = 'CANCELLED'))::int AS "cancelled",
         (count(*) FILTER (WHERE d."state" = 'UNCERTAIN'))::int AS "uncertain"
       FROM recent p LEFT JOIN "telegram_campaign_deliveries" d ON d."campaignId" = p."id"
-      GROUP BY p."id",p."createdAt",p."body",p."fileName" ORDER BY p."createdAt" DESC, p."id" DESC`;
+      GROUP BY p."id",p."createdAt",p."body",p."fileName",p."cancelledAt"
+      ORDER BY p."createdAt" DESC, p."id" DESC`;
   }
 
 }

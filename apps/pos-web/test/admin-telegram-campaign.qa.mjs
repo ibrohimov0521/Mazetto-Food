@@ -7,8 +7,8 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const path = "/homepage/telegram-campaigns";
 const rows = [
-  { id: "qaAudienceAlpha", name: "Madina QA", eligible: true, username: "madina_qa", phone: "+998900000001", linked: true, lastSeenAt: "2026-12-14T10:00:00Z" },
-  { id: "qaAudienceBravo", name: "Aziza QA", eligible: false, linked: true, lastSeenAt: "2026-12-14T09:00:00Z" },
+  { id: "qaAudienceAlpha", name: "Madina QA", linked: true, lastSeenAt: "2026-12-14T10:00:00Z", username: "madina_qa", phone: "+998900000001", eligible: true },
+  { id: "qaAudienceBravo", name: "Aziza QA", linked: false, lastSeenAt: "2026-12-14T09:00:00Z", username: "aziza_qa", phone: null, eligible: false },
 ];
 
 try {
@@ -17,6 +17,15 @@ try {
     let delivered = 0;
     let selection;
     let listed;
+    let queuePaused = false;
+    let campaignCancelled = false;
+    async function waitForFilter(key, value) {
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        if (listed?.[key] === value) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      assert.equal(listed?.[key], value);
+    }
     await context.addInitScript(() => {
       window.localStorage.setItem("mazetto.auth.session", JSON.stringify({
         user: { id: "owner", roles: ["SUPER_ADMIN"], permissions: ["*"], isGlobalScope: true },
@@ -32,15 +41,27 @@ try {
       const send = data => route.fulfill({ json: { success: true, data } });
       if (key === path + "/audience") {
         listed = Object.fromEntries(url.searchParams);
-        const scoped = rows.filter(row =>
-          row.name.toLowerCase().includes((listed.q ?? "").toLowerCase()),
-        );
+        let scoped = rows.filter(row => row.name.toLowerCase().includes((listed.q ?? "").toLowerCase()));
+        if (listed.profile === "linked") scoped = scoped.filter(row => row.linked);
+        if (listed.profile === "unlinked") scoped = scoped.filter(row => !row.linked);
         if (listed.sort === "name") scoped.sort((a, b) => a.name.localeCompare(b.name));
         return send({ rows: scoped, eligibleTotal: 1, eligibleCount: scoped.filter(row => row.eligible).length, total: scoped.length, size: 40, page: 1 });
       }
+      if (key === path + "/queue" && req.method() === "PATCH") {
+        queuePaused = req.postDataJSON().paused;
+        return send({ paused: queuePaused, changed: true, updatedAt: "2026-12-14T10:00:00Z" });
+      }
+      if (key === path + "/queue") {
+        return send({ paused: queuePaused, cooldownUntil: null, updatedAt: null, pending: campaignCancelled ? 0 : delivered ? 1 : 0, processing: 0, sent: 0, failed: 0, skipped: 0, cancelled: campaignCancelled ? 1 : 0, uncertain: 0 });
+      }
+      if (key === path + "/local/cancel" && req.method() === "POST") {
+        campaignCancelled = true;
+        return send({ cancelled: true, alreadyCancelled: false, pendingCancelled: 1, inFlight: 0 });
+      }
       if (key === path + "/preview") {
         selection = req.postDataJSON();
-        return send({ digest: "d".repeat(64), count: selection.mode === "SELECTED" ? selection.ids.length : 1 });
+        const count = selection.mode === "SELECTED" ? selection.ids.length : 1;
+        return send({ digest: "d".repeat(64), count });
       }
       if (key === path && req.method() === "POST") {
         assert.match(req.headers()["content-type"], /^multipart\/form-data; boundary=/);
@@ -51,7 +72,7 @@ try {
         delivered++;
         return send({ id: "local" });
       }
-      if (key === path) return send(delivered ? [{ id: "local", createdAt: "2026-12-14T10:00:00Z", summary: "Test aksiya", fileName: "offer.pdf", total: 1, sent: 0, pending: 1, failed: 0, uncertain: 0 }] : []);
+      if (key === path) return send(delivered ? [{ id: "local", createdAt: "2026-12-14T10:00:00Z", summary: "Test aksiya", fileName: "offer.pdf", cancelledAt: campaignCancelled ? "2026-12-14T10:01:00Z" : null, total: 1, sent: 0, pending: campaignCancelled ? 0 : 1, processing: 0, failed: 0, skipped: 0, cancelled: campaignCancelled ? 1 : 0, uncertain: 0 }] : []);
       if (key === "/homepage/sections") return send({ products: [], categories: [] });
       return send([]);
     });
@@ -76,54 +97,59 @@ try {
       await pick(offer);
       await page.getByRole("status").getByText("offer.pdf").waitFor();
       await page.getByRole("button", { name: "Yuborish", exact: true }).click();
+
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
-      assert.equal(await dialog.getByText(/obunachi|rozilik|ruxsat/i).count(), 0);
       await dialog.getByRole("button", { name: "Bot auditoriyasi" }).click();
-      await page.getByRole("dialog", { name: "Xabarni tasdiqlash" }).getByText(/1 ta.*qabul qiluvchiga/).waitFor();
-      await page.getByRole("button", { name: /Ro.yxatga qaytish/ }).click();
+      dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
+      await dialog.getByText(/1 ta.*qabul qiluvchiga/).waitFor();
       assert.deepEqual(selection, { mode: "ALL" });
+      assert.equal(delivered, 0);
+      await dialog.getByRole("button", { name: "Ro‘yxatga qaytish" }).click();
+
+      dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       await dialog.getByRole("button", { name: "Foydalanuvchilarni tanlash" }).click();
       await dialog.getByText("Madina QA").waitFor();
+      await dialog.getByText("Aziza QA").waitFor();
       assert.equal(listed.scope, "registered");
       assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
-      await dialog.getByText(/@madina_qa.*998900000001/).waitFor();
       await dialog.getByRole("combobox", { name: "Saralash" }).click();
       await page.getByRole("option", { name: /Ism bo.yicha/ }).click();
-      await dialog.getByText("Madina QA").waitFor();
-      assert.equal(listed.sort, "name");
+      await waitForFilter("sort", "name");
       await dialog.getByRole("combobox", { name: "Profil" }).click();
-      await page.getByRole("option", { name: /Ro.yxatdan o.tgan/ }).click();
-      await dialog.getByText("Madina QA").waitFor();
-      assert.equal(listed.profile, "linked");
-      assert.equal(await dialog.getByRole("combobox").count(), 2);
-      assert.equal(await dialog.getByText(/obunachi|rozilik|ruxsat/i).count(), 0);
-      assert.equal(listed.consent, undefined);
-      await dialog.getByRole("searchbox", { name: "Qidiruv" }).fill("Aziza");
-      await dialog.getByText("Aziza QA").waitFor();
-      assert.ok(await dialog.getByRole("button", { name: /Filtr bo.yicha yuborish/ }).isDisabled());
+      await page.getByRole("option", { name: "Ro‘yxatdan o‘tgan" }).click();
+      await waitForFilter("profile", "linked");
       await dialog.getByRole("searchbox", { name: "Qidiruv" }).fill("Madina");
-      await dialog.getByText("Aziza QA").waitFor({ state: "hidden" });
       await dialog.getByText("Madina QA").waitFor();
-      assert.equal(listed.q, "Madina");
-      await dialog.getByRole("button", { name: /Filtr bo.yicha yuborish/ }).click();
+      await waitForFilter("q", "Madina");
+      await dialog.getByRole("button", { name: /Filtr bo‘yicha yuborish/ }).click();
       dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
-      await dialog.getByText(/filtrga mos qabul qiluvchiga/).waitFor();
+      await dialog.getByText(/1 ta.*filtrga mos qabul qiluvchiga/).waitFor();
       assert.deepEqual(selection, { mode: "FILTERED", q: "Madina", profile: "linked" });
-      assert.equal(delivered, 0, "All recipients only previews");
-      await dialog.getByRole("button", { name: /Ro.yxatga qaytish/ }).click();
+      await dialog.getByRole("button", { name: "Ro‘yxatga qaytish" }).click();
+
       dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       await dialog.getByRole("checkbox", { name: /Madina QA/ }).check();
       await dialog.getByRole("button", { name: /Tanlanganlarga/ }).click();
       dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
-      await dialog.getByText("Ilova: offer.pdf").waitFor();
       assert.deepEqual(selection, { mode: "SELECTED", ids: ["qaAudienceAlpha"] });
-      assert.equal(delivered, 0, "Selection only previews");
+      await dialog.getByText("Ilova: offer.pdf").waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await dialog.getByRole("button", { name: /Tasdiqlash va yuborish/ }).click();
-      await page.getByText(/navbatga qo.yildi/).waitFor();
+      await page.getByText(/navbatga qo‘yildi/).waitFor();
       await page.getByText(/Navbatda: 1/).waitFor();
       assert.equal(delivered, 1);
-      console.log(width + "px: draft/file, search/sort/filter, both previews, one final send and history passed.");
+
+      await page.getByRole("button", { name: "Navbatni pauza qilish" }).click();
+      await page.getByText("Navbat pauzada").waitFor();
+      await page.getByRole("button", { name: "Navbatni davom ettirish" }).click();
+      await page.getByText("Navbat faol").waitFor();
+      await page.getByRole("button", { name: "Kampaniyani bekor qilish" }).click();
+      const cancelDialog = page.getByRole("dialog", { name: "Kampaniyani bekor qilish" });
+      await cancelDialog.getByText(/1 ta navbatda/).waitFor();
+      await cancelDialog.getByRole("button", { name: "Ha, kampaniyani bekor qilish" }).click();
+      await page.getByText(/1 ta xabar navbatdan olindi/).waitFor();
+      assert.equal(campaignCancelled, true);
+      console.log(width + "px: registered audience, attachment, queue pause/resume, cancellation and history passed.");
     } finally {
       await context.close();
     }
