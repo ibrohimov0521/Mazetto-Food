@@ -3,6 +3,7 @@ import { TelegramInteractiveCheckout } from "./telegram-interactive-checkout.ser
 
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -197,7 +198,7 @@ export class TelegramMiniAppService {
     });
   }
 
-  private async webActor(body: unknown, trustedTenantId: string) {
+  private async webIdentity(body: unknown, trustedTenantId: string) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!telegramMenuUrl() || !token)
       throw new NotFoundException("Telegram menyusi hozir yopiq.");
@@ -208,7 +209,37 @@ export class TelegramMiniAppService {
     const tenantId = await resolveSoleActiveTenantId(this.prisma);
     if (tenantId !== trustedTenantId)
       throw new NotFoundException("Telegram menyusi topilmadi.");
+    return { tenantId, userId };
+  }
+
+  private async webActor(body: unknown, trustedTenantId: string) {
+    const { tenantId, userId } = await this.webIdentity(body, trustedTenantId);
     return { tenantId, customer: await this.findCustomer(tenantId, userId) };
+  }
+
+  async marketingPreference(body: unknown, trustedTenantId: string) {
+    const { tenantId, userId } = await this.webIdentity(body, trustedTenantId);
+    const parsed = z.strictObject({
+      initData: z.string(),
+      enabled: z.boolean().optional(),
+      expected: z.boolean().optional(),
+    }).safeParse(body);
+    if (!parsed.success || ((parsed.data.enabled === undefined) !== (parsed.data.expected === undefined))) {
+      throw new BadRequestException("Reklama sozlamasini tekshiring.");
+    }
+    const { enabled, expected } = parsed.data;
+    const subject = Prisma.sql`"tenantId" = ${tenantId} AND "telegramUserId" = ${userId}
+      AND "chatId" = ${userId} AND "isBlocked" IS NOT TRUE`;
+    if (enabled !== undefined && expected !== undefined) {
+      const updated = await this.prisma.$executeRaw`UPDATE "telegram_bot_users"
+        SET "marketingOptIn" = ${enabled}, "updatedAt" = now()
+        WHERE ${subject} AND "marketingOptIn" = ${expected}`;
+      if (!updated) throw new ConflictException("Sozlama o‘zgargan. Yangilab, qayta urinib ko‘ring.");
+      return { available: true, enabled };
+    }
+    const [row] = await this.prisma.$queryRaw<{ marketingOptIn: boolean }[]>`
+      SELECT "marketingOptIn" FROM "telegram_bot_users" WHERE ${subject}`;
+    return { available: Boolean(row), enabled: row?.marketingOptIn ?? false };
   }
 
   async menu(body: unknown, trustedTenantId: string) {

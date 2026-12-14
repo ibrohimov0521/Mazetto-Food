@@ -29,6 +29,13 @@ export class TelegramMiniAppController {
     );
   }
 
+  @Header("Cache-Control", "private, no-store")
+  @Post("profile/marketing")
+  @HttpCode(200)
+  marketing(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return this.miniApp.marketingPreference(body, requireTrustedTenantId(request.tenantContext));
+  }
+
   @Post("cart")
   @HttpCode(200)
   add(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
