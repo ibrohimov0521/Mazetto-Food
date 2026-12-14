@@ -846,3 +846,88 @@
 }
 .profileHeading h2 { margin: 0; font-size: 1.15rem; }
 .profileHint { margin: 12px 0 0; color: var(--mf-muted); font-size: .8rem; }
+
+/* Checkout actions use the same floating chrome and safe spacing as product add. */
+.app {
+  --action-dock-inset: max(
+    8px,
+    env(safe-area-inset-bottom),
+    var(--tg-safe-area-inset-bottom, 0px),
+    var(--tg-content-safe-area-inset-bottom, 0px)
+  );
+  --action-dock-space: calc(72px + var(--action-dock-inset));
+}
+.app[data-catalog-docked="true"],
+.actionPanel[data-action-docked="true"] {
+  padding-bottom: calc(var(--action-dock-space) + 10px);
+}
+.app[data-catalog-docked="true"]:has(.menuCartBar[data-menu-notice="true"]) {
+  padding-bottom: calc(var(--action-dock-space) + 38px);
+}
+.app .actionDock {
+  position: fixed;
+  z-index: 4;
+  inset: auto max(14px, calc((100% - 742px) / 2)) 0;
+  margin: 0;
+  padding: 5px 8px var(--action-dock-inset);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -3px 14px #113e3614;
+  transition: transform 150ms ease-out, visibility 0s;
+}
+.app .actionDock .primary {
+  min-height: 44px;
+  width: 100%;
+  margin: 0;
+  padding: 5px 8px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.actionDockWithTotal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 6px 10px;
+}
+.actionTotal {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+}
+.actionTotal span {
+  color: var(--mf-muted);
+  font-size: .75rem;
+}
+.app .menuCartBar.actionDock p {
+  max-height: 32px;
+  overflow: auto;
+}
+.app[data-page-scrolling] .actionDock:not(:has(:focus-visible)) {
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(105%);
+  transition: transform 130ms ease-in, visibility 0s 130ms;
+}
+.actionPanel :is(select, input, textarea, button) {
+  scroll-margin-block: var(--action-dock-space);
+}
+.app[data-keyboard-open] .actionDock {
+  position: static;
+  margin: 8px 0 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.app[data-keyboard-open][data-page-scrolling] .actionDock {
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .actionDock { transition: none !important; }
+}

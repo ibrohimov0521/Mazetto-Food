@@ -1,3 +1,4 @@
+import { deliveryDisplayCoverage } from "../settings/setting-rules";
 import { KitchenService } from "../kitchen/kitchen.service";
 import {
   BadRequestException,
@@ -87,8 +88,16 @@ export class CustomersService {
     });
   }
 
-  listBranches(tenantId: string) {
-    return this.branchesService.listCustomerBranches(tenantId);
+  async listBranches(tenantId: string) {
+    const [branches, policy] = await Promise.all([
+      this.branchesService.listCustomerBranches(tenantId),
+      this.settingsService.getDeliveryPolicy(tenantId),
+    ]);
+    return branches.map((branch) => ({
+      ...branch,
+      ...(branch.deliveryEnabled && branch.coordinates
+        ? deliveryDisplayCoverage(policy) : {}),
+    }));
   }
 
   async listProducts(

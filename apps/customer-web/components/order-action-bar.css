@@ -135,3 +135,20 @@
     animation: none;
   }
 }
+
+@media (max-width: 1023px) {
+  .mf-order-action {
+    transition: transform 150ms ease-out, visibility 0s;
+  }
+  .mf-order-action[data-scrolling]:not(:has(:focus-visible)),
+  .mf-order-action[data-keyboard-open] {
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, calc(100% + var(--mf-bottom-nav-space, 0px) + 16px));
+    transition: transform 130ms ease-in, visibility 0s 130ms;
+  }
+  .mf-order-action[data-keyboard-open] { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-order-action { transition: none !important; }
+}

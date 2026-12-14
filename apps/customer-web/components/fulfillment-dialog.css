@@ -267,3 +267,25 @@
     justify-self: start;
   }
 }
+
+.mf-fulfillment-single {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  margin: 0 0 10px;
+  border: 1px solid var(--mf-divider);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .mf-fulfillment-footer {
+    padding-block: 6px max(8px, env(safe-area-inset-bottom));
+  }
+  .mf-fulfillment-footer .mf-checkout-submit {
+    min-height: 44px;
+    padding-block: 5px;
+  }
+}

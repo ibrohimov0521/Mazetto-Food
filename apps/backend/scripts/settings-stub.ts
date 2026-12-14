@@ -19,6 +19,11 @@ import type { SettingsService } from "../src/modules/settings/settings.service";
  */
 export function createSettingsStub(): SettingsService {
   return {
+    getDeliveryPolicy: async () => ({
+      tiers: [],
+      legacyFlatFee: parseIntSetting("customer_delivery_fee", undefined),
+      legacyFreeMeters: parseIntSetting("customer_free_delivery_radius_meters", undefined),
+    }),
     getInt: async (key: SettingKey) => parseIntSetting(key, undefined),
     getBool: async (key: SettingKey) => parseBoolSetting(key, undefined),
     getCsv: async (key: SettingKey) => parseCsvSetting(key, undefined),

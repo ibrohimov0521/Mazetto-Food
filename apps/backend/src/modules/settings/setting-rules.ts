@@ -29,7 +29,8 @@ type SettingRule =
   | { kind: "int"; min: number; max: number; fallback: number }
   | { kind: "bool"; fallback: boolean }
   | { kind: "csv-enum"; values: readonly string[]; fallback: string }
-  | { kind: "string"; fallback: string };
+  | { kind: "string"; fallback: string }
+  | { kind: "delivery-tiers"; fallback: string };
 
 const CASHIER_PAYMENT_METHOD_CODES = ["CASH", "CARD", "CLICK", "PAYME", "FAMILIAR"] as const;
 
@@ -127,6 +128,7 @@ const SETTING_RULES = {
    * deploysiz o'zgartirilishi kerak. 0 — tekin zona yo'q.
    */
   customer_free_delivery_radius_meters: INT(0, 50_000, 1_000),
+  customer_delivery_tiers: { kind: "delivery-tiers", fallback: "[]" },
 } satisfies Record<string, SettingRule>;
 
 export type SettingKey = keyof typeof SETTING_RULES;
@@ -159,6 +161,7 @@ export const CUSTOMER_CHECKOUT_SETTING_KEYS = [
   "customer_delivery_enabled",
   "customer_delivery_fee",
   "customer_free_delivery_radius_meters",
+  "customer_delivery_tiers",
 ] as const satisfies readonly SettingKey[];
 
 export const settingKeys = Object.keys(SETTING_RULES) as SettingKey[];
@@ -191,6 +194,7 @@ const FALSE_WORDS = new Set(["false", "0", "no", "yo'q", "off"]);
 export function validateSettingValue(key: SettingKey, raw: string): string {
   const rule: SettingRule = SETTING_RULES[key];
   const value = raw.trim();
+  if (rule.kind === "delivery-tiers") return JSON.stringify(parseDeliveryTiers(value));
 
   if (rule.kind === "int") {
     const parsed = Number(value);
@@ -332,6 +336,44 @@ export function parseCsvSetting(
   }
 
   return [rule.fallback];
+}
+
+export type DeliveryTier = { maxKm: number; fee: number };
+
+/** Each tier ends at an inclusive radius. The last tier is the service limit. */
+export function parseDeliveryTiers(value: string | undefined): DeliveryTier[] {
+  const error = () => new BadRequestException(
+    "Yetkazish zonalari: radius 0,001–100 km oralig‘ida o‘sib borsin, narx 0–1 000 000 so‘m.",
+  );
+  if (value === undefined) return [];
+  if (value.length > 12_000) throw error();
+  let rows: unknown;
+  try { rows = JSON.parse(value); } catch { throw error(); }
+  if (!Array.isArray(rows) || rows.length > 50) throw error();
+  let previousMeters = 0;
+  return rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw error();
+    const { maxKm, fee } = row as Partial<DeliveryTier>;
+    if (typeof maxKm !== "number" || !Number.isFinite(maxKm) ||
+        typeof fee !== "number" || !Number.isInteger(fee) ||
+        fee < 0 || fee > 1_000_000) throw error();
+    const rawMeters = maxKm * 1000;
+    const meters = Math.round(rawMeters);
+    if (Math.abs(meters - rawMeters) > 1e-6 || meters <= previousMeters || meters > 100_000) throw error();
+    previousMeters = meters;
+    return { maxKm: meters / 1000, fee };
+  });
+}
+
+export function deliveryDisplayCoverage(policy: {
+  tiers: DeliveryTier[];
+  legacyFreeMeters: number;
+}) {
+  const max = policy.tiers.at(-1)?.maxKm;
+  if (max !== undefined) return { deliveryTiers: policy.tiers, deliveryMaxKm: max };
+  return policy.legacyFreeMeters > 0
+    ? { deliveryTiers: [{ maxKm: policy.legacyFreeMeters / 1000, fee: 0 }] }
+    : {};
 }
 
 /** Reestrdagi default — sozlama hali yozilmagan bo'lsa shu ishlatiladi. */

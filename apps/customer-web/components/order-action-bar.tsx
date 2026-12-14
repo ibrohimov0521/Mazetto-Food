@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@/i18n/navigation";
 import { ArrowRight, LoaderCircle } from "lucide-react";
+import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { AnimatedMoney } from "./motion-primitives";
 import "./order-action-bar.css";
 
@@ -33,10 +34,28 @@ export function OrderActionBar({
 }: Props) {
   const t = useTranslations("Customer");
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [scrolling, setScrolling] = useState(false);
+  const keyboardOpen = useCheckoutKeyboard();
   useEffect(() => {
     // Keep the viewport bar outside animated page containers.
     setHost(document.body);
     return () => setHost(null);
+  }, []);
+  useEffect(() => {
+    let previousY = window.scrollY;
+    let idle = 0;
+    function onScroll() {
+      if (previousY === window.scrollY) return;
+      previousY = window.scrollY;
+      setScrolling(true);
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => setScrolling(false), 150);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(idle);
+    };
   }, []);
   if (!host) return null;
   const content = (
@@ -53,6 +72,8 @@ export function OrderActionBar({
     <div
       className="mf-order-action"
       data-placement={placement}
+      data-scrolling={scrolling || undefined}
+      data-keyboard-open={keyboardOpen || undefined}
       role="region"
       aria-label={t("buyurtmani_yakunlash_52e18c4a")}
     >

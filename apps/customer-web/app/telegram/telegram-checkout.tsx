@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
+import { resolveCheckoutBranch } from "@/lib/checkout-branch.mjs";
 import {
   orderTypeLabel,
   paymentMethodLabel,
@@ -23,7 +25,12 @@ import checkoutStyles from "./telegram-checkout.module.css";
 
 type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
-  branches: { id: string; name: string; pickup: boolean; delivery: boolean }[];
+  branches: {
+    id: string; name: string; pickup: boolean; delivery: boolean;
+    coordinates?: DeliveryMapCenter | null;
+    deliveryTiers?: DeliveryMapTier[] | null;
+    deliveryMaxKm?: number | null;
+  }[];
   addresses: { id: string; label: string }[];
   delivery: boolean;
 };
@@ -127,7 +134,7 @@ export function TelegramCheckout({
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [type, setType] = useState<OrderType>("pickup");
-  const [branch, setBranch] = useState("");
+  const [chosenBranch, setChosenBranch] = useState("");
   const [saved, setSaved] = useState("");
   const [point, setPoint] = useState<DeliveryPoint | null>(null);
   const [address, setAddress] = useState("");
@@ -148,7 +155,9 @@ export function TelegramCheckout({
     options?.branches.filter((item) =>
       type === "pickup" ? item.pickup : item.delivery,
     ) ?? [];
-  const missing: CheckoutField | null = !branches.some((entry) => entry.id === branch)
+  const selectedBranch = resolveCheckoutBranch(branches, chosenBranch);
+  const branch = selectedBranch?.id ?? "";
+  const missing: CheckoutField | null = !branch
     ? "branch"
     : type === "delivery" && !saved
       ? missingDeliveryField(point, address, house)
@@ -213,7 +222,7 @@ export function TelegramCheckout({
   function selectType(next: OrderType) {
     if (next === type) return;
     setType(next);
-    setBranch((current) => options?.branches.some((entry) => entry.id === current && entry[next]) ? current : "");
+    setChosenBranch(options?.branches.some((entry) => entry.id === branch && entry[next]) ? branch : "");
     setInvalidField(null);
     setError("");
   }
@@ -320,7 +329,7 @@ export function TelegramCheckout({
   }
 
   return (
-    <section className={styles.panel}>
+    <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={Boolean(options)}>
       <button
         className={styles.secondary}
         type="button"
@@ -346,7 +355,7 @@ export function TelegramCheckout({
             <>
               <div className={checkoutStyles.summary}>
                 <p><strong>{type === "pickup" ? "Olib ketish" : "Yetkazib berish"}</strong>
-                  {" · "}{branches.find((item) => item.id === branch)?.name}</p>
+                  {" · "}{selectedBranch?.name}</p>
                 {type === "delivery" && quote.address && <p>{quote.address}</p>}
                 {quote.items && quote.items.length > 0 ? <OrderLines items={quote.items} /> : null}
                 <dl className={checkoutStyles.amounts}>
@@ -377,31 +386,31 @@ export function TelegramCheckout({
                   </button>
                 )}
               </div>
-              <label>
-                Filial
-                <select
-                  ref={branchField}
-                  aria-label="Filial"
-                  aria-invalid={shownError === "branch"}
-                  aria-describedby={
-                    shownError === "branch" ? "branch-error" : undefined
-                  }
-                  value={branch}
-                  onChange={(event) => setBranch(event.target.value)}
-                >
-                  <option value="">
-                    {branches.length
-                      ? "Filialni tanlang"
-                      : "Hozir ochiq filial yo‘q"}
-                  </option>
-                  {branches.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                {fieldError("branch")}
-              </label>
+              {branches.length === 1 ? (
+                <p className={checkoutStyles.singleBranch}>
+                  <span>Filial</span><strong>{selectedBranch?.name}</strong>
+                </p>
+              ) : branches.length > 1 ? (
+                <label>
+                  Filial
+                  <select
+                    ref={branchField}
+                    aria-label="Filial"
+                    aria-invalid={shownError === "branch"}
+                    aria-describedby={shownError === "branch" ? "branch-error" : undefined}
+                    value={branch}
+                    onChange={(event) => setChosenBranch(event.target.value)}
+                  >
+                    <option value="">Filialni tanlang</option>
+                    {branches.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                  {fieldError("branch")}
+                </label>
+              ) : (
+                <p className={checkoutStyles.error} role="status">Bu usul uchun hozir ochiq filial yo‘q.</p>
+              )}
               {type === "delivery" && (
                 <>
                   <label>
@@ -431,6 +440,9 @@ export function TelegramCheckout({
                       >
                         <DeliveryMap
                           point={point}
+                          center={selectedBranch?.coordinates}
+                          deliveryTiers={selectedBranch?.deliveryTiers}
+                          deliveryMaxKm={selectedBranch?.deliveryMaxKm}
                           locateDevice={locateDevice}
                           onChange={choosePoint}
                         />
@@ -493,13 +505,16 @@ export function TelegramCheckout({
               )}
             </>
           )}
-          <button className={styles.primary} type="button" onClick={submit}>
-            {busy
-              ? "Yuklanmoqda…"
-              : quote
-                ? "Buyurtmani tasdiqlash"
-                : "Jami hisobni ko‘rish"}
-          </button>
+          <div className={styles.actionDock}>
+            <button
+              className={styles.primary}
+              type="button"
+              disabled={busy || branches.length === 0}
+              onClick={submit}
+            >
+              {busy ? "Yuklanmoqda…" : quote ? "Buyurtmani tasdiqlash" : "Jami hisobni ko‘rish"}
+            </button>
+          </div>
         </fieldset>
       )}
     </section>

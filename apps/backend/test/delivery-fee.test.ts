@@ -6,6 +6,7 @@ import {
   describeSettingRule,
   parseCsvSetting,
   parseIntSetting,
+  parseDeliveryTiers,
   validateSettingValue,
 } from "../src/modules/settings/setting-rules";
 
@@ -149,4 +150,20 @@ test("tekin zona radiusi mijoz checkout'iga ta'sir qiluvchi sozlama", () => {
     ),
     "radius server ichida qoladi, ammo UI tasdiqlash talab qiladi",
   );
+});
+
+test("online delivery tiers validate inclusive upper radii and nonnegative fees", () => {
+  const fees = [{ maxKm: 1, fee: 0 }, { maxKm: 2.25, fee: 7000 }, { maxKm: 6, fee: 15000 }];
+  assert.deepEqual(parseDeliveryTiers(JSON.stringify(fees)), fees);
+  assert.equal(validateSettingValue("customer_delivery_tiers", JSON.stringify(fees)), JSON.stringify(fees));
+  assert.deepEqual(parseDeliveryTiers(undefined), []);
+  for (const bad of [
+    [{ maxKm: 0, fee: 0 }],
+    [{ maxKm: 1.0001, fee: 0 }],
+    [{ maxKm: 1, fee: -1 }],
+    [{ maxKm: 2, fee: 0 }, { maxKm: 1, fee: 4000 }],
+    [{ maxKm: 1, fee: 0 }, { maxKm: 1, fee: 5000 }],
+    [{ maxKm: 1, fee: 9.2 }],
+    [{ maxKm: 101, fee: 0 }],
+  ]) assert.throws(() => parseDeliveryTiers(JSON.stringify(bad)));
 });

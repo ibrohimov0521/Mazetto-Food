@@ -116,6 +116,7 @@ export function coordinateFromJson(value: unknown): Coordinate | null {
 export function deliveryDistanceKm(
   branch: { latitude: Prisma.Decimal | null; longitude: Prisma.Decimal | null },
   deliveryLocation: unknown,
+  { precise = false } = {},
 ): number | null {
   const branchLat = decimalToNumber(branch.latitude);
   const branchLng = decimalToNumber(branch.longitude);
@@ -128,5 +129,5 @@ export function deliveryDistanceKm(
     { latitude: branchLat, longitude: branchLng },
     destination,
   );
-  return km === null ? null : Math.round(km * 10) / 10;
+  return km === null || precise ? km : Math.round(km * 10) / 10;
 }

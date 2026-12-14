@@ -11,6 +11,7 @@ import {
   isPublicSettingKey,
   parseBoolSetting,
   parseCsvSetting,
+  parseDeliveryTiers,
   parseIntSetting,
   settingFallback,
   settingKeys,
@@ -78,6 +79,15 @@ export class SettingsService {
     client?: SettingReadClient,
   ): Promise<string[]> {
     return parseCsvSetting(key, await this.readRaw(key, tenantId, client));
+  }
+
+  async getDeliveryPolicy(tenantId: string) {
+    const stored = await this.readAll(tenantId);
+    return {
+      tiers: parseDeliveryTiers(stored.customer_delivery_tiers),
+      legacyFlatFee: parseIntSetting("customer_delivery_fee", stored.customer_delivery_fee),
+      legacyFreeMeters: parseIntSetting("customer_free_delivery_radius_meters", stored.customer_free_delivery_radius_meters),
+    };
   }
 
   // --- Admin ekrani ------------------------------------------------------

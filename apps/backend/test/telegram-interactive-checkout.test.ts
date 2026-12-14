@@ -133,7 +133,7 @@ test("Widget pages the shared cart and routes live location to the same private 
         return true;
       },
     } as never,
-    {} as never,
+    { deliveryPolicy: async () => ({ tiers: [], legacyFreeMeters: 0 }) } as never,
     {
       setJson: async (key: string, value: unknown) => cached.set(key, value),
       getJson: async (key: string) => cached.get(key) ?? null,

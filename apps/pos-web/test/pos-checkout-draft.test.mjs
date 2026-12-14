@@ -156,3 +156,20 @@ test("unit price overrides round-trip and are bound to the retry signature", () 
     assert.equal(parsePosCheckoutDraft(JSON.stringify({ version: 1, lines: [{ ...line, unitPriceOverride: price }] })), null);
   }
 });
+
+
+test("delivery drafts preserve the manually entered fee and accept legacy drafts", () => {
+  const draft = {
+    lines: [line], checkoutAttempt: null, orderType: "DELIVERY", payLater: false,
+    tableId: "", paymentCode: "CASH", cashReceived: "",
+    delivery: { name: "", phone: "+998901234567", address: "QA Street", fee: "12500" },
+  };
+  assert.deepEqual(parsePosCheckoutDraft(serializePosCheckoutDraft(draft))?.delivery, draft.delivery);
+  for (const fee of ["0", ""]) {
+    assert.equal(parsePosCheckoutDraft(serializePosCheckoutDraft({
+      ...draft, delivery: { ...draft.delivery, fee },
+    }))?.delivery?.fee, fee);
+  }
+  const legacy = { name: draft.delivery.name, phone: draft.delivery.phone, address: draft.delivery.address };
+  assert.deepEqual(parsePosCheckoutDraft(serializePosCheckoutDraft({ ...draft, delivery: legacy }))?.delivery, legacy);
+});

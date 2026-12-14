@@ -204,3 +204,13 @@
   color: #13604f;
   background: #e8f6ed;
 }
+
+.singleBranch {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #cfdfd8);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
