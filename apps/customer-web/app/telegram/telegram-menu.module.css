@@ -838,16 +838,11 @@
   box-shadow: 0 12px 40px #113e3633;
 }
 .profileDialog::backdrop { background: #132e2b66; }
-.profileHeading, .profilePreference {
+.profileHeading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 .profileHeading h2 { margin: 0; font-size: 1.15rem; }
-.profileSettings { display: grid; gap: 8px; margin-top: 12px; font-size: .875rem; }
-.profileSettings p { margin: 0; }
-.profilePreference { padding: 9px 10px; background: var(--surface); border-radius: 9px; }
-.profilePreference small { display: block; }
-.profilePreference input { flex: none; width: 20px; height: 20px; accent-color: #006753; }
-.profileHint { color: var(--mf-muted); font-size: .8rem; }
+.profileHint { margin: 12px 0 0; color: var(--mf-muted); font-size: .8rem; }
