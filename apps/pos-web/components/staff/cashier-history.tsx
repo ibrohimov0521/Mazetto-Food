@@ -104,6 +104,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   const canViewOwn = hasPermission(user, "SHIFT_VIEW_OWN");
   const canViewBranch = hasPermission(user, "SHIFT_VIEW_BRANCH");
   const [shifts, setShifts] = useState<ShiftRow[]>([]);
+  const [archivedShifts, setArchivedShifts] = useState(false);
   const [shiftOffset, setShiftOffset] = useState(0);
   const [hasMoreShifts, setHasMoreShifts] = useState(false);
   const [loadingMoreShifts, setLoadingMoreShifts] = useState(false);
@@ -171,6 +172,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     const params = new URLSearchParams({
       limit: String(pageSize),
       offset: "0",
+      ...(archivedShifts ? { adminArchive: "archived" } : {}),
     });
     const endpoint = `${canViewBranch ? "/shifts" : "/cash-register/shifts"}?${params}`;
     apiFetch<ShiftRow[]>(endpoint, {
@@ -222,7 +224,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     return () => {
       active = false;
     };
-  }, [canViewBranch, canViewOwn, isReady, requestedShiftId, router, user]);
+  }, [archivedShifts, canViewBranch, canViewOwn, isReady, requestedShiftId, router, user]);
 
   const loadMoreShifts = useCallback(async () => {
     if (!hasMoreShifts || shiftPageRequest.current) return;
@@ -232,6 +234,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     const params = new URLSearchParams({
       limit: String(pageSize),
       offset: String(shiftOffset),
+      ...(archivedShifts ? { adminArchive: "archived" } : {}),
     });
     const endpoint = `${canViewBranch ? "/shifts" : "/cash-register/shifts"}?${params}`;
 
@@ -259,7 +262,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
       shiftPageRequest.current = false;
       setLoadingMoreShifts(false);
     }
-  }, [canViewBranch, hasMoreShifts, shiftOffset]);
+  }, [archivedShifts, canViewBranch, hasMoreShifts, shiftOffset]);
 
   const loadOrders = useCallback(
     async (nextOffset = 0, append = false, quiet = false) => {
@@ -499,6 +502,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
             ) : null}
           </div>
           <div className={styles.inlineActions}>
+            {!administrative ? <label><input type="checkbox" checked={archivedShifts} disabled={loadingMoreShifts || loadingShifts} onChange={(event) => { setRequestedShiftId(""); setShiftId(""); setShifts([]); setArchivedShifts(event.target.checked); }} /> Arxivlangan smenalar</label> : null}
             {hasMoreShifts ? (
               <button
                 className={styles.button}

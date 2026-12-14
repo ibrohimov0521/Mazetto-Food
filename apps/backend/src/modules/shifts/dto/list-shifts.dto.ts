@@ -2,7 +2,9 @@ import { ShiftStatus } from "@prisma/client";
 import { Type } from "class-transformer";
 import { IsEnum, IsInt, IsISO8601, IsOptional, IsString, Max, Min } from "class-validator";
 
-export class ListShiftsDto {
+import { ShiftArchiveQueryDto } from "./shift-archive.dto";
+
+export class ListShiftsDto extends ShiftArchiveQueryDto {
   @IsOptional()
   @IsString()
   branchId?: string;
