@@ -120,7 +120,7 @@ type CartLine = {
   unitPriceOverride?: number | undefined;
 };
 type OrderType = "TAKEAWAY" | "DINE_IN" | "DELIVERY";
-const emptyDelivery = { name: "", phone: "", address: "" };
+const emptyDelivery = { name: "", phone: "", address: "", fee: "0" };
 type PosOrderResult = {
   offlineQueued?: boolean;
   payLater?: boolean;
@@ -419,13 +419,14 @@ function PosTerminal() {
   const subtotal = cart.reduce((sum, line) => sum + lineTotal(line), 0);
   const isDelivery = orderType === "DELIVERY";
   const configuredDeliveryFee = catalog?.deliveryFee;
-  const deliveryFee = isDelivery && typeof configuredDeliveryFee === "number" ? configuredDeliveryFee : 0;
+  const deliveryFee = isDelivery ? Number(delivery.fee || "0") : 0;
   const total = subtotal + deliveryFee;
   const deliveryPayload = useMemo(() => ({
     name: delivery.name.trim(),
     phone: delivery.phone.trim(),
     address: delivery.address.trim(),
     expectedFee: deliveryFee,
+    manualFee: deliveryFee,
   }), [delivery, deliveryFee]);
   const deliveryOnline = typeof configuredDeliveryFee === "number" && !catalogOffline;
   const deliveryDetailsReady = deliveryPayload.phone.replace(/\D/g, "").length >= 9 &&
@@ -576,7 +577,7 @@ function PosTerminal() {
 
     setOrderType(draft.orderType);
     setPayLater(draft.payLater);
-    setDelivery(draft.delivery ?? emptyDelivery);
+    setDelivery({ ...emptyDelivery, ...draft.delivery });
     setTableId(draft.tableId);
     setPaymentCode(draft.paymentCode);
     if (draft.paymentCode === PARTIAL_CASH) setPartialCash(draft.cashReceived);
@@ -1350,6 +1351,15 @@ function PosTerminal() {
                     <span>Yetkazish manzili</span>
                     <input className={styles.input} disabled={isSubmitting} maxLength={500}
                       value={delivery.address} onChange={(event) => setDelivery({ ...delivery, address: event.target.value })} />
+                  </label>
+                  <label className={styles.checkoutTable}>
+                    <span>Yetkazish narxi (so‘m)</span>
+                    <input className={styles.input} disabled={isSubmitting} inputMode="numeric"
+                      maxLength={9} value={delivery.fee}
+                      onChange={(event) => {
+                        const fee = event.target.value;
+                        if (/^[0-9]{0,9}$/.test(fee)) setDelivery({ ...delivery, fee });
+                      }} />
                   </label>
                   <p className={styles.muted}>{deliveryOnline
                     ? `Yetkazish tarifi: ${money(deliveryFee)}. Jami: ${money(total)}.`

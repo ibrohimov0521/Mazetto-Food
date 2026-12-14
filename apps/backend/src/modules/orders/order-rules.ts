@@ -107,7 +107,7 @@ export function assertPosCheckoutQuantities(dto: CreatePosCheckoutDto): void {
 /*
  * Kassa buyurtma turi.
  *
- * POS uses a text address and the configured flat delivery tariff.
+ * POS uses a text address and a cashier-entered fee; older clients quote the tariff.
  * A delivery requires online verification before the order is written.
  *
  * Kassa zal buyurtmasi stolsiz ham olinadi: oshxona uni buyurtma
@@ -124,6 +124,12 @@ export function assertPosCheckoutType(dto: CreatePosCheckoutDto): OrderType {
       typeof dto.delivery.phone !== "string"
     ) {
       throw new BadRequestException("Yetkazish uchun telefon va aniq manzil kerak.");
+    }
+    const { manualFee, expectedFee } = dto.delivery;
+    if (manualFee !== undefined &&
+        (!Number.isSafeInteger(manualFee) || manualFee < 0 ||
+          manualFee > 999_999_999 || manualFee !== expectedFee)) {
+      throw new BadRequestException("Yetkazish narxi yuborilgan summaga mos emas.");
     }
     normalizeCustomerPhone(dto.delivery.phone);
     if (dto.offlineDisplayOrderSequence !== undefined ||
@@ -323,6 +329,7 @@ export function createPosCheckoutRequestHash(
         phone: normalizeCustomerPhone(dto.delivery.phone),
         address: dto.delivery.address.trim(),
         expectedFee: dto.delivery.expectedFee,
+        ...(dto.delivery.manualFee === undefined ? {} : { manualFee: dto.delivery.manualFee }),
       },
     } : {}),
     notes: dto.notes ?? null,

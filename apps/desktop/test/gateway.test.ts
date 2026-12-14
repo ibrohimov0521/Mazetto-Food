@@ -1225,6 +1225,7 @@ test("offline POS rejects invalid modifier selections and cash totals before que
       {
         idempotencyKey: "invalid-delivery",
         type: "DELIVERY",
+        delivery: { phone: "+998901234567", address: "Test manzili", expectedFee: 0, manualFee: 0 },
         items: [validItem],
         payments: [{ paymentMethodCode: "CASH", amount: 12_000 }],
       },

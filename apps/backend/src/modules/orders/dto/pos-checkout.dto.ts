@@ -95,6 +95,13 @@ export class PosDeliveryDto {
   @Min(0)
   @Max(999_999_999)
   expectedFee!: number;
+
+  // Absent on legacy terminals, which continue to use the current tariff.
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(999_999_999)
+  manualFee?: number;
 }
 
 export class CreatePosCheckoutDto {
