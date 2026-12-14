@@ -32,7 +32,10 @@ try {
       const send = data => route.fulfill({ json: { success: true, data } });
       if (key === path + "/audience") {
         listed = Object.fromEntries(url.searchParams);
-        const scoped = rows.filter(row => row.name.toLowerCase().includes((listed.q ?? "").toLowerCase()));
+        const scoped = rows.filter(row =>
+          row.name.toLowerCase().includes((listed.q ?? "").toLowerCase()) &&
+          (listed.consent === "YES" ? row.eligible : listed.consent === "NO" ? !row.eligible : true),
+        );
         if (listed.sort === "name") scoped.sort((a, b) => a.name.localeCompare(b.name));
         return send({ rows: scoped, eligibleTotal: 1, eligibleCount: scoped.filter(row => row.eligible).length, total: scoped.length, size: 40, page: 1 });
       }
@@ -62,9 +65,9 @@ try {
       await page.getByLabel("Ilova fayli").setInputFiles({ name: "offer.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.5\nlocal test") });
       await page.getByRole("button", { name: "Yuborish", exact: true }).click();
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
-      await dialog.getByRole("button", { name: "Barcha ro‘yxatdan o‘tganlar" }).click();
-      dialog = page.getByRole("dialog", { name: "Ro‘yxatdan o‘tganlar ko‘rigi" });
-      await dialog.getByText(/Ruxsat bermagan yoki yuborib bo‘lmaydi: 1/).waitFor();
+      await dialog.getByRole("button", { name: /Barcha ro.yxatdan o.tganlar/ }).click();
+      dialog = page.getByRole("dialog", { name: /Ro.yxatdan o.tganlar ko.rigi/ });
+      await dialog.getByText(/Ruxsat bermagan yoki yuborib bo.lmaydi:\s*1/).waitFor();
       assert.equal(await dialog.getByRole("checkbox").count(), 0);
       assert.equal(await dialog.getByRole("button", { name: /yuborish/i }).count(), 0);
       await dialog.getByRole("button", { name: "Qabul qiluvchi tanloviga qaytish" }).click();
@@ -78,13 +81,21 @@ try {
       assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
       await dialog.getByText(/@madina_qa.*998900000001/).waitFor();
       await dialog.getByRole("combobox", { name: "Saralash" }).click();
-      await page.getByRole("option", { name: "Ism bo‘yicha" }).click();
+      await page.getByRole("option", { name: /Ism bo.yicha/ }).click();
       await dialog.getByText("Madina QA").waitFor();
       assert.equal(listed.sort, "name");
       await dialog.getByRole("combobox", { name: "Profil" }).click();
       await page.getByRole("option", { name: "Ro‘yxatdan o‘tgan" }).click();
       await dialog.getByText("Madina QA").waitFor();
       assert.equal(listed.profile, "linked");
+      await dialog.getByRole("combobox", { name: "Reklamaga rozilik" }).click();
+      await page.getByRole("option", { name: "Rozilik bermagan", exact: true }).click();
+      await dialog.getByText("Aziza QA").waitFor();
+      assert.equal(listed.consent, "NO");
+      assert.ok(await dialog.getByRole("button", { name: /Filtrga mos barcha ruxsat etilganlar/ }).isDisabled());
+      await dialog.getByRole("combobox", { name: "Reklamaga rozilik" }).click();
+      await page.getByRole("option", { name: "Rozilik bergan", exact: true }).click();
+      await dialog.getByText("Madina QA").waitFor();
       await dialog.getByRole("searchbox", { name: "Qidiruv" }).fill("Madina");
       await dialog.getByText("Aziza QA").waitFor({ state: "hidden" });
       await dialog.getByText("Madina QA").waitFor();
@@ -94,7 +105,7 @@ try {
       await dialog.getByText(/filtrga mos ruxsat etilgan/).waitFor();
       assert.deepEqual(selection, { mode: "FILTERED", q: "Madina", profile: "linked" });
       assert.equal(delivered, 0, "All recipients only previews");
-      await dialog.getByRole("button", { name: "Ro‘yxatga qaytish" }).click();
+      await dialog.getByRole("button", { name: /Ro.yxatga qaytish/ }).click();
       dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       await dialog.getByRole("checkbox", { name: /Madina QA/ }).check();
       await dialog.getByRole("button", { name: /Tanlanganlarga/ }).click();
