@@ -2,9 +2,10 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
-  createReadStream,
+  closeSync,
   createWriteStream,
   mkdirSync,
+  openSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -92,22 +93,30 @@ if (size === 0) {
 }
 
 try {
-  const restore = spawn(
-    "docker",
-    ["exec", "-i", container, "pg_restore", "--list"],
-    { stdio: ["pipe", "pipe", "ignore"] },
-  );
+  // Let pg_restore read the dump file directly; piping may raise EPIPE after
+  // the TOC has been read even when the archive listing is valid.
+  const archiveFd = openSync(partial, "r");
+  let restoreCode;
   let entries = 0;
-  const countEntries = (async () => {
-    for await (const line of createInterface({ input: restore.stdout })) {
-      if (line && !line.startsWith(";")) entries += 1;
-    }
-  })();
-  const [[restoreCode]] = await Promise.all([
-    once(restore, "close"),
-    pipeline(createReadStream(partial), restore.stdin),
-    countEntries,
-  ]);
+  try {
+    const restore = spawn(
+      "docker",
+      ["exec", "-i", container, "pg_restore", "--list"],
+      { stdio: [archiveFd, "pipe", "ignore"] },
+    );
+    const countEntries = (async () => {
+      for await (const line of createInterface({ input: restore.stdout })) {
+        if (line && !line.startsWith(";")) entries += 1;
+      }
+    })();
+    const [closeArgs] = await Promise.all([
+      once(restore, "close"),
+      countEntries,
+    ]);
+    restoreCode = closeArgs[0];
+  } finally {
+    closeSync(archiveFd);
+  }
   if (restoreCode !== 0 || entries === 0) {
     throw new Error("pg_restore arxivida yozuvlar yo'q");
   }
