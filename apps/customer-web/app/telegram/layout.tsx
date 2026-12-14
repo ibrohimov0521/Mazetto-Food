@@ -1,5 +1,4 @@
 import type { Viewport } from "next";
-import Script from "next/script";
 import { TelegramLocale } from "./telegram-locale";
 import "leaflet/dist/leaflet.css";
 import "../[locale]/checkout/checkout.css";
@@ -19,10 +18,6 @@ export default function TelegramLayout({
   return (
     <html lang="uz">
       <body className={styles.body}>
-        <Script
-          src="https://telegram.org/js/telegram-web-app.js?65"
-          strategy="beforeInteractive"
-        />
         <TelegramLocale>{children}</TelegramLocale>
       </body>
     </html>
