@@ -2328,8 +2328,8 @@ export class OrdersService {
     }
     await ensureKitchenReceipt(tx, options.orderId);
 
-    // Receipt-only products do not create an empty kitchen ticket. A delivery
-    // with no kitchen work still has to be collectable by the courier.
+    // Items explicitly excluded from the kitchen (NONE) can still be collected
+    // by the courier. RECEIPT items use the normal on-screen workflow.
     if (options.startImmediately && order.type === OrderType.DELIVERY && !kitchenTicket) {
       await movePosKitchenStatus(
         OrderStatus.PREPARING, OrderStatus.READY,
