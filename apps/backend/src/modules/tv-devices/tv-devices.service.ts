@@ -310,13 +310,15 @@ export class TvDevicesService {
           take: MAX_BOARD_ROWS, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
         }),
       ]);
-      const visibleNumbers = (orders: typeof preparing) => orders.map(({ id, orderNumber, displayOrderNumber }) => ({
+      const visibleNumber = ({ id, orderNumber, displayOrderNumber, type }: (typeof preparing)[number]) => ({
         id, number: displayOrderNumber || orderNumber,
-      }));
+        // Optional metadata: the number and audio input are unchanged on old TVs.
+        ...(type === OrderType.DELIVERY ? { delivery: true as const } : {}),
+      });
       return {
         device,
         board: {
-          preparing: visibleNumbers(preparing),
+          preparing: preparing.map(visibleNumber),
           ready: ready.map((order) => {
             // KDS hands a delivery to the courier before they depart. The order
             // stays READY in that interval, but the in-store TV must stop calling it.
@@ -324,7 +326,7 @@ export class TvDevicesService {
               order.kitchenTickets.length > 0 &&
               order.kitchenTickets.every((ticket) => ticket.status === KitchenTicketStatus.COMPLETED);
             return {
-              id: order.id, number: order.displayOrderNumber || order.orderNumber,
+              ...visibleNumber(order),
               announce: !handedToCourier && policy.announces(order.type),
             };
           }),
