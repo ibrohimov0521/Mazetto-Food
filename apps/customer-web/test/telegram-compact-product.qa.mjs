@@ -1,4 +1,4 @@
-/* global document */
+/* global document, getComputedStyle, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -11,7 +11,12 @@ const product = {
   revision: "fixture", price: 25000, imageUrl: "/menu-media/source/products/kurinniy-lavash.webp",
   category: { id: "lavash", name: "Lavashlar" },
   variants: [{ id: "s", name: "Kichik", price: 25000 }, { id: "l", name: "Katta", price: 30000 }],
-  modifiers: [{ id: "without", name: "Bodiringsiz", min: 0, max: 1, price: 0 }],
+  modifiers: [
+    { id: "without", name: "Bodiringsiz", min: 0, max: 1, price: 0 },
+    ...Array.from({ length: 24 }, (_, i) => ({
+      id: "extra-" + i, name: "Sous " + (i + 1), min: 0, max: 1, price: 3000,
+    })),
+  ],
 };
 const noImage = { ...product, id: "plain", name: "Oddiy lavash", imageUrl: null };
 const burger = { ...noImage, id: "burger", name: "Chizburger", imageUrl: "/menu-media/source/products/chizburger.webp", variants: [], modifiers: [], category: { id: "burger", name: "Burgerlar" } };
@@ -58,7 +63,7 @@ try {
         if (action === "cart") {
           assert.equal(input.variantId,"l");
           assert.equal(input.quantity,2);
-          assert.deepEqual(input.modifiers,[{modifierId:"without",quantity:1}]);
+          assert.deepEqual(input.modifiers.filter((modifier) => modifier.quantity > 0), [{modifierId:"without",quantity:1}]);
           added++;
           cart = {total:"60000",items:[{id:"local",name:product.name,quantity:2,variant:"Katta"}]};
           return reply(cart);
@@ -107,6 +112,42 @@ try {
       const back = button(/Menyuga/);
       const [b, p] = await Promise.all([back.boundingBox(), photo.boundingBox()]);
       assert.ok(b && p && b.y > p.y && b.x > p.x && b.y+b.height < p.y+p.height && b.x+b.width < p.x+p.width, "Back stays on the photo");
+      const addAtRest = button(/Savatga qo/);
+      await visible(addAtRest);
+      const initialDock = await addAtRest.boundingBox();
+      assert.ok(initialDock && initialDock.y + initialDock.height <= height && initialDock.y > height - 100,
+        "Add floats at the bottom before reaching the end of the modifiers");
+      const topBar = page.locator("main > header");
+      const response = await page.evaluate(async () => {
+        await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+        const main = document.querySelector("main");
+        const header = main?.querySelector("header");
+        const dock = main?.querySelector('[data-floating-add="true"] > div:last-child');
+        const samples = [];
+        // Repeated vertical scroll updates mimic finger movement and inertia.
+        for (let step = 1; step <= 12; step++) {
+          window.scrollTo(0, step * 42);
+          await new Promise((resolve) => window.setTimeout(resolve, 24));
+          samples.push({
+            y: window.scrollY,
+            scrolling: main?.hasAttribute("data-page-scrolling"),
+            header: header && getComputedStyle(header).visibility,
+            dock: dock && getComputedStyle(dock).visibility,
+          });
+        }
+        return samples;
+      });
+      assert.ok(response.some(({ scrolling, header, dock }) => scrolling && header === "hidden" && dock === "hidden"),
+        "Both bars hide during vertical scroll: " + JSON.stringify(response));
+      await visible(topBar);
+      await visible(addAtRest);
+      assert.ok(await page.evaluate(() => window.scrollY > 350), "Chrome returned after scrolling stopped, not after jumping to the top");
+      await page.waitForFunction((y) => Math.abs((document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().top ?? -999) - y) < 2, initialDock.y);
+      const middleDock = await addAtRest.boundingBox();
+      assert.ok(middleDock && Math.abs(middleDock.y - initialDock.y) < 2);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await visible(topBar);
+      await visible(addAtRest);
       const group=page.getByRole("group",{name:"Taom turi"});
       const [sm, lg] = await Promise.all([group.getByRole("button",{name:/Kichik/}).boundingBox(),group.getByRole("button",{name:/Katta/}).boundingBox()]);
       assert.ok(sm && lg && Math.abs(sm.y-lg.y)<1 && Math.abs(sm.height-lg.height)<1 && Math.abs(sm.width-lg.width)<1,"Variants should be evenly aligned");
@@ -115,9 +156,11 @@ try {
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
       await button("Miqdor oshirish").click();
-      const add = button(/Savatga qo‘shish.*60\D?000/);
+      const add = button(/Savatga qo`shish.*60\D?000/);
+      await visible(add);
+      await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
       const addBox = await add.boundingBox();
-      assert.ok(addBox && addBox.y+addBox.height<=height,"Example add button fits without scrolling");
+      assert.ok(addBox && addBox.y+addBox.height<=height,"Add stays inside the viewport after quantity changes");
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
       await shot("01-Ixcham-taom-oynasi");
       await back.click();
@@ -126,7 +169,7 @@ try {
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
       await button("Miqdor oshirish").click();
-      await button(/Savatga qo‘shish/).click();
+      await button(/Savatga qo`shish/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);
       await search.fill("Oddiy");
@@ -135,7 +178,7 @@ try {
       assert.equal(await fallback.locator("img").count(),0);
       await fallback.getByRole("button",{name:/Menyuga/}).click();
       await visible(search);
-      console.log(`${width}×${height}: slim search, overlay back, symmetric controls, visible add, return and cart passed.`);
+      console.log(`${width}x${height}: slim search, overlay back, symmetric controls, visible add, return and cart passed.`);
     } finally { await page.close(); }
   }
 } finally { await browser.close(); }
