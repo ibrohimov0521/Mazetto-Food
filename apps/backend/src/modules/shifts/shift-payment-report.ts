@@ -1,4 +1,4 @@
-import { CashTransactionType, PaymentStatus, Prisma, RevenueRecordSource } from "@prisma/client";
+import { CashTransactionType, OrderStatus, PaymentStatus, Prisma, RevenueRecordSource } from "@prisma/client";
 
 export const SHIFT_SALE_PAYMENT_STATUSES = [
   PaymentStatus.PAID,
@@ -11,15 +11,18 @@ export const CARD_SHIFT_CODES = ["CARD", "TERMINAL", "UZCARD", "HUMO"];
 export const KNOWN_SHIFT_CODES = ["CASH", ...CARD_SHIFT_CODES, "CLICK", "PAYME", "FAMILIAR"];
 export const SHIFT_PAYMENT_SORT_ORDER = ["CASH", "CARD", "CLICK", "PAYME", "FAMILIAR", "OTHER"];
 
-type ShiftPayment = {
+export type ShiftPayment = {
   id?: string;
   amount: Prisma.Decimal;
   method: { code: string };
+  order?: { status: OrderStatus } | null;
 };
-type ShiftCashItem = {
+export type ShiftCashItem = {
   amount: Prisma.Decimal;
   paymentId?: string | null;
   type: CashTransactionType;
+  order?: { status: OrderStatus } | null;
+  payment?: { order: { status: OrderStatus } } | null;
 };
 type ShiftScope = { id: string; branchId: string };
 
@@ -34,22 +37,47 @@ export function readShiftSalePayments(tx: Prisma.TransactionClient, shift: Shift
       revenueRecords: { some: shiftSaleRevenue(shift) },
       order: { branchId: shift.branchId },
     },
-    select: { id: true, amount: true, method: { select: { code: true } } },
+    select: { id: true, amount: true, method: { select: { code: true } }, order: { select: { status: true } } },
   });
 }
 
 export async function readLiveShiftPaymentTotals(tx: Prisma.TransactionClient, shift: ShiftScope) {
-  const payments = await readShiftSalePayments(tx, shift);
-  const cashSales = await tx.cashTransaction.findMany({
-    where: { shiftId: shift.id, branchId: shift.branchId, type: CashTransactionType.SALE },
-    select: { amount: true, paymentId: true, type: true },
-  });
+  const [payments, cashSales] = await Promise.all([
+    readShiftSalePayments(tx, shift),
+    tx.cashTransaction.findMany({
+      where: { shiftId: shift.id, branchId: shift.branchId, type: CashTransactionType.SALE },
+      select: {
+        amount: true, paymentId: true, type: true,
+        ...shiftCashOrderStatus,
+      },
+    }),
+  ]);
   return calculateShiftPaymentTotals(payments, cashSales);
 }
 
-export function calculateShiftPaymentTotals(payments: ShiftPayment[], cashTransactions: ShiftCashItem[]) {
-  const cashSaleTransactions = cashTransactions.filter(
-    (transaction) => transaction.type === CashTransactionType.SALE,
+export const shiftCashOrderStatus = {
+  order: { select: { status: true } },
+  payment: { select: { order: { select: { status: true } } } },
+} as const;
+
+export function calculateShiftPaymentTotals(
+  allPayments: ShiftPayment[],
+  cashTransactions: ShiftCashItem[],
+  { includeCancelled = false } = {},
+) {
+  const cancelledPaymentIds = new Set<string>();
+  const payments = includeCancelled ? allPayments : allPayments.filter((payment) => {
+    if (payment.order?.status !== OrderStatus.CANCELLED) return true;
+    if (payment.id) cancelledPaymentIds.add(payment.id);
+    return false;
+  });
+  const cashSaleTransactions = cashTransactions.filter((transaction) =>
+    transaction.type === CashTransactionType.SALE &&
+    (includeCancelled || (
+      transaction.order?.status !== OrderStatus.CANCELLED &&
+      transaction.payment?.order.status !== OrderStatus.CANCELLED &&
+      !(transaction.paymentId && cancelledPaymentIds.has(transaction.paymentId))
+    )),
   );
   const paymentIds = new Set(
     payments.flatMap((payment) => (payment.id ? [payment.id] : [])),
