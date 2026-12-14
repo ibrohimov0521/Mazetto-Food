@@ -153,6 +153,13 @@ try {
     assert.equal(await page.evaluate(() => window.fixtureBackVisible), false);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     const sticky = page.getByRole("button", { name: /Savatni ochish · 1 ta/ });
+    await page.waitForFunction(() => [...document.querySelectorAll("main button")].some(
+      (element) => {
+        if (!element.textContent?.includes("Savatni ochish · 1 ta")) return false;
+        const box = element.getBoundingClientRect();
+        return window.getComputedStyle(element).visibility === "visible" && box.top >= 0 && box.bottom <= window.innerHeight;
+      },
+    ));
     const rect = await sticky.boundingBox();
     assert.ok(
       rect && rect.y >= 0 && rect.y + rect.height <= 660,
