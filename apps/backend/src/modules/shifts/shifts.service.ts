@@ -38,7 +38,13 @@ import type {
   OpenShiftDto,
 } from "./dto/shift.dto";
 import { countOrdersForShifts } from "./shift-order-count";
-import { calculateShiftPaymentTotals, readShiftSalePayments } from "./shift-payment-report";
+import {
+  calculateShiftPaymentTotals,
+  readShiftSalePayments,
+  shiftCashOrderStatus,
+  type ShiftCashItem,
+  type ShiftPayment,
+} from "./shift-payment-report";
 import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
@@ -2262,16 +2268,8 @@ export class ShiftsService {
   }
 
   private calculateShiftTotals(
-    payments: {
-      id?: string;
-      amount: Prisma.Decimal;
-      method: { code: string };
-    }[],
-    cashTransactions: {
-      amount: Prisma.Decimal;
-      paymentId?: string | null;
-      type: CashTransactionType;
-    }[],
+    payments: ShiftPayment[],
+    cashTransactions: ShiftCashItem[],
     orderCount: number,
   ) {
     const paymentTotals = calculateShiftPaymentTotals(payments, cashTransactions);
@@ -2303,6 +2301,7 @@ export class ShiftsService {
     const payments = await readShiftSalePayments(tx, shift);
     const cashTransactions = await tx.cashTransaction.findMany({
       where: shiftRevenue,
+      select: { amount: true, paymentId: true, type: true, ...shiftCashOrderStatus },
     });
     const orderCount = await tx.order.count({
       where: {
@@ -2327,7 +2326,14 @@ export class ShiftsService {
       totals,
       expectedCash: this.calculateExpectedCash(
         shift.openingBalance,
-        totals,
+        // Voiding a sale does not itself remove physical cash. Refund/withdrawal
+        // ledger entries, not the report filter, reconcile the drawer.
+        {
+          ...totals,
+          cashTotal: calculateShiftPaymentTotals(payments, cashTransactions, {
+            includeCancelled: true,
+          }).cashTotal,
+        },
         cashTransactions,
       ),
       currentCash: calculateCashBalance(
