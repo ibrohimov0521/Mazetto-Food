@@ -97,7 +97,7 @@ const checks = [
     name: "Telegram Mini App sahifasi",
     url: `${web}/telegram`,
     status: [200],
-    body: (text) => text.includes("telegram.org/js/telegram-web-app.js"),
+    body: (text) => text.includes("<title>Telegram menyusi</title>") && text.includes("data-product-view"),
   },
   { name: "www customer-web health", url: `${www}/api/health`, status: [200] },
   ...["/", "/menu", "/cart", "/checkout", "/orders", "/profile"].map(
