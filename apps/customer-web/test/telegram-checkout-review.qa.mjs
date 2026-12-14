@@ -77,18 +77,44 @@ try {
     const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
     const heading = (name) => page.getByRole("heading", { name, exact: true });
     await page.goto(origin + "/telegram");
+    const assertDock = async (control) => {
+      await control.waitFor();
+      const geometry = await control.evaluate((element) => ({
+        position: window.getComputedStyle(element.parentElement).position,
+        height: element.getBoundingClientRect().height,
+        bottom: element.getBoundingClientRect().bottom,
+        viewport: window.innerHeight,
+      }));
+      assert.equal(geometry.position, "fixed");
+      assert.ok(geometry.height >= 44);
+      assert.ok(geometry.bottom <= geometry.viewport);
+    };
+    await assertDock(button(/Savatni ochish.*2/));
     await button(/Savat.*2/).first().click();
+    await assertDock(button("Buyurtma berish"));
     await button("Buyurtma berish").click();
     await page.getByText(/^To‘lov: naqd/).waitFor();
     const branch = page.getByRole("combobox", { name: "Filial" });
+    assert.equal(await branch.inputValue(), "");
     await branch.selectOption("pickup");
     await button("Yetkazib berish").click();
-    assert.equal(await branch.inputValue(), "");
-    await branch.selectOption("both");
+    assert.equal(await branch.count(), 0);
+    await page.getByText("Ikkala usul", { exact: true }).waitFor();
     await button("Olib ketish").click();
     assert.equal(await branch.inputValue(), "both");
     await button("Yetkazib berish").click();
-    assert.equal(await branch.inputValue(), "both");
+    assert.equal(await branch.count(), 0);
+    await assertDock(button("Jami hisobni ko‘rish"));
+    const street = page.getByRole("textbox", { name: "Ko‘cha" });
+    await street.focus();
+    await page.setViewportSize({ width, height: 470 });
+    await page.locator("main[data-keyboard-open]").waitFor({ timeout: 5000 });
+    assert.equal(await button("Jami hisobni ko‘rish").evaluate(
+      (element) => window.getComputedStyle(element.parentElement).position,
+    ), "static");
+    await street.blur();
+    await page.setViewportSize({ width, height: 740 });
+    await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
     await page.getByRole("combobox", { name: "Yetkazish manzili" }).selectOption("saved");
     await button("Jami hisobni ko‘rish").click();
     await heading("Yakuniy hisob").waitFor();
@@ -96,9 +122,11 @@ try {
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
     await page.getByText(/^120[\s.,]000 so‘m$/).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
+    await assertDock(button("Buyurtmani tasdiqlash"));
     await page.evaluate(() => { window.qaNativeBack?.(); });
     await heading("Buyurtma berish").waitFor();
-    assert.equal(await branch.inputValue(), "both");
+    assert.equal(await branch.count(), 0);
+    await page.getByText("Ikkala usul", { exact: true }).waitFor();
     await button("Jami hisobni ko‘rish").click();
     await button("Buyurtmani tasdiqlash").click();
     await heading("Buyurtmalar").waitFor();

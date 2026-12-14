@@ -4,6 +4,7 @@ import Image from "next/image";
 import { AddonIcon } from "@/components/addon-icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
 import { loadTelegramBridge } from "@/lib/telegram-sdk.mjs";
 import type { DeliveryPoint } from "@/lib/delivery-location";
@@ -331,6 +332,7 @@ export function TelegramMenu() {
   }, [tab, selected, menu]);
 
   const appRef = usePageScrollChrome(selected ? "product:" + selected.id : tab, menu);
+  const keyboardOpen = useCheckoutKeyboard();
 
   useEffect(() => {
     if (tab === "checkout" || (tab === "menu" && !selected)) return;
@@ -526,7 +528,12 @@ export function TelegramMenu() {
     cart?.items.reduce((total, item) => total + item.quantity, 0) ?? 0;
 
   return (
-    <main ref={appRef} className={styles.app} data-product-view={tab === "menu" && !!selected}>
+    <main ref={appRef}
+      data-keyboard-open={keyboardOpen || undefined}
+      data-catalog-docked={tab === "menu" && !selected && itemCount > 0}
+      className={styles.app}
+      data-product-view={tab === "menu" && !!selected}
+    >
       <header className={styles.header}>
         <Image
           src="/brand/mazetto-food-logo.webp"
@@ -638,7 +645,7 @@ export function TelegramMenu() {
               </section>
             )
           ) : tab === "cart" ? (
-            <section className={styles.panel}>
+            <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={itemCount > 0}>
               <h1>Savat</h1>
               {cartMessage && <p role="status">{cartMessage}</p>}
               {!menu.linked
@@ -724,18 +731,20 @@ export function TelegramMenu() {
                       </li>
                     ))}
                   </ul>
-                  <div className={styles.total}>
-                    <span>Jami</span>
-                    <strong>{money(cart?.total ?? 0)}</strong>
+                  <div className={`${styles.actionDock} ${styles.actionDockWithTotal}`}>
+                    <div className={styles.actionTotal}>
+                      <span>Jami</span>
+                      <strong>{money(cart?.total ?? 0)}</strong>
+                    </div>
+                    <button
+                      className={styles.primary}
+                      type="button"
+                      disabled={cartBusy}
+                      onClick={() => setTab("checkout")}
+                    >
+                      Buyurtma berish
+                    </button>
                   </div>
-                  <button
-                    className={styles.primary}
-                    type="button"
-                    disabled={cartBusy}
-                    onClick={() => setTab("checkout")}
-                  >
-                    Buyurtma berish
-                  </button>
                 </>
               )}
             </section>
@@ -887,7 +896,10 @@ export function TelegramMenu() {
                 })}
               </div>
               {(!!itemCount || menuMessage) && (
-                <div className={styles.menuCartBar}>
+                <div
+                  className={`${styles.menuCartBar}${itemCount ? " " + styles.actionDock : ""}`}
+                  data-menu-notice={Boolean(menuMessage)}
+                >
                   <p role="status">{menuMessage}</p>
                   {!!itemCount && (
                     <button
