@@ -156,7 +156,7 @@ try {
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
       await button("Miqdor oshirish").click();
-      const add = button(/Savatga qo`shish.*60\D?000/);
+      const add = button(/Savatga qo‘shish.*60\D?000/);
       await visible(add);
       await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
       const addBox = await add.boundingBox();
@@ -169,7 +169,7 @@ try {
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
       await button("Miqdor oshirish").click();
-      await button(/Savatga qo`shish/).click();
+      await button(/Savatga qo‘shish/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);
       await search.fill("Oddiy");
@@ -178,7 +178,7 @@ try {
       assert.equal(await fallback.locator("img").count(),0);
       await fallback.getByRole("button",{name:/Menyuga/}).click();
       await visible(search);
-      console.log(`${width}x${height}: slim search, overlay back, symmetric controls, visible add, return and cart passed.`);
+      console.log(`${width}×${height}: slim search, overlay back, symmetric controls, visible add, return and cart passed.`);
     } finally { await page.close(); }
   }
 } finally { await browser.close(); }
