@@ -79,3 +79,31 @@ test("LAN print emits clean labels for both the issued snapshot and older fallba
       ["Flash", "Chili", "Lavash Katta", "Cola 0.5 L"]);
   }
 });
+
+test("ESC/POS customer paper shortens only a terminal-suffixed offline order label", () => {
+  const service = new ReceiptsService({} as never);
+  const offlineNumber = "51-DC" + "A1".repeat(12);
+  const content = Object.freeze({ displayOrderNumber: offlineNumber, total: "40000.00" });
+  const built = (documentType: string, snapshot: object, number: string) =>
+    service["buildEscPos"]({
+      branch: order.branch,
+      order: { ...order, displayOrderNumber: number },
+      content: snapshot,
+      documentType,
+      total: order.total,
+      createdAt: new Date("2026-12-15T08:16:00Z"),
+    } as never).commands;
+  const label = (commands: ReturnType<typeof built>) =>
+    commands.find((c) => c.type === "text" && typeof c.value === "string" && c.value.startsWith("Buyurtma: "))?.value;
+  for (const type of ["RECEIPT", "ORDER_SLIP"]) {
+    assert.equal(label(built(type, content, "POS-51")), "Buyurtma: 51");
+    assert.equal(label(built(type, {}, offlineNumber)), "Buyurtma: 51");
+  }
+  assert.equal(content.displayOrderNumber, offlineNumber);
+  for (const type of ["KITCHEN", "CANCELLATION", "REFUND"]) {
+    assert.equal(label(built(type, content, offlineNumber)), "Buyurtma: " + offlineNumber);
+  }
+  for (const value of ["51", "TG51", "WEB51", "51-D1234", "POS-51"]) {
+    assert.equal(label(built("RECEIPT", {}, value)), "Buyurtma: " + value);
+  }
+});

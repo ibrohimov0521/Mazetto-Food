@@ -803,6 +803,12 @@ export class ReceiptsService {
     const branchName = textValue(content.branchName) ?? receipt.branch.name;
     const orderNumber = textValue(content.orderNumber) ?? receipt.order.orderNumber;
     const displayOrderNumber = textValue(content.displayOrderNumber) ?? receipt.order.displayOrderNumber ?? orderNumber;
+    // A Desktop offline display ID ends in -D plus the terminal CUID.
+    // Keep the full identifier in the snapshot; shorten customer paper only.
+    const printedOrderNumber = !isCancellation && !isRefund && !isKitchen &&
+      (receipt.documentType === "RECEIPT" || isOrderSlip)
+      ? /^([1-9]\d*)-DC[A-Z0-9]{24}$/.exec(displayOrderNumber)?.[1] ?? displayOrderNumber
+      : displayOrderNumber;
     const dateTime = formatReceiptDateTime(textValue(content.dateTime), receipt.createdAt);
     const total = textValue(content.total) ?? receipt.total.toFixed(2);
     const snapshotItems = Array.isArray(content.items) ? objectArray(content.items) : null;
@@ -849,7 +855,7 @@ export class ReceiptsService {
         { type: "line" },
         { type: "align", value: "left" },
         ...(!isKitchen ? [{ type: "text", value: `Chek: ${receipt.receiptNumber}` }] : []),
-        { type: "text", value: `Buyurtma: ${displayOrderNumber}` },
+        { type: "text", value: `Buyurtma: ${printedOrderNumber}` },
         ...receiptOrderTypeCommands(textValue(content.orderType), isKitchen),
         { type: "line" },
         ...itemCommands,

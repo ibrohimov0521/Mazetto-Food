@@ -116,6 +116,12 @@ export function printableReceiptHtml(
     typeof content.orderNotes === "string" ? content.orderNotes.trim() : "";
   const kitchen = kind === "KITCHEN";
   const orderSlip = documentType === "ORDER_SLIP";
+  const displayOrderNumber = String(content.displayOrderNumber ?? content.orderNumber ?? "");
+  // The suffix keeps an offline number unique across terminals. Only hide it
+  // on customer paper; the actual saved number and sync payload stay intact.
+  const printedOrderNumber = documentType === "RECEIPT" || orderSlip
+    ? /^([1-9]\d*)-DC[A-Z0-9]{24}$/.exec(displayOrderNumber)?.[1] ?? displayOrderNumber
+    : displayOrderNumber;
   const cancelled = kind === "CANCELLATION";
   const refunded = kind === "REFUND";
   const items = Array.isArray(content.items) ? content.items : [];
@@ -272,7 +278,7 @@ export function printableReceiptHtml(
       ${commonTopLines ? `<div class="common-lines">${commonTopLines}</div>` : ""}
       ${fields.branchName && content.branchName ? `<div>${escapeHtml(String(content.branchName))}</div>` : ""}
       ${document.titleEnabled ? `<div class="document-title ${cancelled || refunded ? "alert" : ""}">${escapeHtml(heading)}</div>` : ""}
-      ${fields.orderNumber ? `<h2>#${escapeHtml(String(content.displayOrderNumber ?? content.orderNumber ?? ""))}</h2>` : ""}
+      ${fields.orderNumber ? `<h2>#${escapeHtml(printedOrderNumber)}</h2>` : ""}
     </header>
     ${(fields.orderType && content.orderType) || (fields.dateTime && dateTime) ? `<div class="meta"><span>${orderTypeHtml}</span><span>${fields.dateTime ? escapeHtml(dateTime) : ""}</span></div>` : ""}
     ${orderSlip ? `<p class="alert">TO'LANMAGAN<br>${/^(yetkazib berish|delivery)$/i.test(normalizedOrderType) ? "To'lov yetkazilganda olinadi." : "To'lov chiqishda olinadi."}</p>` : ""}
