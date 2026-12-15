@@ -2581,7 +2581,17 @@ test("offline sale and print jobs survive restart before one-time replay", async
       id: "product-2",
       name: "Coca Cola",
       sellingPrice: 5_000,
+      printerRouting: "KITCHEN",
+      category: { code: "DRINKS" },
+      variants: [],
+      modifiers: [],
+    },
+    {
+      id: "product-3",
+      name: "Chili sauce",
+      sellingPrice: 3_000,
       printerRouting: "RECEIPT",
+      category: { code: "SAUCES" },
       variants: [],
       modifiers: [],
     },
@@ -2651,8 +2661,9 @@ test("offline sale and print jobs survive restart before one-time replay", async
           items: [
             { productId: "product-1", quantity: 1 },
             { productId: "product-2", quantity: 1 },
+            { productId: "product-3", quantity: 1 },
           ],
-          payments: [{ paymentMethodCode: "CASH", amount: 30_000 }],
+          payments: [{ paymentMethodCode: "CASH", amount: 33_000 }],
         }),
       },
     );
@@ -2693,13 +2704,13 @@ test("offline sale and print jobs survive restart before one-time replay", async
     const salesReceipt = printed.find(
       (entry) => entry.documentType === "RECEIPT",
     )?.content;
-    assert.equal(salesReceipt?.total, "30000.00");
+    assert.equal(salesReceipt?.total, "33000.00");
     assert.deepEqual(
       (salesReceipt?.items as Array<{ name: string }>).map((item) => item.name),
-      ["Lavash", "Coca Cola"],
+      ["Lavash", "Coca Cola", "Chili sauce"],
     );
     assert.deepEqual(salesReceipt?.payments, [
-      { method: "CASH", amount: "30000.00" },
+      { method: "CASH", amount: "33000.00" },
     ]);
     const kitchenReceipt = printed.find(
       (entry) => entry.documentType === "KITCHEN",
@@ -2708,7 +2719,7 @@ test("offline sale and print jobs survive restart before one-time replay", async
       (kitchenReceipt?.items as Array<{ name: string }>).map(
         (item) => item.name,
       ),
-      ["Lavash"],
+      ["Lavash", "Chili sauce"],
     );
     online = true;
     await waitFor(() => gateway.status().mode === "online", 2_500);
@@ -3461,6 +3472,101 @@ test("offline payment setting errors stay readable and can be retried", async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+test("commerce saturation leaves the gateway online and retries an outbox payment with the same key", async () => {
+  const store = new DesktopStore(":memory:");
+  const employeeId = "employee-busy";
+  const authorization = desktopJwt("cashier-busy", "branch-1", { employeeId });
+  const authScope = DesktopStore.mutationScope(authorization);
+  const paymentKey = "payment-while-commerce-busy";
+  const paymentAttempts: Array<[string | null, unknown]> = [];
+  let paymentAvailable = false;
+  function busyResponse() {
+    return jsonResponse({
+      success: false,
+      error: {
+        statusCode: 500,
+        code: "COMMERCE_WRITE_BUSY",
+        message: "Kassa band",
+        details: { retryable: true },
+      },
+    }, 500);
+  }
+  const gateway = new DesktopGateway({
+    host: "127.0.0.1",
+    port: 0,
+    upstreamApiUrl: "https://api.example.test/api/v1",
+    store,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/pos/orders")) return busyResponse();
+      if (url.endsWith("/payments/process")) {
+        const keyInHeader = new Headers(init?.headers).get("idempotency-key");
+        const keyInBody = (JSON.parse(String(init?.body)) as Record<string, unknown>).idempotencyKey;
+        paymentAttempts.push([keyInHeader, keyInBody]);
+        return paymentAvailable
+          ? jsonResponse({ success: true, data: { id: "payment-1" } })
+          : busyResponse();
+      }
+      return jsonResponse({ success: true, data: [] });
+    },
+  });
+
+  try {
+    const port = await gateway.start();
+    const base = `http://127.0.0.1:${port}/api/v1`;
+    const headers = { Authorization: authorization, "Content-Type": "application/json" };
+    const checkout = await fetch(`${base}/pos/orders`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ idempotencyKey: "checkout-while-commerce-busy" }),
+    });
+    assert.equal(checkout.status, 500);
+    assert.equal(checkout.headers.get("X-Mazetto-Desktop"), "online");
+    assert.equal((await checkout.json()).error.code, "COMMERCE_WRITE_BUSY");
+    assert.equal(store.summary().pendingCommands, 0, "a busy server is not offline");
+
+    store.enqueueMutation({
+      idempotencyKey: paymentKey,
+      commandType: "payment.process",
+      aggregateType: "orders",
+      aggregateId: "order-busy",
+      actorId: "cashier-busy",
+      branchId: "branch-1",
+      authScope,
+      payload: {
+        commandType: "payment.process",
+        queuedEmployeeId: employeeId,
+        method: "POST",
+        pathname: "/api/v1/payments/process",
+        targetUrl: "https://api.example.test/api/v1/payments/process",
+        headers: { "idempotency-key": paymentKey },
+        body: JSON.stringify({
+          orderId: "order-busy",
+          shiftId: "shift-busy",
+          idempotencyKey: paymentKey,
+          payments: [{ paymentMethodCode: "CASH", amount: 1_000 }],
+        }),
+      },
+    });
+
+    const refresh = () => fetch(`${base}/branches`, { headers });
+    assert.equal((await refresh()).status, 200);
+    await waitFor(() => store.listOutbox(10, authScope)[0]?.lastError === "Kassa band");
+    assert.equal(store.summary().conflictCommands, 0);
+    assert.equal(store.summary().pendingCommands, 1);
+
+    paymentAvailable = true;
+    await waitFor(() => store.dueMutations(authScope, 1).length === 1);
+    assert.equal((await refresh()).status, 200);
+    await waitFor(() => store.summary().pendingCommands === 0);
+    assert.equal(store.summary().conflictCommands, 0);
+    assert.deepEqual(paymentAttempts, [[paymentKey, paymentKey], [paymentKey, paymentKey]]);
+  } finally {
+    await gateway.stop();
+    store.close();
+  }
+});
+
 test("gateway resolves local aggregate IDs before replaying dependents", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mazetto-gateway-"));
   const store = new DesktopStore(join(directory, "test.sqlite"));
@@ -4175,7 +4281,8 @@ test("gateway queues waiter table orders offline and replays the local order cha
     assert.equal(ticket?.pendingSync, true);
     const ticketItems = ticket?.items as Array<Record<string, unknown>>;
     const kitchenOrder = ticket?.order as Record<string, unknown>;
-    assert.equal(ticketItems.length, 1);
+    assert.equal(ticketItems.length, 2);
+    assert.equal(ticketItems[1]?.id, addedDrinkData.id);
     assert.equal(ticketItems[0]?.id, addedData.id);
     assert.equal(ticketItems[0]?.productName, "Lavash");
     assert.equal(ticketItems[0]?.variantName, "Katta");

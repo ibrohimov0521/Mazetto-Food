@@ -1,3 +1,4 @@
+import { withBranchCommerceWrite, withCommerceConflictRetry } from "./commerce-write-admission";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { syncKitchenTickets } from "../kitchen/kitchen-status-sync";
 import {
@@ -65,7 +66,7 @@ import type { CreatePosCheckoutDto } from "./dto/pos-checkout.dto";
 import {
   ensureCancellationReceipt,
   ensureKitchenReceipt,
-  ensureOnlineDeliveryAcceptanceReceipt,
+  ensureCustomerAcceptanceReceipt,
   ensureOrderReceipt,
   ensureUnpaidPosOrderSlip,
 } from "../receipts/receipt-writer";
@@ -82,7 +83,6 @@ import {
   createOrderNumber,
   createPosCheckoutRequestHash,
   createPosIdempotencyKey,
-  isRetryableTransactionConflict,
   isUniqueConstraintError,
   normalizePosCheckoutTenders,
   orderInclude,
@@ -446,8 +446,10 @@ export class OrdersService {
       let createdCheckout = false;
 
       try {
-        const order = await this.prisma.$transaction(
+        const attemptTransaction = () => this.prisma.$transaction(
           async (tx) => {
+            kitchenTicket = null;
+            createdCheckout = false;
             const tenantId = await assertBranchBelongsToActor(
               tx,
               user,
@@ -908,6 +910,9 @@ export class OrdersService {
             timeout: 15000,
           },
         );
+        const order = await withBranchCommerceWrite(branchId, () =>
+          withCommerceConflictRetry(attemptTransaction),
+        );
 
         if (createdCheckout) {
           this.kitchenService.emitOrderCreated(order);
@@ -952,9 +957,6 @@ export class OrdersService {
           }
         }
 
-        if (isRetryableTransactionConflict(error) && attempt < 2) {
-          continue;
-        }
 
         throw error;
       }
@@ -2318,13 +2320,14 @@ export class OrdersService {
       tx,
       options.orderId,
     );
-    if (
-      order.status === OrderStatus.NEW &&
-      order.type === OrderType.DELIVERY &&
-      (order.source === OrderSource.WEB || order.source === OrderSource.TELEGRAM)
-    ) {
-      // Queue the cashier route before the kitchen route, only on first acceptance.
-      await ensureOnlineDeliveryAcceptanceReceipt(tx, options.orderId);
+    const customerReceiptOnAcceptance =
+      (order.source === OrderSource.POS && order.tableId != null) ||
+      ((order.source === OrderSource.WEB || order.source === OrderSource.TELEGRAM) &&
+        (order.type === OrderType.TAKEAWAY || order.type === OrderType.DELIVERY));
+    if (order.status === OrderStatus.NEW && !options.startImmediately && customerReceiptOnAcceptance) {
+      // Direct POS checkout already wrote its customer document. Online and table
+      // orders queue theirs on first acceptance, under this same order lock.
+      await ensureCustomerAcceptanceReceipt(tx, options.orderId);
     }
     await ensureKitchenReceipt(tx, options.orderId);
 

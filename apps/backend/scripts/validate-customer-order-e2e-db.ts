@@ -121,11 +121,18 @@ async function main(): Promise<void> {
       expectedTotal: fixture.expectedConfigurableTotal,
       expectedModifierName: fixture.modifier.name,
     });
+    const webPickupId = webOrder.customerOrder.orderId;
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, webPickupId, "TAKEAWAY");
     // Simulate a legacy CONFIRMED delivery (kitchen receipt only) with an
     // isolated rollback. Re-confirming it must not enqueue a historical slip.
     const rollBackLegacyProof = new Error("rollback confirmed delivery fixture");
     await assert.rejects(prisma.$transaction(async (tx) => {
-      const orderId = webOrder.customerOrder.orderId;
+      const orderId = webPickupId;
+      // The receipt FK cascades its print job. These test-only writes are
+      // rolled back so the real pickup slip remains queued.
+      assert.equal((await tx.receipt.deleteMany({
+        where: { orderId, documentType: "ORDER_SLIP" },
+      })).count, 1);
       await tx.order.update({ where: { id: orderId }, data: { type: "DELIVERY" } });
       await services.ordersService.confirmOrderForPreparation(tx, { orderId });
       assert.deepEqual((await tx.receipt.findMany({
@@ -133,6 +140,7 @@ async function main(): Promise<void> {
       })).map(({ documentType }) => documentType), ["KITCHEN"]);
       throw rollBackLegacyProof;
     }), (error) => error === rollBackLegacyProof);
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, webPickupId, "TAKEAWAY");
 
     const queuedNotification = await prisma.notificationOutbox.findFirstOrThrow(
       {
@@ -211,10 +219,10 @@ async function main(): Promise<void> {
       expectedModifierName: fixture.modifier.name,
     });
     const deliveryId = deliveryOrder.customerOrder.orderId;
-    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, deliveryId);
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, deliveryId, "DELIVERY");
     const webDeliveryReplay = await services.orderEngine.createOnlineOrder(fixture.webCustomer.id, deliveryOrder.dto);
     assert.equal(webDeliveryReplay.customerOrder.orderId, deliveryId);
-    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, deliveryId);
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, deliveryId, "DELIVERY");
     const beforeMidnight = new Date(todayTashkentRange().start.getTime() - 60_000);
     const overnight = await prisma.order.update({
       where: { id: deliveryId },
@@ -266,7 +274,7 @@ async function main(): Promise<void> {
       dedupeKey: `customer_status:created:${telegramDeliveryId}`,
       payload: { status: OrderStatus.CONFIRMED },
     }], "Mini App places one initial chat status even when confirmation is replayed");
-    await proveOnlineDeliveryReceiptAtAcceptance(prisma, fixture, telegramDeliveryId);
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, telegramDeliveryId, "DELIVERY");
 
     // Start from an already dispatched fixture; the actual courier completion
     // path must record payment but must not enqueue a second customer print.
@@ -348,6 +356,7 @@ async function main(): Promise<void> {
       expectedModifierName: fixture.modifier.name,
     });
 
+    await proveOnlineReceiptAtAcceptance(prisma, fixture, telegramOrder.orderId, "TAKEAWAY");
     const afterTelegramConfirm = await orderGraphCounts(prisma);
     assert.equal(
       afterTelegramConfirm.orders,
@@ -422,6 +431,7 @@ async function main(): Promise<void> {
 
     await proveInteractiveTelegramCheckout(prisma, services.orderEngine, fixture);
     await proveRollbackSafety(services.orderEngine, prisma, fixture);
+    await proveParallelBranchCommerce(prisma, services, fixture);
     await proveHistoryAndOwnership(services.customersService, fixture, {
       webCustomerOrderId: webOrder.customerOrder.id,
       telegramCustomerOrderId: telegramOrder.id,
@@ -436,6 +446,142 @@ async function main(): Promise<void> {
   } finally {
     await prisma.onModuleDestroy();
   }
+}
+
+/** A small production-entrypoint regression for same-shift branch contention. */
+async function proveParallelBranchCommerce(
+  prisma: PrismaService,
+  services: ReturnType<typeof createServices>,
+  fixture: Awaited<ReturnType<typeof createFixture>>,
+) {
+  const actor = {
+    id: fixture.staffUser.id,
+    employeeId: fixture.employee.id,
+    branchId: fixture.branch.id,
+    roles: ["CASHIER"],
+    permissions: ["POS_USE", "PAYMENT_CREATE", "RECEIPT_PRINT"],
+  };
+  const items = [
+    {
+      productId: fixture.simple.id,
+      variantId: fixture.simple.variants[0]!.id,
+      quantity: 1,
+    },
+  ];
+  const posRequests = Array.from({ length: 6 }, (_, i) => ({
+    idempotencyKey: `step8-burst-pos-${fixture.runId}-${i}`,
+    type: "DINE_IN" as const,
+    payLater: true,
+    items,
+  }));
+  const onlineRequests = [OrderSource.WEB, OrderSource.TELEGRAM].map(
+    (source, i) => {
+      const customer =
+        source === OrderSource.TELEGRAM
+          ? fixture.telegramCustomer
+          : fixture.webCustomer;
+      return () =>
+        services.orderEngine.createOnlineOrder(
+          customer.id,
+          {
+            branchId: fixture.branch.id,
+            idempotencyKey: `step8-burst-online-${fixture.runId}-${i}`,
+            type: OnlineOrderTypeDto.PICKUP,
+            name: customer.name,
+            paymentMethod: OnlinePaymentMethodDto.CASH,
+            items,
+          },
+          { source },
+        );
+    },
+  );
+
+  const [posResults, onlineResults] = await Promise.all([
+    Promise.all(
+      posRequests.map((req) =>
+        services.ordersService.createPosCheckout(req, actor),
+      ),
+    ),
+    Promise.all(onlineRequests.map((create) => create())),
+  ]);
+  const orderIds = posResults.map(({ order }) => order.id);
+  for (const { customerOrder } of onlineResults)
+    orderIds.push(customerOrder.orderId);
+  assert.equal(new Set(orderIds).size, 8);
+
+  const paidPosOrders = posResults.slice(0, 4);
+  const payments = paidPosOrders.map(({ order }, i) => ({
+    orderId: order.id,
+    shiftId: fixture.shift.id,
+    idempotencyKey: `step8-burst-pay-${fixture.runId}-${i}`,
+    payments: [
+      {
+        paymentMethodCode: "CASH",
+        amount: order.total.toNumber(),
+      },
+    ],
+  }));
+  const settled = await Promise.all(
+    payments.map((dto) =>
+      services.paymentsService.processOrderPayment(dto, actor),
+    ),
+  );
+  assert.ok(settled.every((entry) => entry.order?.paymentStatus === "PAID"));
+
+  const [orderReplays, paymentReplays] = await Promise.all([
+    Promise.all(
+      posRequests.map((req) =>
+        services.ordersService.createPosCheckout(req, actor),
+      ),
+    ),
+    Promise.all(
+      payments.map((dto) =>
+        services.paymentsService.processOrderPayment(dto, actor),
+      ),
+    ),
+  ]);
+  assert.deepEqual(
+    orderReplays.map(({ order }) => order.id),
+    orderIds.slice(0, 6),
+  );
+  assert.deepEqual(
+    paymentReplays.map(({ operation }) => operation?.id),
+    settled.map(({ operation }) => operation?.id),
+  );
+
+  const orderWhere = { orderId: { in: orderIds } };
+  assert.equal(await prisma.kitchenTicket.count({ where: orderWhere }), 8);
+  assert.equal(
+    await prisma.receipt.count({
+      where: { ...orderWhere, documentType: "ORDER_SLIP" },
+    }),
+    8,
+  );
+  assert.equal(
+    await prisma.receipt.count({
+      where: { ...orderWhere, documentType: "RECEIPT" },
+    }),
+    4,
+  );
+  const financeWhere = { ...orderWhere, shiftId: fixture.shift.id };
+  const revenue = await prisma.revenueRecord.aggregate({
+    where: financeWhere,
+    _sum: { amount: true },
+    _count: true,
+  });
+  const cash = await prisma.cashTransaction.aggregate({
+    where: financeWhere,
+    _sum: { amount: true },
+    _count: true,
+  });
+  const expectedCash = paidPosOrders.reduce(
+    (amount, { order }) => amount.add(order.total),
+    new Prisma.Decimal(0),
+  );
+  assert.equal(revenue._count, 4);
+  assert.equal(cash._count, 4);
+  assert.ok(revenue._sum.amount?.equals(expectedCash));
+  assert.ok(cash._sum.amount?.equals(expectedCash));
 }
 
 function createServices(prisma: PrismaService) {
@@ -518,14 +664,15 @@ function createServices(prisma: PrismaService) {
   };
 }
 
-async function proveOnlineDeliveryReceiptAtAcceptance(
-  prisma: PrismaService, fixture: Awaited<ReturnType<typeof createFixture>>, orderId: string,
+async function proveOnlineReceiptAtAcceptance(
+  prisma: PrismaService, fixture: Awaited<ReturnType<typeof createFixture>>,
+  orderId: string, expectedType: "DELIVERY" | "TAKEAWAY",
 ) {
   const order = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { payments: true, receipts: { include: { printJobs: true } } },
   });
-  assert.equal(order.type, "DELIVERY");
+  assert.equal(order.type, expectedType);
   assert.equal(order.status, "CONFIRMED");
   assert.equal(order.paymentStatus, "PENDING");
   assert.equal(order.payments.length, 0, "acceptance must not create a payment");
@@ -1302,11 +1449,18 @@ async function proveOrderCashStockPrint(
     where: { orderId: customerOrder.orderId, documentType: "RECEIPT" },
   });
   assert.equal(
-    await prisma.printJob.count({
-      where: { receiptId: receipt.id, printerId: fixture.printer.id },
-    }),
-    1,
-    "paid order must queue one job for the configured receipt printer",
+    await prisma.printJob.count({ where: { receiptId: receipt.id } }),
+    0,
+    "pickup payment records a financial receipt without duplicating its acceptance print",
+  );
+  const acceptanceSlip = await prisma.receipt.findFirstOrThrow({
+    where: { orderId: customerOrder.orderId, documentType: "ORDER_SLIP" },
+    include: { printJobs: true },
+  });
+  assert.deepEqual(
+    acceptanceSlip.printJobs.map(({ printerId }) => printerId),
+    [fixture.printer.id],
+    "the acceptance slip retains one cashier job and no kitchen job",
   );
   await assert.rejects(
     new ReceiptsService(prisma).deleteReceipts([receipt.id], actor),
@@ -1316,7 +1470,7 @@ async function proveOrderCashStockPrint(
   assert.equal(
     await prisma.receipt.count({ where: { id: receipt.id } }),
     1,
-    "receipt and its pending print job must remain recoverable",
+    "financial receipt remains recoverable even without a separate print job",
   );
   await assert.rejects(
     new PrintersService(prisma).deletePrinters([fixture.printer.id], actor),
@@ -1328,9 +1482,8 @@ async function proveOrderCashStockPrint(
     1,
     "printer with pending jobs must remain configured",
   );
-  const pendingPrintJob = await prisma.printJob.findFirstOrThrow({
-    where: { receiptId: receipt.id },
-  });
+  const pendingPrintJob = acceptanceSlip.printJobs[0];
+  assert.ok(pendingPrintJob);
   assert.equal(
     pendingPrintJob.printerId,
     fixture.printer.id,
@@ -1376,6 +1529,11 @@ async function proveOrderCashStockPrint(
       `audit-agent-${fixture.runId}`,
       actor,
       [fixture.printer.id],
+      false,
+      undefined,
+      undefined,
+      false,
+      true, // this Desktop-style agent supports unpaid acceptance slips
     ),
     new PrintersService(prisma).deletePrinters([fixture.printer.id], actor),
   ]);
@@ -2656,6 +2814,8 @@ async function orderGraphCounts(prisma: PrismaService) {
     statusHistory,
     kitchenTickets,
     notificationOutbox,
+    receipts,
+    printJobs,
   ] = await Promise.all([
     prisma.order.count(),
     prisma.customerOrder.count(),
@@ -2664,6 +2824,8 @@ async function orderGraphCounts(prisma: PrismaService) {
     prisma.orderStatusHistory.count(),
     prisma.kitchenTicket.count(),
     prisma.notificationOutbox.count(),
+    prisma.receipt.count(),
+    prisma.printJob.count(),
   ]);
 
   return {
@@ -2673,6 +2835,8 @@ async function orderGraphCounts(prisma: PrismaService) {
     notificationOutbox,
     orderItems,
     orders,
+    printJobs,
+    receipts,
     statusHistory,
   };
 }

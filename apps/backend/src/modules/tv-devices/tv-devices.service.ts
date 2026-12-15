@@ -279,23 +279,24 @@ export class TvDevicesService {
       const select = { id: true, orderNumber: true, displayOrderNumber: true, type: true } satisfies Prisma.OrderSelect;
       // An online order is CONFIRMED at checkout before any cook accepts it.
       // Only a real active kitchen ticket belongs in the preparing TV lane.
-      const [preparing, ready] = await Promise.all([
-        db.order.findMany({
-          where: {
-            ...where,
-            OR: [
-              { status: OrderStatus.PREPARING, kitchenTickets: { some: { status: KitchenTicketStatus.COOKING } } },
-              {
-                status: OrderStatus.CONFIRMED,
-                AND: [
-                  { OR: [
-                    { kitchenTickets: { some: { status: KitchenTicketStatus.ACCEPTED } } },
-                    { source: OrderSource.POS, kitchenTickets: { some: { status: KitchenTicketStatus.NEW } } },
-                  ] },
-                ],
-              },
+      const preparingWhere = {
+        ...where,
+        OR: [
+          { status: OrderStatus.PREPARING, kitchenTickets: { some: { status: KitchenTicketStatus.COOKING } } },
+          {
+            status: OrderStatus.CONFIRMED,
+            AND: [
+              { OR: [
+                { kitchenTickets: { some: { status: KitchenTicketStatus.ACCEPTED } } },
+                { source: OrderSource.POS, kitchenTickets: { some: { status: KitchenTicketStatus.NEW } } },
+              ] },
             ],
           },
+        ],
+      } satisfies Prisma.OrderWhereInput;
+      const [preparing, ready] = await Promise.all([
+        db.order.findMany({
+          where: preparingWhere,
           select, take: MAX_BOARD_ROWS, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         }),
         db.order.findMany({
@@ -310,11 +311,29 @@ export class TvDevicesService {
           take: MAX_BOARD_ROWS, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
         }),
       ]);
-      const visibleNumber = ({ id, orderNumber, displayOrderNumber, type }: (typeof preparing)[number]) => ({
-        id, number: displayOrderNumber || orderNumber,
-        // Optional metadata: the number and audio input are unchanged on old TVs.
-        ...(type === OrderType.DELIVERY ? { delivery: true as const } : {}),
-      });
+      // Only a full queue needs a second bounded lookup. Keep the waiting
+      // orders in FIFO order but reserve the last slot for the newest order,
+      // which the TV pins. The wire payload stays within the same row cap.
+      if (preparing.length === MAX_BOARD_ROWS) {
+        const newest = await db.order.findMany({
+          where: preparingWhere,
+          select, take: 1, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        const latest = newest[0];
+        if (latest && latest.id !== preparing[preparing.length - 1]?.id) {
+          preparing[preparing.length - 1] = latest;
+        }
+      }
+      const visibleNumber = ({ id, orderNumber, displayOrderNumber, type }: (typeof preparing)[number]) => {
+        const number = displayOrderNumber || orderNumber;
+        // Offline POS saves a terminal-qualified number to keep sync identity
+        // unique. Send only its numeric label to the board and voice parser.
+        const shortNumber = /^([1-9]\d*)-DC[A-Z0-9]{24}$/.exec(number)?.[1] ?? number;
+        return {
+          id, number: shortNumber,
+          ...(type === OrderType.DELIVERY ? { delivery: true as const } : {}),
+        };
+      };
       return {
         device,
         board: {

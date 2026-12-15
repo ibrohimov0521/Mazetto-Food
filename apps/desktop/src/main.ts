@@ -252,6 +252,8 @@ async function startDesktop(): Promise<void> {
       complete: (id, attemptId) => store?.completeLocalPrintJob(id, attemptId),
       fail: (id, error, ambiguous, attemptId) =>
         store?.failLocalPrintJob(id, error, new Date(), ambiguous, attemptId),
+      findLocalJobForDocument: (orderId, documentType) =>
+        store?.findLocalPrintJobForDocument(orderId, documentType) ?? null,
       wasPrinted: (orderId, documentType, printerName) =>
         store?.wasLocalDocumentPrinted(orderId, documentType, printerName) ??
         false,
@@ -292,7 +294,7 @@ async function startDesktop(): Promise<void> {
   await gateway.start();
   const worker = printWorker;
   printPoller = new PrintPoller(
-    () => worker.tick(),
+    () => worker.poll(),
     (error) => console.error("[desktop] print worker tick failed", error),
   );
   printPoller.wake();

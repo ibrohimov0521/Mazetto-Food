@@ -212,6 +212,20 @@ test("Prisma xato kodlari to'g'ri ajratiladi", () => {
   assert.equal(isUniqueConstraintError(conflict), false);
   assert.equal(isRetryableTransactionConflict(conflict), true);
   assert.equal(isRetryableTransactionConflict(serialization), true);
+  for (const originalCode of ["40001", "40P01", "42P01"]) {
+    const nestedAdapterError = new Prisma.PrismaClientKnownRequestError(
+      "Localized PostgreSQL error",
+      {
+        code: "P2010",
+        clientVersion: "x",
+        meta: { driverAdapterError: { cause: { originalCode } } },
+      },
+    );
+    assert.equal(
+      isRetryableTransactionConflict(nestedAdapterError),
+      originalCode !== "42P01",
+    );
+  }
   assert.equal(isRetryableTransactionConflict(ordinaryRawError), false);
   assert.equal(isRetryableTransactionConflict(unique), false);
   // Oddiy xato ikkalasiga ham tushmasligi kerak.

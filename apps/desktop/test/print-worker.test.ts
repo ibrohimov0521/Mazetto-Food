@@ -2144,7 +2144,7 @@ function jsonResponse(data: unknown): Response {
   });
 }
 
-test("hung Windows printer is timed out as ambiguous and the offline queue keeps draining", async () => {
+test("hung Windows printer is timed out as ambiguous and holds only its queue until the adapter settles", async () => {
   const jobs = [
     {
       id: "hung-job",
@@ -2169,6 +2169,8 @@ test("hung Windows printer is timed out as ambiguous and the offline queue keeps
   const printedTargets = new Set<string>();
   const ambiguousTargets = new Set<string>();
   const printedOrders: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
   const worker = new DesktopPrintWorker({
     apiUrl: "https://api.example.test/api/v1",
     printerHost: null,
@@ -2179,7 +2181,7 @@ test("hung Windows printer is timed out as ambiguous and the offline queue keeps
       { name: "Till A", displayName: "Till A", roles: ["RECEIPT"] },
     ],
     printSystem: async (_name, receipt) => {
-      if (receipt.orderId === "order-hung") return new Promise<void>(() => {});
+      if (receipt.orderId === "order-hung") return pending;
       printedOrders.push(receipt.orderId ?? "");
     },
     localQueue: {
@@ -2208,6 +2210,15 @@ test("hung Windows printer is timed out as ambiguous and the offline queue keeps
   assert.equal(failures[0]?.ambiguous, true);
   assert.match(failures[0]?.error ?? "", /qog'ozni tekshir/i);
   assert.deepEqual([...ambiguousTargets], ["local:hung-job:Till A"]);
+  await worker.tick();
+  assert.deepEqual(completed, []);
+  assert.deepEqual(printedOrders, []);
+  assert.equal(jobs.length, 1);
+  release();
+  await pending;
+  await worker.tick();
+  // Adapter finally releases ownership after its promise settles.
+  await worker.tick();
   assert.deepEqual(completed, ["next-job"]);
   assert.deepEqual(printedOrders, ["order-next"]);
 });
@@ -2501,10 +2512,14 @@ test("targeted reprint sends the original content to exactly the selected Window
       },
       fetchImpl: async (input, init) => {
         const url = String(input);
-        if (url.endsWith("/printers")) return jsonResponse([]);
+        if (url.endsWith("/printers")) return jsonResponse([{
+          id: "target-printer", name: expected, status: "ONLINE",
+          metadata: { printRoles: [target] },
+        }]);
         if (url.endsWith("/print-jobs/claim")) {
           assert.equal(new Headers(init?.headers).get("x-mazetto-targeted-reprint"), "1");
-          if (claimed) return jsonResponse(null);
+          const body = JSON.parse(String(init?.body)) as { printerIds: string[] };
+          if (claimed || !body.printerIds.includes("target-printer")) return jsonResponse(null);
           claimed = true;
           return jsonResponse({
             id: "reprint-fixture", receiptId: "receipt-a", leaseToken: "lease-a",
@@ -2513,7 +2528,7 @@ test("targeted reprint sends the original content to exactly the selected Window
               items: [{ name: "Lavash", quantity: "1", total: "36000" }],
               __bestteamAllowLocalReprint: true, __bestteamReprintTarget: target,
             },
-            receipt: { orderId: "order-a" }, printer: { name: expected, metadata: {} },
+            receipt: { orderId: "order-a" }, printer: { id: "target-printer", name: expected, metadata: {} },
           });
         }
         if (url.endsWith("/dispatching") || url.endsWith("/complete")) return jsonResponse({});
@@ -2558,4 +2573,148 @@ test("desktop processes a COD slip and later sale on the till, but preparation o
   worker.setAuthorization("Bearer test-token");
   await worker.tick();
   assert.deepEqual(outputs, ["Till:ORDER_SLIP", "Kitchen:KITCHEN", "Till:RECEIPT"]);
+});
+
+test("isolates a missing Windows callback and drains 30 mixed jobs without duplicates", async () => {
+  const jobs = ["RECEIPT", "KITCHEN"].flatMap((documentType) =>
+    Array.from({ length: 15 }, (_, index) => ({
+      id: documentType + index,
+      receiptId: documentType + index,
+      leaseToken: "test",
+      payload: { documentType, orderNumber: documentType + index, items: [{ name: "Meal" }] },
+    })),
+  );
+  const sent: string[] = [];
+  const completed: string[] = [];
+  const ambiguous: string[] = [];
+  let releaseKitchen!: () => void;
+  const pendingCallback = new Promise<void>((resolve) => { releaseKitchen = resolve; });
+  let releaseHealthy!: () => void;
+  const healthyWhileKitchenBusy = new Promise<void>((resolve) => { releaseHealthy = resolve; });
+  const worker = new DesktopPrintWorker({
+    apiUrl: "https://example.test",
+    printerHost: null,
+    agentId: "agent",
+    deviceId: "desktop",
+    printTimeoutMs: 250,
+    systemPrinters: [
+      { name: "USB till", displayName: "USB till", roles: ["RECEIPT"] },
+      { name: "Kitchen LAN", displayName: "Kitchen LAN", roles: ["KITCHEN"] },
+    ],
+    printSystem: async (name, receipt) => {
+      const order = String(receipt.content?.orderNumber);
+      sent.push(order);
+      if (order === "KITCHEN0") await pendingCallback;
+      if (name === "USB till") releaseHealthy();
+    },
+    fetchImpl: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/printers") return Response.json([]);
+      if (url.pathname.endsWith("/claim")) {
+        const body = JSON.parse(String(init?.body)) as { unassignedRoutes: string[] };
+        assert.equal(body.unassignedRoutes.length, 1);
+        const index = jobs.findIndex((job) => body.unassignedRoutes.includes(job.payload.documentType));
+        return Response.json(index < 0 ? null : jobs.splice(index, 1)[0]);
+      }
+      const [, , , id, operation] = url.pathname.split("/");
+      if (operation === "complete") completed.push(id!);
+      if (operation === "fail") {
+        assert.equal(JSON.parse(String(init?.body)).outcome, "AMBIGUOUS");
+        ambiguous.push(id!);
+      }
+      return Response.json({});
+    },
+  });
+  worker.setAuthorization("Bearer test");
+  await worker.poll();
+  await healthyWhileKitchenBusy;
+  // Exercise the production poll entry point across multiple lane quotas,
+  // before the kitchen operation even times out, not merely afterward.
+  for (let i = 0; i < 8; i += 1) {
+    await worker.poll();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  assert.equal(completed.length, 15, "healthy till drains while the other driver is still active");
+  assert.deepEqual(ambiguous, []);
+  // Wait for the worker timeout, but keep the underlying adapter busy.
+  await worker.tick();
+  assert.deepEqual(ambiguous, ["KITCHEN0"]);
+  await worker.poll();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent.filter((id) => id.startsWith("KITCHEN")), ["KITCHEN0"]);
+  releaseKitchen();
+  await pendingCallback;
+  for (let i = 0; i < 9; i += 1) await worker.tick();
+  assert.equal(jobs.length, 0);
+  assert.equal(completed.length, 29);
+  assert.equal(sent.length, 30);
+  assert.equal(new Set(sent).size, 30);
+  assert.deepEqual(sent.filter((id) => id.startsWith("KITCHEN")),
+    Array.from({ length: 15 }, (_, index) => "KITCHEN" + index));
+});
+
+test("config and session changes cannot reroute an in-flight dispatch, and stop waits for its disposition", async () => {
+  for (const change of ["printer", "session", "stop"] as const) {
+    let releaseDispatch!: () => void;
+    const dispatchHeld = new Promise<void>((resolve) => { releaseDispatch = resolve; });
+    let started!: () => void;
+    const dispatchStarted = new Promise<void>((resolve) => { started = resolve; });
+    const writes: string[] = [];
+    let claims = 0;
+    let issued = false;
+    let stopped = false;
+    const worker = new DesktopPrintWorker({
+      apiUrl: "https://example.test",
+      printerHost: null,
+      agentId: "agent",
+      deviceId: "desktop",
+      systemPrinters: [
+        { name: "Old till", displayName: "Old till", roles: ["RECEIPT"] },
+        { name: "Kitchen", displayName: "Kitchen", roles: ["KITCHEN"] },
+      ],
+      printSystem: async (name) => { writes.push(name); },
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/printers")) return Response.json([]);
+        if (url.endsWith("/claim")) {
+          claims += 1;
+          const routes = JSON.parse(String(init?.body)).unassignedRoutes as string[];
+          if (issued || !routes.includes("RECEIPT")) return Response.json(null);
+          issued = true;
+          return Response.json({
+            id: "receipt", leaseToken: "lease", receiptId: "receipt",
+            payload: { documentType: "RECEIPT", orderNumber: "1", items: [{ name: "Meal" }] },
+          });
+        }
+        if (url.endsWith("/dispatching")) { started(); await dispatchHeld; return Response.json({}); }
+        if (url.endsWith("/fail")) {
+          assert.equal(new Headers(init?.headers).get("authorization"), "Bearer original");
+          assert.equal(JSON.parse(String(init?.body)).outcome, undefined);
+          return Response.json({});
+        }
+        assert.fail("Unexpected request: " + url);
+      },
+    });
+    worker.setAuthorization("Bearer original");
+    await worker.poll();
+    await dispatchStarted;
+    if (change === "printer") {
+      worker.configureSystemPrinters([{ name: "New till", displayName: "New till", roles: ["RECEIPT", "KITCHEN"] }]);
+      const originalClaims = claims;
+      await worker.poll();
+      assert.equal(claims, originalClaims, "legacy scheduler must wait for isolated lease");
+    } else if (change === "session") {
+      worker.setAuthorization("Bearer different");
+      worker.setAuthorization("Bearer original");
+    }
+    const settled = change === "stop"
+      ? worker.stop().then(() => { stopped = true; })
+      : worker.tick();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(stopped, false, "shutdown must wait for durable disposition");
+    releaseDispatch();
+    await settled;
+    assert.deepEqual(writes, []);
+    await worker.stop();
+  }
 });

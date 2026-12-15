@@ -390,9 +390,17 @@ export function isRetryableTransactionConflict(error: unknown): boolean {
 
   const metadataCode = error.meta?.code;
   const metadataMessage = error.meta?.message;
+  // Prisma 7's pg driver adapter nests the SQLSTATE, unlike the engine's
+  // legacy meta.code. The server's translated error text is not reliable.
+  const adapter = error.meta?.driverAdapterError as
+    | { cause?: { originalCode?: unknown } }
+    | undefined;
+  const adapterSqlState = adapter?.cause?.originalCode;
   return (
     metadataCode === "40001" ||
     metadataCode === "40P01" ||
+    adapterSqlState === "40001" ||
+    adapterSqlState === "40P01" ||
     (typeof metadataMessage === "string" &&
       /could not serialize access|deadlock detected/i.test(metadataMessage)) ||
     /could not serialize access|deadlock detected/i.test(error.message)

@@ -3781,7 +3781,7 @@ function patchKitchenOrderItemProjection(
   ) {
     return false;
   }
-  if (!ticketHasItem && isKitchenPrintItem(item)) ticketItems.push(item);
+  if (!ticketHasItem && isKitchenDisplayItem(item)) ticketItems.push(item);
   ticket.items = ticketItems;
   ticket.pendingSync = true;
   return true;
@@ -4955,7 +4955,7 @@ function buildOfflineWaiterItemSnapshot(
     productId,
     variantId,
     productName,
-    printerRouting: stringField(product, "printerRouting") ?? "KITCHEN",
+    printerRouting: offlineCatalogKitchenRouting(product),
     variantName: isRecord(variant) ? stringField(variant, "name") : null,
     quantity: quantity.toString(),
     unitPrice: unitPrice.toFixed(2),
@@ -5430,7 +5430,7 @@ function buildOfflineOrderSnapshot(
       id: `${localOrderId}-item-${index + 1}`,
       productId,
       productName: stringField(productRecord, "name") ?? "Mahsulot",
-      printerRouting: stringField(productRecord, "printerRouting") ?? "KITCHEN",
+      printerRouting: offlineCatalogKitchenRouting(productRecord),
       variantName: stringField(isRecord(variant) ? variant : null, "name"),
       quantity: quantity.toString(),
       ...(unitPrice !== null ? { unitPrice: unitPrice.toFixed(2) } : {}),
@@ -5496,7 +5496,7 @@ function optimisticKitchenTicket(
       }
     : order;
   const items = Array.isArray(ticketOrder.items)
-    ? ticketOrder.items.filter(isKitchenPrintItem)
+    ? ticketOrder.items.filter(isKitchenDisplayItem)
     : [];
   return {
     id: `offline-ticket-${command.id}`,
@@ -5582,6 +5582,19 @@ function buildOfflinePrintDocument(
     ),
     offline: true,
   };
+}
+
+function offlineCatalogKitchenRouting(product: Record<string, unknown>): string {
+  const route = stringField(product, "printerRouting") ?? "KITCHEN";
+  const categoryCode = stringField(recordField(product, "category"), "code");
+  if (!categoryCode) return route;
+  // Keep the same category policy as the server when operating on a cached catalog.
+  if (categoryCode === "DRINKS") return "RECEIPT";
+  return route === "BAR" ? "BAR" : "KITCHEN";
+}
+
+function isKitchenDisplayItem(value: unknown): boolean {
+  return isRecord(value) && stringField(value, "printerRouting") !== "NONE";
 }
 
 function isKitchenPrintItem(value: unknown): boolean {
