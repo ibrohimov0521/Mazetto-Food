@@ -16,7 +16,7 @@ async function main() {
   const worker = new TelegramCampaignWorker(prisma);
   const tenant = "tenant_mazetto_food";
   const a = "qa_audience_alpha", b = "qa_audience_bravo", c = "qa_audience_charlie", d = "qa_audience_delta";
-  const alpha = "qaAudienceAlpha", bravo = "qaAudienceBravo";
+  const alpha = "qaAudienceAlpha", bravo = "qaAudienceBravo", defaultUser = "qaAudienceDefault";
   const actor: AuthenticatedUser = { id: "qa_operator", roles: ["SUPER_ADMIN"], permissions: ["HOMEPAGE_MANAGE"], isGlobalScope: true };
   const original = globalThis.fetch;
   const recipients: string[] = [];
@@ -66,12 +66,17 @@ async function main() {
     assert.equal(history[0]?.sent, 1);
     assert.equal(history[0]?.failed, 1);
     assert.equal(history[0]?.uncertain, 0);
-    console.log("PostgreSQL: scope, search/sort/filter, consent, frozen audience, idempotency, concurrent workers, attachment, and status passed.");
+    await prisma.$executeRaw`INSERT INTO "telegram_bot_users" ("id","tenantId","telegramUserId","chatId","isBlocked","updatedAt")
+      VALUES (${defaultUser},${tenant},'951002995','951002995',false,now())`;
+    const [defaultRow] = await prisma.$queryRaw<{ marketingOptIn: boolean }[]>`
+      SELECT "marketingOptIn" FROM "telegram_bot_users" WHERE "id"=${defaultUser}`;
+    assert.equal(defaultRow?.marketingOptIn, true, "a new private bot user is campaign-eligible after starting the bot");
+    console.log("PostgreSQL: scope, search/sort/filter, start-based audience, opt-out, frozen audience, idempotency, concurrent workers, attachment, and status passed.");
   } finally {
     globalThis.fetch = original;
     await prisma.$executeRaw`DELETE FROM "telegram_campaigns" WHERE "createdById"='qa_operator' AND "tenantId"=${tenant}`;
     await prisma.$executeRaw`DELETE FROM "customers" WHERE "id" IN (${a},${b})`;
-    await prisma.$executeRaw`DELETE FROM "telegram_bot_users" WHERE "id" IN (${alpha},${bravo},${c},${d})`;
+    await prisma.$executeRaw`DELETE FROM "telegram_bot_users" WHERE "id" IN (${alpha},${bravo},${c},${d},${defaultUser})`;
     await prisma.$disconnect();
   }
 }

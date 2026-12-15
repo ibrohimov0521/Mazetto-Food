@@ -427,7 +427,7 @@ model TelegramBotUser {
   isBlocked      Boolean?
   displayName    String?
   username       String?
-  marketingOptIn Boolean @default(false)
+  marketingOptIn Boolean @default(true)
   marketingPreferenceMessageId Int @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

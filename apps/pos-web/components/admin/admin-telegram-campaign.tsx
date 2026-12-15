@@ -12,7 +12,7 @@ const path = "/homepage/telegram-campaigns";
 const maxFile = 5 * 1024 * 1024;
 const accepted = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 const unsubscribe = "\n\nReklamani to‘xtatish: /reklama_off";
-type Row = { id: string; name: string | null; linked: boolean; lastSeenAt: string; username?: string | null; phone?: string | null; eligible?: boolean };
+type Row = { id: string; name: string | null; linked: boolean; lastSeenAt: string; username?: string | null; phone?: string | null; eligible?: boolean; ineligibilityReason?: "BOT_BLOCKED" | "MARKETING_DISABLED" | null };
 type Audience = { rows: Row[]; total: number; eligibleCount?: number; size: number; page: number };
 type Campaign = { id: string; createdAt: string; summary: string; fileName: string | null; cancelledAt: string | null; total: number; sent: number; pending: number; processing: number; failed: number; skipped: number; cancelled: number; uncertain: number };
 type QueueStatus = { paused: boolean; cooldownUntil: string | null; updatedAt: string | null; pending: number; processing: number; sent: number; failed: number; skipped: number; cancelled: number; uncertain: number };
@@ -324,6 +324,7 @@ export function AdminTelegramCampaign() {
             </p>}
 
             {recipientView === "select" && <p className="text-sm text-mz-text-muted">Qo‘lda tanlangan: {selected.length}. Filtr bo‘yicha yuborishda boshqa sahifalardagi natijalar ham hisobga olinadi.</p>}
+            <p className="text-xs text-mz-text-muted">Botga /start yuborgan foydalanuvchilar tanlanadi. /reklama_off bilan reklama o‘chirilgan yoki bot bloklangan bo‘lsa, tanlab bo‘lmaydi. Mijoz profiliga ulanmaganlik tanlashga to‘sqinlik qilmaydi.</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <FormField label="Qidiruv">{field => <TextInput {...field} type="search" placeholder="Ism, username, telefon yoki ID" maxLength={96} value={query}
                 onChange={event => { startList(); setPage(1); setQuery(event.target.value); }} />}</FormField>
@@ -339,21 +340,31 @@ export function AdminTelegramCampaign() {
             {!loading && audience?.rows.length === 0 ? <p>Foydalanuvchilar topilmadi.</p> : null}
             {error && !loading ? <Button variant="secondary" onClick={() => { startList(); refreshList(n => n + 1); }}>Ro‘yxatni yangilash</Button> : null}
             {audience?.rows.length ? <ul className="grid max-h-72 gap-1 overflow-auto rounded-mz-control border border-mz-border p-2">
-              {audience.rows.map(row => (
-                <li key={row.id}>
-                  <label className="flex min-w-0 cursor-pointer items-center gap-3 rounded-mz-control p-2 hover:bg-mz-surface-sunken">
-                    {recipientView === "select" && <input type="checkbox" disabled={busy || row.eligible !== true} checked={row.eligible === true && selected.includes(row.id)} onChange={event => setSelected(current =>
-                      event.target.checked ? [...new Set([...current, row.id])] : current.filter(id => id !== row.id))} />}
-                    <span className="min-w-0 break-words text-sm">{row.name || "Foydalanuvchi " + row.id.slice(-8)}
-                      <small className="block break-all text-mz-text-muted">
-                        {row.username ? "@" + row.username.replace(/^@/, "") + " · " : ""}{row.phone ? row.phone + " · " : ""}
-                        {row.linked ? "Ro‘yxatdan o‘tgan" : "Bog‘lanmagan"} · {new Date(row.lastSeenAt).toLocaleDateString("uz-UZ")}
-                      </small>
-
-                    </span>
-                  </label>
-                </li>
-              ))}
+              {audience.rows.map(row => {
+                const selectable = row.eligible === true;
+                const reason = row.ineligibilityReason === "BOT_BLOCKED"
+                  ? "Bot bloklangan. Foydalanuvchi botni ochib /start yuborsin."
+                  : row.ineligibilityReason === "MARKETING_DISABLED"
+                    ? "Reklama o‘chirilgan. Qayta yoqish uchun /reklama_on yuborsin."
+                    : "Tanlab bo‘lmaydi. Bot holatini yangilang.";
+                return (
+                  <li key={row.id}>
+                    <label className={"flex min-w-0 items-center gap-3 rounded-mz-control p-2 hover:bg-mz-surface-sunken " + (selectable ? "cursor-pointer" : "cursor-not-allowed")}>
+                      {recipientView === "select" && <input type="checkbox" disabled={busy || !selectable} checked={selectable && selected.includes(row.id)} onChange={event => setSelected(current =>
+                        event.target.checked ? [...new Set([...current, row.id])] : current.filter(id => id !== row.id))} />}
+                      <span className="min-w-0 break-words text-sm">{row.name || "Foydalanuvchi " + row.id.slice(-8)}
+                        <small className="block break-all text-mz-text-muted">
+                          {row.username ? "@" + row.username.replace(/^@/, "") + " · " : ""}{row.phone ? row.phone + " · " : ""}
+                          {row.linked ? "Mijoz profiliga ulangan" : "Mijoz profiliga ulanmagan"} · {new Date(row.lastSeenAt).toLocaleDateString("uz-UZ")}
+                        </small>
+                        <small className={"mt-1 block " + (selectable ? "text-mz-text-muted" : "text-mz-danger")}>
+                          {selectable ? "Reklama yuborish mumkin" : reason}
+                        </small>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
             </ul> : null}
             {audience ? <div className="flex items-center justify-between gap-2 text-sm">
               <Button variant="ghost" disabled={page <= 1} onClick={() => { startList(); setPage(n => n - 1); }}>Oldingi</Button>
