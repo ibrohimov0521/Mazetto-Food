@@ -48,6 +48,28 @@ test("Windows receipt layout honors 58, 80 and A4 printable widths", () => {
   );
 });
 
+test("customer receipts and reprints display the short number of an offline terminal order", () => {
+  const offlineNumber = "51-DC" + "A1".repeat(12);
+  const content = Object.freeze({ displayOrderNumber: offlineNumber, orderNumber: "POS-51", total: "40000.00" });
+  for (const paperWidthMm of [58, 72, 80]) {
+    const paper = { paperFormat: "ROLL", paperWidthMm };
+    for (const documentType of ["RECEIPT", "ORDER_SLIP"]) {
+      const html = printableReceiptHtml({ documentType, content }, paper);
+      assert.match(html, /<h2>#51<\/h2>/);
+      assert.doesNotMatch(html, new RegExp(offlineNumber));
+      assert.match(html, /40000[.]00/);
+    }
+    assert.match(printableReceiptHtml({ content: { orderNumber: offlineNumber } }, paper), /<h2>#51<\/h2>/);
+  }
+  assert.equal(content.displayOrderNumber, offlineNumber);
+  for (const kind of ["KITCHEN", "CANCELLATION", "REFUND"]) {
+    assert.ok(printableReceiptHtml({ documentType: kind, content }).includes("<h2>#" + offlineNumber + "</h2>"));
+  }
+  for (const onlineNumber of ["51", "TG51", "WEB51", "51-D1234", "POS-51"]) {
+    assert.ok(printableReceiptHtml({ content: { displayOrderNumber: onlineNumber } }).includes("<h2>#" + onlineNumber + "</h2>"));
+  }
+});
+
 test("custom Windows driver widths are preserved and invalid widths fall back safely", () => {
   assert.match(
     printableReceiptHtml(
