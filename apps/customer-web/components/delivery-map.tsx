@@ -244,7 +244,8 @@ export default function DeliveryMap({
         !Number.isFinite(centerLatitude) || !Number.isFinite(centerLongitude)) return;
     const origin: [number, number] = [centerLatitude, centerLongitude];
     if (maxRadiusKm) {
-      instance.fitBounds(mapApi.circle(origin, { radius: maxRadiusKm * 1000 }).getBounds(),
+      // Unmounted Leaflet circles have no map projection. Build bounds from the center and diameter.
+      instance.fitBounds(mapApi.latLng(origin).toBounds(maxRadiusKm * 2000),
         { padding: [20, 20], maxZoom: 15, animate: false });
     } else {
       instance.setView(origin, 14, { animate: false });
