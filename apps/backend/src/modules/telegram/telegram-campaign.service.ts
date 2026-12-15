@@ -10,10 +10,11 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { writeAuditLog } from "../audit/audit-write";
 import { PrismaService } from "../../prisma/prisma.service";
 
-export const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
+const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
+export const CAMPAIGN_VIDEO_MAX = 8 * 1024 * 1024;
 export const CAMPAIGN_MAX_RECIPIENTS = 25_000;
-export const CAMPAIGN_FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp))$/;
-const fileSuffix: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
+export const CAMPAIGN_FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp)|video\/mp4)$/;
+const fileSuffix: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "video/mp4": ".mp4" };
 const audienceFilters = {
   q: z.string().trim().max(96).default(""),
   profile: z.enum(["all", "linked", "unlinked"]).default("all"),
@@ -81,8 +82,9 @@ export function campaignContent(text: string, file?: Express.Multer.File) {
   if ((!body && !file) || body.length > max) throw new BadRequestException("Xabar matni bo‘sh yoki juda uzun.");
   if (!file) return { body, attachment: null, mimeType: null, fileName: null };
   const suffix = fileSuffix[file.mimetype];
-  if (!suffix || file.buffer.length < 1 || file.buffer.length > CAMPAIGN_FILE_MAX) {
-    throw new BadRequestException("5 MB gacha PDF, JPG, PNG yoki WebP fayl yuklang.");
+  const maxBytes = file.mimetype === "video/mp4" ? CAMPAIGN_VIDEO_MAX : CAMPAIGN_FILE_MAX;
+  if (!suffix || file.buffer.length < 1 || file.buffer.length > maxBytes) {
+    throw new BadRequestException("5 MB gacha PDF, JPG, PNG, WebP yoki 8 MB gacha MP4 yuklang.");
   }
   const base = file.originalname.split(/[\\/]/).at(-1)?.replace(/\.[^.]*$/, "") ?? "";
   const safe = base.replace(/[^\p{L}\p{N}. _-]+/gu, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 80);

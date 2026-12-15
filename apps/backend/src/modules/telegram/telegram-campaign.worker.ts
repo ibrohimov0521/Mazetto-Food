@@ -1,39 +1,71 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
 
 type Job = { campaignId: string; botUserId: string; attempts: number };
 type Recipient = { chatId: string; body: string; mimeType: string | null; fileName: string | null; attachment: Uint8Array | null; telegramFileId: string | null };
-type TelegramResult = { ok?: boolean; error_code?: number; parameters?: { retry_after?: number }; result?: { document?: { file_id?: string } } };
+type Media = "photo" | "video" | "document";
+type TelegramFile = { file_id?: string };
+type TelegramResult = {
+  ok?: boolean;
+  error_code?: number;
+  parameters?: { retry_after?: number };
+  result?: { photo?: TelegramFile[]; video?: TelegramFile; document?: TelegramFile };
+};
+const maxJobsPerPass = 24;
+const minSendIntervalMs = 100;
+const beforeConnectionFailure = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+const mediaMethods = { photo: "sendPhoto", video: "sendVideo", document: "sendDocument" } as const;
+
+function uploadMedia(mimeType: string | null): Media {
+  if (mimeType === "video/mp4") return "video";
+  if (mimeType?.startsWith("image/")) return "photo";
+  return "document";
+}
+
+function cachedMedia(value: string): { media: Media; id: string } {
+  // Unprefixed IDs were uploaded as documents before photo and video support.
+  if (value.startsWith("photo:")) return { media: "photo", id: value.slice(6) };
+  if (value.startsWith("video:")) return { media: "video", id: value.slice(6) };
+  return { media: "document", id: value };
+}
 
 export async function sendCampaignMessage(token: string, row: Recipient, request: typeof fetch = fetch) {
-  const text = row.body;
-  const hasFile = !!row.fileName;
+  const cached = row.telegramFileId ? cachedMedia(row.telegramFileId) : null;
+  const media = row.fileName ? cached?.media ?? uploadMedia(row.mimeType) : null;
+  const method = media ? mediaMethods[media] : "sendMessage";
   let body: BodyInit;
   let headers: HeadersInit | undefined;
-  if (row.attachment && !row.telegramFileId && row.fileName && row.mimeType) {
+  if (media && !cached) {
+    if (!row.attachment || !row.fileName || !row.mimeType) return { state: "FAILED" } as const;
     const form = new FormData();
     form.set("chat_id", row.chatId);
-    form.set("caption", text);
-    form.set("document", new Blob([new Uint8Array(row.attachment)], { type: row.mimeType }), row.fileName);
+    form.set("caption", row.body);
+    form.set(media, new Blob([new Uint8Array(row.attachment)], { type: row.mimeType }), row.fileName);
     body = form;
   } else {
-    if (hasFile && !row.telegramFileId) return { state: "FAILED" } as const;
     headers = { "content-type": "application/json" };
-    body = JSON.stringify(hasFile ? { chat_id: row.chatId, caption: text, document: row.telegramFileId }
-      : { chat_id: row.chatId, text, link_preview_options: { is_disabled: true } });
+    body = JSON.stringify(cached && media
+      ? { chat_id: row.chatId, caption: row.body, [media]: cached.id }
+      : { chat_id: row.chatId, text: row.body, link_preview_options: { is_disabled: true } });
   }
   try {
-    const method = hasFile ? "sendDocument" : "sendMessage";
     const response = await request("https://api.telegram.org/bot" + token + "/" + method, {
-      method: "POST", body, ...(headers ? { headers } : {}), redirect: "error", signal: AbortSignal.timeout(12_000),
+      method: "POST", body, ...(headers ? { headers } : {}), redirect: "error",
+      signal: AbortSignal.timeout(body instanceof FormData ? 25_000 : 12_000),
     });
     const info = await response.json().catch(() => null) as TelegramResult | null;
     if (response.ok && info?.ok === true) {
-      const fileId = info.result?.document?.file_id;
-      return { state: "SENT", fileId: typeof fileId === "string" && /^[\w-]{4,512}$/.test(fileId) ? fileId : null } as const;
+      const fileId = media === "photo"
+        ? info.result?.photo?.at(-1)?.file_id
+        : media ? info.result?.[media]?.file_id : undefined;
+      if (typeof fileId !== "string" || !/^[\w-]{4,512}$/.test(fileId)) {
+        return { state: "SENT", fileId: null } as const;
+      }
+      return { state: "SENT", fileId: media === "document" ? fileId : `${media}:${fileId}` } as const;
     }
     const code = info?.error_code ?? response.status;
     if (code === 429) {
@@ -43,8 +75,13 @@ export async function sendCampaignMessage(token: string, row: Recipient, request
     }
     if (code === 403) return { state: "SKIPPED" } as const;
     return { state: code >= 400 && code < 500 ? "FAILED" : "UNCERTAIN" } as const;
-  } catch {
-    // A timeout may mean Telegram accepted the message. Never silently send it twice.
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : null;
+    const code = cause && typeof cause === "object" && "code" in cause ? cause.code : null;
+    if (typeof code === "string" && beforeConnectionFailure.has(code)) {
+      return { state: "PENDING", seconds: 3 } as const;
+    }
+    // A response timeout may mean Telegram accepted the message.
     return { state: "UNCERTAIN" } as const;
   }
 }
@@ -104,7 +141,10 @@ export class TelegramCampaignWorker {
         WHERE p."id"=d."campaignId" AND p."tenantId"=${tenantId}
           AND d."state"='PROCESSING' AND d."leaseUntil" <= now()`;
 
-      for (let n = 0; n < 8; n += 1) {
+      let nextSendAt = 0;
+      for (let n = 0; n < maxJobsPerPass; n += 1) {
+        const sendWaitMs = nextSendAt - Date.now();
+        if (sendWaitMs > 0) await delay(sendWaitMs);
         if (!await this.renewLease(tenantId)) break;
         const [job] = await this.prisma.$queryRaw<Job[]>`
           WITH picked AS (
@@ -130,6 +170,7 @@ export class TelegramCampaignWorker {
           WHERE p."id"=${job.campaignId} AND p."tenantId"=${tenantId} AND p."cancelledAt" IS NULL
             AND b."id"=${job.botUserId} AND b."marketingOptIn" AND b."isBlocked" IS NOT TRUE
             AND b."chatId"=b."telegramUserId" AND b."chatId" ~ '^[1-9][0-9]{0,19}$'`;
+        if (row) nextSendAt = Date.now() + minSendIntervalMs;
         const result = row ? await sendCampaignMessage(token, row) : { state: "SKIPPED" } as const;
         const retry = result.state === "PENDING";
         const retryAt = retry ? new Date(Date.now() + result.seconds * 1000) : new Date();

@@ -2,7 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma } from "@prisma/client";
-import { audienceDigest, campaignContent, TelegramCampaignService } from "../src/modules/telegram/telegram-campaign.service";
+import { audienceDigest, campaignContent, CAMPAIGN_VIDEO_MAX, TelegramCampaignService } from "../src/modules/telegram/telegram-campaign.service";
 import { sendCampaignMessage } from "../src/modules/telegram/telegram-campaign.worker";
 
 const base = { chatId: "100000001", body: "Aksiya", attachment: null, fileName: null, mimeType: null, telegramFileId: null };
@@ -25,6 +25,10 @@ test("text and attachments use Telegram limits and restrict file types", () => {
   assert.equal(campaignContent("x".repeat(1024), file).body.length, 1024);
   assert.throws(() => campaignContent("x".repeat(1025), file));
   assert.throws(() => campaignContent("Aksiya", { ...file, mimetype: "application/x-msdownload" }));
+  const video = { ...file, originalname: "offer.mp4", mimetype: "video/mp4", buffer: Buffer.alloc(CAMPAIGN_VIDEO_MAX) };
+  assert.equal(campaignContent("", video).fileName, "offer.mp4");
+  assert.throws(() => campaignContent("", { ...video, buffer: Buffer.alloc(CAMPAIGN_VIDEO_MAX + 1) }));
+  assert.throws(() => campaignContent("", { ...file, buffer: video.buffer }));
 });
 
 test("text and attachment captions contain only the campaign body, including when reusing a file", async () => {
@@ -63,13 +67,55 @@ test("text and attachment captions contain only the campaign body, including whe
   assert.equal((await sendCampaignMessage("mock", { ...attached, body: "" }, fileOnly)).state, "SENT");
 });
 
-test("429 honors retry_after while denied and unknown deliveries are never resent automatically", async () => {
+test("images and MP4 videos use native Telegram media, including cached files", async () => {
+  for (const { media, mimeType, method, result, id } of [
+    { media: "photo", mimeType: "image/png", method: "sendPhoto", result: { photo: [{ file_id: "small_photo" }, { file_id: "full_photo" }] }, id: "full_photo" },
+    { media: "video", mimeType: "video/mp4", method: "sendVideo", result: { video: { file_id: "offer_video" } }, id: "offer_video" },
+  ]) {
+    const fileName = "offer." + mimeType.split("/")[1];
+    const row = { ...base, fileName, mimeType, attachment: new Uint8Array([1, 2]) };
+    const uploaded = await sendCampaignMessage("mock", row, async (url, init) => {
+      assert.ok(String(url).endsWith("/" + method));
+      assert.ok(init?.body instanceof FormData);
+      assert.equal(init.body.get("caption"), base.body);
+      assert.equal((init.body.get(media) as File).name, fileName);
+      assert.equal((init.body.get(media) as File).type, mimeType);
+      return Response.json({ ok: true, result });
+    });
+    assert.deepEqual(uploaded, { state: "SENT", fileId: media + ":" + id });
+    const reused = await sendCampaignMessage("mock", { ...row, attachment: null, telegramFileId: media + ":" + id },
+      async (url, init) => {
+        assert.ok(String(url).endsWith("/" + method));
+        const payload = JSON.parse(String(init?.body));
+        assert.equal(payload[media], id);
+        assert.equal(payload.caption, base.body);
+        return Response.json({ ok: true, result });
+      });
+    assert.equal(reused.state, "SENT");
+  }
+});
+
+test("images already cached as Telegram documents keep their original file type", async () => {
+  const row = { ...base, mimeType: "image/png", fileName: "offer.png", telegramFileId: "legacy_file" };
+  const result = await sendCampaignMessage("mock", row, async (url, init) => {
+    assert.match(String(url), /sendDocument$/);
+    assert.equal(JSON.parse(String(init?.body)).document, "legacy_file");
+    return Response.json({ ok: true });
+  });
+  assert.equal(result.state, "SENT");
+});
+
+test("rate limits and connection failures retry while denied and ambiguous deliveries do not", async () => {
   const limited: typeof fetch = async () => Response.json({ ok: false, error_code: 429, parameters: { retry_after: 19 } }, { status: 429 });
   const blocked: typeof fetch = async () => Response.json({ ok: false, error_code: 403 }, { status: 403 });
   const failed: typeof fetch = async () => { throw new Error("timeout"); };
+  const connectFailed: typeof fetch = async () => {
+    throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
+  };
   assert.deepEqual(await sendCampaignMessage("mock", base, limited), { state: "PENDING", seconds: 19 });
   assert.deepEqual(await sendCampaignMessage("mock", base, blocked), { state: "SKIPPED" });
   assert.deepEqual(await sendCampaignMessage("mock", base, failed), { state: "UNCERTAIN" });
+  assert.deepEqual(await sendCampaignMessage("mock", base, connectFailed), { state: "PENDING", seconds: 3 });
 });
 
 const manager = { id: "owner", branchId: null, roles: ["SUPER_ADMIN"], permissions: ["HOMEPAGE_MANAGE"] };
