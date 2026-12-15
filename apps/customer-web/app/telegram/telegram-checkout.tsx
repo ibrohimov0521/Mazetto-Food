@@ -330,16 +330,21 @@ export function TelegramCheckout({
 
   return (
     <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={Boolean(options)}>
-      <button
-        className={styles.secondary}
-        type="button"
-        disabled={busy}
-        onClick={goBack}
-      >
-        ‹ Orqaga
-      </button>
-      <h1 ref={quoteHeading} tabIndex={-1}>{quote ? "Yakuniy hisob" : "Buyurtma berish"}</h1>
-      {!quote && <p className={checkoutStyles.hint}>To‘lov: naqd. Olib ketishda filialda, yetkazishda buyurtmani olganingizda to‘laysiz.</p>}
+      <div className={checkoutStyles.headingRow}>
+        <button
+          className={styles.secondary}
+          type="button"
+          disabled={busy}
+          aria-label="Orqaga"
+          onClick={goBack}
+        >
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m14 6-6 6 6 6" />
+          </svg>
+        </button>
+        <h1 ref={quoteHeading} tabIndex={-1}>{quote ? "Yakuniy hisob" : "Buyurtma berish"}</h1>
+      </div>
       {error && <p role="alert" className={checkoutStyles.error}>{error}</p>}
       {!options &&
         (error ? (
@@ -368,7 +373,7 @@ export function TelegramCheckout({
             </>
           ) : (
             <>
-              <div className={styles.options} aria-label="Buyurtma turi">
+              <div className={`${styles.options} ${checkoutStyles.typeOptions}`} aria-label="Buyurtma turi">
                 <button
                   type="button"
                   aria-pressed={type === "pickup"}
@@ -411,6 +416,10 @@ export function TelegramCheckout({
               ) : (
                 <p className={checkoutStyles.error} role="status">Bu usul uchun hozir ochiq filial yo‘q.</p>
               )}
+              <p className={checkoutStyles.paymentNote}>
+                <strong>To‘lov: naqd</strong>
+                <span>{type === "pickup" ? "Filialda to‘laysiz." : "Buyurtmani olganda to‘laysiz."}</span>
+              </p>
               {type === "delivery" && (
                 <>
                   <label>

@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_C
 const cart = {
   total: "110000.00",
   items: [{
-    id: "line-1", name: "Sinov Lavash", variant: "Katta", quantity: 2,
+    id: "line-1", productId: "product-1", name: "Sinov Lavash", variant: "Katta", quantity: 2,
     unitPrice: "50000.00", lineTotal: "110000.00",
     modifiers: [{ name: "Qo‘shimcha go‘sht", quantity: 1, price: "5000.00" }],
   }],
@@ -45,12 +45,22 @@ try {
       });
       if (url.origin !== origin) return route.abort();
       const key = url.pathname.split("/mini-app/")[1];
+      if (url.pathname === "/products/lavash-fixture.webp" || url.pathname === "/_next/image" &&
+          url.searchParams.get("url") === "/products/lavash-fixture.webp")
+        return route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64"),
+        });
       if (!key) return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
       const payload = route.request().postDataJSON();
       assert.equal(payload.initData, "checkout-fixture");
       requests.push(key);
       const reply = (data) => route.fulfill({ json: { success: true, data } });
-      if (key === "menu") return reply({ linked: true, cart, botLink: null, products: [] });
+      if (key === "menu") return reply({ linked: true, cart, botLink: null, products: [{
+        id: "product-1", name: "Sinov Lavash", price: 50000, revision: "preview",
+        imageUrl: "/products/lavash-fixture.webp", category: { id: "cat", name: "Lavashlar" },
+        variants: [], modifiers: [],
+      }] });
       if (key === "cart/view") return reply(cart);
       if (key === "checkout/options") return reply({
         delivery: true,
@@ -100,7 +110,23 @@ try {
     await assertDock(button(/Savatni ochish.*2/));
     await button(/Savat.*2/).first().click();
     await assertDock(button("Buyurtma berish"));
+    const thumb = heading("Savat").locator("..").locator("li").first().locator("img");
+    await thumb.waitFor();
+    assert.equal(await thumb.getAttribute("loading"), "lazy");
+    assert.equal(await thumb.getAttribute("fetchpriority"), "low");
+    assert.equal(await thumb.getAttribute("width"), "56");
+    assert.equal(await thumb.getAttribute("height"), "56");
+    await thumb.evaluate((img) => img.decode());
+    assert.equal(await heading("Savat").locator("..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
     await button("Buyurtma berish").click();
+    const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
+      button("Orqaga").boundingBox(), heading("Buyurtma berish").boundingBox(),
+      button("Olib ketish").boundingBox(), button("Yetkazib berish").boundingBox(),
+    ]);
+    assert.ok(backRect.x < headingRect.x);
+    assert.ok(Math.abs(backRect.y + backRect.height / 2 - headingRect.y - headingRect.height / 2) < 2);
+    assert.ok(Math.abs(pickupRect.width - deliveryRect.width) < 1);
+    assert.equal(pickupRect.y, deliveryRect.y);
     await page.getByText(/^To‘lov: naqd/).waitFor();
     const branch = page.getByRole("combobox", { name: "Filial" });
     assert.equal(await branch.inputValue(), "");

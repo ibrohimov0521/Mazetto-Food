@@ -205,12 +205,60 @@
   background: #e8f6ed;
 }
 
-.singleBranch {
+.headingRow {
   display: flex;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--line, #cfdfd8);
-  border-radius: 9px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.headingRow h1 {
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(1.125rem, 5.2vw, 1.5rem);
   overflow-wrap: anywhere;
+}
+.headingRow button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 10px;
+}
+.typeOptions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 3px;
+  margin: 0 0 8px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.typeOptions button {
+  min-height: 42px;
+  padding: 5px 6px;
+  border-color: transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: .875rem;
+  white-space: normal;
+}
+.singleBranch,
+.paymentNote {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.paymentNote {
+  padding-bottom: 0;
+  border: 0;
 }
