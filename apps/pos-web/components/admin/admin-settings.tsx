@@ -150,6 +150,18 @@ const SETTING_LABELS: Record<
     hint: "Har qatorning radiusigacha narx qo‘llanadi. 0 so‘m — tekin. Oxirgi radius xizmat chegarasi.",
     impact: "Tarif va maksimal radius keyingi onlayn buyurtmalarga qo‘llanadi. Kassir kiritadigan narxga ta’sir qilmaydi.",
   },
+  customer_delivery_fee: {
+    title: "Yetkazish narxi",
+    hint: "Zonalar belgilanmagandagi asosiy tarif. Olib ketishda olinmaydi.",
+    impact:
+      "Yangi narx mijoz savatida darhol ko'rinadi va keyingi buyurtmalarga qo'llanadi.",
+  },
+  customer_free_delivery_radius_meters: {
+    title: "Tekin yetkazish radiusi",
+    hint: "Zonalar belgilanmaganda ishlaydi. Metrda; 0 — tekin zona yo‘q.",
+    impact:
+      "Radius ichidagi mijozlar yetkazish narxini to'lamaydi. O'zgarish savatda darhol hisoblanadi.",
+  },
 };
 
 // The zone editor replaces these controls. Keep the stored legacy tariff
