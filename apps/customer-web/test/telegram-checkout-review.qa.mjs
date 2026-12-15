@@ -168,7 +168,11 @@ try {
     await button("Buyurtmani tasdiqlash").click();
     await heading("Buyurtmalar").waitFor();
     await page.getByText("Buyurtma yuborildi", { exact: true }).waitFor();
+    const details = button("Buyurtma tafsilotlari");
+    assert.equal(await details.getAttribute("aria-expanded"), "false");
+    await details.click();
     await page.getByText("Sinov filial", { exact: false }).waitFor();
+    assert.equal(await details.getAttribute("aria-expanded"), "true");
     assert.equal(await page.getByRole("link", { name: "Filialga qo‘ng‘iroq" }).getAttribute("href"), "tel:+998900000000");
     assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
     await button("Tarix").click();
