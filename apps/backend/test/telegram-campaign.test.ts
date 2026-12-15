@@ -1,7 +1,9 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Prisma } from "@prisma/client";
+import sharp from "sharp";
 import { audienceDigest, campaignContent, CAMPAIGN_VIDEO_MAX, TelegramCampaignService } from "../src/modules/telegram/telegram-campaign.service";
 import { sendCampaignMessage } from "../src/modules/telegram/telegram-campaign.worker";
 
@@ -178,4 +180,83 @@ test("manually selecting a migrated Telegram user includes the stored ID in the 
     service.preview(manager as never, { mode: "SELECTED", ids: ["unknown_id"] }),
     /Yuborish ma’lumotlarini tekshiring/,
   );
+});
+
+test("new campaign photos keep both edges in the inline Telegram upload", async () => {
+  const actor = manager as never;
+  const selection = { mode: "ALL" as const };
+  const recipientId = "eligible-id";
+  const transactions: unknown[][] = [];
+  const service = new TelegramCampaignService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant-a" }] },
+    $queryRaw: async () => [],
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      $queryRaw: async () => [{ id: recipientId }],
+      $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        if (strings.join("").includes('INSERT INTO "telegram_campaigns"')) transactions.push(values);
+        return 1;
+      },
+    }),
+  } as never);
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = "mock";
+  try {
+    for (const [width, height] of [[1024, 1280], [1280, 1024]] as const) {
+      const portrait = height > width;
+      const edgeWidth = portrait ? width : 12;
+      const edgeHeight = portrait ? 12 : height;
+      const buffer = await sharp({ create: { width, height, channels: 3, background: "#aaa" } })
+        .composite([
+          { input: { create: { width: edgeWidth, height: edgeHeight, channels: 3, background: "#f00" } }, top: 0, left: 0 },
+          { input: { create: { width: edgeWidth, height: edgeHeight, channels: 3, background: "#00f" } }, top: height - edgeHeight, left: width - edgeWidth },
+        ])
+        .png()
+        .toBuffer();
+      const request = {
+        requestId: randomUUID(),
+        digest: audienceDigest("tenant-a", selection, [recipientId]),
+        selection: JSON.stringify(selection),
+        body: "Aksiya",
+      };
+      await service.create(actor, request, { buffer, mimetype: "image/png", originalname: "offer.png" } as Express.Multer.File);
+      const campaign = transactions.at(-1);
+      assert.ok(campaign);
+      const [, , , , , caption, attachment, fileName, mimeType] = campaign;
+      assert.ok(Buffer.isBuffer(attachment));
+      assert.equal(fileName, "offer.jpg");
+      assert.equal(mimeType, "image/jpeg");
+      const delivery = await sendCampaignMessage("mock", {
+        ...base, body: String(caption), attachment, fileName, mimeType,
+      }, async (url, init) => {
+        assert.match(String(url), /sendPhoto$/);
+        assert.ok(init?.body instanceof FormData);
+        assert.equal(init.body.get("caption"), "Aksiya");
+        const photo = init.body.get("photo");
+        assert.ok(photo instanceof File);
+        const { data, info } = await sharp(Buffer.from(await photo.arrayBuffer())).raw().toBuffer({ resolveWithObject: true });
+        assert.equal(info.width, 1080);
+        assert.equal(info.height, 1080);
+        const channel = (x: number, y: number, offset: number) => data.readUInt8((y * info.width + x) * info.channels + offset);
+        assert.ok((portrait ? channel(540, 28, 0) : channel(28, 540, 0)) > 200, "Leading edge is preserved");
+        assert.ok((portrait ? channel(540, 1051, 2) : channel(1051, 540, 2)) > 200, "Trailing edge is preserved");
+        assert.ok(channel(0, 0, 0) < 35, "Outer edge is padding");
+        return Response.json({ ok: true, result: { photo: [{ file_id: "fitted_photo" }] } });
+      });
+      assert.deepEqual(delivery, { state: "SENT", fileId: "photo:fitted_photo" });
+    }
+    const request = {
+      requestId: randomUUID(),
+      digest: audienceDigest("tenant-a", selection, [recipientId]),
+      selection: JSON.stringify(selection),
+    };
+    await assert.rejects(service.create(actor, request, {
+      buffer: Buffer.from("invalid"),
+      mimetype: "image/png",
+      originalname: "offer.png",
+    } as Express.Multer.File), /Rasmni tayyorlab bo/);
+    assert.equal(transactions.length, 2);
+  } finally {
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+  }
 });
