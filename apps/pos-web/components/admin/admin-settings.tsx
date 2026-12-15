@@ -150,19 +150,18 @@ const SETTING_LABELS: Record<
     hint: "Har qatorning radiusigacha narx qo‘llanadi. 0 so‘m — tekin. Oxirgi radius xizmat chegarasi.",
     impact: "Tarif va maksimal radius keyingi onlayn buyurtmalarga qo‘llanadi. Kassir kiritadigan narxga ta’sir qilmaydi.",
   },
-  customer_delivery_fee: {
-    title: "Yetkazish narxi",
-    hint: "Zonalar belgilanmagandagi asosiy tarif. Olib ketishda olinmaydi.",
-    impact:
-      "Yangi narx mijoz savatida darhol ko'rinadi va keyingi buyurtmalarga qo'llanadi.",
-  },
-  customer_free_delivery_radius_meters: {
-    title: "Tekin yetkazish radiusi",
-    hint: "Zonalar belgilanmaganda ishlaydi. Metrda; 0 — tekin zona yo‘q.",
-    impact:
-      "Radius ichidagi mijozlar yetkazish narxini to'lamaydi. O'zgarish savatda darhol hisoblanadi.",
-  },
 };
+
+// The zone editor replaces these controls. Keep the stored legacy tariff
+// as a backend fallback for tenants that have not configured zones.
+const HIDDEN_SETTING_KEYS = new Set([
+  "customer_delivery_fee",
+  "customer_free_delivery_radius_meters",
+  "kitchen_pos_orders_enabled",
+  "kitchen_tv_dine_in",
+  "kitchen_tv_takeaway",
+  "kitchen_tv_telegram",
+]);
 
 function settingTitle(key: string): string {
   return SETTING_LABELS[key]?.title ?? key;
@@ -211,7 +210,7 @@ export function AdminSettings() {
   } = useApiResource<SettingRow[]>(
     async () => {
       const rows = (await apiFetch<SettingRow[]>("/settings")).filter(
-        (row) => !["kitchen_pos_orders_enabled", "kitchen_tv_dine_in", "kitchen_tv_takeaway", "kitchen_tv_telegram"].includes(row.key),
+        (row) => !HIDDEN_SETTING_KEYS.has(row.key),
       );
       /*
        * Qoralamalar server qiymati bilan qayta moslanadi: saqlashdan keyin
@@ -791,7 +790,7 @@ function DeliveryTierEditor({
       ))}
       <p className="text-sm text-mz-text-muted">
         {rows.length ? `Maksimal radius: ${rows.at(-1)?.maxKm || "—"} km. Undan tashqariga yetkazilmaydi.`
-          : "Hozir avvalgi tekin radius va asosiy tarif ishlaydi."}
+          : "Hududlar sozlanmagan. Radius bo‘yicha narx belgilash uchun zona qo‘shing."}
       </p>
       {dirty && !valid && <p className="text-sm text-mz-danger">Radiuslar oshib borsin va har qatorda narx ko‘rsating.</p>}
       <div className="flex flex-wrap gap-2">
