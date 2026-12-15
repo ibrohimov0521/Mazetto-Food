@@ -40,6 +40,7 @@ try {
     id,
     status: "READY",
     deliveryAddress: "QA manzil",
+    deliveryLocation: { latitude: 41.221392, longitude: 69.223942 },
     createdAt: "2026-12-11T10:00:00Z",
     customer: { name: "QA Mijoz", phone: "+998901234567" },
     branch,
@@ -63,6 +64,15 @@ try {
     const path = url.pathname;
     let data = [];
     if (path.endsWith("/courier/orders")) data = orders;
+    if (path.endsWith("/navigation")) {
+      const origin = { latitude: 41.224173, longitude: 69.222146 };
+      const destination = { latitude: 41.221392, longitude: 69.223942 };
+      data = { status: "active", origin, destination, route: {
+        geometry: [[origin.latitude, origin.longitude], [destination.latitude, destination.longitude]],
+        durationSeconds: 180, distanceMeters: 1170,
+        steps: [{ type: "depart", distanceMeters: 180 }, { type: "turn", modifier: "right", distanceMeters: 990 }],
+      } };
+    }
     if (path.endsWith("/courier/payment-methods"))
       data = [{ code: "CASH" }, { code: "CARD" }];
     if (path.endsWith("/cash-register/courier-shift"))
@@ -84,6 +94,7 @@ try {
     return route.fulfill({ json: { success: true, data } });
   });
   const page = await ctx.newPage();
+  await page.route("https://tile.openstreetmap.org/**", route => route.abort());
   await page.goto(new URL("/courier", base).href, {
     waitUntil: "domcontentloaded",
   });
@@ -95,13 +106,17 @@ try {
     const order = page
       .getByRole("article")
       .filter({ has: page.getByRole("heading", { name: "#" + id }) });
-    const button = order.getByRole("button", { name: "Topshirish" });
+    const button = order.getByRole("button", { name: "Yo‘lni ochish" });
     await button.waitFor({ timeout: 45000 });
     const signal = order.getByText(
       pending ? /Olinadigan to‘lov:.*32.000/ : "To‘langan. Pul olinmaydi.",
     );
     assert.ok((await signal.boundingBox()).y < (await button.boundingBox()).y);
     await button.click();
+    await panel.getByText("O‘ngga buriling", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("region", { name: "Yetkazish marshruti xaritasi" }).count(), 1);
+    assert.equal(ctx.pages().length, 1, "Navigation stays inside Mazetto");
+    await panel.getByRole("button", { name: "Manzilga yetdim" }).click();
     if (pending) {
       const card = panel.getByRole("radio", { name: "Karta" });
       await card.waitFor();
@@ -131,7 +146,7 @@ try {
     { id: "QA202", body: { status: "COMPLETED", expectedVersion: 3 } },
   ]);
   console.log(
-    "Courier: payment status above Topshirish, explicit payment choice only when balance is due.",
+    "Courier: navigation stays in the app, and payment choice appears only when a balance is due.",
   );
 } finally {
   await browser.close();

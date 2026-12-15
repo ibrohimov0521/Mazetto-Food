@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Minus, Plus, RotateCw } from "lucide-react";
 import type { Map as LeafletMap } from "leaflet";
-import { normalizeDeliveryRadius, type DeliveryMapTier } from "../lib/delivery-radius.mjs";
+import { deliveryPointCoverage, normalizeDeliveryRadius, type DeliveryMapTier } from "../lib/delivery-radius.mjs";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import type { DeliveryPoint } from "../lib/delivery-location";
 import {
@@ -53,6 +53,7 @@ export default function DeliveryMap({
     [centerLatitude, centerLongitude, deliveryTiers, deliveryMaxKm],
   );
   const maxRadiusKm = coverage?.extentKm;
+  const pointCoverage = deliveryPointCoverage(point, center, deliveryTiers, deliveryMaxKm);
   const distance = new Intl.NumberFormat(locale === "ru" ? "ru-RU" : "uz-UZ", { maximumFractionDigits: 2 });
   const ringColor = (fee: number | null) => fee === 0 ? "#087c66" : fee === null ? "#486174" : "#99500c";
   const [mapError, setMapError] = useState<string | null>(null);
@@ -412,9 +413,16 @@ export default function DeliveryMap({
           role="status"
         >
           <MapPin size={15} />
-          {point ? t("nuqta_belgilandi_4b0cbd7d") : t("nuqta_tanlanmagan_dd2c1006")}
+          {pointCoverage?.inside === false ? t("deliveryOutsideZone") :
+            pointCoverage?.inside ? t("deliveryAvailable") :
+              point ? t("nuqta_belgilandi_4b0cbd7d") : t("nuqta_tanlanmagan_dd2c1006")}
         </span>
       </div>
+      {pointCoverage?.fee != null && (
+        <p className="mf-location-notice" role="status">
+          {t("deliveryZonePrice", { price: distance.format(pointCoverage.fee) })}
+        </p>
+      )}
       {point?.source === "gps" && (point.accuracyMeters ?? 0) > 100 ? (
         <p className="mf-location-notice">
           {t("gps_aniqligi_past_bino_joyini_xaritada_d617e0fe")}</p>

@@ -21,3 +21,22 @@ export function normalizeDeliveryRadius(coordinates, tiers, hardMaxKm) {
   if (extentKm === undefined) return null;
   return { rings, maxKm: hardMax, extentKm };
 }
+
+// Match the server's straight-line distance and boundary tolerance for the preview.
+export function deliveryPointCoverage(point, center, tiers, maxKm) {
+  if (!point || !center || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) ||
+      Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180) return null;
+  const coverage = normalizeDeliveryRadius(center, tiers, maxKm);
+  if (!coverage) return null;
+
+  const rad = Math.PI / 180;
+  const latitude = (point.latitude - center.latitude) * rad;
+  const longitude = (point.longitude - center.longitude) * rad;
+  const a = Math.max(0, Math.min(1, Math.sin(latitude / 2) ** 2 +
+    Math.sin(longitude / 2) ** 2 * Math.cos(point.latitude * rad) * Math.cos(center.latitude * rad)));
+  const km = 2 * 6371 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  if (coverage.maxKm !== null && km > coverage.maxKm + 1e-9) return { inside: false, fee: null };
+
+  const ring = coverage.rings.find((item) => km <= item.maxKm + 1e-9);
+  return coverage.maxKm !== null || ring ? { inside: true, fee: ring?.fee ?? null } : null;
+}

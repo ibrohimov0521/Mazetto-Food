@@ -262,8 +262,8 @@ function OrderDetail() {
   }
 
   return (
-    <MotionDiv {...pageMotion} className="mf-page-gutter grid w-full gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="grid min-w-0 gap-5">
+    <MotionDiv {...pageMotion} className="mf-page-gutter mx-auto grid w-full max-w-6xl gap-4 py-4">
+      <div className="grid min-w-0 gap-4">
         <section className="mf-checkout-card p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
           <h1 className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1>
@@ -274,7 +274,11 @@ function OrderDetail() {
             <Metric label={meta("product")} value={`${itemCount} ${meta("itemUnit")}`} />
             <Metric label={meta("total")} value={formatMoney(order.order.total, locale)} />
           </div>
-          <OrderProgress value={order} />
+          <OrderProgress value={order}>
+            {order.id === params.id && order.type === "DELIVERY" && trackedStatus === "SERVED" ? (
+              <LiveCourierTracking key={`${customer.id}:${order.id}`} scope={`${customer.id}:${order.id}`} locale={locale} load={loadCourierTracking} />
+            ) : null}
+          </OrderProgress>
           {/*
             QAYTA BUYURTMA va ALOQA. Ilgari buyurtma sahifasida ikkisi
             ham yo'q edi: doimiy mijoz savatni qaytadan yigardi, muammo
@@ -357,66 +361,71 @@ function OrderDetail() {
           ) : null}
         </section>
 
-        {customer?.accessToken && order.id === params.id && order.type === "DELIVERY" && trackingStatus(order) === "SERVED" ? (
-          <LiveCourierTracking key={`${customer.id}:${order.id}`} scope={`${customer.id}:${order.id}`} locale={locale} load={loadCourierTracking} />
-        ) : null}
-        <StatusHistory entries={order.order.statusHistory ?? []} type={order.type} />
-
-        <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">
-          <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
-          <div className="mt-4 grid gap-3">
-            {order.order.items.map((item) => (
-              <article className="mf-cart-row min-w-0 p-4" key={item.id}>
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="break-words font-black text-[color:var(--mf-text)]">{Number(item.quantity)}{t("x_11f6ad8e")}{" "}{localizeMenuName(item.productName, locale)}</h3>
-                    {item.variantName ? <p className="mt-1 text-sm font-semibold text-[color:var(--mf-muted)]">{localizeMenuName(item.variantName, locale)}</p> : null}
-                  </div>
-                  <span className="shrink-0 font-black text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
+        <details className="mf-checkout-card p-4">
+          <summary className="cursor-pointer font-bold text-[color:var(--mf-text)]">
+            {t("buyurtma_tafsiloti_d70f85a0")}
+          </summary>
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-4">
+              <StatusHistory entries={order.order.statusHistory ?? []} type={order.type} />
+              <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">
+                <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
+                <div className="mt-4 grid gap-3">
+                  {order.order.items.map((item) => (
+                    <article className="mf-cart-row min-w-0 p-4" key={item.id}>
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="break-words font-black text-[color:var(--mf-text)]">{Number(item.quantity)}{t("x_11f6ad8e")}{" "}{localizeMenuName(item.productName, locale)}</h3>
+                          {item.variantName ? <p className="mt-1 text-sm font-semibold text-[color:var(--mf-muted)]">{localizeMenuName(item.variantName, locale)}</p> : null}
+                        </div>
+                        <span className="shrink-0 font-black text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
+                      </div>
+                      {modifiersFor(item.modifierSnapshot).length ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {modifiersFor(item.modifierSnapshot).map((modifier, index) => (
+                            <span className="rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[color:var(--mf-ink-accent)]" key={`${modifier.name}-${index}`}>
+                              {localizeMenuName(modifier.name, locale)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      {item.notes ? <p className="mt-3 text-sm font-semibold text-[color:var(--mf-muted)]">{t("izoh_70aacec3")}{" "}{item.notes}</p> : null}
+                    </article>
+                  ))}
                 </div>
-                {modifiersFor(item.modifierSnapshot).length ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {modifiersFor(item.modifierSnapshot).map((modifier, index) => (
-                      <span className="rounded-full bg-[#0A7168]/10 px-3 py-1 text-xs font-black text-[color:var(--mf-ink-accent)]" key={`${modifier.name}-${index}`}>
-                        {localizeMenuName(modifier.name, locale)}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                {item.notes ? <p className="mt-3 text-sm font-semibold text-[color:var(--mf-muted)]">{t("izoh_70aacec3")}{" "}{item.notes}</p> : null}
-              </article>
-            ))}
+              </MotionDiv>
+            </div>
+
+            <aside className="grid min-w-0 content-start gap-4">
+              <section className="mf-checkout-card p-5">
+                <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("xulosa_39195b11")}</h2>
+                <div className="mt-4 grid gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
+                  <SummaryRow label={meta("branch")} value={order.branch?.name ?? meta("notSpecified")} />
+                  {order.branch?.address ? <SummaryRow label={meta("address")} value={order.branch.address} /> : null}
+                  <SummaryRow label={meta("type")} value={orderTypeLabel(order.type, locale)} />
+                  {order.deliveryAddress ? <SummaryRow label={meta("delivery")} value={order.deliveryAddress} /> : null}
+                  <SummaryRow label={meta("payment")} value={paymentMethodLabel(order.paymentMethod, locale)} />
+                </div>
+              </section>
+
+              <section className="mf-checkout-card p-5">
+                <h2 className="text-xl font-black text-[color:var(--mf-text)]">{t("to_lov_holati_61d2857b")}</h2>
+                <div className="mt-4 grid gap-2">
+                  {order.order.payments?.length ? order.order.payments.map((payment) => (
+                    <div className="mf-cart-row p-3 text-sm font-bold text-[color:var(--mf-text)]" key={payment.id}>
+                      <div className="flex justify-between gap-3">
+                        <span>{payment.method?.name ?? payment.methodCode ?? t("to_lov_c9187857")}</span>
+                        <span className="text-[color:var(--mf-ink-accent)]">{formatMoney(payment.amount, locale)}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-[color:var(--mf-muted)]">{paymentStatusLabel(payment.status, locale)}</p>
+                    </div>
+                  )) : <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmani_olganda_to_lanadi_bf9044c4")}</p>}
+                </div>
+              </section>
+            </aside>
           </div>
-        </MotionDiv>
+        </details>
       </div>
-
-      <aside className="grid min-w-0 content-start gap-5">
-        <section className="mf-checkout-card p-5">
-          <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("xulosa_39195b11")}</h2>
-          <div className="mt-4 grid gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
-            <SummaryRow label={meta("branch")} value={order.branch?.name ?? meta("notSpecified")} />
-            {order.branch?.address ? <SummaryRow label={meta("address")} value={order.branch.address} /> : null}
-            <SummaryRow label={meta("type")} value={orderTypeLabel(order.type, locale)} />
-            {order.deliveryAddress ? <SummaryRow label={meta("delivery")} value={order.deliveryAddress} /> : null}
-            <SummaryRow label={meta("payment")} value={paymentMethodLabel(order.paymentMethod, locale)} />
-          </div>
-        </section>
-
-        <section className="mf-checkout-card p-5">
-          <h2 className="text-xl font-black text-[color:var(--mf-text)]">{t("to_lov_holati_61d2857b")}</h2>
-          <div className="mt-4 grid gap-2">
-            {order.order.payments?.length ? order.order.payments.map((payment) => (
-              <div className="mf-cart-row p-3 text-sm font-bold text-[color:var(--mf-text)]" key={payment.id}>
-                <div className="flex justify-between gap-3">
-                  <span>{payment.method?.name ?? payment.methodCode ?? t("to_lov_c9187857")}</span>
-                  <span className="text-[color:var(--mf-ink-accent)]">{formatMoney(payment.amount, locale)}</span>
-                </div>
-                <p className="mt-1 text-xs text-[color:var(--mf-muted)]">{paymentStatusLabel(payment.status, locale)}</p>
-              </div>
-            )) : <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmani_olganda_to_lanadi_bf9044c4")}</p>}
-          </div>
-        </section>
-      </aside>
       {/*
         BEKOR QILISHNI TASDIQLASH. Native `<dialog>` ATAYLAB: u fokusni
         o'zida ushlab turadi va Esc bilan yopiladi — ilovaning boshqa

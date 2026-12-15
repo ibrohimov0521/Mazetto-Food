@@ -16,7 +16,6 @@ import {
   PackageCheck,
   Phone,
   Truck,
-  X,
 } from "lucide-react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
@@ -32,6 +31,7 @@ import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CourierLocationSharing } from "./courier-location-sharing";
+import { CourierNavigator } from "./courier-navigator";
 
 type DeliveryPoint = {
   lat?: number;
@@ -550,49 +550,52 @@ export function CourierOrdersPage() {
         </div>
       </div>
       <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
-      <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
-        <div className={styles.segments} aria-label="Yetkazish holati">
-          {([
-            ["all", "Barchasi"],
-            ["ready", "Tayyor"],
-            ["waiting", "Oshxonada"],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              className={styles.segment}
-              aria-pressed={filter === id}
-              disabled={!!busyOrderId}
-              onClick={() => {
-                if (id === filter) return;
-                setIsLoading(true);
-                setOrders([]);
-                setHasNextPage(false);
-                setFilter(id);
-                setPage(0);
-              }}
-              type="button"
-            >
-              {label}
-            </button>
-          ))}
+      <details className={styles.courierFilters}>
+        <summary>{query.trim() || filter !== "all" ? "Filtr va qidiruv · faol" : "Filtr va qidiruv"}</summary>
+        <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
+          <div className={styles.segments} aria-label="Yetkazish holati">
+            {([
+              ["all", "Barchasi"],
+              ["ready", "Tayyor"],
+              ["waiting", "Oshxonada"],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                className={styles.segment}
+                aria-pressed={filter === id}
+                disabled={!!busyOrderId}
+                onClick={() => {
+                  if (id === filter) return;
+                  setIsLoading(true);
+                  setOrders([]);
+                  setHasNextPage(false);
+                  setFilter(id);
+                  setPage(0);
+                }}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <SearchInput
+            className="md:max-w-[330px]"
+            aria-label="Buyurtma, mijoz yoki manzil qidirish"
+            placeholder="Buyurtma, mijoz yoki manzil"
+            value={query}
+            disabled={!!busyOrderId}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next === query) return;
+              setIsLoading(true);
+              setOrders([]);
+              setHasNextPage(false);
+              setQuery(next);
+              setPage(0);
+            }}
+          />
         </div>
-        <SearchInput
-          className="md:max-w-[330px]"
-          aria-label="Buyurtma, mijoz yoki manzil qidirish"
-          placeholder="Buyurtma, mijoz yoki manzil"
-          value={query}
-          disabled={!!busyOrderId}
-          onChange={(event) => {
-            const next = event.target.value;
-            if (next === query) return;
-            setIsLoading(true);
-            setOrders([]);
-            setHasNextPage(false);
-            setQuery(next);
-            setPage(0);
-          }}
-        />
-      </div>
+      </details>
       {statusCheck && <p className={styles.muted} role="status">Natija tekshirilmoqda…</p>}
       {error ? <StaffNotice label="Yetkazish navbatida xato" detail={error} busy={refreshing || !!busyOrderId} onRetry={() => void load()} /> : null}
       {isLoading ? (
@@ -974,6 +977,7 @@ function CourierOrderCard({
   onStatus: (status: DeliveryAction) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [navigating, setNavigating] = useState(false);
   const point = resolvePoint(order.deliveryLocation);
   const status = order.order?.status ?? order.status;
   const isReady = readyForDelivery(order);
@@ -981,9 +985,8 @@ function CourierOrderCard({
   const collectCash = needsCollection(order);
   const title =
     order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma";
-  const destination = point
-    ? encodeURIComponent(`${point.lat},${point.lng}`)
-    : null;
+  const canNavigate = canUpdate && status === "SERVED";
+  const address = order.deliveryAddress || point?.label || point?.address || "Manzil kiritilmagan";
   return (
     <article className={styles.deliveryCard}>
       <div className={styles.deliveryTop}>
@@ -1026,10 +1029,7 @@ function CourierOrderCard({
           <MapPin className={styles.addressIcon} size={22} />
           <div>
             <h3>
-              {order.deliveryAddress ||
-                point?.label ||
-                point?.address ||
-                "Manzil kiritilmagan"}
+              {address}
             </h3>
             <span className={styles.muted}>
               Yetkazish manzili
@@ -1051,18 +1051,6 @@ function CourierOrderCard({
               <Phone size={16} />
             </a>
           )}
-          {destination && (
-            <a
-              className={styles.iconButton}
-              href={`https://www.google.com/maps/dir/?api=1&destination=${destination}`}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`#${title} manzilini xaritada ochish`}
-              title="Google Maps'da yo'nalish"
-            >
-              <Navigation size={16} />
-            </a>
-          )}
         </div>
         {canUpdate && (
           <>
@@ -1074,29 +1062,20 @@ function CourierOrderCard({
             <button
               className={styles.primary}
               disabled={busy || !isReady || awaitingHandoff}
-              onClick={() =>
-                onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")
-              }
+              onClick={() => {
+                if (canNavigate) setNavigating(true);
+                else onStatus("SERVED");
+              }}
               type="button"
             >
-              {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
-              {status === "SERVED"
-                ? "Topshirish"
+              {canNavigate ? <Navigation size={18} /> : <Truck size={18} />}
+              {canNavigate
+                ? "Yo‘lni ochish"
                 : awaitingHandoff
                   ? "Oshxonadan topshirilishi kutilmoqda"
                   : isReady
-                    ? "Yo'lga chiqish"
+                    ? "Yo‘lga chiqish"
                     : "Oshxonada tayyorlanmoqda"}
-            </button>
-            <button
-              className={styles.iconButton}
-              disabled={busy}
-              aria-label={`#${title} buyurtmani bekor qilish`}
-              title="Buyurtmani bekor qilish"
-              onClick={() => onStatus("CANCELLED")}
-              type="button"
-            >
-              <X size={18} />
             </button>
           </div>
           </>
@@ -1116,22 +1095,11 @@ function CourierOrderCard({
               {order.customer?.phone || "Telefon kiritilmagan"}
             </p>
             {order.notes && <p className={styles.note}>{order.notes}</p>}
-            {destination ? (
-              <div className={styles.routeLinks}>
-                <a
-                  className={styles.button}
-                  href={`https://yandex.com/maps/?rtext=~${destination}&rtt=auto`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MapPin size={17} />
-                  Yandex Maps
-                </a>
-              </div>
-            ) : (
-              <p className={styles.note}>
-                Lokatsiya belgilanmagan. Manzilni mijozdan aniqlashtiring.
-              </p>
+            {!point && <p className={styles.note}>Xarita nuqtasi yo‘q. Manzilni mijozdan aniqlashtiring.</p>}
+            {canUpdate && !canNavigate && (
+              <button className={styles.button} type="button" disabled={busy} onClick={() => onStatus("CANCELLED")}>
+                Muammo bor
+              </button>
             )}
             <details className={styles.deliveryDetails}>
               <summary>
@@ -1156,6 +1124,23 @@ function CourierOrderCard({
           </>
         )}
       </div>
+      {navigating && canNavigate && (
+        <CourierNavigator
+          id={order.id}
+          title={`Yo‘nalish #${title}`}
+          address={address}
+          destination={point ? { latitude: point.lat, longitude: point.lng } : null}
+          onClose={() => setNavigating(false)}
+          onArrival={() => {
+            setNavigating(false);
+            onStatus("COMPLETED");
+          }}
+          onIssue={() => {
+            setNavigating(false);
+            onStatus("CANCELLED");
+          }}
+        />
+      )}
     </article>
   );
 }

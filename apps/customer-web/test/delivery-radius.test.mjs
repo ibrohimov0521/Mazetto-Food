@@ -1,6 +1,6 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeDeliveryRadius } from "../lib/delivery-radius.mjs";
+import { deliveryPointCoverage, normalizeDeliveryRadius } from "../lib/delivery-radius.mjs";
 
 const branch = { latitude: 41.23, longitude: 69.21 };
 test("orders configured rings and uses the authoritative maximum", () => {
@@ -23,4 +23,13 @@ test("draws an isolated boundary but no fee where no price tier is configured", 
   deepEqual(normalizeDeliveryRadius(branch, [], 6), {
     rings: [{ maxKm: 6, fee: null }], maxKm: 6, extentKm: 6,
   });
+});
+
+test("quotes the first matching tier and accepts coordinates on its boundary", () => {
+  const pointAtKm = (km) => ({ latitude: branch.latitude + km * 180 / (6371 * Math.PI), longitude: branch.longitude });
+  const tiers = [{ maxKm: 2, fee: 0 }, { maxKm: 5, fee: 12000 }];
+  deepEqual(deliveryPointCoverage(pointAtKm(2), branch, tiers, 5), { inside: true, fee: 0 });
+  deepEqual(deliveryPointCoverage(pointAtKm(5), branch, tiers, 5), { inside: true, fee: 12000 });
+  deepEqual(deliveryPointCoverage(pointAtKm(5.001), branch, tiers, 5), { inside: false, fee: null });
+  equal(deliveryPointCoverage(pointAtKm(5.001), branch, tiers), null);
 });

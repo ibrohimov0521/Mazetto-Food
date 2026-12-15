@@ -154,6 +154,7 @@ export function LiveCourierTracking({
   const route = location && destination ? current?.route ?? null : null;
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
+      {route && <p className={styles.eta}>{copy.eta(Math.ceil(route.durationSeconds / 60))}</p>}
       <h2 id={titleId} className={styles.title}>{copy.title}</h2>
       <div className={styles.mapFrame}>
         {location || destination ? (
@@ -174,7 +175,6 @@ export function LiveCourierTracking({
           {destination ? <span><i className={styles.destination} aria-hidden="true" />{copy.destination}</span> : null}
         </p>
       ) : null}
-      {route ? <p className={styles.eta}>{copy.eta(Math.ceil(route.durationSeconds / 60))}</p> : null}
       {location ? (
         <p className={styles.timestamp}>
           {copy.refreshed}:{" "}
