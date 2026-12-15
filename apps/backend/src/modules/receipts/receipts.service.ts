@@ -277,6 +277,7 @@ export class ReceiptsService {
         if (!existingJob) await queuePrintJobsForReceipt(tx, receipt);
       });
     }
+    return receipts.length;
   }
 
   async getReceipt(id: string, user: AuthenticatedUser) {
@@ -441,7 +442,6 @@ export class ReceiptsService {
     );
     const scopedBranchId = scoped.branchId;
     if (!scopedBranchId) throw new BadRequestException("Branch is required");
-    await this.restoreMissingPrintJobs(tenantId, scopedBranchId);
     const targetFilters: Prisma.PrintJobWhereInput[] = [];
     if (printerIds.length > 0) targetFilters.push({ printerId: { in: printerIds } });
     if (acceptUnassigned && (!unassignedRoutes || unassignedRoutes.length > 0)) {
@@ -465,110 +465,127 @@ export class ReceiptsService {
       });
     }
     if (targetFilters.length === 0) return null;
-    const now = new Date();
-    const job = await this.prisma.printJob.findFirst({
-      where: {
-        branchId: scopedBranchId,
-        branch: { tenantId },
-        AND: [
-          ...(orderSlip ? [] : [{ receipt: { documentType: { not: POS_ORDER_SLIP } } }]),
-          ...(targetedReprint ? [] : [{ NOT: { id: { startsWith: REPRINT_JOB_PREFIX } } }]),
-          { OR: targetFilters },
-          {
-            OR: [
-              { status: "PENDING", nextAttemptAt: { lte: now } },
-              { status: "PROCESSING", leaseExpiresAt: { lte: now } },
-            ],
-          },
-        ],
-      },
-      orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],
-      include: {
-        attempts: {
-          orderBy: { startedAt: "desc" },
-          take: 1,
-          select: { leaseToken: true, outcome: true },
+    // Healthy jobs take the direct path; only repair historical receipts when
+    // there is otherwise nothing eligible. Bound contention and lease scans.
+    const skippedIds: string[] = [];
+    let repaired = false;
+    for (let probe = 0; probe < 5; probe++) {
+      const now = new Date();
+      const job = await this.prisma.printJob.findFirst({
+        where: {
+          branchId: scopedBranchId,
+          ...(skippedIds.length ? { id: { notIn: skippedIds } } : {}),
+          branch: { tenantId },
+          AND: [
+            ...(orderSlip ? [] : [{ receipt: { documentType: { not: POS_ORDER_SLIP } } }]),
+            ...(targetedReprint ? [] : [{ NOT: { id: { startsWith: REPRINT_JOB_PREFIX } } }]),
+            { OR: targetFilters },
+            {
+              OR: [
+                { status: "PENDING", nextAttemptAt: { lte: now } },
+                { status: "PROCESSING", leaseExpiresAt: { lte: now } },
+              ],
+            },
+          ],
         },
-      },
-    });
-    if (!job) return null;
-    const allowAmbiguousRetry = hasAmbiguousRetryFlag(job.payload);
-    const previousAttempt = job.attempts?.[0];
-    const previousAttemptMayHaveReachedPaper =
-      previousAttempt &&
-      ["CLAIMED", "DISPATCHING", "AMBIGUOUS"].includes(
-        previousAttempt.outcome,
-      );
-    if (
-      job.status === "PROCESSING" &&
-      !allowAmbiguousRetry &&
-      previousAttemptMayHaveReachedPaper
-    ) {
-      const error =
-        "Printer output may have started before the lease expired; inspect the paper before retrying.";
-      await this.prisma.$transaction(async (tx) => {
-        const deadLettered = await tx.printJob.updateMany({
-          where: {
-            id: job.id,
-            branchId: scopedBranchId,
-            status: "PROCESSING",
-            leaseToken: job.leaseToken,
-            leaseExpiresAt: { lte: now },
+        orderBy: [{ nextAttemptAt: "asc" }, { createdAt: "asc" }],
+        include: {
+          attempts: {
+            orderBy: { startedAt: "desc" },
+            take: 1,
+            select: { leaseToken: true, outcome: true },
           },
-          data: {
-            status: "DEAD_LETTER",
-            lastError: error,
-            nextAttemptAt: now,
-            leaseToken: null,
-            leaseExpiresAt: null,
-          },
-        });
-        if (deadLettered.count !== 1) return;
-        await tx.printAttempt.updateMany({
-          where: {
-            jobId: job.id,
-            leaseToken: previousAttempt.leaseToken,
-            outcome: previousAttempt.outcome,
-          },
-          data: {
-            outcome: "AMBIGUOUS",
-            error,
-            completedAt: now,
-          },
-        });
+        },
       });
-      return null;
+      if (!job) {
+        if (repaired || await this.restoreMissingPrintJobs(tenantId, scopedBranchId) === 0) return null;
+        repaired = true;
+        continue;
+      }
+      const allowAmbiguousRetry = hasAmbiguousRetryFlag(job.payload);
+      const previousAttempt = job.attempts?.[0];
+      const previousAttemptMayHaveReachedPaper =
+        previousAttempt &&
+        ["CLAIMED", "DISPATCHING", "AMBIGUOUS"].includes(
+          previousAttempt.outcome,
+        );
+      if (
+        job.status === "PROCESSING" &&
+        !allowAmbiguousRetry &&
+        previousAttemptMayHaveReachedPaper
+      ) {
+        const error =
+          "Printer output may have started before the lease expired; inspect the paper before retrying.";
+        await this.prisma.$transaction(async (tx) => {
+          const deadLettered = await tx.printJob.updateMany({
+            where: {
+              id: job.id,
+              branchId: scopedBranchId,
+              status: "PROCESSING",
+              leaseToken: job.leaseToken,
+              leaseExpiresAt: { lte: now },
+            },
+            data: {
+              status: "DEAD_LETTER",
+              lastError: error,
+              nextAttemptAt: now,
+              leaseToken: null,
+              leaseExpiresAt: null,
+            },
+          });
+          if (deadLettered.count !== 1) return;
+          await tx.printAttempt.updateMany({
+            where: {
+              jobId: job.id,
+              leaseToken: previousAttempt.leaseToken,
+              outcome: previousAttempt.outcome,
+            },
+            data: {
+              outcome: "AMBIGUOUS",
+              error,
+              completedAt: now,
+            },
+          });
+        });
+        skippedIds.push(job.id);
+        continue;
+      }
+      const leaseToken = randomUUID();
+      const claimed = await this.prisma.printJob.updateMany({
+        where: {
+          id: job.id,
+          branchId: scopedBranchId,
+          branch: { tenantId },
+          status: job.status,
+          ...(job.status === "PENDING"
+            ? { nextAttemptAt: { lte: now } }
+            : { leaseToken: job.leaseToken, leaseExpiresAt: { lte: now } }),
+        },
+        data: {
+          status: "PROCESSING",
+          leaseToken,
+          leaseExpiresAt: new Date(now.getTime() + 120_000),
+          attemptCount: { increment: 1 },
+          lastError: null,
+          ...(allowAmbiguousRetry
+            ? { payload: setAmbiguousRetryFlag(job.payload, false) }
+            : {}),
+        },
+      });
+      if (claimed.count !== 1) {
+        skippedIds.push(job.id);
+        continue;
+      }
+      await this.prisma.printAttempt.create({ data: { jobId: job.id, agentId, leaseToken } });
+      const claimedJob = await this.prisma.printJob.findUnique({
+        where: { id: job.id },
+        include: { receipt: true, printer: true },
+      });
+      return claimedJob && allowAmbiguousRetry
+        ? { ...claimedJob, allowAmbiguousRetry: true }
+        : claimedJob;
     }
-    const leaseToken = randomUUID();
-    const claimed = await this.prisma.printJob.updateMany({
-      where: {
-        id: job.id,
-        branch: { tenantId },
-        status: job.status,
-        ...(job.status === "PENDING"
-          ? { nextAttemptAt: { lte: now } }
-          : { leaseExpiresAt: { lte: now } }),
-      },
-      data: {
-        status: "PROCESSING",
-        leaseToken,
-        leaseExpiresAt: new Date(now.getTime() + 120_000),
-        attemptCount: { increment: 1 },
-        lastError: null,
-        ...(allowAmbiguousRetry
-          ? { payload: setAmbiguousRetryFlag(job.payload, false) }
-          : {}),
-      },
-    });
-    if (claimed.count !== 1) return null;
-    await this.prisma.printAttempt.create({ data: { jobId: job.id, agentId, leaseToken } });
-    const claimedJob = await this.prisma.printJob.findUnique({
-      where: { id: job.id },
-      include: { receipt: true, printer: true },
-    });
-    return claimedJob && allowAmbiguousRetry
-      ? { ...claimedJob, allowAmbiguousRetry: true }
-      : claimedJob;
+    return null;
   }
 
   async markPrintJobDispatching(

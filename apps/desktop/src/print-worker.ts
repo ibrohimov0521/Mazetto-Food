@@ -146,6 +146,8 @@ export type DesktopPrintWorkerOptions = {
 const MAX_LOCAL_PRINT_JOBS_PER_TICK = 5;
 const MAX_SERVER_PRINT_JOBS_PER_TICK = 5;
 const MAX_CONCURRENT_PRINTER_TARGETS = 4;
+const UNASSIGNED_ROUTES = ["RECEIPT", "KITCHEN", "CANCELLATION", "REFUND"];
+const printerKey = (name: string) => name.trim().toLocaleLowerCase();
 const SERVER_REQUEST_TIMEOUT_MS = 5_000;
 const PRINTER_OPERATION_TIMEOUT_MS = 45_000;
 const SERVER_RETRY_BASE_MS = 1_000;
@@ -186,6 +188,8 @@ export class DesktopPrintWorker {
   private serverFailureCount = 0;
   private localQueueRetryAt = 0;
   private localQueueFailureCount = 0;
+  private readonly busyWindowsQueues = new Set<string>();
+  private readonly windowsLaneServerRetry = new Map<string, { at: number; failures: number }>();
 
   constructor(options: DesktopPrintWorkerOptions) {
     this.apiUrl = options.apiUrl.replace(/\/+$/, "");
@@ -224,6 +228,7 @@ export class DesktopPrintWorker {
       roles: [...new Set(printer.roles)],
     }));
     this.printerDiscoveryCache = null;
+    this.windowsLaneServerRetry.clear();
   }
 
   status() {
@@ -272,6 +277,119 @@ export class DesktopPrintWorker {
   }
 
   private async performTick(): Promise<void> {
+    const lanes = this.independentWindowsLanes();
+    if (lanes) {
+      let serverReady = false;
+      if (this.authorization && Date.now() >= this.serverRetryAt) {
+        try {
+          const managed = await this.discoverReadyPrinters();
+          // Assigned jobs and unassigned fan-out can route to the same queue.
+          // Keep the existing scheduler unless route ownership is exclusive.
+          if (managed.length || this.localAssignedPrinterGroups.length) {
+            await this.performLegacyTick();
+            return;
+          }
+          serverReady = true;
+        } catch (error) {
+          this.deferServerPolling();
+          this.onError?.(error);
+        }
+      }
+      await this.drainIndependentWindowsLanes(lanes, serverReady);
+      return;
+    }
+    await this.performLegacyTick();
+  }
+
+  private independentWindowsLanes(): SystemPrinterTarget[] | null {
+    if (!this.printSystem || this.printerHost ||
+        this.systemPrinters.length === 0 ||
+        (this.systemPrinters.length === 1 && this.authorization) ||
+        this.systemPrinters.length > MAX_CONCURRENT_PRINTER_TARGETS) return null;
+    const names = new Set<string>();
+    const roles = new Set<string>();
+    for (const printer of this.systemPrinters) {
+      const aliases = new Set([printer.name, printer.displayName].map(printerKey));
+      if (aliases.has("") || [...aliases].some((name) => names.has(name))) return null;
+      // Windows jobs use installed queue names; do not split shared route fan-out.
+      if (printer.roles.some((role) => roles.has(role))) return null;
+      for (const name of aliases) names.add(name);
+      for (const role of printer.roles) roles.add(role);
+    }
+    return this.systemPrinters;
+  }
+
+  private async drainIndependentWindowsLanes(
+    lanes: SystemPrinterTarget[],
+    serverReady: boolean,
+  ): Promise<void> {
+    let localFailure: unknown;
+    // Independent quotas guarantee healthy queues a turn, even if another queue
+    // is saturated. Keep local-before-server ordering within each physical queue
+    // so an offline print marker can suppress the subsequent server replay.
+    await Promise.all(lanes.map(async (lane, index) => {
+      const ownsQueue = () => !this.stopping && this.systemPrinters === lanes &&
+        !this.busyWindowsQueues.has(printerKey(lane.name));
+      const quota = (maximum: number) =>
+        Math.floor(maximum / lanes.length) + (index < maximum % lanes.length ? 1 : 0);
+      if (Date.now() >= this.localQueueRetryAt) {
+        try {
+          for (let i = 0; i < quota(MAX_LOCAL_PRINT_JOBS_PER_TICK) && ownsQueue(); i += 1) {
+            if (!(await this.printNextLocalJob(lane.roles))) break;
+          }
+        } catch (error) {
+          localFailure ??= error;
+          // A failed local marker lookup makes replay on this lane unsafe.
+          return;
+        }
+      } else if (this.localQueue) {
+        return;
+      }
+      const unassignedRoutes = lane.roles.filter((role) => UNASSIGNED_ROUTES.includes(role));
+      const key = printerKey(lane.name);
+      const retry = this.windowsLaneServerRetry.get(key);
+      if (!serverReady || !unassignedRoutes.length || (retry && Date.now() < retry.at)) return;
+      try {
+        for (let i = 0; i < quota(MAX_SERVER_PRINT_JOBS_PER_TICK) && ownsQueue(); i += 1) {
+          if (!(await this.claimAndPrintUnassigned(lane, unassignedRoutes))) break;
+        }
+        this.windowsLaneServerRetry.delete(key);
+      } catch (error) {
+        const failures = retry?.failures ?? 0;
+        const delay = Math.min(SERVER_RETRY_BASE_MS * 2 ** failures, SERVER_RETRY_MAX_MS);
+        this.windowsLaneServerRetry.set(key, { at: Date.now() + delay, failures: Math.min(failures + 1, 5) });
+        this.onError?.(error);
+      }
+    }));
+    if (localFailure) {
+      this.deferLocalQueuePolling();
+      this.onError?.(localFailure);
+    } else if (Date.now() >= this.localQueueRetryAt) {
+      this.localQueueRetryAt = 0;
+      this.localQueueFailureCount = 0;
+    }
+    if (serverReady) this.resetServerPollingBackoff();
+  }
+
+  private async claimAndPrintUnassigned(lane: SystemPrinterTarget, unassignedRoutes: string[]): Promise<boolean> {
+    const job = await this.request<PrintJob | null>("/receipts/print-jobs/claim", {
+      method: "POST",
+      headers: { "x-mazetto-targeted-reprint": "1", "x-mazetto-order-slip": "1" },
+      body: JSON.stringify({
+        agentId: this.agentId,
+        printerIds: [],
+        acceptUnassigned: true,
+        unassignedRoutes,
+      }),
+    });
+    if (!job) return false;
+    if (!(await this.printServerJob(job, lane))) {
+      throw new Error("Chop etish holati serverda saqlanmadi");
+    }
+    return true;
+  }
+
+  private async performLegacyTick(): Promise<void> {
     for (let index = 0; index < MAX_LOCAL_PRINT_JOBS_PER_TICK; index += 1) {
       if (this.stopping) break;
       if (Date.now() < this.localQueueRetryAt) return;
@@ -301,7 +419,10 @@ export class DesktopPrintWorker {
                 this.systemPrinters.flatMap((printer) => printer.roles),
               ),
             ].filter((role) =>
-              ["RECEIPT", "KITCHEN", "CANCELLATION", "REFUND"].includes(role),
+              UNASSIGNED_ROUTES.includes(role) &&
+              !this.systemPrinters.some((printer) =>
+                printer.roles.includes(role) && this.busyWindowsQueues.has(printerKey(printer.name)),
+              ),
             )
           : this.printerHost
             ? ["RECEIPT", "KITCHEN", "CANCELLATION", "REFUND"]
@@ -414,7 +535,7 @@ export class DesktopPrintWorker {
     }
   }
 
-  private async printServerJob(job: PrintJob): Promise<boolean> {
+  private async printServerJob(job: PrintJob, lane?: SystemPrinterTarget): Promise<boolean> {
     let printerMayHaveReceived = false;
     try {
       // Job payloadi chek yaratilgan tranzaksiyaning immutable nusxasi.
@@ -426,6 +547,9 @@ export class DesktopPrintWorker {
         (await this.request<PrintableReceipt>(
           `/receipts/${encodeURIComponent(job.receiptId)}`,
         ));
+      if (lane && (job.printer || !this.systemPrinters.includes(lane) || this.printerHost)) {
+        throw new Error("Printer yo'nalishi o'zgardi; chek navbatda qoldirildi");
+      }
       const target = job.payload?.[REPRINT_TARGET_KEY];
       if ((target === "KITCHEN" || target === "RECEIPT") && !job.printer) {
         throw new Error("Qayta chop etish uchun tanlangan printer endi mavjud emas");
@@ -455,7 +579,7 @@ export class DesktopPrintWorker {
       }
       const systemTargets = host
         ? []
-        : selectSystemPrinterTargets(job, route, this.systemPrinters);
+        : selectSystemPrinterTargets(job, route, lane ? [lane] : this.systemPrinters);
       const allowLocalReprint = job.payload?.[ALLOW_LOCAL_REPRINT_KEY] === true;
       const wasPrintedLocallyOn = (printerName: string) =>
         !allowLocalReprint &&
@@ -672,16 +796,19 @@ export class DesktopPrintWorker {
     );
   }
 
-  private async printNextLocalJob(): Promise<boolean> {
+  private async printNextLocalJob(laneRoles?: string[]): Promise<boolean> {
     if (
       !this.localQueue ||
       !this.printSystem ||
       this.systemPrinters.length === 0
     )
       return false;
-    const roles = [
+    const roles = (laneRoles ?? [
       ...new Set(this.systemPrinters.flatMap((printer) => printer.roles)),
-    ];
+    ]).filter((role) => !this.systemPrinters.some((printer) =>
+      printer.roles.includes(role) && this.busyWindowsQueues.has(printerKey(printer.name)),
+    ));
+    if (!roles.length) return false;
     const job = this.localQueue.claim(roles.includes("RECEIPT") ? [...roles, "ORDER_SLIP"] : roles);
     if (!job) return false;
     const attemptId = this.localQueue.markPrinting?.(job.id);
@@ -891,14 +1018,18 @@ export class DesktopPrintWorker {
   ): Promise<void> {
     if (!this.printSystem)
       throw new Error("Windows printer adapter sozlanmagan");
+    const key = printerKey(target.name);
+    if (this.busyWindowsQueues.has(key)) {
+      throw new Error(`"${target.displayName}" printeri oldingi ishni hali tugatmadi`);
+    }
+    this.busyWindowsQueues.add(key);
+    // A timeout does not cancel an adapter that may already be spooling paper.
+    // Quarantine only this queue until its actual operation settles.
+    const operation = Promise.resolve().then(() =>
+      this.printSystem!(target.name, receipt, normalizeWindowsPaperSettings(paperSettings)),
+    ).finally(() => this.busyWindowsQueues.delete(key));
     await withTimeout(
-      Promise.resolve().then(() =>
-        this.printSystem!(
-          target.name,
-          receipt,
-          normalizeWindowsPaperSettings(paperSettings),
-        ),
-      ),
+      operation,
       this.printTimeoutMs,
       () =>
         new PrintOutcomeUnknownError(

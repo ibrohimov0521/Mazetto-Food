@@ -155,12 +155,12 @@ test("drink-only POS order creates a cooking ticket eligible for the TV preparin
   assert.deepEqual(snapshot?.items.create.map(({ orderItemId, stationRouting }) =>
     [orderItemId, stationRouting],
   ), [["item-drink", "RECEIPT"]]);
-  const order = { receipts: [], items: [{ product: { printerRouting: "RECEIPT" } }] };
+  const order = { receipts: [], items: [{ product: { printerRouting: "KITCHEN", category: { code: "DRINKS" } } }] };
   // An unexpected receipt creation would fail: no receipt/table/print methods are provided.
   await ensureKitchenReceipt({ order: { findUnique: async () => order } } as never, "order-2");
 });
 
-test("kitchen receipt omits receipt-only products while keeping kitchen items", async () => {
+test("kitchen receipt omits drinks even with stale kitchen route and keeps non-drink sauces", async () => {
   const previousDurableJobs = process.env.MAZETTO_DURABLE_PRINT_JOBS;
   process.env.MAZETTO_DURABLE_PRINT_JOBS = "false";
   let receiptContent: Record<string, unknown> | undefined;
@@ -199,7 +199,17 @@ test("kitchen receipt omits receipt-only products while keeping kitchen items", 
             notes: null,
             modifierSnapshot: null,
             status: "ACTIVE",
-            product: { printerRouting: "RECEIPT" },
+            product: { printerRouting: "KITCHEN", category: { code: "DRINKS" } },
+          },
+          {
+            productName: "Chili sousi",
+            variantName: null,
+            quantity: new Prisma.Decimal(1),
+            totalPrice: new Prisma.Decimal(3_000),
+            notes: null,
+            modifierSnapshot: null,
+            status: "ACTIVE",
+            product: { printerRouting: "RECEIPT", category: { code: "SAUCES" } },
           },
         ],
         payments: [],
@@ -228,7 +238,7 @@ test("kitchen receipt omits receipt-only products while keeping kitchen items", 
   assert.ok(receiptContent);
   assert.deepEqual(
     (receiptContent.items as Array<{ name: string }>).map(({ name }) => name),
-    ["Lavash"],
+    ["Lavash", "Chili sousi"],
   );
 });
 

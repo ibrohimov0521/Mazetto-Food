@@ -23,7 +23,7 @@ import {
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { normalizePaginationOffset } from "../../common/utils/pagination-offset";
 import { PrismaService } from "../../prisma/prisma.service";
-import { kitchenDisplayItems } from "../menu/product-printer-routing";
+import { kitchenDisplayItems, effectiveKitchenRouting } from "../menu/product-printer-routing";
 import {
   MAX_ACTIVE_KITCHEN_TICKETS,
   trimKitchenQueue,
@@ -263,6 +263,7 @@ export class KitchenService {
             product: {
               select: {
                 printerRouting: true,
+                category: { select: { code: true } },
                 printer: { select: { id: true, name: true, type: true } },
               },
             },
@@ -298,7 +299,7 @@ export class KitchenService {
             quantity: item.quantity,
             notes: item.notes,
             modifierSnapshot: item.modifierSnapshot ?? Prisma.JsonNull,
-            stationRouting: item.product?.printerRouting ?? "KITCHEN",
+            stationRouting: effectiveKitchenRouting(item.product),
             printerIdSnapshot: item.product?.printer?.id ?? null,
             printerNameSnapshot: item.product?.printer?.name ?? null,
             printerTypeSnapshot: item.product?.printer?.type ?? null,

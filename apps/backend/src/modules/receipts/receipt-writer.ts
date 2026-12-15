@@ -315,10 +315,14 @@ export async function ensureUnpaidPosOrderSlip(tx: TransactionClient, orderId: s
   await ensureUnpaidOrderSlip(tx, order);
 }
 
-/** Called inside acceptance under the order lock; online pickup is unchanged. */
-export async function ensureOnlineDeliveryAcceptanceReceipt(tx: TransactionClient, orderId: string): Promise<void> {
+/** Called at first acceptance under the order lock, not during a draft edit. */
+export async function ensureCustomerAcceptanceReceipt(tx: TransactionClient, orderId: string): Promise<void> {
   const order = await receiptOrderSnapshot(tx, orderId);
-  if (!order || order.type !== OrderType.DELIVERY || (order.source !== "WEB" && order.source !== "TELEGRAM")) return;
+  if (!order) return;
+  const supportedOnlineOrder = (order.source === "WEB" || order.source === "TELEGRAM") &&
+    (order.type === OrderType.DELIVERY || order.type === OrderType.TAKEAWAY);
+  const tableOrder = order.source === "POS" && order.tableId != null;
+  if (!supportedOnlineOrder && !tableOrder) return;
   if (order.paymentStatus === "PAID") await ensureFinancialReceipt(tx, order);
   else await ensureUnpaidOrderSlip(tx, order);
 }
@@ -364,7 +368,7 @@ export async function ensureKitchenReceipt(
       branch: true,
       items: {
         where: { status: "ACTIVE" },
-        include: { product: { select: { printerRouting: true } } },
+        include: { product: { select: { printerRouting: true, category: { select: { code: true } } } } },
       },
       payments: { include: { method: true } },
       receipts: true,

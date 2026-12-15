@@ -470,3 +470,63 @@ test("parallel print queue recovery creates only one job per receipt", async () 
 
   assert.equal(createdJobs, 1);
 });
+
+
+test("healthy print work bypasses repair even after an expired lease and CAS contention", async () => {
+  const queries: string[][] = [];
+  const dispatch = { id: "old", status: "PROCESSING", leaseToken: "old-lease",
+    attempts: [{ leaseToken: "old-lease", outcome: "DISPATCHING" }] };
+  const pending = (id: string) => ({ id, status: "PENDING", payload: {}, attempts: [] });
+  const events: string[] = [];
+  const service = new ReceiptsService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    receipt: { findMany: async () => { throw new Error("healthy claim must not repair"); } },
+    printJob: {
+      findFirst: async ({ where }: { where: { id?: { notIn: string[] } } }) => {
+        queries.push([...(where.id?.notIn ?? [])]);
+        return [dispatch, pending("raced"), pending("healthy")][queries.length - 1];
+      },
+      updateMany: async ({ where }: { where: { id: string } }) => {
+        events.push(`claim:${where.id}`);
+        return { count: where.id === "healthy" ? 1 : 0 };
+      },
+      findUnique: async () => pending("healthy"),
+    },
+    printAttempt: { create: async ({ data }: { data: { jobId: string } }) => events.push(`attempt:${data.jobId}`) },
+    $transaction: async (fn: (tx: unknown) => Promise<void>) => fn({
+      printJob: { updateMany: async () => { events.push("dead-letter:old"); return { count: 1 }; } },
+      printAttempt: { updateMany: async () => events.push("ambiguous:old") },
+    }),
+  } as never);
+  const result = await service.claimPrintJob(undefined, "desktop", actor, ["printer-1"]);
+  assert.equal(result?.id, "healthy");
+  assert.deepEqual(queries, [[], ["old"], ["old", "raced"]]);
+  assert.deepEqual(events, ["dead-letter:old", "ambiguous:old", "claim:raced", "claim:healthy", "attempt:healthy"]);
+});
+
+test("empty eligible scope repairs once before reclaiming without duplicate print jobs", async () => {
+  const events: string[] = [];
+  const restored = { id: "restored", status: "PENDING", payload: {}, attempts: [] };
+  let available = false;
+  const service = new ReceiptsService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    printJob: {
+      findFirst: async () => { events.push("find"); return available ? restored : null; },
+      updateMany: async () => ({ count: 1 }),
+      findUnique: async () => restored,
+    },
+    printAttempt: { create: async () => events.push("attempt") },
+  } as never);
+  Object.assign(service, {
+    restoreMissingPrintJobs: async (tenant: string, branch: string) => {
+      assert.equal(tenant, "tenant-a");
+      assert.equal(branch, "branch-1");
+      events.push("repair");
+      available = true;
+      return 1;
+    },
+  });
+  const result = await service.claimPrintJob(undefined, "desktop", actor, ["printer-1"]);
+  assert.equal(result?.id, "restored");
+  assert.deepEqual(events, ["find", "repair", "find", "attempt"]);
+});

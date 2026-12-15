@@ -2581,7 +2581,17 @@ test("offline sale and print jobs survive restart before one-time replay", async
       id: "product-2",
       name: "Coca Cola",
       sellingPrice: 5_000,
+      printerRouting: "KITCHEN",
+      category: { code: "DRINKS" },
+      variants: [],
+      modifiers: [],
+    },
+    {
+      id: "product-3",
+      name: "Chili sauce",
+      sellingPrice: 3_000,
       printerRouting: "RECEIPT",
+      category: { code: "SAUCES" },
       variants: [],
       modifiers: [],
     },
@@ -2651,8 +2661,9 @@ test("offline sale and print jobs survive restart before one-time replay", async
           items: [
             { productId: "product-1", quantity: 1 },
             { productId: "product-2", quantity: 1 },
+            { productId: "product-3", quantity: 1 },
           ],
-          payments: [{ paymentMethodCode: "CASH", amount: 30_000 }],
+          payments: [{ paymentMethodCode: "CASH", amount: 33_000 }],
         }),
       },
     );
@@ -2693,13 +2704,13 @@ test("offline sale and print jobs survive restart before one-time replay", async
     const salesReceipt = printed.find(
       (entry) => entry.documentType === "RECEIPT",
     )?.content;
-    assert.equal(salesReceipt?.total, "30000.00");
+    assert.equal(salesReceipt?.total, "33000.00");
     assert.deepEqual(
       (salesReceipt?.items as Array<{ name: string }>).map((item) => item.name),
-      ["Lavash", "Coca Cola"],
+      ["Lavash", "Coca Cola", "Chili sauce"],
     );
     assert.deepEqual(salesReceipt?.payments, [
-      { method: "CASH", amount: "30000.00" },
+      { method: "CASH", amount: "33000.00" },
     ]);
     const kitchenReceipt = printed.find(
       (entry) => entry.documentType === "KITCHEN",
@@ -2708,7 +2719,7 @@ test("offline sale and print jobs survive restart before one-time replay", async
       (kitchenReceipt?.items as Array<{ name: string }>).map(
         (item) => item.name,
       ),
-      ["Lavash"],
+      ["Lavash", "Chili sauce"],
     );
     online = true;
     await waitFor(() => gateway.status().mode === "online", 2_500);
@@ -4175,7 +4186,8 @@ test("gateway queues waiter table orders offline and replays the local order cha
     assert.equal(ticket?.pendingSync, true);
     const ticketItems = ticket?.items as Array<Record<string, unknown>>;
     const kitchenOrder = ticket?.order as Record<string, unknown>;
-    assert.equal(ticketItems.length, 1);
+    assert.equal(ticketItems.length, 2);
+    assert.equal(ticketItems[1]?.id, addedDrinkData.id);
     assert.equal(ticketItems[0]?.id, addedData.id);
     assert.equal(ticketItems[0]?.productName, "Lavash");
     assert.equal(ticketItems[0]?.variantName, "Katta");

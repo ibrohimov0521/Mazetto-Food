@@ -65,7 +65,7 @@ import type { CreatePosCheckoutDto } from "./dto/pos-checkout.dto";
 import {
   ensureCancellationReceipt,
   ensureKitchenReceipt,
-  ensureOnlineDeliveryAcceptanceReceipt,
+  ensureCustomerAcceptanceReceipt,
   ensureOrderReceipt,
   ensureUnpaidPosOrderSlip,
 } from "../receipts/receipt-writer";
@@ -2318,13 +2318,14 @@ export class OrdersService {
       tx,
       options.orderId,
     );
-    if (
-      order.status === OrderStatus.NEW &&
-      order.type === OrderType.DELIVERY &&
-      (order.source === OrderSource.WEB || order.source === OrderSource.TELEGRAM)
-    ) {
-      // Queue the cashier route before the kitchen route, only on first acceptance.
-      await ensureOnlineDeliveryAcceptanceReceipt(tx, options.orderId);
+    const customerReceiptOnAcceptance =
+      (order.source === OrderSource.POS && order.tableId != null) ||
+      ((order.source === OrderSource.WEB || order.source === OrderSource.TELEGRAM) &&
+        (order.type === OrderType.TAKEAWAY || order.type === OrderType.DELIVERY));
+    if (order.status === OrderStatus.NEW && !options.startImmediately && customerReceiptOnAcceptance) {
+      // Direct POS checkout already wrote its customer document. Online and table
+      // orders queue theirs on first acceptance, under this same order lock.
+      await ensureCustomerAcceptanceReceipt(tx, options.orderId);
     }
     await ensureKitchenReceipt(tx, options.orderId);
 
