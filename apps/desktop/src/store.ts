@@ -742,6 +742,27 @@ export class DesktopStore {
     }
   }
 
+  findLocalPrintJobForDocument(serverOrderId: string, documentType: string): string | null {
+    const row = this.database.prepare(
+      `SELECT job.id
+       FROM print_jobs job
+       WHERE job.printer_id = 'system:auto' AND job.document_type = ?
+         AND (job.logical_key = ? OR job.logical_key IN (
+           SELECT map.local_id || ':' || ?
+           FROM local_id_map map
+           WHERE map.server_id = ? AND map.aggregate_type = 'orders'
+         ))
+       ORDER BY job.created_at ASC
+       LIMIT 1`,
+    ).get(
+      documentType,
+      `${serverOrderId}:${documentType}`,
+      documentType,
+      serverOrderId,
+    ) as { id: string } | undefined;
+    return row?.id ?? null;
+  }
+
   wasLocalDocumentPrinted(
     serverOrderId: string,
     documentType: string,

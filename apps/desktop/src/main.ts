@@ -252,6 +252,8 @@ async function startDesktop(): Promise<void> {
       complete: (id, attemptId) => store?.completeLocalPrintJob(id, attemptId),
       fail: (id, error, ambiguous, attemptId) =>
         store?.failLocalPrintJob(id, error, new Date(), ambiguous, attemptId),
+      findLocalJobForDocument: (orderId, documentType) =>
+        store?.findLocalPrintJobForDocument(orderId, documentType) ?? null,
       wasPrinted: (orderId, documentType, printerName) =>
         store?.wasLocalDocumentPrinted(orderId, documentType, printerName) ??
         false,

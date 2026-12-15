@@ -84,6 +84,7 @@ type LocalPrintQueue = {
     attemptId?: string,
   ) => void;
   markPrinting?: (id: string) => string | boolean | void;
+  findLocalJobForDocument?: (serverOrderId: string, documentType: string) => string | null;
   wasPrinted: (
     serverOrderId: string,
     documentType: string,
@@ -744,12 +745,18 @@ export class DesktopPrintWorker {
       } else if (systemTargetsToPrint.length > 0 && this.printSystem) {
         await this.markServerJobDispatching(job);
         assertValidIsolation();
+        // Dedupe in both directions: a server replay may reach this queue
+        // before a matching local job's safe pre-spool retry is due.
+        const localJobId = !allowLocalReprint && receipt.orderId
+          ? this.localQueue?.findLocalJobForDocument?.(receipt.orderId, documentType)
+          : undefined;
         printerMayHaveReceived = await this.printSystemTargets(
           "server",
           job.id,
           systemTargetsToPrint,
           receipt,
           job.allowAmbiguousRetry === true,
+          localJobId ?? undefined,
         );
         if (ambiguousLocalTargets.length > 0) {
           throw new PrintOutcomeUnknownError(
@@ -940,6 +947,7 @@ export class DesktopPrintWorker {
     targets: SystemPrinterTarget[],
     receipt: PrintableReceipt,
     allowAmbiguousRetry = false,
+    replayLocalJobId?: string,
   ): Promise<boolean> {
     let nextTargetIndex = 0;
     const failures: Array<{ detail: string; ambiguous: boolean }> = [];
@@ -964,6 +972,9 @@ export class DesktopPrintWorker {
 
         try {
           this.localQueue?.markTargetAmbiguous?.(scope, jobId, target.name);
+          if (replayLocalJobId) {
+            this.localQueue?.markTargetAmbiguous?.("local", replayLocalJobId, target.name);
+          }
           await this.printToSystem(
             target,
             receipt,
@@ -971,6 +982,9 @@ export class DesktopPrintWorker {
           );
           printedAnyTarget = true;
           try {
+            if (replayLocalJobId) {
+              this.localQueue?.markTargetPrinted?.("local", replayLocalJobId, target.name);
+            }
             this.localQueue?.markTargetPrinted?.(scope, jobId, target.name);
           } catch (error) {
             throw new PrintOutcomeUnknownError(
@@ -981,6 +995,9 @@ export class DesktopPrintWorker {
           const ambiguous = isPrintOutcomeUnknown(error);
           if (!ambiguous && !wasAmbiguousBeforeAttempt) {
             try {
+              if (replayLocalJobId) {
+                this.localQueue?.clearTargetAmbiguous?.("local", replayLocalJobId, target.name);
+              }
               this.localQueue?.clearTargetAmbiguous?.(
                 scope,
                 jobId,
