@@ -32,6 +32,7 @@ function fixture(
   },
 ) {
   let readyQuery: Prisma.OrderFindManyArgs | undefined;
+  const preparingQueries: Prisma.OrderFindManyArgs[] = [];
   const db = {
     tvDevice: { findFirst: async () => ({
       id: "tv", branchId: "branch-a", branch: { isActive: true },
@@ -43,8 +44,12 @@ function fixture(
         assert.equal(query.where?.tenantId, "tenant-a");
         assert.equal(query.where?.branchId, "branch-a");
         assert.deepEqual(query.where?.type, { in: settings.displayTypes });
-        return rows.filter((r) => r.tenantId === "tenant-a" && r.branchId === "branch-a" &&
+        preparingQueries.push(query);
+        const lane = rows.filter((r) => r.tenantId === "tenant-a" && r.branchId === "branch-a" &&
           r.status === Status.PREPARING && r.source === Source.POS && settings.displayTypes.includes(r.type));
+        const ordering = query.orderBy as Prisma.OrderOrderByWithRelationInput[];
+        if (ordering[0]?.createdAt === "desc") lane.reverse();
+        return lane.slice(0, query.take);
       }
       readyQuery = query;
       assert.deepEqual(query.where, {
@@ -67,6 +72,7 @@ function fixture(
     $transaction: async (fn: (tx: typeof db) => Promise<unknown>) => fn(db),
   } as never);
   return {
+    preparingQueries,
     board: async () => {
       const board = await svc.board("tenant-a", "Bearer " + "A".repeat(43));
       assert.equal(readyQuery?.take, 48);
@@ -144,4 +150,56 @@ test("marks delivery beside the same public number in both TV lanes without enab
     { id: "03", number: "#03", delivery: true, announce: false },
     { id: "04", number: "#04", announce: true },
   ]);
+});
+
+test("TV maps an offline POS number to its short spoken label without changing wire identity", async () => {
+  const offlineOne = "51-DC" + "A".repeat(24);
+  const offlineTwo = "51-DC" + "B".repeat(24);
+  const rows = [
+    row("prep-offline", Type.DELIVERY, [Ticket.COOKING], { displayOrderNumber: offlineOne, status: Status.PREPARING }),
+    row("ready-offline-1", Type.TAKEAWAY, [Ticket.READY], { displayOrderNumber: offlineOne }),
+    row("ready-offline-2", Type.TAKEAWAY, [Ticket.READY], { displayOrderNumber: "", orderNumber: offlineTwo }),
+    row("ready-public", Type.TAKEAWAY, [Ticket.READY], { displayOrderNumber: "51-ONLINE" }),
+  ];
+  const { board } = fixture(rows);
+  const snapshot = await board();
+  assert.deepEqual(snapshot.preparing, [{ id: "prep-offline", number: "51", delivery: true }]);
+  assert.deepEqual(snapshot.ready, [
+    { id: "ready-offline-1", number: "51", announce: true },
+    { id: "ready-offline-2", number: "51", announce: true },
+    { id: "ready-public", number: "51-ONLINE", announce: true },
+  ]);
+  assert.equal(rows[0]?.displayOrderNumber, offlineOne);
+  assert.equal(rows[2]?.orderNumber, offlineTwo);
+});
+
+test("below capacity the TV uses only the regular preparing query", async () => {
+  const rows = Array.from({ length: 47 }, (_, i) =>
+    row(String(i), Type.DINE_IN, [Ticket.COOKING], { status: Status.PREPARING }));
+  const { board, preparingQueries } = fixture(rows);
+  assert.equal((await board()).preparing.length, 47);
+  assert.equal(preparingQueries.length, 1);
+  assert.deepEqual(preparingQueries[0]?.orderBy, [{ createdAt: "asc" }, { id: "asc" }]);
+});
+
+test("a full TV queue keeps the oldest 47 plus the newest within the same scope", async () => {
+  const rows = Array.from({ length: 48 }, (_, i) =>
+    row(String(i), Type.DINE_IN, [Ticket.COOKING], { status: Status.PREPARING }));
+  const { board, preparingQueries } = fixture(rows);
+  const exact = (await board()).preparing;
+  assert.equal(exact.length, 48);
+  assert.equal(exact.at(-1)?.id, "47");
+  assert.equal(new Set(exact.map(({ id }) => id)).size, 48);
+
+  rows.push(
+    row("48", Type.DELIVERY, [Ticket.COOKING], { status: Status.PREPARING }),
+    row("other-branch", Type.DELIVERY, [Ticket.COOKING], { status: Status.PREPARING, branchId: "branch-b" }),
+  );
+  const overflow = (await board()).preparing;
+  assert.deepEqual(overflow.slice(0, 47), exact.slice(0, 47));
+  assert.deepEqual(overflow.at(-1), { id: "48", number: "#48", delivery: true });
+  assert.equal(overflow.length, 48);
+  assert.equal(preparingQueries[3]?.take, 1);
+  assert.deepEqual(preparingQueries[3]?.where, preparingQueries[2]?.where);
+  assert.deepEqual(preparingQueries[3]?.orderBy, [{ createdAt: "desc" }, { id: "desc" }]);
 });
