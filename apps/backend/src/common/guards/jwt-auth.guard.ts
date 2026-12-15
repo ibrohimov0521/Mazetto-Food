@@ -1,3 +1,4 @@
+import { hasActiveStaffSession } from "../auth/staff-session";
 import {
   CanActivate,
   ExecutionContext,
@@ -62,7 +63,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const payload = await this.jwtService.verifyAsync<AuthenticatedUser>(
+      const payload = await this.jwtService.verifyAsync<AuthenticatedUser & { sessionId?: string; tokenUse?: string }>(
         token,
         {
           secret: getJwtAccessSecret(),
@@ -85,6 +86,9 @@ export class JwtAuthGuard implements CanActivate {
           "Restoran domeni tasdiqlanmagan yoki boshqa domen orqali murojaat qilindi.",
         );
       }
+      if (payload.tokenUse || !await hasActiveStaffSession(
+        this.prisma, payload.sessionId, payload.id, payload.membershipId,
+      )) throw new UnauthorizedException("Session is no longer active");
       const currentUser = hasTenantBinding
         ? await this.tenantMembershipAuth.resolve(
             payload.id,

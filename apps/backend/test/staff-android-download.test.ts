@@ -29,7 +29,7 @@ test("preview APK requires a current admin grant on the correct tenant and serve
   const reflector = new Reflector();
   const app = await NestFactory.create(DownloadTestModule, { logger: false });
   const auth = new JwtAuthGuard(
-    jwt, reflector, {} as never, {} as never,
+    jwt, reflector, { session: { findFirst: async () => ({ id: 'session-a' }) } } as never, {} as never,
     { resolve: async () => ({ kind: "TRUSTED", tenantId: "tenant-a" }) } as never,
     {
       resolve: async (id: string, tenant: string, member: string) =>
@@ -39,7 +39,7 @@ test("preview APK requires a current admin grant on the correct tenant and serve
   app.setGlobalPrefix("api/v1");
   app.useGlobalGuards(auth, new PermissionsGuard(reflector));
   app.useGlobalInterceptors(new ApiResponseInterceptor());
-  const token = (payload: object) => jwt.sign(payload, { secret: getJwtAccessSecret() });
+  const token = (payload: object) => jwt.sign({ sessionId: 'session-a', ...payload }, { secret: getJwtAccessSecret() });
   await app.listen(0, "127.0.0.1");
   try {
     const endpoint = `${await app.getUrl()}/api/v1/staff-apps/android/preview.apk`;

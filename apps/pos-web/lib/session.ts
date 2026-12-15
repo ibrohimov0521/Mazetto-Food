@@ -18,6 +18,7 @@ type SessionListener = (session: AuthSession | null) => void;
 const listeners = new Set<SessionListener>();
 let memorySession: AuthSession | null = null;
 let hydrated = false;
+let browserWriteFailed = false;
 
 export async function hydrateSession(): Promise<AuthSession | null> {
   if (hydrated) return memorySession;
@@ -56,6 +57,25 @@ export function readSession(): AuthSession | null {
   return hydrated ? memorySession : readBrowserSession();
 }
 
+// Refresh compares against the latest persisted state, not a tab's old snapshot.
+export function readSessionForRefresh(): AuthSession | null {
+  if (typeof window === "undefined" || window.mazettoDesktop?.session || browserWriteFailed) {
+    return readSession();
+  }
+  try {
+    return parseSession(window.localStorage.getItem(authStorageKey));
+  } catch {
+    return readSession();
+  }
+}
+
+export function adoptRefreshedBrowserSession(session: AuthSession): void {
+  if (memorySession?.tokens.accessToken === session.tokens.accessToken) return;
+  memorySession = withoutRefreshToken(session);
+  hydrated = true;
+  for (const listener of listeners) listener(memorySession);
+}
+
 export function writeSession(session: AuthSession | null): void {
   const desktopSession =
     typeof window !== "undefined" ? window.mazettoDesktop?.session : undefined;
@@ -79,12 +99,14 @@ export function writeSession(session: AuthSession | null): void {
       }
     } else {
       try {
+        browserWriteFailed = false;
         if (storedSession) {
           window.localStorage.setItem(authStorageKey, JSON.stringify(storedSession));
         } else {
           window.localStorage.removeItem(authStorageKey);
         }
       } catch {
+        browserWriteFailed = true;
         // Saqlab bo'lmadi — xotiradagi holat baribir yangilanadi.
       }
     }
@@ -161,6 +183,7 @@ function isAuthSession(value: unknown): value is AuthSession {
   return (
     typeof candidate.user === "object" &&
     candidate.user !== null &&
+    typeof candidate.user.id === "string" &&
     Array.isArray(candidate.user.roles) &&
     Array.isArray(candidate.user.permissions) &&
     typeof candidate.tokens === "object" &&
@@ -169,4 +192,30 @@ function isAuthSession(value: unknown): value is AuthSession {
     (candidate.tokens.refreshToken === undefined ||
       typeof candidate.tokens.refreshToken === "string")
   );
+}
+
+// Cookies rotate across tabs. Keep network mutation plus persistence in the same lock.
+export async function withStaffBrowserAuthLock<T>(action: () => Promise<T>): Promise<T> {
+  const locks = typeof window !== "undefined" && !window.mazettoDesktop?.session
+    ? window.navigator.locks
+    : undefined;
+  return locks ? await locks.request("mazetto.staff.refresh", action) : await action();
+}
+
+function jwtSessionId(accessToken: string): string | undefined {
+  try {
+    const encoded = accessToken.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/");
+    const id: unknown = encoded ? JSON.parse(atob(encoded)).sessionId : undefined;
+    return typeof id === "string" && id.length > 0 ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function sameLogin(a: AuthSession, b: AuthSession): boolean {
+  return a.user.id === b.user.id &&
+    a.user.tenantId === b.user.tenantId &&
+    a.user.membershipId === b.user.membershipId &&
+    a.staffAuthSameOrigin === b.staffAuthSameOrigin &&
+    jwtSessionId(a.tokens.accessToken) === jwtSessionId(b.tokens.accessToken);
 }
