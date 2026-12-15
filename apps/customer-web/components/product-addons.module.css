@@ -1,0 +1,125 @@
+.addons {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  color: var(--mf-text);
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--mf-ink-accent);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.rows {
+  overflow: hidden;
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  background: var(--mf-card);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 5px 10px;
+  font-size: .875rem;
+  line-height: 1.35;
+}
+
+.row + .row {
+  border-top: 1px solid var(--mf-border);
+}
+
+.row[data-selected="true"] {
+  background: color-mix(in srgb, var(--mf-ink-accent) 6%, var(--mf-card));
+}
+
+label.row {
+  cursor: pointer;
+}
+
+.details {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 650;
+}
+
+.copy small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mf-muted);
+  font-size: .75rem;
+}
+
+.checkbox {
+  width: 20px;
+  height: 20px;
+  margin-inline: 12px;
+  accent-color: var(--mf-ink-accent);
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(2ch, auto) 44px;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper button {
+  display: grid;
+  width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--mf-border);
+  border-radius: 10px;
+  background: linear-gradient(165deg, var(--mf-card), var(--mf-raised));
+  color: var(--mf-text);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.stepper button:disabled {
+  opacity: .48;
+}
+
+@media (hover: hover) {
+  .stepper button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--mf-ink-accent) 10%, var(--mf-card));
+  }
+}
+
+.row :is(button, input):focus-visible {
+  outline: 2px solid var(--mf-ink-accent);
+  outline-offset: 2px;
+}
