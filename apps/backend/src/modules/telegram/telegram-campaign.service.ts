@@ -19,10 +19,15 @@ const audienceFilters = {
   q: z.string().trim().max(96).default(""),
   profile: z.enum(["all", "linked", "unlinked"]).default("all"),
 };
+// The tracking migration backfilled linked users with tg_ plus an MD5 hash.
+const recipientId = z.string().regex(/^(?:[a-z0-9]{8,45}|tg_[a-f0-9]{32})$/i);
 const selectionSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("ALL") }),
   z.strictObject({ mode: z.literal("FILTERED"), ...audienceFilters }),
-  z.strictObject({ mode: z.literal("SELECTED"), ids: z.array(z.string().regex(/^[a-z0-9]{8,45}$/i)).min(1).max(CAMPAIGN_MAX_RECIPIENTS) }),
+  z.strictObject({
+    mode: z.literal("SELECTED"),
+    ids: z.array(recipientId).min(1).max(CAMPAIGN_MAX_RECIPIENTS),
+  }),
 ]);
 type Selection = z.infer<typeof selectionSchema>;
 const listSchema = z.object({

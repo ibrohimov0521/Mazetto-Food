@@ -16,7 +16,8 @@ async function main() {
   const worker = new TelegramCampaignWorker(prisma);
   const tenant = "tenant_mazetto_food";
   const a = "qa_audience_alpha", b = "qa_audience_bravo", c = "qa_audience_charlie", d = "qa_audience_delta";
-  const alpha = "qaAudienceAlpha", bravo = "qaAudienceBravo", defaultUser = "qaAudienceDefault";
+  const alpha = "tg_0123456789abcdef0123456789abcdef";
+  const bravo = "qaAudienceBravo", defaultUser = "qaAudienceDefault";
   const actor: AuthenticatedUser = { id: "qa_operator", roles: ["SUPER_ADMIN"], permissions: ["HOMEPAGE_MANAGE"], isGlobalScope: true };
   const original = globalThis.fetch;
   const recipients: string[] = [];
@@ -45,7 +46,8 @@ async function main() {
     assert.ok(!JSON.stringify(rows).includes("95100299"));
     await assert.rejects(service.list({ ...actor, isGlobalScope: false, branchId: "local-only" }, {}));
     await assert.rejects(service.preview(actor, { mode: "SELECTED", ids: ["wrong000000"] }));
-    const selection = { mode: "ALL" };
+    assert.equal((await service.preview(actor, { mode: "ALL" })).count, 2);
+    const selection = { mode: "SELECTED", ids: [alpha, bravo] };
     const preview = await service.preview(actor, selection);
     assert.equal(preview.count, 2);
     await prisma.$executeRaw`UPDATE "telegram_bot_users" SET "marketingOptIn" = false WHERE "id" = ${bravo}`;
@@ -53,6 +55,11 @@ async function main() {
     await assert.rejects(service.create(actor, input));
     await prisma.$executeRaw`UPDATE "telegram_bot_users" SET "marketingOptIn" = true WHERE "id" = ${bravo}`;
     const file = { buffer: Buffer.from("%PDF-1.5\nlocal file"), mimetype: "application/pdf", originalname: "offer.pdf" } as Express.Multer.File;
+    await prisma.$executeRaw`INSERT INTO "telegram_bot_users" ("id","tenantId","telegramUserId","chatId","isBlocked","updatedAt")
+      VALUES (${defaultUser},${tenant},'951002995','951002995',false,now())`;
+    const [defaultRow] = await prisma.$queryRaw<{ marketingOptIn: boolean }[]>`
+      SELECT "marketingOptIn" FROM "telegram_bot_users" WHERE "id"=${defaultUser}`;
+    assert.equal(defaultRow?.marketingOptIn, true, "a new private bot user is campaign-eligible after starting the bot");
     const first = await service.create(actor, input, file);
     const again = await service.create(actor, input, file);
     assert.equal(first.id, again.id);
@@ -60,18 +67,13 @@ async function main() {
     await prisma.$executeRaw`UPDATE "telegram_bot_users" SET "marketingOptIn" = false WHERE "id" = ${bravo}`;
     await Promise.all([worker.tick(), new TelegramCampaignWorker(prisma).tick()]);
     assert.deepEqual(recipients, ["951002991"], "Workers do not double-send or contact users who revoked consent");
-    const history = await service.history(actor) as Array<{ id: string; total: number; sent: number; failed: number; uncertain: number }>;
+    const history = await service.history(actor) as Array<{ id: string; total: number; sent: number; skipped: number; uncertain: number }>;
     assert.equal(history[0]?.id, first.id);
     assert.equal(history[0]?.total, 2);
     assert.equal(history[0]?.sent, 1);
-    assert.equal(history[0]?.failed, 1);
+    assert.equal(history[0]?.skipped, 1);
     assert.equal(history[0]?.uncertain, 0);
-    await prisma.$executeRaw`INSERT INTO "telegram_bot_users" ("id","tenantId","telegramUserId","chatId","isBlocked","updatedAt")
-      VALUES (${defaultUser},${tenant},'951002995','951002995',false,now())`;
-    const [defaultRow] = await prisma.$queryRaw<{ marketingOptIn: boolean }[]>`
-      SELECT "marketingOptIn" FROM "telegram_bot_users" WHERE "id"=${defaultUser}`;
-    assert.equal(defaultRow?.marketingOptIn, true, "a new private bot user is campaign-eligible after starting the bot");
-    console.log("PostgreSQL: scope, search/sort/filter, start-based audience, opt-out, frozen audience, idempotency, concurrent workers, attachment, and status passed.");
+    console.log("PostgreSQL: scope, search/sort/filter, start-based audience, migrated recipient IDs, opt-out, frozen audience, idempotency, concurrent workers, attachment, and status passed.");
   } finally {
     globalThis.fetch = original;
     await prisma.$executeRaw`DELETE FROM "telegram_campaigns" WHERE "createdById"='qa_operator' AND "tenantId"=${tenant}`;
