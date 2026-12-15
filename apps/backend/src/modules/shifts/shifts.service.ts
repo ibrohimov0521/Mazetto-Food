@@ -46,10 +46,15 @@ import {
   type ShiftPayment,
 } from "./shift-payment-report";
 import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
+import { readShiftTimeline } from "./shift-timeline";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
 @Injectable()
 export class ShiftsService {
+  getTimeline(id: string, user: AuthenticatedUser, before?: string) {
+    return readShiftTimeline(this.prisma, user, id, before);
+  }
+
   listHandoverVariances(user: AuthenticatedUser, branchId: string) {
     return listHandoverVariances(this.prisma, user, branchId);
   }
