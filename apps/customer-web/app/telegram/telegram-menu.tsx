@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { AddonIcon } from "@/components/addon-icon";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
@@ -84,8 +84,9 @@ type Menu = {
   cart: Cart | null;
 };
 
+const moneyFormat = new Intl.NumberFormat("uz-UZ");
 const money = (value: number | string) =>
-  new Intl.NumberFormat("uz-UZ").format(Number(value)) + " so‘m";
+  moneyFormat.format(Number(value)) + " so‘m";
 
 function searchText(value: string) {
   return value
@@ -145,6 +146,24 @@ function CatalogPhoto({
       unoptimized={!optimized}
       onError={optimized ? () => setFailed(true) : undefined}
     />
+  );
+}
+
+function CartThumbnail({ src }: { src: string | null | undefined }) {
+  const [failed, setFailed] = useState(false);
+  const image = src && !failed ? optimizedCatalogSource(src) : null;
+  return (
+    <span className={styles.cartThumbnail} aria-hidden="true">
+      {image ? (
+        <Image src={image} width={56} height={56} alt="" loading="lazy"
+          fetchPriority="low" onError={() => setFailed(true)} />
+      ) : (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 8h14l1 13H4L5 8Z M9 9V6a3 3 0 0 1 6 0v3" />
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -502,28 +521,34 @@ export function TelegramMenu() {
     );
   }
 
-  const categories = [
-    ...new Map(
-      menu?.products.map((product) => [product.category.id, product.category]),
-    ).values(),
-  ];
+  const categories = useMemo(
+    () => [...new Map(menu?.products.map((product) => [product.category.id, product.category])).values()],
+    [menu?.products],
+  );
   const activeCategory = categories.some(({ id }) => id === category)
     ? category
     : "";
-  const search = searchText(query);
+  const catalogVisible = tab === "menu" && !selected;
+  const search = catalogVisible ? searchText(query) : "";
   const products =
-    menu?.products.filter(
-      (product) =>
-        (!activeCategory || activeCategory === product.category.id) &&
-        (!search || searchText(product.name).includes(search)),
-    ) ?? [];
+    (catalogVisible
+      ? menu?.products.filter(
+          (product) =>
+            (!activeCategory || activeCategory === product.category.id) &&
+            (!search || searchText(product.name).includes(search)),
+        )
+      : undefined) ?? [];
   const itemsByProduct = new Map<string, Cart["items"]>();
-  for (const item of cart?.items ?? []) {
+  for (const item of (catalogVisible ? cart?.items : null) ?? []) {
     if (!item.productId) continue;
     const items = itemsByProduct.get(item.productId) ?? [];
     items.push(item);
     itemsByProduct.set(item.productId, items);
   }
+  const productImages = useMemo(
+    () => new Map(menu?.products.map(({ id, imageUrl }) => [id, imageUrl])),
+    [menu?.products],
+  );
   const itemCount =
     cart?.items.reduce((total, item) => total + item.quantity, 0) ?? 0;
 
@@ -669,6 +694,10 @@ export function TelegramMenu() {
                   <ul className={styles.cartList}>
                     {cart?.items.map((item) => (
                       <li key={item.id} className={styles.cartLine}>
+                        <CartThumbnail
+                          key={item.productId ? productImages.get(item.productId) : undefined}
+                          src={item.productId ? productImages.get(item.productId) : undefined}
+                        />
                         <div className={styles.cartDetails}>
                           <strong>
                             {item.name}
@@ -698,33 +727,37 @@ export function TelegramMenu() {
                                 {money(item.lineTotal)}
                               </span>
                             )}
-                        </div>
-                        <fieldset
-                          className={styles.cartActions}
-                          disabled={cartBusy}
-                          aria-label={item.name}
-                        >
-                          <Stepper
-                            label={item.name + " soni"}
-                            value={item.quantity}
-                            min={0}
-                            max={99}
-                            onChange={(value) =>
-                              void changeQuantity(
-                                item,
-                                value > item.quantity ? "inc" : "dec",
-                              )
-                            }
-                          />
-                          <button
-                            type="button"
-                            className={styles.secondary}
-                            aria-label={item.name + "ni savatdan o‘chirish"}
-                            onClick={() => void changeQuantity(item, "remove")}
+                          <fieldset
+                            className={styles.cartActions}
+                            disabled={cartBusy}
+                            aria-label={item.name}
                           >
-                            O‘chirish
-                          </button>
-                        </fieldset>
+                            <Stepper
+                              label={item.name + " soni"}
+                              value={item.quantity}
+                              min={0}
+                              max={99}
+                              onChange={(value) =>
+                                void changeQuantity(
+                                  item,
+                                  value > item.quantity ? "inc" : "dec",
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              className={styles.cartRemove}
+                              aria-label={item.name + "ni savatdan o‘chirish"}
+                              onClick={() => void changeQuantity(item, "remove")}
+                            >
+                              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" strokeWidth="1.6"
+                                strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
+                              </svg>
+                            </button>
+                          </fieldset>
+                        </div>
                       </li>
                     ))}
                   </ul>
