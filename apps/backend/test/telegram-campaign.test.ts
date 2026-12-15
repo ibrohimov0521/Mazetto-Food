@@ -110,3 +110,16 @@ test("filtered preview still enforces consent and ignores pagination; a direct n
     audienceDigest("tenant-a", { mode: "FILTERED", q: "Ali", profile: "linked" }, []));
   await assert.rejects(service.preview(manager as never, { mode: "SELECTED", ids: ["abc123456", "def123456"] }), /qayta tanlang/);
 });
+
+test("manually selecting a migrated Telegram user includes the stored ID in the audience", async () => {
+  const migratedId = "tg_0123456789abcdef0123456789abcdef";
+  const { service, queries } = audienceFixture();
+  const selection = { mode: "SELECTED", ids: [migratedId] } as const;
+  const result = await service.preview(manager as never, selection);
+  assert.equal(result.count, 1);
+  assert.ok(queries[0]?.values.includes(migratedId));
+  await assert.rejects(
+    service.preview(manager as never, { mode: "SELECTED", ids: ["unknown_id"] }),
+    /Yuborish ma’lumotlarini tekshiring/,
+  );
+});
