@@ -17,7 +17,8 @@ import {
   Phone,
   Truck,
 } from "lucide-react";
-import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { courierRequest } from "../../lib/courier-request";
+import { SessionExpiredError } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
 import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
 import { useStaffRealtime } from "../../lib/use-staff-realtime";
@@ -200,7 +201,7 @@ export function CourierOrdersPage() {
   useEffect(() => {
     if (!collectionOrderId) return;
     const controller = new AbortController();
-    void apiFetch<{ code: CourierTender }[]>("/courier/payment-methods", {
+    void courierRequest<{ code: CourierTender }[]>("/courier/payment-methods", {
       cache: "no-store",
       signal: controller.signal,
     }).then((methods) => {
@@ -223,9 +224,8 @@ export function CourierOrdersPage() {
   const loadCourierShift = useCallback(async () => {
     try {
       setCourierShift(
-        await apiFetch<CourierShift | null>("/cash-register/courier-shift", {
+        await courierRequest<CourierShift | null>("/cash-register/courier-shift", {
           cache: "no-store",
-          signal: AbortSignal.timeout(12000),
         }),
       );
       setShiftError("");
@@ -238,9 +238,9 @@ export function CourierOrdersPage() {
 
   const loadTransferReceivers = useCallback(async () => {
     try {
-      const receivers = await apiFetch<TransferReceiver[]>(
+      const receivers = await courierRequest<TransferReceiver[]>(
         "/cash-register/transfers/receivers",
-        { cache: "no-store", signal: AbortSignal.timeout(12000) },
+        { cache: "no-store" },
       );
       setTransferReceivers(receivers);
       setTransferReceiverId((current) =>
@@ -275,14 +275,11 @@ export function CourierOrdersPage() {
       });
       if (filter !== "all") params.set("queue", filter);
       if (query.trim()) params.set("search", query.trim());
-      const data = await apiFetch<CourierOrder[]>(
+      const data = await courierRequest<CourierOrder[]>(
         `/courier/orders?${params.toString()}`,
         {
           cache: "no-store",
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(12000),
-          ]),
+          signal: controller.signal,
         },
       );
       if (current !== version.current) return false;
@@ -321,11 +318,10 @@ export function CourierOrdersPage() {
     if (historySearch.trim()) params.set("search", historySearch.trim());
     try {
       setHistoryOrders(
-        await apiFetch<CourierOrder[]>(
+        await courierRequest<CourierOrder[]>(
           `/courier/orders/history?${params.toString()}`,
           {
             cache: "no-store",
-            signal: AbortSignal.timeout(12000),
           },
         ),
       );
@@ -427,11 +423,10 @@ export function CourierOrdersPage() {
     statusIdempotency.current = intent;
     try {
       await reconcileMutation(
-        () => apiFetch(path, {
+        () => courierRequest(path, {
           method: "PATCH",
           headers: { "Idempotency-Key": intent.key },
           body,
-          signal: AbortSignal.timeout(12000),
         }),
         mutationOutcomeUnknown,
         () => setStatusCheck(true),
@@ -462,12 +457,12 @@ export function CourierOrdersPage() {
     setShiftBusy(true);
     setShiftError("");
     try {
-      const opened = await apiFetch<CourierShift>(
+      const opened = await courierRequest<CourierShift>(
         "/cash-register/courier-shift/open",
         {
           method: "POST",
           body: JSON.stringify({ openingBalance: 0 }),
-          signal: AbortSignal.timeout(15000),
+          timeoutMs: 15_000,
         },
       );
       setCourierShift(opened);
@@ -497,7 +492,7 @@ export function CourierOrdersPage() {
         fingerprint,
         "courier-cash-transfer",
       );
-      await apiFetch("/cash-register/courier-shift/transfers", {
+      await courierRequest("/cash-register/courier-shift/transfers", {
         method: "POST",
         headers: {
           "Idempotency-Key": transferIdempotency.current.key,
@@ -507,7 +502,7 @@ export function CourierOrdersPage() {
           toShiftId: transferReceiverId,
           reason: "Kassirga topshirish",
         }),
-        signal: AbortSignal.timeout(15000),
+        timeoutMs: 15_000,
       });
       transferIdempotency.current = null;
       setTransferAmount("");

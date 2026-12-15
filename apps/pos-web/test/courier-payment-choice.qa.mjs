@@ -11,7 +11,15 @@ const browser = await chromium.launch({
 try {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    permissions: ["geolocation"],
+    geolocation: { latitude: 41.224173, longitude: 69.222146, accuracy: 15 },
   });
+  if (process.env.MAZETTO_QA_OLDER_WEBVIEW === "1") {
+    await ctx.addInitScript(() => {
+      Object.defineProperty(globalThis.AbortSignal, "any", { value: undefined, configurable: true });
+      Object.defineProperty(globalThis.AbortSignal, "timeout", { value: undefined, configurable: true });
+    });
+  }
   const requests = [];
   const branch = { id: "branch-qa", name: "QA" };
   const role = {
@@ -64,6 +72,13 @@ try {
     const path = url.pathname;
     let data = [];
     if (path.endsWith("/courier/orders")) data = orders;
+    if (path.endsWith("/courier/tracking/eligible")) {
+      data = { orderIds: orders.filter(order => order.id === "QA201").map(order => order.id) };
+    }
+    if (path.endsWith("/QA201/location")) {
+      if (req.method() === "POST") data = { sessionId: "synthetic-location-session" };
+      if (req.method() === "PATCH") data = { updatedAt: new Date().toISOString() };
+    }
     if (path.endsWith("/navigation")) {
       const origin = { latitude: 41.224173, longitude: 69.222146 };
       const destination = { latitude: 41.221392, longitude: 69.223942 };
@@ -95,9 +110,16 @@ try {
   });
   const page = await ctx.newPage();
   await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+  const uploaded = page.waitForResponse(response =>
+    response.url().endsWith("/courier/orders/QA201/location") &&
+    response.request().method() === "PATCH" && response.ok());
   await page.goto(new URL("/courier", base).href, {
     waitUntil: "domcontentloaded",
   });
+  const uploadedPosition = (await uploaded).request().postDataJSON();
+  assert.equal(uploadedPosition.sessionId, "synthetic-location-session");
+  assert.equal(uploadedPosition.latitude, 41.224173);
+  assert.equal(uploadedPosition.longitude, 69.222146);
   const panel = page.getByRole("dialog");
   for (const [id, pending] of [
     ["QA201", true],
@@ -115,6 +137,7 @@ try {
     await button.click();
     await panel.getByText("O‘ngga buriling", { exact: true }).waitFor();
     assert.equal(await panel.getByRole("region", { name: "Yetkazish marshruti xaritasi" }).count(), 1);
+    await panel.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(ctx.pages().length, 1, "Navigation stays inside Mazetto");
     await panel.getByRole("button", { name: "Manzilga yetdim" }).click();
     if (pending) {
@@ -146,7 +169,8 @@ try {
     { id: "QA202", body: { status: "COMPLETED", expectedVersion: 3 } },
   ]);
   console.log(
-    "Courier: navigation stays in the app, and payment choice appears only when a balance is due.",
+    "Courier: foreground GPS, in-app navigation, and payment selection pass" +
+      (process.env.MAZETTO_QA_OLDER_WEBVIEW === "1" ? " without newer AbortSignal APIs." : "."),
   );
 } finally {
   await browser.close();

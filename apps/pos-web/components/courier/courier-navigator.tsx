@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, CornerUpLeft, CornerUpRight, LocateFixed } from "lucide-react";
 import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
-import { apiFetch } from "../../lib/api";
+import { courierRequest } from "../../lib/courier-request";
 import { StaffDialog } from "../staff/staff-shell";
 import staff from "../staff/staff.module.css";
 import styles from "./courier-navigator.module.css";
@@ -47,8 +47,9 @@ export function CourierNavigator({
       const controller = new AbortController();
       request = controller;
       try {
-        const data = await apiFetch<Navigation>(`/courier/orders/${encodeURIComponent(id)}/navigation`, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7_000)]),
+        const data = await courierRequest<Navigation>(`/courier/orders/${encodeURIComponent(id)}/navigation`, {
+          signal: controller.signal,
+          timeoutMs: 7_000,
           cache: "no-store",
         });
         if (!controller.signal.aborted && !disposed) setView(data);
@@ -151,10 +152,14 @@ function NavigationMap({ origin, destination, geometry }: {
     tiles.on("load", () => setFailed(false));
     instance.on("dragstart", () => { following.current = false; });
     map.current = instance;
-    const resize = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
-    resize.observe(node.current);
+    const invalidate = () => instance.invalidateSize({ pan: false });
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(invalidate) : null;
+    resize?.observe(node.current);
+    if (!resize) window.addEventListener("resize", invalidate);
+    invalidate();
     return () => {
-      resize.disconnect();
+      resize?.disconnect();
+      if (!resize) window.removeEventListener("resize", invalidate);
       instance.remove();
       map.current = null;
       courier.current = null;
