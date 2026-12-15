@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Heart } from "lucide-react";
 import styles from "./product-detail.module.css";
 import { CustomerMenuSections } from "@/components/customer-menu-sections";
-import { AddonIcon } from "@/components/addon-icon";
+import { ProductAddons } from "@/components/product-addons";
 import { MediaImage } from "@/components/media-image";
 import { hapticTap } from "@/components/motion-primitives";
 import { SiteShell } from "@/components/site-shell";
@@ -272,119 +272,18 @@ function ProductDetails({
                 </div>
               </fieldset>
             ) : null}
-            {product.modifiers.length ? (
-              <fieldset>
-                <legend className="text-sm font-bold">
-                  {t("qo_shimchalar_1fe8c7f3")}
-                </legend>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {product.modifiers.map((link) => {
-                    const { modifier } = link;
-                    const minimum = Math.max(
-                      link.minSelect ?? 0,
-                      link.isRequired ? 1 : 0,
-                    );
-                    const maximum = link.maxSelect ?? Number.POSITIVE_INFINITY;
-                    const selected = modifierQuantities[modifier.id] ?? 0;
-
-                    if (maximum === 1) {
-                      return (
-                        <label
-                          className={`mf-option-row flex min-w-0 cursor-pointer items-center gap-3 px-3 py-3 text-sm ${selected > 0 ? "is-selected" : ""}`}
-                          key={modifier.id}
-                        >
-                          <input
-                            type="checkbox"
-                            className="size-5 shrink-0 accent-[var(--mf-ink-accent)]"
-                            checked={selected > 0}
-                            disabled={minimum >= 1}
-                            onChange={(event) => {
-                              const checked = event.currentTarget.checked;
-                              setModifierQuantities((current) => ({
-                                ...current,
-                                [modifier.id]: checked ? 1 : 0,
-                              }));
-                            }}
-                          />
-                          <AddonIcon src={modifier.imageUrl} />
-                          <span className="min-w-0">
-                            <span className="block break-words font-semibold">
-                              {modifier.name}
-                              {link.isRequired ? t("majburiy_bb39de69") : ""}
-                            </span>
-                            <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
-                              {formatMoney(modifier.price, locale)}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    }
-
-                    return (
-                      <div
-                        className="mf-option-row flex min-w-0 items-center justify-between gap-3 px-3 py-3 text-sm"
-                        key={modifier.id}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <AddonIcon src={modifier.imageUrl} />
-                          <span className="min-w-0">
-                            <span className="block break-words font-semibold">
-                              {modifier.name}
-                              {link.isRequired ? t("majburiy_bb39de69") : ""}
-                            </span>
-                            <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
-                              +{formatMoney(modifier.price, locale)} / dona
-                            </span>
-                          </span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          <button
-                            aria-label={`${modifier.name} kamaytirish`}
-                            className="mf-quantity-button"
-                            disabled={selected <= minimum}
-                            onClick={() =>
-                              setModifierQuantities((current) => ({
-                                ...current,
-                                [modifier.id]: Math.max(
-                                  minimum,
-                                  (current[modifier.id] ?? 0) - 1,
-                                ),
-                              }))
-                            }
-                            type="button"
-                          >
-                            -
-                          </button>
-                          <output
-                            aria-live="polite"
-                            className="w-5 text-center"
-                          >
-                            {selected}
-                          </output>
-                          <button
-                            aria-label={`${modifier.name} oshirish`}
-                            className="mf-quantity-button"
-                            disabled={selected >= maximum}
-                            onClick={() =>
-                              setModifierQuantities((current) => ({
-                                ...current,
-                                [modifier.id]: Math.min(
-                                  maximum,
-                                  (current[modifier.id] ?? 0) + 1,
-                                ),
-                              }))
-                            }
-                            type="button"
-                          >
-                            +
-                          </button>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            ) : null}
+            <ProductAddons
+              addons={product.modifiers.map((link) => ({
+                ...link.modifier,
+                min: Math.max(link.minSelect ?? 0, link.isRequired ? 1 : 0),
+                max: link.maxSelect ?? Number.POSITIVE_INFINITY,
+              }))}
+              quantities={modifierQuantities}
+              onChange={(modifierId, count) =>
+                setModifierQuantities((current) => ({ ...current, [modifierId]: count }))
+              }
+              formatPrice={(price) => formatMoney(price, locale)}
+            />
             <label className="grid gap-2 text-sm font-bold">
               {t("izoh_ixtiyoriy_18cf5a79")}
               <textarea

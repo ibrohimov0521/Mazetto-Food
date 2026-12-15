@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { z } from "zod";
 import { hasPermission } from "../../common/auth/authorization";
 import { PERMISSIONS } from "../../common/auth/permissions";
@@ -90,6 +91,24 @@ export function campaignContent(text: string, file?: Express.Multer.File) {
   const safe = base.replace(/[^\p{L}\p{N}. _-]+/gu, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 80);
   return { body, attachment: file.buffer, mimeType: file.mimetype, fileName: (safe || "mazetto") + suffix };
 }
+async function prepareCampaignAttachment(content: ReturnType<typeof campaignContent>) {
+  if (!content.attachment || !content.mimeType.startsWith("image/")) return content;
+
+  // Telegram limits the height of tall chat previews. Keep the whole photo inside a square.
+  const background = "#102126";
+  try {
+    const attachment = await sharp(content.attachment, { limitInputPixels: 32_000_000 })
+      .autoOrient()
+      .flatten({ background })
+      .resize(1032, 1032, { fit: "contain", background })
+      .extend({ top: 24, right: 24, bottom: 24, left: 24, background })
+      .jpeg({ quality: 90, chromaSubsampling: "4:4:4" })
+      .toBuffer();
+    return { ...content, attachment, mimeType: "image/jpeg", fileName: content.fileName.replace(/\.[^.]+$/, ".jpg") };
+  } catch {
+    throw new BadRequestException("Rasmni tayyorlab bo‘lmadi. JPG, PNG yoki WebP rasmni qayta yuboring.");
+  }
+}
 export function audienceDigest(tenantId: string, selection: CampaignSelection, ids: string[]) {
   const filter = selection.mode === "FILTERED" ? [selection.q, selection.profile] : null;
   return sha(JSON.stringify([tenantId, selection.mode, [...ids].sort(), ...(filter ? [filter] : [])]));
@@ -172,10 +191,10 @@ export class TelegramCampaignService {
     } catch {
       throw new BadRequestException("Qabul qiluvchilarni tekshiring.");
     }
-    const content = campaignContent(input.body, file);
+    const original = campaignContent(input.body, file);
     const fingerprint = sha(JSON.stringify([
-      user.id, input.digest, content.body, content.fileName, content.mimeType,
-      content.attachment ? sha(content.attachment) : null,
+      user.id, input.digest, original.body, original.fileName, original.mimeType,
+      original.attachment ? sha(original.attachment) : null,
     ]));
     const existing = () => this.prisma.$queryRaw<{ id: string; fingerprint: string }[]>`
       SELECT "id", "fingerprint" FROM "telegram_campaigns" WHERE "tenantId" = ${tenantId} AND "requestId" = ${input.requestId}`;
@@ -185,6 +204,7 @@ export class TelegramCampaignService {
     }
     const [prior] = await existing();
     if (prior) return same(prior);
+    const content = await prepareCampaignAttachment(original);
     const result = await this.prisma.$transaction(async tx => {
       const audience = await this.snapshot(tx, tenantId, selection, hasPermission(user, PERMISSIONS.CUSTOMER_VIEW));
       if (audience.digest !== input.digest) throw new ConflictException("Ro‘yxat o‘zgargan. Qayta ko‘rib chiqing.");
