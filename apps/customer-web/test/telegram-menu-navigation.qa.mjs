@@ -25,6 +25,10 @@ products.push({
   name: "Anor sharbati",
   category: { id: "drinks", name: "Ichimliklar" },
 });
+products[23].modifiers.push(
+  { id: "extra-cheese", name: "Qo‘shimcha pishloq", min: 0, max: 2, price: 3000, imageUrl: "/addons/extra-cheese.webp" },
+  { id: "no-tomato", name: "Pomidorsiz", min: 1, max: 1, price: 0 },
+);
 const modified = {
   items: [
     {
@@ -33,11 +37,15 @@ const modified = {
       variant: null,
       quantity: 1,
       unitPrice: "20000",
-      lineTotal: "20000",
-      modifiers: [{ name: "Bodiringsiz", quantity: 1, price: "0" }],
+      lineTotal: "26000",
+      modifiers: [
+        { name: "Bodiringsiz", quantity: 1, price: "0" },
+        { name: "Qo‘shimcha pishloq", quantity: 2, price: "3000" },
+        { name: "Pomidorsiz", quantity: 1, price: "0" },
+      ],
     },
   ],
-  total: "20000",
+  total: "26000",
 };
 const empty = { items: [], total: "0" };
 const browser = await chromium.launch({
@@ -80,6 +88,8 @@ try {
       else if (action === "cart") {
         assert.deepEqual(route.request().postDataJSON().modifiers, [
           { modifierId: "no-cucumber", quantity: 1 },
+          { modifierId: "extra-cheese", quantity: 2 },
+          { modifierId: "no-tomato", quantity: 1 },
         ]);
         cart = modified;
         data = cart;
@@ -130,8 +140,30 @@ try {
     await product.click({ position: { x: 20, y: 20 } });
     await page.getByText("Sinov tarkibi").waitFor();
     await page.waitForFunction(() => window.fixtureBackVisible === true);
-    await page.getByRole("checkbox", { name: /Bodiringsiz/ }).check();
-    await page.getByRole("button", { name: /Savatga qo‘shish/ }).click();
+    const addons = page.getByRole("region", { name: "Qo'shimchalar" });
+    assert.deepEqual(await addons.locator("legend").allTextContents(), [
+      "Miqdori sozlanadigan",
+      "Belgilab tanlanadigan",
+    ]);
+    const byQuantity = addons.getByRole("group", { name: "Miqdori sozlanadigan" });
+    const bySelection = addons.getByRole("group", { name: "Belgilab tanlanadigan" });
+    assert.equal(await byQuantity.getByRole("checkbox").count(), 0);
+    assert.equal(await bySelection.getByRole("button").count(), 0);
+    await bySelection.getByRole("checkbox", { name: /Bodiringsiz/ }).check();
+    const required = bySelection.getByRole("checkbox", { name: /Pomidorsiz/ });
+    assert.equal(await required.isChecked(), true);
+    assert.equal(await required.isDisabled(), true);
+    const plus = byQuantity.getByRole("button", { name: /pishloq miqdorini oshirish/ });
+    const minus = byQuantity.getByRole("button", { name: /pishloq miqdorini kamaytirish/ });
+    assert.equal(await minus.isDisabled(), true);
+    await plus.click();
+    await plus.click();
+    assert.equal(await plus.isDisabled(), true);
+    await minus.click();
+    assert.equal(await plus.isEnabled(), true);
+    await plus.click();
+    const addToCart = page.getByRole("button", { name: /Savatga qo‘shish · 26.000/ });
+    await addToCart.click();
     await page
       .getByRole("status")
       .getByText(/savatga qo‘shildi/)
@@ -172,7 +204,7 @@ try {
       .getByText("Bodiringsiz")
       .waitFor();
     await page
-      .getByText(/20.000 so‘m/)
+      .getByText(/26.000 so‘m/)
       .first()
       .waitFor();
     assert.equal(

@@ -672,6 +672,10 @@
   font-size: .875rem;
 }
 
+.productPanel .productQuantity {
+  margin-top: 12px;
+}
+
 .productPanel .line small {
   margin-top: 0;
   font-size: .75rem;
