@@ -94,7 +94,11 @@ test("ESC/POS customer paper shortens only a terminal-suffixed offline order lab
       createdAt: new Date("2026-12-15T08:16:00Z"),
     } as never).commands;
   const label = (commands: ReturnType<typeof built>) =>
-    commands.find((c) => c.type === "text" && typeof c.value === "string" && c.value.startsWith("Buyurtma: "))?.value;
+    commands.flatMap((c) =>
+      c.type === "text" && "value" in c && typeof c.value === "string" && c.value.startsWith("Buyurtma: ")
+        ? [c.value]
+        : [],
+    )[0];
   for (const type of ["RECEIPT", "ORDER_SLIP"]) {
     assert.equal(label(built(type, content, "POS-51")), "Buyurtma: 51");
     assert.equal(label(built(type, {}, offlineNumber)), "Buyurtma: 51");
