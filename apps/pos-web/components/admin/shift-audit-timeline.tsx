@@ -13,7 +13,7 @@ import { EmptyState, ErrorState, SkeletonRows } from "../admin-ui/feedback";
 const eventNames: Record<string, string> = {
   SHIFT_OPENED: "Smena ochildi",
   SHIFT_CLOSED: "Smena yopildi",
-  ORDER_ADDED: "Buyurtma qo‘shildi",
+  ORDER_ADDED: "Buyurtma yaratildi",
   ORDER_CANCELLED: "Buyurtma bekor qilindi",
   ORDER_ITEM_CHANGED: "Buyurtma tarkibi o‘zgardi",
   PAYMENT_ADDED: "To‘lov qayd etildi",
