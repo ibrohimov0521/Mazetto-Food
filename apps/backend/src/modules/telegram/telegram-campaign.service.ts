@@ -10,7 +10,7 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { writeAuditLog } from "../audit/audit-write";
 import { PrismaService } from "../../prisma/prisma.service";
 
-const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
+export const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
 export const CAMPAIGN_VIDEO_MAX = 8 * 1024 * 1024;
 export const CAMPAIGN_MAX_RECIPIENTS = 25_000;
 export const CAMPAIGN_FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp)|video\/mp4)$/;
@@ -29,7 +29,7 @@ const selectionSchema = z.discriminatedUnion("mode", [
     ids: z.array(recipientId).min(1).max(CAMPAIGN_MAX_RECIPIENTS),
   }),
 ]);
-type Selection = z.infer<typeof selectionSchema>;
+export type CampaignSelection = z.infer<typeof selectionSchema>;
 const listSchema = z.object({
   ...audienceFilters,
   scope: z.enum(["registered", "eligible"]).default("eligible"),
@@ -90,7 +90,7 @@ export function campaignContent(text: string, file?: Express.Multer.File) {
   const safe = base.replace(/[^\p{L}\p{N}. _-]+/gu, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 80);
   return { body, attachment: file.buffer, mimeType: file.mimetype, fileName: (safe || "mazetto") + suffix };
 }
-export function audienceDigest(tenantId: string, selection: Selection, ids: string[]) {
+export function audienceDigest(tenantId: string, selection: CampaignSelection, ids: string[]) {
   const filter = selection.mode === "FILTERED" ? [selection.q, selection.profile] : null;
   return sha(JSON.stringify([tenantId, selection.mode, [...ids].sort(), ...(filter ? [filter] : [])]));
 }
@@ -106,13 +106,12 @@ export class TelegramCampaignService {
     return tenant;
   }
 
-  async list(user: AuthenticatedUser, raw: unknown) {
+  async list(user: AuthenticatedUser, raw: unknown, size = 40) {
     const tenantId = await this.tenant(user);
     const { q, profile, sort, page, scope, consent } = checked(listSchema, raw);
     const canReadPhone = typeof raw === "object" && raw !== null && "scope" in raw &&
       hasPermission(user, PERMISSIONS.CUSTOMER_VIEW);
     const phone = canReadPhone ? Prisma.sql`c."phone"` : Prisma.sql`NULL::text`;
-    const size = 40;
     const order = sort === "name" ? Prisma.sql`${recipientName} ASC NULLS LAST, b."id" ASC`
       : sort === "older" ? Prisma.sql`b."lastSeenAt" ASC, b."id" ASC`
         : Prisma.sql`b."lastSeenAt" DESC, b."id" ASC`;
@@ -139,7 +138,7 @@ export class TelegramCampaignService {
     return { rows, total: totals[0].count, eligibleCount: totals[0].eligibleCount, eligibleTotal: all[0].count, size, page };
   }
 
-  private async snapshot(db: Db, tenantId: string, selection: Selection, canReadPhone: boolean) {
+  private async snapshot(db: Db, tenantId: string, selection: CampaignSelection, canReadPhone: boolean) {
     const only = selection.mode === "SELECTED"
       ? Prisma.sql`AND b."id" IN (${Prisma.join([...new Set(selection.ids)])})`
       : selection.mode === "FILTERED"
@@ -167,7 +166,7 @@ export class TelegramCampaignService {
     const tenantId = await this.tenant(user);
     if (!process.env.TELEGRAM_BOT_TOKEN) throw new ServiceUnavailableException("Mijoz boti sozlanmagan.");
     const input = checked(requestSchema, raw);
-    let selection: Selection;
+    let selection: CampaignSelection;
     try {
       selection = checked(selectionSchema, JSON.parse(input.selection));
     } catch {

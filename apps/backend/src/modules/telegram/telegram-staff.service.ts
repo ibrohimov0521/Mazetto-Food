@@ -14,18 +14,8 @@ import { isWithinTashkent } from "../customers/tashkent-bounds";
 import { resolveRestaurantScope } from "../../common/auth/tenant-scope";
 import { resolveReportRange } from "../reports/report-range";
 
-type TelegramMessage = {
-  chat?: { id?: number | string };
-  from?: { id?: number | string };
-  text?: string;
-};
-
-type TelegramCallbackQuery = {
-  id?: string;
-  data?: string;
-  message?: { chat?: { id?: number | string }; message_id?: number };
-  from?: { id?: number | string };
-};
+import { isStaffCampaignCallback, isStaffCampaignCommand, TelegramStaffCampaignService } from "./telegram-staff-campaign.service";
+import type { StaffCampaignCallback as TelegramCallbackQuery, StaffCampaignMessage as TelegramMessage } from "./telegram-staff-campaign-media";
 
 type TelegramUpdate = {
   callback_query?: TelegramCallbackQuery;
@@ -107,6 +97,7 @@ export class TelegramStaffService implements OnModuleInit {
     private readonly tablesService: TablesService,
     private readonly cashRegisterService: CashRegisterService,
     private readonly screen: TelegramCustomerScreenService,
+    private readonly campaign?: TelegramStaffCampaignService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -147,16 +138,21 @@ export class TelegramStaffService implements OnModuleInit {
     const message = telegramUpdate.message;
 
     try {
+      if (callback && isStaffCampaignCallback(callback.data) && this.campaign) {
+        const staff = await this.findStaffByTelegramId(callback.from?.id);
+        await this.campaign.handleCallback(callback, await this.campaign.resolveActor(staff?.user.id));
+        return { ok: true, handled: true };
+      }
       if (callback && this.isStaffCallback(callback.data)) {
         await this.handleStaffCallback(callback);
         return { ok: true, handled: true };
       }
 
-      if (!message?.text) {
+      if (!message) {
         return { ok: true, handled: false };
       }
 
-      const text = message.text.trim();
+      const text = message.text?.trim() ?? "";
       const isStaffCommand = /^\/(?:start|staff|courier|kitchen|waiter|cashier|admin|accountant)(?:@[A-Za-z0-9_]+)?$/.test(
         text,
       );
@@ -170,6 +166,11 @@ export class TelegramStaffService implements OnModuleInit {
         ].includes(text);
 
       if (!isStaffCommand && !isStaffKeyboard) {
+        if (this.campaign && message.chat?.type === "private" && String(message.chat.id) === String(message.from?.id)
+          && (isStaffCampaignCommand(text) || !text.startsWith("/"))) {
+          const staff = await this.findStaffByTelegramId(message.from?.id);
+          if (await this.campaign.handleMessage(message, await this.campaign.resolveActor(staff?.user.id))) return { ok: true, handled: true };
+        }
         return { ok: true, handled: false };
       }
 
@@ -347,6 +348,9 @@ export class TelegramStaffService implements OnModuleInit {
       rows.push([{ text: "📊 Boshqaruv ko'rsatkichlari", callback_data: `${staffCallbackPrefix}:mg` }]);
     }
 
+    if (/^[1-9]\d{0,19}$/.test(chatId) && await this.campaign?.resolveActor(staff.user.id)) {
+      rows.push([{ text: "📣 Reklama yuborish", callback_data: "ad:start" }]);
+    }
     rows.push([
       {
         text: "🔄 Yangilash",
@@ -718,7 +722,12 @@ export class TelegramStaffService implements OnModuleInit {
     ]);
     await this.screen.renderWithToken(this.botToken, this.screenTarget(chatId, messageId), {
       text: `<b>📊 Boshqaruv</b>\n\nBugungi buyurtmalar: <b>${orders}</b>\nFaol xodimlar: <b>${employees}</b>\nRollar: ${this.escapeHtml(staff.user.roles.join(", "))}`,
-      parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🔄 Yangilash", callback_data: `${staffCallbackPrefix}:mg` }], [{ text: "🏠 Xodim paneli", callback_data: `${staffCallbackPrefix}:h` }]] },
+      parse_mode: "HTML", reply_markup: { inline_keyboard: [
+        ...(/^[1-9]\d{0,19}$/.test(chatId) && await this.campaign?.resolveActor(staff.user.id)
+          ? [[{ text: "📣 Reklama yuborish", callback_data: "ad:start" }]] : []),
+        [{ text: "🔄 Yangilash", callback_data: `${staffCallbackPrefix}:mg` }],
+        [{ text: "🏠 Xodim paneli", callback_data: `${staffCallbackPrefix}:h` }],
+      ] },
     });
   }
 

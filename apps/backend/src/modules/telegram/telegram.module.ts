@@ -1,5 +1,6 @@
 import { forwardRef, Module } from "@nestjs/common";
 import { BranchesModule } from "../branches/branches.module";
+import { AuthModule } from "../auth/auth.module";
 import { CustomerCourierService } from "../customers/customer-courier.service";
 import { CustomerOrderEngineService } from "../customers/customer-order-engine.service";
 import { KitchenModule } from "../kitchen/kitchen.module";
@@ -27,10 +28,12 @@ import { TelegramStaffService } from "./telegram-staff.service";
 import { TelegramCampaignController } from "./telegram-campaign.controller";
 import { TelegramCampaignService } from "./telegram-campaign.service";
 import { TelegramCampaignWorker } from "./telegram-campaign.worker";
+import { TelegramStaffCampaignService } from "./telegram-staff-campaign.service";
 
 @Module({
   imports: [
     PrismaModule,
+    AuthModule,
     BranchesModule,
     KitchenModule,
     TablesModule,
@@ -57,6 +60,7 @@ import { TelegramCampaignWorker } from "./telegram-campaign.worker";
     TelegramStaffService,
     TelegramCampaignService,
     TelegramCampaignWorker,
+    TelegramStaffCampaignService,
   ],
   exports: [TelegramOrderNotificationService, TelegramCustomerAuthService],
 })
