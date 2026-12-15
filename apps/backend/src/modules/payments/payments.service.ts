@@ -1,3 +1,4 @@
+import { withBranchCommerceWrite, withCommerceConflictRetry } from "../orders/commerce-write-admission";
 import {
   BadRequestException,
   ForbiddenException,
@@ -594,11 +595,27 @@ export class PaymentsService {
 
         return this.buildOperationResult(tx, operation.id, order.id);
       };
-      return await (transaction
-        ? execute(transaction)
-        : this.prisma.$transaction(execute, {
+      // A caller-supplied transaction owns rollback and replay. Never wait
+      // on the admission queue while already holding that transaction's locks.
+      if (transaction) return await execute(transaction);
+
+      let branchId = resolveBranchScope(user);
+      if (!branchId) {
+        const scopedOrder = await this.prisma.order.findFirst({
+          where: { id: dto.orderId, branch: { tenantId } },
+          select: { branchId: true },
+        });
+        if (!scopedOrder) throw new NotFoundException("Order not found");
+        branchId = scopedOrder.branchId;
+      }
+      const writeBranchId = branchId;
+      return await withBranchCommerceWrite(writeBranchId, () =>
+        withCommerceConflictRetry(() =>
+          this.prisma.$transaction(execute, {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          }));
+          }),
+        ),
+      );
     } catch (error) {
       // The owning transaction must roll back before a conflict can be retried.
       if (transaction) throw error;

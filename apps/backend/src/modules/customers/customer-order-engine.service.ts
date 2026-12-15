@@ -1,3 +1,4 @@
+import { withBranchCommerceWrite } from "../orders/commerce-write-admission";
 import {
   BadRequestException,
   ConflictException,
@@ -351,7 +352,9 @@ export class CustomerOrderEngineService {
           },
           { timeout: 15000 },
         );
-      const result = await withUniqueConstraintRetry(createOrder);
+      const result = await withUniqueConstraintRetry(() =>
+        withBranchCommerceWrite(dto.branchId, createOrder),
+      );
 
       this.kitchenService.emitOrderCreated(result.order);
       this.kitchenService.emitOrderConfirmed(result.order);

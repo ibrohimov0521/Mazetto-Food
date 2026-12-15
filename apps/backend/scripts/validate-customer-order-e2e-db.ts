@@ -431,6 +431,7 @@ async function main(): Promise<void> {
 
     await proveInteractiveTelegramCheckout(prisma, services.orderEngine, fixture);
     await proveRollbackSafety(services.orderEngine, prisma, fixture);
+    await proveParallelBranchCommerce(prisma, services, fixture);
     await proveHistoryAndOwnership(services.customersService, fixture, {
       webCustomerOrderId: webOrder.customerOrder.id,
       telegramCustomerOrderId: telegramOrder.id,
@@ -445,6 +446,142 @@ async function main(): Promise<void> {
   } finally {
     await prisma.onModuleDestroy();
   }
+}
+
+/** A small production-entrypoint regression for same-shift branch contention. */
+async function proveParallelBranchCommerce(
+  prisma: PrismaService,
+  services: ReturnType<typeof createServices>,
+  fixture: Awaited<ReturnType<typeof createFixture>>,
+) {
+  const actor = {
+    id: fixture.staffUser.id,
+    employeeId: fixture.employee.id,
+    branchId: fixture.branch.id,
+    roles: ["CASHIER"],
+    permissions: ["POS_USE", "PAYMENT_CREATE", "RECEIPT_PRINT"],
+  };
+  const items = [
+    {
+      productId: fixture.simple.id,
+      variantId: fixture.simple.variants[0]!.id,
+      quantity: 1,
+    },
+  ];
+  const posRequests = Array.from({ length: 6 }, (_, i) => ({
+    idempotencyKey: `step8-burst-pos-${fixture.runId}-${i}`,
+    type: "DINE_IN" as const,
+    payLater: true,
+    items,
+  }));
+  const onlineRequests = [OrderSource.WEB, OrderSource.TELEGRAM].map(
+    (source, i) => {
+      const customer =
+        source === OrderSource.TELEGRAM
+          ? fixture.telegramCustomer
+          : fixture.webCustomer;
+      return () =>
+        services.orderEngine.createOnlineOrder(
+          customer.id,
+          {
+            branchId: fixture.branch.id,
+            idempotencyKey: `step8-burst-online-${fixture.runId}-${i}`,
+            type: OnlineOrderTypeDto.PICKUP,
+            name: customer.name,
+            paymentMethod: OnlinePaymentMethodDto.CASH,
+            items,
+          },
+          { source },
+        );
+    },
+  );
+
+  const [posResults, onlineResults] = await Promise.all([
+    Promise.all(
+      posRequests.map((req) =>
+        services.ordersService.createPosCheckout(req, actor),
+      ),
+    ),
+    Promise.all(onlineRequests.map((create) => create())),
+  ]);
+  const orderIds = posResults.map(({ order }) => order.id);
+  for (const { customerOrder } of onlineResults)
+    orderIds.push(customerOrder.orderId);
+  assert.equal(new Set(orderIds).size, 8);
+
+  const paidPosOrders = posResults.slice(0, 4);
+  const payments = paidPosOrders.map(({ order }, i) => ({
+    orderId: order.id,
+    shiftId: fixture.shift.id,
+    idempotencyKey: `step8-burst-pay-${fixture.runId}-${i}`,
+    payments: [
+      {
+        paymentMethodCode: "CASH",
+        amount: order.total.toNumber(),
+      },
+    ],
+  }));
+  const settled = await Promise.all(
+    payments.map((dto) =>
+      services.paymentsService.processOrderPayment(dto, actor),
+    ),
+  );
+  assert.ok(settled.every((entry) => entry.order?.paymentStatus === "PAID"));
+
+  const [orderReplays, paymentReplays] = await Promise.all([
+    Promise.all(
+      posRequests.map((req) =>
+        services.ordersService.createPosCheckout(req, actor),
+      ),
+    ),
+    Promise.all(
+      payments.map((dto) =>
+        services.paymentsService.processOrderPayment(dto, actor),
+      ),
+    ),
+  ]);
+  assert.deepEqual(
+    orderReplays.map(({ order }) => order.id),
+    orderIds.slice(0, 6),
+  );
+  assert.deepEqual(
+    paymentReplays.map(({ operation }) => operation?.id),
+    settled.map(({ operation }) => operation?.id),
+  );
+
+  const orderWhere = { orderId: { in: orderIds } };
+  assert.equal(await prisma.kitchenTicket.count({ where: orderWhere }), 8);
+  assert.equal(
+    await prisma.receipt.count({
+      where: { ...orderWhere, documentType: "ORDER_SLIP" },
+    }),
+    8,
+  );
+  assert.equal(
+    await prisma.receipt.count({
+      where: { ...orderWhere, documentType: "RECEIPT" },
+    }),
+    4,
+  );
+  const financeWhere = { ...orderWhere, shiftId: fixture.shift.id };
+  const revenue = await prisma.revenueRecord.aggregate({
+    where: financeWhere,
+    _sum: { amount: true },
+    _count: true,
+  });
+  const cash = await prisma.cashTransaction.aggregate({
+    where: financeWhere,
+    _sum: { amount: true },
+    _count: true,
+  });
+  const expectedCash = paidPosOrders.reduce(
+    (amount, { order }) => amount.add(order.total),
+    new Prisma.Decimal(0),
+  );
+  assert.equal(revenue._count, 4);
+  assert.equal(cash._count, 4);
+  assert.ok(revenue._sum.amount?.equals(expectedCash));
+  assert.ok(cash._sum.amount?.equals(expectedCash));
 }
 
 function createServices(prisma: PrismaService) {
