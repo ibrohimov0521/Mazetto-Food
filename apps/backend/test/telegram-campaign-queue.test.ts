@@ -7,6 +7,7 @@ import { PERMISSIONS_KEY } from "../src/common/decorators/permissions.decorator"
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { TelegramCampaignController } from "../src/modules/telegram/telegram-campaign.controller";
 import { TelegramCampaignService } from "../src/modules/telegram/telegram-campaign.service";
+import type { TelegramCampaignWorker } from "../src/modules/telegram/telegram-campaign.worker";
 import type { PrismaService } from "../src/prisma/prisma.service";
 
 const actor: AuthenticatedUser = {
@@ -74,4 +75,23 @@ test("campaign outside the active tenant is hidden and cannot be cancelled", asy
   await assert.rejects(service.cancel(actor, campaignId), NotFoundException);
   assert.deepEqual(audit, []);
   assert.deepEqual(writes, []);
+});
+
+test("campaign creation and queue resume wake the worker without waiting for the delivery", async () => {
+  let wakes = 0;
+  const worker = { tick: () => { wakes += 1; return new Promise<void>(() => {}); } };
+  const { service } = makeService();
+  service.create = async () => ({ id: campaignId });
+  const controller = new TelegramCampaignController(service, worker as unknown as TelegramCampaignWorker);
+  await controller.setQueue(actor, { paused: true });
+  assert.equal(wakes, 0);
+  await controller.setQueue(actor, { paused: false });
+  assert.equal(wakes, 1);
+  await controller.setQueue(actor, { paused: false });
+  assert.equal(wakes, 1);
+  assert.deepEqual(await controller.create(actor, {}), { id: campaignId });
+  assert.equal(wakes, 2);
+  service.create = async () => { throw new Error("queue write failed"); };
+  await assert.rejects(controller.create(actor, {}), /queue write failed/);
+  assert.equal(wakes, 2);
 });

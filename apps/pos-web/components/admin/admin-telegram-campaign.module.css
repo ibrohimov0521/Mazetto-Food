@@ -1,0 +1,33 @@
+.sheet > div > [role="dialog"] {
+  display: flex;
+  max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
+  max-width: 40rem;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sheet > div > [role="dialog"] > div:first-child,
+.sheet [data-keyboard-actions] {
+  flex: none;
+}
+
+.sheet > div > [role="dialog"] > div:nth-child(2) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 639px) {
+  .sheet > div {
+    padding: 0;
+  }
+
+  .sheet > div > [role="dialog"] {
+    max-height: 100dvh;
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  .sheet [data-keyboard-actions] {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+}

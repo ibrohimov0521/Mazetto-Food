@@ -91,17 +91,21 @@ try {
       }
       assert.equal(await attach.locator("svg").count(), 1);
       assert.equal(await page.getByLabel("Ilova fayli").isVisible(), false);
+      await pick({ name: "offer.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(6 * 1024 * 1024) });
+      await page.getByRole("status").getByText("offer.mp4").waitFor();
+      await page.getByRole("button", { name: "Faylni olib tashlash" }).click();
+      await pick({ name: "too-large.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(9 * 1024 * 1024) });
+      await page.getByRole("alert").getByText(/8 MB gacha MP4/).waitFor();
       await pick(offer);
       await page.getByRole("status").getByText("offer.pdf").waitFor();
       await page.getByRole("button", { name: "Faylni olib tashlash" }).click();
       await page.getByRole("status").getByText("offer.pdf").waitFor({ state: "hidden" });
       await pick(offer);
       await page.getByRole("status").getByText("offer.pdf").waitFor();
-      await page.getByRole("button", { name: "Yuborish", exact: true }).click();
+      await page.getByRole("button", { name: "Qabul qiluvchilar", exact: true }).click();
 
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       await dialog.getByRole("button", { name: "Bot auditoriyasi" }).click();
-      await page.waitForTimeout(1000);
       dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
       await dialog.getByText(/2 ta.*qabul qiluvchiga/).waitFor();
       assert.deepEqual(selection, { mode: "ALL" });
@@ -112,14 +116,22 @@ try {
       await dialog.getByRole("button", { name: "Foydalanuvchilarni tanlash" }).click();
       await dialog.getByText("Madina QA").waitFor();
       await dialog.getByText("Aziza QA").waitFor();
-      await dialog.getByText(/Mijoz profiliga ulanmaganlik tanlashga to.sqinlik qilmaydi/).waitFor();
       assert.equal(listed.scope, "registered");
       assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
-      await dialog.getByText(/Reklama o.*reklama_on yuborsin/).waitFor();
+      await dialog.getByText("Reklama o‘chirilgan", { exact: true }).waitFor();
       assert.ok(await dialog.getByRole("checkbox", { name: /Bobur QA/ }).isEnabled());
       const boburRow = dialog.locator("li").filter({ hasText: "Bobur QA" });
-      await boburRow.getByText("Mijoz profiliga ulanmagan").waitFor();
-      await boburRow.getByText("Reklama yuborish mumkin").waitFor();
+      await boburRow.getByText(/Profil ulanmagan/).waitFor();
+      const layout = await dialog.evaluate(element => {
+        const area = element.getBoundingClientRect();
+        const footer = element.querySelector("[data-keyboard-actions]").getBoundingClientRect();
+        const filters = Array.from(element.querySelectorAll("label")).filter(label =>
+          ["Profil", "Saralash"].includes(label.textContent.trim())).map(label => label.getBoundingClientRect().top);
+        return { bottom: area.bottom, footerBottom: footer.bottom, viewport: window.innerHeight, filters };
+      });
+      assert.ok(layout.bottom <= layout.viewport + 1 && layout.footerBottom <= layout.viewport + 1);
+      assert.equal(layout.filters.length, 2);
+      assert.equal(layout.filters[0], layout.filters[1]);
       await dialog.getByRole("combobox", { name: "Saralash" }).click();
       await page.getByRole("option", { name: /Ism bo.yicha/ }).click();
       await waitForFilter("sort", "name");
@@ -144,7 +156,7 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       await dialog.getByRole("button", { name: /Tasdiqlash va yuborish/ }).click();
       await page.getByText(/navbatga qo‘yildi/).waitFor();
-      await page.getByText(/Navbatda: 1/).waitFor();
+      await page.getByRole("region", { name: "Kampaniyalar tarixi" }).getByText("Navbatda: 1", { exact: true }).waitFor();
       assert.equal(delivered, 1);
 
       await page.getByRole("button", { name: "Navbatni pauza qilish" }).click();
