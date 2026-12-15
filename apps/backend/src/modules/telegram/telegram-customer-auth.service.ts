@@ -433,7 +433,7 @@ export class TelegramCustomerAuthService {
     }
     await this.telegramRequest("sendMessage", {
       chat_id: String(chatId),
-      text: "MAZETTO FOOD profilini ulash uchun telefon raqamingizni yuboring.",
+      text: "MAZETTO FOOD profilini ulash uchun telefon raqamingizni yuboring.\n\nAksiya xabarlarini istamasangiz, /reklama_off yuboring.",
       reply_markup: {
         keyboard: [[{ text: "📱 Telefon raqamni yuborish", request_contact: true }]],
         resize_keyboard: true,
@@ -447,8 +447,8 @@ export class TelegramCustomerAuthService {
     await this.telegramRequest("sendMessage", {
       chat_id: chatId,
       text: url
-        ? "Buyurtma berish uchun menyuni oching. Buyurtma holati shu chatga yuboriladi."
-        : "Menyu hozircha ochilmayapti. Birozdan keyin /menu orqali qayta urinib ko‘ring.",
+        ? "Buyurtma berish uchun menyuni oching. Buyurtma holati shu chatga yuboriladi.\n\nAksiya xabarlarini istamasangiz, /reklama_off yuboring."
+        : "Menyu hozircha ochilmayapti. Birozdan keyin /menu orqali qayta urinib ko‘ring.\n\nAksiya xabarlarini istamasangiz, /reklama_off yuboring.",
       reply_markup: url
         ? { inline_keyboard: [[{ text: "Menyuni ochish", web_app: { url } }]] }
         : { remove_keyboard: true },

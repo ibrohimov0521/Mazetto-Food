@@ -8,7 +8,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const path = "/homepage/telegram-campaigns";
 const rows = [
   { id: "qaAudienceAlpha", name: "Madina QA", linked: true, lastSeenAt: "2026-12-14T10:00:00Z", username: "madina_qa", phone: "+998900000001", eligible: true },
-  { id: "qaAudienceBravo", name: "Aziza QA", linked: false, lastSeenAt: "2026-12-14T09:00:00Z", username: "aziza_qa", phone: null, eligible: false },
+  { id: "qaAudienceBravo", name: "Aziza QA", linked: false, lastSeenAt: "2026-12-14T09:00:00Z", username: "aziza_qa", phone: null, eligible: false, ineligibilityReason: "MARKETING_DISABLED" },
+  { id: "qaAudienceCharlie", name: "Bobur QA", linked: false, lastSeenAt: "2026-12-14T08:00:00Z", username: "bobur_qa", phone: null, eligible: true, ineligibilityReason: null },
 ];
 
 try {
@@ -60,7 +61,7 @@ try {
       }
       if (key === path + "/preview") {
         selection = req.postDataJSON();
-        const count = selection.mode === "SELECTED" ? selection.ids.length : 1;
+        const count = selection.mode === "SELECTED" ? selection.ids.length : selection.mode === "ALL" ? 2 : 1;
         return send({ digest: "d".repeat(64), count });
       }
       if (key === path && req.method() === "POST") {
@@ -100,8 +101,9 @@ try {
 
       let dialog = page.getByRole("dialog", { name: "Qabul qiluvchilar" });
       await dialog.getByRole("button", { name: "Bot auditoriyasi" }).click();
+      await page.waitForTimeout(1000);
       dialog = page.getByRole("dialog", { name: "Xabarni tasdiqlash" });
-      await dialog.getByText(/1 ta.*qabul qiluvchiga/).waitFor();
+      await dialog.getByText(/2 ta.*qabul qiluvchiga/).waitFor();
       assert.deepEqual(selection, { mode: "ALL" });
       assert.equal(delivered, 0);
       await dialog.getByRole("button", { name: "Ro‘yxatga qaytish" }).click();
@@ -110,8 +112,14 @@ try {
       await dialog.getByRole("button", { name: "Foydalanuvchilarni tanlash" }).click();
       await dialog.getByText("Madina QA").waitFor();
       await dialog.getByText("Aziza QA").waitFor();
+      await dialog.getByText(/Mijoz profiliga ulanmaganlik tanlashga to.sqinlik qilmaydi/).waitFor();
       assert.equal(listed.scope, "registered");
       assert.ok(await dialog.getByRole("checkbox", { name: /Aziza QA/ }).isDisabled());
+      await dialog.getByText(/Reklama o.*reklama_on yuborsin/).waitFor();
+      assert.ok(await dialog.getByRole("checkbox", { name: /Bobur QA/ }).isEnabled());
+      const boburRow = dialog.locator("li").filter({ hasText: "Bobur QA" });
+      await boburRow.getByText("Mijoz profiliga ulanmagan").waitFor();
+      await boburRow.getByText("Reklama yuborish mumkin").waitFor();
       await dialog.getByRole("combobox", { name: "Saralash" }).click();
       await page.getByRole("option", { name: /Ism bo.yicha/ }).click();
       await waitForFilter("sort", "name");

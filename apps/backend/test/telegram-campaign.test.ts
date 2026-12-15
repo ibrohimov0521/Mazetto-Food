@@ -87,6 +87,8 @@ test("registered preview can list all profiles but requires customer permission 
   const query = queries[0];
   assert.ok(query);
   assert.match(query.sql, /NULL::text AS "phone"/);
+  assert.match(query.sql, /WHEN b\."isBlocked" IS TRUE THEN 'BOT_BLOCKED'/);
+  assert.match(query.sql, /WHEN b\."marketingOptIn" IS NOT TRUE THEN 'MARKETING_DISABLED'/);
   assert.doesNotMatch(query.sql, /c\."phone"/);
   assert.match(query.sql, /b\."tenantId" = \?/);
   assert.ok(query.values.includes("registered"));

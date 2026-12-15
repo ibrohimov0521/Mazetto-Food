@@ -50,6 +50,7 @@ const recipientName = Prisma.sql`coalesce(c."name", b."displayName")`;
 type AudienceRow = {
   id: string; name: string | null; linked: boolean; lastSeenAt: Date;
   username: string | null; phone: string | null; eligible: boolean;
+  ineligibilityReason: "BOT_BLOCKED" | "MARKETING_DISABLED" | null;
 };
 
 function filterAudience(q: string, profile: z.infer<typeof audienceFilters.profile>, canReadPhone: boolean) {
@@ -117,7 +118,12 @@ export class TelegramCampaignService {
     const [rows, totals, all] = await Promise.all([
       this.prisma.$queryRaw<AudienceRow[]>`
         SELECT b."id", ${recipientName} AS "name", c."id" IS NOT NULL AS "linked",
-          b."lastSeenAt", b."username", ${phone} AS "phone", (${eligibility}) AS "eligible"
+          b."lastSeenAt", b."username", ${phone} AS "phone", (${eligibility}) AS "eligible",
+          CASE
+            WHEN b."isBlocked" IS TRUE THEN 'BOT_BLOCKED'
+            WHEN b."marketingOptIn" IS NOT TRUE THEN 'MARKETING_DISABLED'
+            ELSE NULL
+          END AS "ineligibilityReason"
         ${base} ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`,
       this.prisma.$queryRaw<[{ count: number; eligibleCount: number }]>`
         SELECT count(*)::int AS "count", (count(*) FILTER (WHERE ${eligibility}))::int AS "eligibleCount" ${base}`,
