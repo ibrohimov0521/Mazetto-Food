@@ -11,7 +11,6 @@ import { Modal } from "../admin-ui/modal";
 const path = "/homepage/telegram-campaigns";
 const maxFile = 5 * 1024 * 1024;
 const accepted = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
-const unsubscribe = "\n\nReklamani to‘xtatish: /reklama_off";
 type Row = { id: string; name: string | null; linked: boolean; lastSeenAt: string; username?: string | null; phone?: string | null; eligible?: boolean; ineligibilityReason?: "BOT_BLOCKED" | "MARKETING_DISABLED" | null };
 type Audience = { rows: Row[]; total: number; eligibleCount?: number; size: number; page: number };
 type Campaign = { id: string; createdAt: string; summary: string; fileName: string | null; cancelledAt: string | null; total: number; sent: number; pending: number; processing: number; failed: number; skipped: number; cancelled: number; uncertain: number };
@@ -49,7 +48,7 @@ export function AdminTelegramCampaign() {
   const lock = useRef(false);
   const hasPending = (queue?.pending ?? 0) > 0 || (queue?.processing ?? 0) > 0
     || history.some(row => row.pending > 0 || row.processing > 0);
-  const limit = (attachment ? 1024 : 4096) - unsubscribe.length;
+  const limit = attachment ? 1024 : 4096;
 
   useEffect(() => {
     const ctrl = new AbortController();

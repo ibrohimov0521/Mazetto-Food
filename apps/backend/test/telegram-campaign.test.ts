@@ -2,7 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma } from "@prisma/client";
-import { audienceDigest, campaignContent, TelegramCampaignService, UNSUBSCRIBE_LINE } from "../src/modules/telegram/telegram-campaign.service";
+import { audienceDigest, campaignContent, TelegramCampaignService } from "../src/modules/telegram/telegram-campaign.service";
 import { sendCampaignMessage } from "../src/modules/telegram/telegram-campaign.worker";
 
 const base = { chatId: "100000001", body: "Aksiya", attachment: null, fileName: null, mimeType: null, telegramFileId: null };
@@ -16,20 +16,22 @@ test("confirmation fingerprint binds exact audience, tenant and mode but not ord
   assert.notEqual(audienceDigest("tenant-a", s, a), audienceDigest("tenant-a", s, ["abc123456", "xyz123456"]));
 });
 
-test("text and file limits leave room for unsubscribe, restrict file types and neutralize path-like names", () => {
+test("text and attachments use Telegram limits and restrict file types", () => {
   assert.throws(() => campaignContent("   "));
-  assert.throws(() => campaignContent("x".repeat(4096)));
+  assert.equal(campaignContent("x".repeat(4096)).body.length, 4096);
+  assert.throws(() => campaignContent("x".repeat(4097)));
   const file = { buffer: Buffer.from("%PDF-1.5\n"), originalname: "..\\offer.exe", mimetype: "application/pdf" } as Express.Multer.File;
   assert.equal(campaignContent("", file).fileName, "offer.pdf");
-  assert.throws(() => campaignContent("x".repeat(1024), file));
+  assert.equal(campaignContent("x".repeat(1024), file).body.length, 1024);
+  assert.throws(() => campaignContent("x".repeat(1025), file));
   assert.throws(() => campaignContent("Aksiya", { ...file, mimetype: "application/x-msdownload" }));
 });
 
-test("plain text and multipart attachments get independent Telegram methods; reuse returned file ids", async () => {
+test("text and attachment captions contain only the campaign body, including when reusing a file", async () => {
   const sent: typeof fetch = async (url, init) => {
     assert.match(String(url), /sendMessage$/);
     const payload = JSON.parse(String(init?.body));
-    assert.equal(payload.text, base.body + UNSUBSCRIBE_LINE);
+    assert.equal(payload.text, base.body);
     assert.equal(payload.chat_id, base.chatId);
     assert.equal(payload.parse_mode, undefined);
     return Response.json({ ok: true });
@@ -40,17 +42,25 @@ test("plain text and multipart attachments get independent Telegram methods; reu
   const first: typeof fetch = async (url, init) => {
     assert.match(String(url), /sendDocument$/);
     assert.ok(init?.body instanceof FormData);
-    assert.equal(init.body.get("caption"), base.body + UNSUBSCRIBE_LINE);
+    assert.equal(init.body.get("caption"), base.body);
     assert.equal((init.body.get("document") as File).name, "offer.pdf");
     return Response.json({ ok: true, result: { document: { file_id: "abc_123" } } });
   };
   assert.deepEqual(await sendCampaignMessage("mock", attached, first), { state: "SENT", fileId: "abc_123" });
   const cached: typeof fetch = async (url, init) => {
     assert.match(String(url), /sendDocument$/);
-    assert.equal(JSON.parse(String(init?.body)).document, "abc_123");
+    const payload = JSON.parse(String(init?.body));
+    assert.equal(payload.document, "abc_123");
+    assert.equal(payload.caption, base.body);
     return Response.json({ ok: true });
   };
   assert.equal((await sendCampaignMessage("mock", { ...attached, attachment: null, telegramFileId: "abc_123" }, cached)).state, "SENT");
+  const fileOnly: typeof fetch = async (_url, init) => {
+    assert.ok(init?.body instanceof FormData);
+    assert.equal(init.body.get("caption"), "");
+    return Response.json({ ok: true });
+  };
+  assert.equal((await sendCampaignMessage("mock", { ...attached, body: "" }, fileOnly)).state, "SENT");
 });
 
 test("429 honors retry_after while denied and unknown deliveries are never resent automatically", async () => {

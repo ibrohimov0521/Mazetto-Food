@@ -3,14 +3,13 @@ import { Cron } from "@nestjs/schedule";
 import { randomUUID } from "node:crypto";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { PrismaService } from "../../prisma/prisma.service";
-import { UNSUBSCRIBE_LINE } from "./telegram-campaign.service";
 
 type Job = { campaignId: string; botUserId: string; attempts: number };
 type Recipient = { chatId: string; body: string; mimeType: string | null; fileName: string | null; attachment: Uint8Array | null; telegramFileId: string | null };
 type TelegramResult = { ok?: boolean; error_code?: number; parameters?: { retry_after?: number }; result?: { document?: { file_id?: string } } };
 
 export async function sendCampaignMessage(token: string, row: Recipient, request: typeof fetch = fetch) {
-  const text = (row.body + UNSUBSCRIBE_LINE).trim();
+  const text = row.body;
   const hasFile = !!row.fileName;
   let body: BodyInit;
   let headers: HeadersInit | undefined;

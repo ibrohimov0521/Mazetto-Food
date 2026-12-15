@@ -13,7 +13,6 @@ import { PrismaService } from "../../prisma/prisma.service";
 export const CAMPAIGN_FILE_MAX = 5 * 1024 * 1024;
 export const CAMPAIGN_MAX_RECIPIENTS = 25_000;
 export const CAMPAIGN_FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp))$/;
-export const UNSUBSCRIBE_LINE = "\n\nReklamani to‘xtatish: /reklama_off";
 const fileSuffix: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
 const audienceFilters = {
   q: z.string().trim().max(96).default(""),
@@ -78,7 +77,7 @@ function sha(body: string | Buffer) {
 }
 export function campaignContent(text: string, file?: Express.Multer.File) {
   const body = text.trim();
-  const max = (file ? 1024 : 4096) - UNSUBSCRIBE_LINE.length;
+  const max = file ? 1024 : 4096;
   if ((!body && !file) || body.length > max) throw new BadRequestException("Xabar matni bo‘sh yoki juda uzun.");
   if (!file) return { body, attachment: null, mimeType: null, fileName: null };
   const suffix = fileSuffix[file.mimetype];
