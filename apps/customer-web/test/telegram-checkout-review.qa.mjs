@@ -29,6 +29,8 @@ try {
   for (const width of [320, 390, 430]) {
     const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     const requests = [];
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
     let confirmed = false;
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
@@ -37,6 +39,10 @@ try {
           contentType: "application/javascript",
           body: 'window.Telegram={WebApp:{initData:"checkout-fixture",ready(){},expand(){},BackButton:{show(){},hide(){},onClick(cb){window.qaNativeBack=cb},offClick(){window.qaNativeBack=null}}}};',
         });
+      if (url.hostname === "tile.openstreetmap.org") return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64"),
+      });
       if (url.origin !== origin) return route.abort();
       const key = url.pathname.split("/mini-app/")[1];
       if (!key) return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
@@ -49,7 +55,9 @@ try {
       if (key === "checkout/options") return reply({
         delivery: true,
         branches: [
-          { id: "both", name: "Ikkala usul", pickup: true, delivery: true },
+          { id: "both", name: "Ikkala usul", pickup: true, delivery: true,
+            coordinates: { latitude: 41.1970731, longitude: 69.2038921 },
+            deliveryTiers: [{ maxKm: 1, fee: 0 }, { maxKm: 4, fee: 10000 }], deliveryMaxKm: 4 },
           { id: "pickup", name: "Faqat olib ketish", pickup: true, delivery: false },
         ],
         addresses: [{ id: "saved", label: "Sinov manzil" }],
@@ -100,6 +108,9 @@ try {
     await button("Yetkazib berish").click();
     assert.equal(await branch.count(), 0);
     await page.getByText("Ikkala usul", { exact: true }).waitFor();
+    await page.getByText(/1 km gacha: bepul/).waitFor({ timeout: 7000 });
+    await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
+    assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
     await button("Olib ketish").click();
     assert.equal(await branch.inputValue(), "both");
     await button("Yetkazib berish").click();
@@ -139,6 +150,7 @@ try {
     assert.equal(await page.getByText("#42", { exact: true }).count(), 0);
     assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
     assert.equal(requests.filter((key) => key === "checkout/confirm").length, 1);
+    assert.deepEqual(pageErrors, []);
     console.log("Checkout review and order receipt passed at " + width + " px");
     await page.close();
   }
