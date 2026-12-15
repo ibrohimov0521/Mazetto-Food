@@ -2596,7 +2596,7 @@ test("isolates a missing Windows callback and drains 30 mixed jobs without dupli
     printerHost: null,
     agentId: "agent",
     deviceId: "desktop",
-    printTimeoutMs: 150,
+    printTimeoutMs: 250,
     systemPrinters: [
       { name: "USB till", displayName: "USB till", roles: ["RECEIPT"] },
       { name: "Kitchen LAN", displayName: "Kitchen LAN", roles: ["KITCHEN"] },
@@ -2626,12 +2626,21 @@ test("isolates a missing Windows callback and drains 30 mixed jobs without dupli
     },
   });
   worker.setAuthorization("Bearer test");
-  const first = worker.tick();
+  await worker.poll();
   await healthyWhileKitchenBusy;
-  await first;
+  // Exercise the production poll entry point across multiple lane quotas,
+  // before the kitchen operation even times out, not merely afterward.
+  for (let i = 0; i < 8; i += 1) {
+    await worker.poll();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  assert.equal(completed.length, 15, "healthy till drains while the other driver is still active");
+  assert.deepEqual(ambiguous, []);
+  // Wait for the worker timeout, but keep the underlying adapter busy.
+  await worker.tick();
   assert.deepEqual(ambiguous, ["KITCHEN0"]);
-  for (let i = 0; i < 5; i += 1) await worker.tick();
-  assert.equal(completed.length, 15, "healthy till drains while the other driver never returns");
+  await worker.poll();
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(sent.filter((id) => id.startsWith("KITCHEN")), ["KITCHEN0"]);
   releaseKitchen();
   await pendingCallback;
@@ -2642,4 +2651,70 @@ test("isolates a missing Windows callback and drains 30 mixed jobs without dupli
   assert.equal(new Set(sent).size, 30);
   assert.deepEqual(sent.filter((id) => id.startsWith("KITCHEN")),
     Array.from({ length: 15 }, (_, index) => "KITCHEN" + index));
+});
+
+test("config and session changes cannot reroute an in-flight dispatch, and stop waits for its disposition", async () => {
+  for (const change of ["printer", "session", "stop"] as const) {
+    let releaseDispatch!: () => void;
+    const dispatchHeld = new Promise<void>((resolve) => { releaseDispatch = resolve; });
+    let started!: () => void;
+    const dispatchStarted = new Promise<void>((resolve) => { started = resolve; });
+    const writes: string[] = [];
+    let claims = 0;
+    let issued = false;
+    let stopped = false;
+    const worker = new DesktopPrintWorker({
+      apiUrl: "https://example.test",
+      printerHost: null,
+      agentId: "agent",
+      deviceId: "desktop",
+      systemPrinters: [
+        { name: "Old till", displayName: "Old till", roles: ["RECEIPT"] },
+        { name: "Kitchen", displayName: "Kitchen", roles: ["KITCHEN"] },
+      ],
+      printSystem: async (name) => { writes.push(name); },
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/printers")) return Response.json([]);
+        if (url.endsWith("/claim")) {
+          claims += 1;
+          const routes = JSON.parse(String(init?.body)).unassignedRoutes as string[];
+          if (issued || !routes.includes("RECEIPT")) return Response.json(null);
+          issued = true;
+          return Response.json({
+            id: "receipt", leaseToken: "lease", receiptId: "receipt",
+            payload: { documentType: "RECEIPT", orderNumber: "1", items: [{ name: "Meal" }] },
+          });
+        }
+        if (url.endsWith("/dispatching")) { started(); await dispatchHeld; return Response.json({}); }
+        if (url.endsWith("/fail")) {
+          assert.equal(new Headers(init?.headers).get("authorization"), "Bearer original");
+          assert.equal(JSON.parse(String(init?.body)).outcome, undefined);
+          return Response.json({});
+        }
+        assert.fail("Unexpected request: " + url);
+      },
+    });
+    worker.setAuthorization("Bearer original");
+    await worker.poll();
+    await dispatchStarted;
+    if (change === "printer") {
+      worker.configureSystemPrinters([{ name: "New till", displayName: "New till", roles: ["RECEIPT", "KITCHEN"] }]);
+      const originalClaims = claims;
+      await worker.poll();
+      assert.equal(claims, originalClaims, "legacy scheduler must wait for isolated lease");
+    } else if (change === "session") {
+      worker.setAuthorization("Bearer different");
+      worker.setAuthorization("Bearer original");
+    }
+    const settled = change === "stop"
+      ? worker.stop().then(() => { stopped = true; })
+      : worker.tick();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(stopped, false, "shutdown must wait for durable disposition");
+    releaseDispatch();
+    await settled;
+    assert.deepEqual(writes, []);
+    await worker.stop();
+  }
 });

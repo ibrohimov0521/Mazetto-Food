@@ -172,6 +172,7 @@ export class DesktopPrintWorker {
   private readonly printTimeoutMs: number;
   private readonly diagnostics: PrintDiagnostics | undefined;
   private authorization: string | null = null;
+  private printSessionGeneration = 0;
   private running = false;
   private stopping = false;
   private activeTick: Promise<void> | null = null;
@@ -189,6 +190,9 @@ export class DesktopPrintWorker {
   private localQueueRetryAt = 0;
   private localQueueFailureCount = 0;
   private readonly busyWindowsQueues = new Set<string>();
+  private readonly activeWindowsLanes = new Map<string, Promise<void>>();
+  private activeLaneConfiguration: SystemPrinterTarget[] | null = null;
+  private activeLaneGeneration = 0;
   private readonly windowsLaneServerRetry = new Map<string, { at: number; failures: number }>();
 
   constructor(options: DesktopPrintWorkerOptions) {
@@ -251,14 +255,30 @@ export class DesktopPrintWorker {
   }
 
   setAuthorization(value: string | undefined): void {
-    this.authorization = value?.startsWith("Bearer ") ? value : null;
+    const authorization = value?.startsWith("Bearer ") ? value : null;
+    if (authorization !== this.authorization) {
+      this.printSessionGeneration += 1;
+      this.printerDiscoveryCache = null;
+    }
+    this.authorization = authorization;
   }
 
   setDeviceToken(value: string | null): void {
+    if (value !== this.deviceToken) {
+      this.printSessionGeneration += 1;
+      this.printerDiscoveryCache = null;
+    }
     this.deviceToken = value;
   }
 
+  /** Runs a poll and waits for the jobs admitted by it. */
   async tick(): Promise<void> {
+    await this.poll();
+    await Promise.all(this.activeWindowsLanes.values());
+  }
+
+  /** Schedules isolated lanes without holding the regular polling cadence. */
+  async poll(): Promise<void> {
     if (this.running || this.stopping) return;
     this.running = true;
     const activeTick = this.performTick();
@@ -274,10 +294,16 @@ export class DesktopPrintWorker {
   async stop(): Promise<void> {
     this.stopping = true;
     await this.activeTick?.catch(() => undefined);
+    await Promise.all(this.activeWindowsLanes.values());
   }
 
   private async performTick(): Promise<void> {
     const lanes = this.independentWindowsLanes();
+    // Do not mix schedulers or generations while a claimed job owns a lane.
+    const generation = this.printSessionGeneration;
+    if (this.activeWindowsLanes.size && (
+      this.activeLaneConfiguration !== lanes || this.activeLaneGeneration !== generation
+    )) return;
     if (lanes) {
       let serverReady = false;
       if (this.authorization && Date.now() >= this.serverRetryAt) {
@@ -285,8 +311,12 @@ export class DesktopPrintWorker {
           const managed = await this.discoverReadyPrinters();
           // Assigned jobs and unassigned fan-out can route to the same queue.
           // Keep the existing scheduler unless route ownership is exclusive.
+          if (this.printSessionGeneration !== generation) {
+            this.printerDiscoveryCache = null;
+            return;
+          }
           if (managed.length || this.localAssignedPrinterGroups.length) {
-            await this.performLegacyTick();
+            if (!this.activeWindowsLanes.size) await this.performLegacyTick();
             return;
           }
           serverReady = true;
@@ -295,7 +325,10 @@ export class DesktopPrintWorker {
           this.onError?.(error);
         }
       }
-      await this.drainIndependentWindowsLanes(lanes, serverReady);
+      if (!this.stopping && this.independentWindowsLanes() === lanes &&
+          this.printSessionGeneration === generation) {
+        this.scheduleIndependentWindowsLanes(lanes, serverReady);
+      }
       return;
     }
     await this.performLegacyTick();
@@ -319,59 +352,86 @@ export class DesktopPrintWorker {
     return this.systemPrinters;
   }
 
-  private async drainIndependentWindowsLanes(
+  private scheduleIndependentWindowsLanes(
     lanes: SystemPrinterTarget[],
     serverReady: boolean,
-  ): Promise<void> {
-    let localFailure: unknown;
-    // Independent quotas guarantee healthy queues a turn, even if another queue
-    // is saturated. Keep local-before-server ordering within each physical queue
-    // so an offline print marker can suppress the subsequent server replay.
-    await Promise.all(lanes.map(async (lane, index) => {
-      const ownsQueue = () => !this.stopping && this.systemPrinters === lanes &&
-        !this.busyWindowsQueues.has(printerKey(lane.name));
-      const quota = (maximum: number) =>
-        Math.floor(maximum / lanes.length) + (index < maximum % lanes.length ? 1 : 0);
-      if (Date.now() >= this.localQueueRetryAt) {
-        try {
-          for (let i = 0; i < quota(MAX_LOCAL_PRINT_JOBS_PER_TICK) && ownsQueue(); i += 1) {
-            if (!(await this.printNextLocalJob(lane.roles))) break;
-          }
-        } catch (error) {
-          localFailure ??= error;
-          // A failed local marker lookup makes replay on this lane unsafe.
-          return;
-        }
-      } else if (this.localQueue) {
-        return;
-      }
-      const unassignedRoutes = lane.roles.filter((role) => UNASSIGNED_ROUTES.includes(role));
+  ): void {
+    this.activeLaneConfiguration = lanes;
+    this.activeLaneGeneration = this.printSessionGeneration;
+    for (const [index, lane] of lanes.entries()) {
       const key = printerKey(lane.name);
-      const retry = this.windowsLaneServerRetry.get(key);
-      if (!serverReady || !unassignedRoutes.length || (retry && Date.now() < retry.at)) return;
-      try {
-        for (let i = 0; i < quota(MAX_SERVER_PRINT_JOBS_PER_TICK) && ownsQueue(); i += 1) {
-          if (!(await this.claimAndPrintUnassigned(lane, unassignedRoutes))) break;
-        }
-        this.windowsLaneServerRetry.delete(key);
-      } catch (error) {
-        const failures = retry?.failures ?? 0;
-        const delay = Math.min(SERVER_RETRY_BASE_MS * 2 ** failures, SERVER_RETRY_MAX_MS);
-        this.windowsLaneServerRetry.set(key, { at: Date.now() + delay, failures: Math.min(failures + 1, 5) });
+      if (this.activeWindowsLanes.has(key) || this.busyWindowsQueues.has(key)) continue;
+      const active = Promise.resolve().then(() =>
+        this.drainIndependentWindowsLane(lanes, lane, index, serverReady),
+      ).catch((error) => {
         this.onError?.(error);
-      }
-    }));
-    if (localFailure) {
-      this.deferLocalQueuePolling();
-      this.onError?.(localFailure);
-    } else if (Date.now() >= this.localQueueRetryAt) {
-      this.localQueueRetryAt = 0;
-      this.localQueueFailureCount = 0;
+      }).finally(() => {
+        this.activeWindowsLanes.delete(key);
+        if (!this.activeWindowsLanes.size) this.activeLaneConfiguration = null;
+      });
+      this.activeWindowsLanes.set(key, active);
     }
+    if (!this.activeWindowsLanes.size) this.activeLaneConfiguration = null;
     if (serverReady) this.resetServerPollingBackoff();
   }
 
-  private async claimAndPrintUnassigned(lane: SystemPrinterTarget, unassignedRoutes: string[]): Promise<boolean> {
+  private async drainIndependentWindowsLane(
+    lanes: SystemPrinterTarget[],
+    lane: SystemPrinterTarget,
+    index: number,
+    serverReady: boolean,
+  ): Promise<void> {
+    // Independent quotas guarantee healthy queues a turn, even if another queue
+    // is saturated. Keep local-before-server ordering within each physical queue
+    // so an offline print marker can suppress the subsequent server replay.
+    const key = printerKey(lane.name);
+    const generation = this.printSessionGeneration;
+    const ownsQueue = () => !this.stopping && this.systemPrinters === lanes &&
+      this.printSessionGeneration === generation &&
+      !this.printerHost && !this.busyWindowsQueues.has(key);
+    const canDispatch = () => ownsQueue() && !this.managedPrinters &&
+      !this.localAssignedPrinterGroups.length;
+    const quota = (maximum: number) =>
+      Math.floor(maximum / lanes.length) + (index < maximum % lanes.length ? 1 : 0);
+    if (Date.now() >= this.localQueueRetryAt) {
+      try {
+        for (let i = 0; i < quota(MAX_LOCAL_PRINT_JOBS_PER_TICK) && ownsQueue(); i += 1) {
+          if (!(await this.printNextLocalJob(lane.roles))) break;
+        }
+      } catch (error) {
+        this.deferLocalQueuePolling();
+        this.onError?.(error);
+        // A failed local marker lookup makes replay on this lane unsafe.
+        return;
+      }
+    }
+    if (this.localQueue && Date.now() < this.localQueueRetryAt) return;
+    this.localQueueRetryAt = 0;
+    this.localQueueFailureCount = 0;
+    const unassignedRoutes = lane.roles.filter((role) => UNASSIGNED_ROUTES.includes(role));
+    const retry = this.windowsLaneServerRetry.get(key);
+    if (!serverReady || !unassignedRoutes.length || (retry && Date.now() < retry.at)) return;
+    try {
+      for (let i = 0; i < quota(MAX_SERVER_PRINT_JOBS_PER_TICK) && canDispatch(); i += 1) {
+        if (!this.authorization || !(await this.claimAndPrintUnassigned(lane, unassignedRoutes, canDispatch))) break;
+      }
+      this.windowsLaneServerRetry.delete(key);
+    } catch (error) {
+      const failures = retry?.failures ?? 0;
+      const delay = Math.min(SERVER_RETRY_BASE_MS * 2 ** failures, SERVER_RETRY_MAX_MS);
+      this.windowsLaneServerRetry.set(key, { at: Date.now() + delay, failures: Math.min(failures + 1, 5) });
+      this.onError?.(error);
+    }
+  }
+
+  private async claimAndPrintUnassigned(
+    lane: SystemPrinterTarget,
+    unassignedRoutes: string[],
+    canDispatch: () => boolean,
+  ): Promise<boolean> {
+    const generation = this.printSessionGeneration;
+    const sameIdentity = () =>
+      this.printSessionGeneration === generation;
     const job = await this.request<PrintJob | null>("/receipts/print-jobs/claim", {
       method: "POST",
       headers: { "x-mazetto-targeted-reprint": "1", "x-mazetto-order-slip": "1" },
@@ -382,8 +442,8 @@ export class DesktopPrintWorker {
         unassignedRoutes,
       }),
     });
-    if (!job) return false;
-    if (!(await this.printServerJob(job, lane))) {
+    if (!job || !sameIdentity()) return false;
+    if (!(await this.printServerJob(job, { lane, canDispatch, sameIdentity }))) {
       throw new Error("Chop etish holati serverda saqlanmadi");
     }
     return true;
@@ -535,9 +595,23 @@ export class DesktopPrintWorker {
     }
   }
 
-  private async printServerJob(job: PrintJob, lane?: SystemPrinterTarget): Promise<boolean> {
+  private async printServerJob(
+    job: PrintJob,
+    isolated?: {
+      lane: SystemPrinterTarget;
+      canDispatch: () => boolean;
+      sameIdentity: () => boolean;
+    },
+  ): Promise<boolean> {
+    const lane = isolated?.lane;
+    const assertValidIsolation = () => {
+      if (isolated && (job.printer || !isolated.canDispatch())) {
+        throw new Error("Printer yo'nalishi yoki sessiya o'zgardi; chek navbatda qoldirildi");
+      }
+    };
     let printerMayHaveReceived = false;
     try {
+      assertValidIsolation();
       // Job payloadi chek yaratilgan tranzaksiyaning immutable nusxasi.
       // Uni birinchi ishlatish printerdagi ishni keyingi GET so'rovidan
       // mustaqil qiladi: chek ekrani yoki vaqtinchalik API xatosi sabab
@@ -547,9 +621,7 @@ export class DesktopPrintWorker {
         (await this.request<PrintableReceipt>(
           `/receipts/${encodeURIComponent(job.receiptId)}`,
         ));
-      if (lane && (job.printer || !this.systemPrinters.includes(lane) || this.printerHost)) {
-        throw new Error("Printer yo'nalishi o'zgardi; chek navbatda qoldirildi");
-      }
+      assertValidIsolation();
       const target = job.payload?.[REPRINT_TARGET_KEY];
       if ((target === "KITCHEN" || target === "RECEIPT") && !job.printer) {
         throw new Error("Qayta chop etish uchun tanlangan printer endi mavjud emas");
@@ -671,6 +743,7 @@ export class DesktopPrintWorker {
         );
       } else if (systemTargetsToPrint.length > 0 && this.printSystem) {
         await this.markServerJobDispatching(job);
+        assertValidIsolation();
         printerMayHaveReceived = await this.printSystemTargets(
           "server",
           job.id,
@@ -707,9 +780,11 @@ export class DesktopPrintWorker {
       } else {
         throw new Error(`${route} uchun lokal printer tanlanmagan`);
       }
+      if (isolated && !isolated.sameIdentity()) return false;
       await this.completeServerJob(job);
       return true;
     } catch (error) {
+      if (isolated && !isolated.sameIdentity()) return false;
       const ambiguous = isPrintOutcomeUnknown(error);
       const printerOutcomeUnknown = ambiguous || printerMayHaveReceived;
       const failure =

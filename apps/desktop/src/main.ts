@@ -292,7 +292,7 @@ async function startDesktop(): Promise<void> {
   await gateway.start();
   const worker = printWorker;
   printPoller = new PrintPoller(
-    () => worker.tick(),
+    () => worker.poll(),
     (error) => console.error("[desktop] print worker tick failed", error),
   );
   printPoller.wake();
