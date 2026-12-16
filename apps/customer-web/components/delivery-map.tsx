@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Minus, Plus, RotateCw } from "lucide-react";
 import type { Map as LeafletMap } from "leaflet";
-import { normalizeDeliveryRadius, type DeliveryMapTier } from "../lib/delivery-radius.mjs";
+import { deliveryPointCoverage, normalizeDeliveryRadius, type DeliveryMapTier } from "../lib/delivery-radius.mjs";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import type { DeliveryPoint } from "../lib/delivery-location";
 import {
@@ -53,6 +53,7 @@ export default function DeliveryMap({
     [centerLatitude, centerLongitude, deliveryTiers, deliveryMaxKm],
   );
   const maxRadiusKm = coverage?.extentKm;
+  const pointCoverage = deliveryPointCoverage(point, center, deliveryTiers, deliveryMaxKm);
   const [mapError, setMapError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
@@ -395,7 +396,9 @@ export default function DeliveryMap({
           role="status"
         >
           <MapPin size={15} />
-          {point ? t("nuqta_belgilandi_4b0cbd7d") : t("nuqta_tanlanmagan_dd2c1006")}
+          {pointCoverage?.inside === false ? t("deliveryOutsideZone") :
+            pointCoverage?.inside ? t("deliveryAvailable") :
+              point ? t("nuqta_belgilandi_4b0cbd7d") : t("nuqta_tanlanmagan_dd2c1006")}
         </span>
       </div>
       {point?.source === "gps" && (point.accuracyMeters ?? 0) > 100 ? (

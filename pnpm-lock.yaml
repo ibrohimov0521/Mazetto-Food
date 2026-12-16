@@ -264,6 +264,9 @@ importers:
       '@mazetto/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      leaflet:
+        specifier: 1.9.4
+        version: 1.9.4
       lucide-react:
         specifier: 1.41.0
         version: 1.41.0(react@19.2.8)
@@ -283,6 +286,9 @@ importers:
       '@tailwindcss/postcss':
         specifier: 4.1.18
         version: 4.1.18
+      '@types/leaflet':
+        specifier: 1.9.22
+        version: 1.9.22
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1

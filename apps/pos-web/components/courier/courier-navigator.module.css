@@ -1,0 +1,94 @@
+.dialog {
+  width: min(100%, 760px);
+}
+
+.navigation {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.instruction {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 12px 14px;
+  color: #fff;
+  background: #063f42;
+  border-radius: 12px;
+}
+
+.instruction svg {
+  flex: 0 0 30px;
+}
+
+.instruction :is(strong, span),
+.summary span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.instruction strong {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.mapFrame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e5efe8;
+}
+
+.map {
+  min-height: 190px;
+  height: clamp(190px, 47dvh, 470px);
+}
+
+.mapError,
+.recenter {
+  position: absolute;
+  z-index: 600;
+  margin: 0;
+  background: #fff;
+  color: #063f42;
+  border: 1px solid #c9dcd3;
+  border-radius: 10px;
+}
+
+.recenter {
+  right: 10px;
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.mapError {
+  inset: 8px 8px auto;
+  padding: 8px;
+  font-size: .8rem;
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+}
+
+.actions button {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.summary {
+  font-size: .85rem;
+  line-height: 1.45;
+}
+
+.summary strong {
+  display: block;
+  font-size: 1.1rem;
+}

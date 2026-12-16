@@ -176,10 +176,13 @@ export type CustomerRoadEstimate = {
   durationSeconds: number;
 };
 
+type NavigationRoute = Awaited<ReturnType<typeof buildCourierRoute>>;
 type PendingEstimate = {
   courierId: string;
+  destination: RoutePoint;
   expiresAt: number;
-  result?: CustomerRoadEstimate;
+  request: Promise<NavigationRoute>;
+  result?: NavigationRoute;
 };
 
 const customerEstimates = new Map<string, PendingEstimate>();
@@ -188,35 +191,54 @@ export function discardCustomerRoadEstimate(orderId: string) {
   customerEstimates.delete(orderId);
 }
 
-// Never block GPS reads on route calculation. The next authorized poll can
-// display a successful estimate. This bounded in-memory cache is not a history.
+// The customer map and courier workspace share one short-lived route request.
+function activeRouteEstimate(
+  id: string,
+  courierId: string,
+  origin: RoutePoint,
+  destination: RoutePoint,
+): PendingEstimate | undefined {
+  if (!process.env.MAZETTO_PRIVATE_OSRM_URL) return;
+  const now = Date.now();
+  const current = customerEstimates.get(id);
+  if (current?.courierId === courierId && current.expiresAt > now &&
+      current.destination.latitude === destination.latitude && current.destination.longitude === destination.longitude) return current;
+  for (const [key, entry] of customerEstimates) {
+    if (entry.expiresAt <= now) customerEstimates.delete(key);
+  }
+  if (customerEstimates.size >= 250 && !customerEstimates.has(id)) return;
+  const next: PendingEstimate = {
+    courierId,
+    destination,
+    expiresAt: now + 10_000,
+    request: buildCourierRoute(origin, destination),
+  };
+  customerEstimates.set(id, next);
+  setTimeout(() => {
+    if (customerEstimates.get(id) === next) customerEstimates.delete(id);
+  }, 10_000).unref();
+  void next.request.then(
+    (route) => { next.result = route; },
+    () => undefined,
+  );
+  return next;
+}
+
 export function customerRoadEstimate(
   id: string,
   courierId: string,
   origin: RoutePoint,
   destination: RoutePoint,
 ): CustomerRoadEstimate | undefined {
-  if (!process.env.MAZETTO_PRIVATE_OSRM_URL) return;
-  const now = Date.now();
-  const current = customerEstimates.get(id);
-  if (current?.courierId === courierId && current.expiresAt > now)
-    return current.result;
-  for (const [key, entry] of customerEstimates) {
-    if (entry.expiresAt <= now) customerEstimates.delete(key);
+  const route = activeRouteEstimate(id, courierId, origin, destination)?.result;
+  if (route) {
+    const { geometry, distanceMeters, durationSeconds } = route;
+    return { geometry, distanceMeters, durationSeconds };
   }
-  if (customerEstimates.size >= 250 && !customerEstimates.has(id)) return;
-  const next: PendingEstimate = { courierId, expiresAt: now + 18_000 };
-  customerEstimates.set(id, next);
-  setTimeout(() => {
-    if (customerEstimates.get(id) === next) customerEstimates.delete(id);
-  }, 18_000).unref();
-  void buildCourierRoute(origin, destination)
-    .then(({ geometry, distanceMeters, durationSeconds }) => {
-      if (customerEstimates.get(id) === next && next.expiresAt > Date.now()) {
-        next.result = { geometry, distanceMeters, durationSeconds };
-      }
-    })
-    .catch(() => {
-      // Wait until the short cooldown after failures. No approximation.
-    });
+}
+
+export async function courierRoadRoute(id: string, courierId: string, origin: RoutePoint, destination: RoutePoint) {
+  const estimate = activeRouteEstimate(id, courierId, origin, destination);
+  if (!estimate) throw new ServiceUnavailableException("Marshrut xizmati hozircha mavjud emas.");
+  return estimate.request;
 }

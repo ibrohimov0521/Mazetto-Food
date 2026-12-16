@@ -262,3 +262,17 @@
   padding-bottom: 0;
   border: 0;
 }
+
+.orderLink {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  font-weight: 700;
+}

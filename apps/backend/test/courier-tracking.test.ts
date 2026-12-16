@@ -88,7 +88,10 @@ test("an old or stopped session cannot overwrite or stop the current sharing ses
   let session: string | null = null;
   let approved = true;
   let writes = 0;
+  const destination = { latitude: 41.221392, longitude: 69.223942 };
+  let point = { courierId: "courier-a", latitude: 41.224173, longitude: 69.222146, updatedAt: new Date(0) };
   const tx = {
+    customerOrder: { findUnique: async () => ({ deliveryLocation: destination }) },
     $queryRaw: async (sql: TemplateStringsArray, ...values: string[]) => {
       assert.match(sql.join("?"), /FOR UPDATE OF o/);
       assert.match(sql.join("?"), /o\.status = 'SERVED'/);
@@ -103,6 +106,7 @@ test("an old or stopped session cannot overwrite or stop the current sharing ses
       return approved ? [{ id: "order-a" }] : [];
     },
     courierTracking: {
+      findUnique: async () => point,
       upsert: async ({
         create,
       }: {
@@ -145,6 +149,9 @@ test("an old or stopped session cannot overwrite or stop the current sharing ses
   };
   const service = new CourierTrackingService(db);
   const id = "delivery-a";
+  assert.deepEqual(await service.navigation(id, user), { status: "waiting", destination });
+  point = { ...point, courierId: "courier-b", updatedAt: new Date() };
+  assert.deepEqual(await service.navigation(id, user), { status: "waiting", destination });
   const first = await service.start(id, user);
   const second = await service.start(id, user);
   const update = (sessionId: string) =>
@@ -159,6 +166,7 @@ test("an old or stopped session cannot overwrite or stop the current sharing ses
   });
   await assert.rejects(update(second.sessionId), ConflictException);
   approved = false;
+  await assert.rejects(service.navigation(id, user), NotFoundException);
   await assert.rejects(service.start(id, user), NotFoundException);
   await assert.rejects(update(second.sessionId), NotFoundException);
   assert.equal(writes, 1);

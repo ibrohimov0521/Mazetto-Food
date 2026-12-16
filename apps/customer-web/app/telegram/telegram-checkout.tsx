@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
-import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
+import { deliveryPointCoverage, type DeliveryMapCenter, type DeliveryMapTier } from "@/lib/delivery-radius.mjs";
+import { OrderProgress } from "@/components/order-progress";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
 import { resolveCheckoutBranch } from "@/lib/checkout-branch.mjs";
@@ -11,7 +12,6 @@ import {
   paymentMethodLabel,
   trackingLabel,
   trackingStatus,
-  trackingSteps,
   trackingTone,
 } from "@/lib/order-tracking";
 import { orderStatusIcon } from "@/components/order-status-icon";
@@ -153,6 +153,9 @@ export function TelegramCheckout({
     ) ?? [];
   const selectedBranch = resolveCheckoutBranch(branches, chosenBranch);
   const branch = selectedBranch?.id ?? "";
+  const outside = type === "delivery" && !saved && deliveryPointCoverage(
+    point, selectedBranch?.coordinates, selectedBranch?.deliveryTiers, selectedBranch?.deliveryMaxKm,
+  )?.inside === false;
   const missing: CheckoutField | null = !branch
     ? "branch"
     : type === "delivery" && !saved
@@ -275,6 +278,11 @@ export function TelegramCheckout({
 
   async function submit() {
     if (pending.current) return;
+    if (!quote && outside) {
+      setInvalidField(null);
+      setError("Manzil yetkazib berish hududidan tashqarida.");
+      return;
+    }
     setError("");
     if (!quote && missing) {
       setInvalidField(missing);
@@ -524,10 +532,10 @@ export function TelegramOrders({
 }) {
   const [orders, setOrders] = useState<TrackedOrder[] | null>(null);
   const [view, setView] = useState<"active" | "history">("active");
-  const [detailsId, setDetailsId] = useState<string | null>(newest?.id ?? null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const [details, setDetails] = useState<{ id: string; result?: OrderDetails; error?: string } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
-  const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(undefined);
+  const [activeOrderId, setActiveOrderId] = useState<string | undefined>(newest?.id);
   const [error, setError] = useState("");
   const inFlight = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
@@ -586,10 +594,10 @@ export function TelegramOrders({
     return () => controller.abort();
   }, [detailOrderId, detailAttempt, statusInDetail, request]);
 
-  const trackable = active.filter((order) => order.id && order.type === "DELIVERY" && trackStatus(order) === "SERVED");
-  const current = view !== "active" || trackingOrderId === null ? undefined
-    : trackable.find((order) => order.id === trackingOrderId) ?? trackable[0];
-  const currentOrderId = current?.id;
+  const current = view === "active"
+    ? active.find((order) => order.id && order.id === activeOrderId) ?? active[0]
+    : undefined;
+  const currentOrderId = current?.type === "DELIVERY" && trackStatus(current) === "SERVED" ? current.id : undefined;
   const loadCourierTracking = useCallback(
     (signal: AbortSignal) => request("tracking", { orderId: currentOrderId }, signal),
     [request, currentOrderId],
@@ -615,17 +623,11 @@ export function TelegramOrders({
           {view === "active" && onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse}>Menyuni ochish</button>}
         </div>
       )}
-      {currentOrderId && (
-        <div className={styles.deliveryTracking}>
-          <p className={styles.trackingOrderNumber}>Yetkazilayotgan buyurtma: <strong>{current?.number}</strong></p>
-          <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale="uz" load={loadCourierTracking} />
-        </div>
-      )}
       {visible.length > 0 && <ul className={checkoutStyles.orderCards}>
         {visible.map((order) => {
           const type = order.type ?? "PICKUP";
           const Icon = order.statusCode ? orderStatusIcon(order.statusCode, type) : null;
-          const selected = order.id !== undefined && order.id === detailOrderId;
+          const selected = (current === order || view === "history") && order.id !== undefined && order.id === detailOrderId;
           const receipt = selected && details?.id === order.id ? details : null;
           const date = formattedDate(order.createdAt);
           return (
@@ -635,31 +637,38 @@ export function TelegramOrders({
                   <strong>{order.number}</strong>
                   {date && <time dateTime={order.createdAt}>{date}</time>}
                 </div>
-                <span className={checkoutStyles.status} data-tone={trackingTone(trackStatus(order))}>
+                {current !== order && <span className={checkoutStyles.status} data-tone={trackingTone(trackStatus(order))}>
                   {Icon && <Icon size={16} aria-hidden="true" />}
                   {order.statusCode ? trackingLabel(order.statusCode, type) : order.status}
-                </span>
+                </span>}
               </div>
               <div className={checkoutStyles.cardMeta}>
                 {order.type && <span>{orderTypeLabel(type)}</span>}
                 {order.total !== undefined && <strong>{money(order.total)}</strong>}
               </div>
-              {(order.id || trackable.includes(order)) && <div className={checkoutStyles.actions}>
-                {order.id && (
-                  <button className={styles.secondary} type="button" aria-expanded={selected} onClick={() => {
+              {current === order && (
+                <OrderProgress value={{ type, status: trackStatus(order) }}>
+                  {currentOrderId && <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale="uz" load={loadCourierTracking} />}
+                </OrderProgress>
+              )}
+              {view === "active" && current !== order && order.id && (
+                <button
+                  className={checkoutStyles.orderLink}
+                  type="button"
+                  onClick={() => { setActiveOrderId(order.id); setDetailsId(null); }}
+                >
+                  Buyurtmani kuzatish
+                </button>
+              )}
+              {(current === order || view === "history") && order.id && (
+                <button type="button" className={checkoutStyles.orderLink} aria-expanded={selected}
+                  onClick={() => {
                     setDetails(null);
                     setDetailsId(selected ? null : order.id ?? null);
                   }}>
-                    {selected ? "Tafsilotlarni yopish" : "Tafsilotlar"}
-                  </button>
-                )}
-                {trackable.includes(order) && order.id && (
-                  <button className={styles.secondary} type="button" aria-expanded={currentOrderId === order.id}
-                    onClick={() => setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null)}>
-                    {currentOrderId === order.id ? "Xaritani yopish" : "Kuryerni kuzatish"}
-                  </button>
-                )}
-              </div>}
+                  Buyurtma tafsilotlari
+                </button>
+              )}
               {selected && (!receipt ? <p role="status">Tafsilotlar yuklanmoqda…</p>
                 : receipt.result ? <CustomerOrderReceipt order={{ ...receipt.result, ...order }} />
                 : <div role="alert" className={checkoutStyles.error}>
@@ -670,9 +679,7 @@ export function TelegramOrders({
           );
         })}
       </ul>}
-      <button className={styles.secondary} type="button" onClick={load}>
-        Holatini yangilash
-      </button>
+      {error && <button className={styles.secondary} type="button" onClick={load}>Qayta urinish</button>}
     </section>
   );
 }
@@ -680,15 +687,7 @@ export function TelegramOrders({
 function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
   const phone = order.supportPhone?.replace(/[\s()-]/g, "");
   const callable = phone && /^\+?[0-9]{7,15}$/.test(phone) ? phone : null;
-  const step = trackStatus(order);
-  const steps = trackingSteps(order.type ?? "PICKUP");
-  const currentStep = steps.findIndex((value) => value === step);
   return <div className={checkoutStyles.orderReceipt}>
-    {currentStep >= 0 && <ol aria-label="Buyurtma bosqichlari" className={checkoutStyles.timeline}>
-      {steps.map((value, index) => <li key={value} data-done={index < currentStep} aria-current={index === currentStep ? "step" : undefined}>
-        {trackingLabel(value, order.type ?? "PICKUP")}
-      </li>)}
-    </ol>}
     {order.branchName && <p><b>Filial:</b> {order.branchName}</p>}
     {order.address && <p><b>Manzil:</b> {order.address}</p>}
     {order.items && order.items.length > 0 ? <OrderLines items={order.items} /> : null}

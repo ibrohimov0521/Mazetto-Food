@@ -57,8 +57,7 @@
   font-size: .75rem;
   font-weight: 800;
 }
-.status > span,
-.legend i {
+.status > span {
   width: 8px;
   height: 8px;
   flex: 0 0 8px;
@@ -75,8 +74,9 @@
   font-weight: 700;
 }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { background: #006760; }
-.legend .destination { background: #ffda35; outline: 1px solid #694f00; }
+.courierLegend, .finishLegend { box-sizing: content-box; padding: 2px; border-radius: 4px; }
+.courierLegend { color: #fff; background: #063f42; }
+.finishLegend { color: #183b37; background: #ffda38; }
 .timestamp { margin: 0 2px; font-size: .72rem; }
 .recenter,
 .retry {
@@ -114,4 +114,4 @@
   font-size: .82rem;
 }
 
-.eta { margin: 0 2px; font-size: .83rem; font-weight: 800; }
+.eta { margin: 0 2px; font-size: 1.16rem; font-weight: 800; }

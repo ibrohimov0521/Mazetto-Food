@@ -1,0 +1,29 @@
+# Private road data service. Create an internal attachable overlay first.
+# See docs/MAZETTO_PRIVATE_ROUTING.md; do not publish a host port.
+services:
+  router:
+    image: ghcr.io/project-osrm/osrm-backend@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
+    command: ["osrm-routed", "-t", "2", "--algorithm", "mld", "/data/uzbekistan.osrm"]
+    user: "${MAZETTO_OSRM_UID_GID:?Set the non-root graph owner as uid:gid}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 64
+    volumes:
+      - type: bind
+        source: "${MAZETTO_OSRM_DATA_DIR:?Set the verified absolute graph directory}"
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      private-routing:
+        aliases: [mazetto-routing]
+networks:
+  private-routing:
+    name: "${MAZETTO_ROUTING_NETWORK:-mazetto-routing-private}"
+    external: true
