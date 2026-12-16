@@ -2,8 +2,9 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, CornerUpLeft, CornerUpRight, LocateFixed } from "lucide-react";
-import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
+import { ArrowUp, CornerUpLeft, CornerUpRight, Flag, LocateFixed, RotateCw } from "lucide-react";
+import type { Marker, Map as LeafletMap, Polyline } from "leaflet";
+import { deliveryMapIcon } from "@mazetto/ui/delivery-map-icons";
 import { courierRequest } from "../../lib/courier-request";
 import { StaffDialog } from "../staff/staff-shell";
 import staff from "../staff/staff.module.css";
@@ -85,10 +86,12 @@ export function CourierNavigator({
   const next = route?.steps[1];
   const remaining = route?.steps[0]?.distanceMeters ?? 0;
   const turn = next?.modifier?.includes("left") ? "left" : next?.modifier?.includes("right") ? "right" : "straight";
-  const TurnIcon = turn === "left" ? CornerUpLeft : turn === "right" ? CornerUpRight : ArrowUp;
+  const roundabout = next?.type === "roundabout" || next?.type === "rotary";
+  const TurnIcon = !route || next?.type === "arrive" ? Flag : roundabout ? RotateCw
+    : turn === "left" ? CornerUpLeft : turn === "right" ? CornerUpRight : ArrowUp;
   const distance = new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 1 });
   const instruction = next?.type === "arrive" ? "Manzil yaqin" :
-    next?.type === "roundabout" || next?.type === "rotary" ? "Aylanma yo‘l" :
+    roundabout ? "Aylanma yo‘l" :
     turn === "left" ? "Chapga buriling" : turn === "right" ? "O‘ngga buriling" : "To‘g‘ri yuring";
 
   return (
@@ -109,7 +112,7 @@ export function CourierNavigator({
               <span>{view && view.status !== "active" ? labels[view.status] : "Marshrut tekshirilmoqda…"}</span>}
             {route && <span>{address}</span>}
           </div>
-          <button className={staff.primary} type="button" onClick={onArrival}>Manzilga yetdim</button>
+          <button className={staff.primary} type="button" onClick={onArrival}><Flag size={17} aria-hidden="true" /> Manzilga yetdim</button>
           <button className={staff.button} type="button" onClick={onIssue}>Muammo bor</button>
         </div>
       </section>
@@ -124,8 +127,8 @@ function NavigationMap({ origin, destination, geometry }: {
   const [leaflet, setLeaflet] = useState<typeof import("leaflet") | null>(null);
   const [failed, setFailed] = useState(false);
   const map = useRef<LeafletMap | null>(null);
-  const courier = useRef<CircleMarker | null>(null);
-  const target = useRef<CircleMarker | null>(null);
+  const courier = useRef<Marker | null>(null);
+  const target = useRef<Marker | null>(null);
   const path = useRef<Polyline | null>(null);
   const following = useRef(true);
   const centeredOnRoute = useRef(false);
@@ -173,7 +176,7 @@ function NavigationMap({ origin, destination, geometry }: {
     if (!leaflet || !instance) return;
     const end: [number, number] = [destination.latitude, destination.longitude];
     if (target.current) target.current.setLatLng(end);
-    else target.current = leaflet.circleMarker(end, { radius: 10, color: "#fff", fillColor: "#ffda38", fillOpacity: 1 }).addTo(instance);
+    else target.current = leaflet.marker(end, { icon: leaflet.divIcon(deliveryMapIcon("finish")), interactive: false, keyboard: false }).addTo(instance);
     if (geometry) {
       if (path.current) path.current.setLatLngs(geometry);
       else path.current = leaflet.polyline(geometry, { color: "#007b72", weight: 6 }).addTo(instance);
@@ -184,10 +187,10 @@ function NavigationMap({ origin, destination, geometry }: {
     if (origin) {
       const fix: [number, number] = [origin.latitude, origin.longitude];
       if (courier.current) courier.current.setLatLng(fix);
-      else courier.current = leaflet.circleMarker(fix, { radius: 8, color: "#fff", fillColor: "#004e51", fillOpacity: 1 }).addTo(instance);
+      else courier.current = leaflet.marker(fix, { icon: leaflet.divIcon(deliveryMapIcon("courier")), interactive: false, keyboard: false, zIndexOffset: 100 }).addTo(instance);
       if (!following.current) return;
       if (!centeredOnRoute.current && path.current) {
-        instance.fitBounds(path.current.getBounds(), { padding: [28, 28], maxZoom: 17, animate: false });
+        instance.fitBounds(path.current.getBounds(), { paddingTopLeft: [32, 50], paddingBottomRight: [32, 32], maxZoom: 17, animate: false });
         centeredOnRoute.current = true;
       } else if (!instance.getBounds().pad(-0.18).contains(fix)) {
         instance.panTo(fix, { animate: false });
@@ -200,7 +203,7 @@ function NavigationMap({ origin, destination, geometry }: {
 
   function center() {
     following.current = true;
-    if (path.current) map.current?.fitBounds(path.current.getBounds(), { padding: [28, 28], maxZoom: 17, animate: false });
+    if (path.current) map.current?.fitBounds(path.current.getBounds(), { paddingTopLeft: [32, 50], paddingBottomRight: [32, 32], maxZoom: 17, animate: false });
     else {
       const point = origin ?? destination;
       map.current?.setView([point.latitude, point.longitude], 16, { animate: false });

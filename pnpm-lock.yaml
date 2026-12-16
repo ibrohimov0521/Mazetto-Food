@@ -177,6 +177,9 @@ importers:
 
   apps/customer-web:
     dependencies:
+      '@mazetto/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       leaflet:
         specifier: 1.9.4
         version: 1.9.4

@@ -13,6 +13,7 @@ const apiOrigin = (
 ).replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@mazetto/ui"],
   images: createMediaImageConfig(
     process.env.NEXT_PUBLIC_MEDIA_URL,
     process.env.NODE_ENV,
