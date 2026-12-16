@@ -119,7 +119,9 @@ test("Signed Mini App selection uses the linked customer cart without exposing i
     name: "Burger",
     imageUrl: null,
     sellingPrice: new Prisma.Decimal(25000),
-    category: { id: "burgers", name: "Burgerlar" },
+    category: { id: "burgers", name: "Burgerlar", code: "BURGERS",
+      miniCategories: [{ id: "fixture-group", name: "Sinov guruhi", icon: "burger" }] },
+    miniCategoryId: "fixture-group",
     variants: [
       { id: "regular", name: "Oddiy", sellingPrice: new Prisma.Decimal(25000) },
     ],
@@ -210,6 +212,9 @@ test("Signed Mini App selection uses the linked customer cart without exposing i
   const menu = await service.menu(request, "tenant");
   assert.equal(menu.cart?.total, "0");
   const product = menu.products[0]!;
+  assert.deepEqual(menu.categories, [row.category]);
+  assert.deepEqual(product.category, { id: "burgers", name: "Burgerlar" });
+  assert.equal(product.miniCategoryId, "fixture-group");
   const selection = {
     ...request, productId: row.id, revision: product.revision,
     variantId: "regular", quantity: 2,

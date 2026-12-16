@@ -251,10 +251,32 @@ export class TelegramMiniAppService {
         { sortOrder: "asc" },
         { id: "asc" },
       ],
-      select: { ...selectProduct, description: true },
+      select: {
+        ...selectProduct,
+        description: true,
+        miniCategoryId: true,
+        category: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            miniCategories: {
+              orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+              select: { id: true, name: true, icon: true },
+            },
+          },
+        },
+      },
     });
+    const categories = [...new Map(rows.map(({ category }) => [category.id, category])).values()];
     return {
-      products: rows.map((row) => ({ ...menuProduct(row), description: row.description ?? null })),
+      categories,
+      products: rows.map((row) => ({
+        ...menuProduct(row),
+        category: { id: row.category.id, name: row.category.name },
+        miniCategoryId: row.miniCategoryId ?? null,
+        description: row.description ?? null,
+      })),
       linked: Boolean(customer),
       botLink: this.botLink(),
       cart: customer ? await this.cartSummary(customer.id) : null,

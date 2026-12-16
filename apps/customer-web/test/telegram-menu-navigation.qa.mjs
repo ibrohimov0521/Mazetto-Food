@@ -24,7 +24,21 @@ products.push({
   id: "juice",
   name: "Anor sharbati",
   category: { id: "drinks", name: "Ichimliklar" },
+  miniCategoryId: "juice-group",
+}, {
+  ...products[0],
+  id: "water",
+  name: "Tog‘ suvi",
+  category: { id: "drinks", name: "Ichimliklar" },
+  miniCategoryId: "water-group",
 });
+const categories = [
+  { id: "lavash", name: "Lavashlar", code: "LAVASH", miniCategories: [] },
+  { id: "drinks", name: "Ichimliklar", code: "DRINKS", miniCategories: [
+    { id: "juice-group", name: "Sharbatlar", icon: "JUICE" },
+    { id: "water-group", name: "Oddiy suv", icon: "WATER" },
+  ] },
+];
 products[23].modifiers.push(
   { id: "extra-cheese", name: "Qo‘shimcha pishloq", min: 0, max: 2, price: 3000, imageUrl: "/addons/extra-cheese.webp" },
   { id: "no-tomato", name: "Pomidorsiz", min: 1, max: 1, price: 0 },
@@ -83,7 +97,7 @@ try {
       const action = url.pathname.split("/mini-app/")[1];
       assert.equal(route.request().postDataJSON().initData, "fixture-only");
       let data;
-      if (action === "menu") data = { products, linked, cart, botLink: null };
+      if (action === "menu") data = { products, categories, linked, cart, botLink: null };
       else if (action === "cart/view") data = cart;
       else if (action === "cart") {
         assert.deepEqual(route.request().postDataJSON().modifiers, [
@@ -116,6 +130,16 @@ try {
       .click();
     await page.getByText("Anor sharbati", { exact: true }).waitFor();
     assert.equal(await page.getByText("Lavash 0", { exact: true }).count(), 0);
+    const groups = page.getByRole("navigation", { name: "Ichimlik turlari" });
+    assert.ok((await groups.boundingBox()).y > (await page.getByRole("navigation", { name: "Taom kategoriyalari" }).boundingBox()).y);
+    await groups.getByRole("button", { name: "Oddiy suv" }).click();
+    await page.getByText("Tog‘ suvi", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Anor sharbati", { exact: true }).count(), 0);
+    await groups.getByRole("button", { name: "Sharbatlar" }).click();
+    await page.getByText("Anor sharbati", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Tog‘ suvi", { exact: true }).count(), 0);
+    await groups.getByRole("button", { name: "Barchasi" }).click();
+    await page.getByText("Tog‘ suvi", { exact: true }).waitFor();
 
     if (!linked) {
       await page
@@ -134,6 +158,7 @@ try {
     }
 
     await page.getByRole("button", { name: "Lavashlar", exact: true }).click();
+    assert.equal(await groups.count(), 0);
     const product = page.getByRole("button", { name: /^Qo‘y go‘shtli lavash \d/ });
     await product.scrollIntoViewIfNeeded();
     const scroll = await page.evaluate(() => window.scrollY);

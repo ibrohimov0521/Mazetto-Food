@@ -70,6 +70,20 @@
   margin: 8px -14px 14px;
   padding: 4px 14px;
 }
+.categories button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.categoryIcon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.miniCategories {
+  margin-top: -12px;
+}
 .options {
   flex-wrap: wrap;
   margin-block: 10px;
