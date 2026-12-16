@@ -1,10 +1,14 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { compare, hash } from "bcryptjs";
+import { compare } from "bcryptjs";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { activeStaffSessionWhere, StaffSessionEvents } from "../../common/auth/staff-session";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import {
@@ -55,6 +59,7 @@ export class AuthService {
     private readonly loginThrottle: LoginThrottleService,
     private readonly tenantMembershipAuth: TenantMembershipAuthService,
     private readonly tenantRequestContext: TenantRequestContextService,
+    @Optional() private readonly sessionEvents?: StaffSessionEvents,
   ) {}
 
   async login(
@@ -139,15 +144,39 @@ export class AuthService {
     }
     await this.loginThrottle.clear(identifier, clientAddress);
 
-    await this.prisma.user.update({
-      where: { id: userRecord.id },
-      data: { lastLoginAt: new Date() },
+    const sessionId = randomUUID();
+    const { tokens, refreshTokenHash } = await this.signSessionTokens(user, sessionId);
+    await this.prisma.$transaction(async (tx) => {
+      // Updating this one user row serializes successful logins across replicas.
+      const locked = await tx.user.updateMany({
+        where: { id: userRecord.id, isActive: true, credentialVersion: userRecord.credentialVersion },
+        data: { lastLoginAt: new Date() },
+      });
+      if (locked.count !== 1) throw new UnauthorizedException("Credentials changed; sign in again");
+      const active = await tx.session.findFirst({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+          refreshTokenHash: { startsWith: "v2:" },
+        },
+        select: { id: true },
+      });
+      if (active) throw new ConflictException({
+        error: "STAFF_SESSION_ALREADY_ACTIVE",
+        message: "Bu hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing. Qurilma qo‘lingizda bo‘lmasa, administratorga murojaat qiling.",
+      });
+      await tx.session.create({
+        data: {
+          id: sessionId,
+          userId: user.id,
+          membershipId: user.membershipId ?? null,
+          refreshTokenHash,
+          expiresAt: this.getRefreshExpiresAt(),
+        },
+      });
     });
-
-    return {
-      user,
-      tokens: await this.issueTokens(user),
-    };
+    return { user, tokens };
   }
 
   async refresh(
@@ -166,12 +195,7 @@ export class AuthService {
     }
     const payload = await this.verifyRefreshToken(refreshToken);
     const session = await this.prisma.session.findFirst({
-      where: {
-        id: payload.sessionId,
-        userId: payload.id,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
+      where: activeStaffSessionWhere(payload.sessionId, payload.id, payload.membershipId),
     });
 
     if (!session) {
@@ -198,13 +222,10 @@ export class AuthService {
       );
     }
 
-    const tokenMatches = await compare(refreshToken, session.refreshTokenHash);
-
-    if (!tokenMatches) {
-      await this.prisma.session.update({
-        where: { id: session.id },
-        data: { revokedAt: new Date() },
-      });
+    const presented = Buffer.from(this.digestToken(refreshToken));
+    const expected = Buffer.from(session.refreshTokenHash);
+    if (expected.length !== presented.length || !timingSafeEqual(expected, presented)) {
+      // A stale refresh from another tab must not revoke a fresh rotation.
       throw new UnauthorizedException("Invalid refresh token");
     }
 
@@ -235,10 +256,19 @@ export class AuthService {
       );
     }
 
-    return {
-      user,
-      tokens: await this.issueTokens(user, session.id),
-    };
+    if ((payload.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)) {
+      throw new UnauthorizedException("Credentials changed; sign in again");
+    }
+    const signed = await this.signSessionTokens(user, session.id);
+    const updated = await this.prisma.session.updateMany({
+      where: {
+        ...activeStaffSessionWhere(session.id, user.id, user.membershipId),
+        refreshTokenHash: session.refreshTokenHash,
+      },
+      data: { refreshTokenHash: signed.refreshTokenHash, expiresAt: this.getRefreshExpiresAt() },
+    });
+    if (updated.count !== 1) throw new UnauthorizedException("Session is no longer active");
+    return { user, tokens: signed.tokens };
   }
 
   async logout(refreshToken: string): Promise<{ revoked: boolean }> {
@@ -250,7 +280,7 @@ export class AuthService {
       return { revoked: false };
     }
 
-    await this.prisma.session.updateMany({
+    const result = await this.prisma.session.updateMany({
       where: {
         id: payload.sessionId,
         userId: payload.id,
@@ -258,59 +288,34 @@ export class AuthService {
       },
       data: { revokedAt: new Date() },
     });
-
-    return { revoked: true };
+    if (result.count) this.sessionEvents?.emit("revokedSession", payload.sessionId);
+    return { revoked: result.count > 0 };
   }
 
-  private async issueTokens(
-    user: AuthenticatedUser,
-    existingSessionId?: string,
-  ): Promise<AuthTokens> {
-    const sessionId =
-      existingSessionId ??
-      (
-        await this.prisma.session.create({
-          data: {
-            userId: user.id,
-            membershipId: user.membershipId ?? null,
-            refreshTokenHash: "pending",
-            expiresAt: this.getRefreshExpiresAt(),
-          },
-          select: { id: true },
-        })
-      ).id;
+  private digestToken(token: string): string {
+    return "v2:" + createHash("sha256").update(token).digest("hex");
+  }
+
+  private async signSessionTokens(user: AuthenticatedUser, sessionId: string) {
+    const accessPayload = { ...user, sessionId };
     const refreshPayload: RefreshTokenPayload = {
-      ...user,
-      sessionId,
+      ...accessPayload,
       tokenUse: "refresh",
     };
-
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync(user, {
+      this.jwtService.signAsync(accessPayload, {
         secret: getJwtAccessSecret(),
         expiresIn: getJwtAccessExpiresIn(),
+        jwtid: randomUUID(),
       }),
       this.jwtService.signAsync(refreshPayload, {
         secret: getJwtRefreshSecret(),
         expiresIn: getJwtRefreshExpiresIn(),
+        jwtid: randomUUID(),
       }),
     ]);
-
-    await this.prisma.session.update({
-      where: { id: sessionId },
-      data: {
-        membershipId: user.membershipId ?? null,
-        refreshTokenHash: await hash(refreshToken, 12),
-        expiresAt: this.getRefreshExpiresAt(),
-        revokedAt: null,
-      },
-    });
-
-    return {
-      accessToken,
-      refreshToken,
-      tokenType: "Bearer",
-    };
+    const tokens: AuthTokens = { accessToken, refreshToken, tokenType: "Bearer" };
+    return { tokens, refreshTokenHash: this.digestToken(refreshToken) };
   }
 
   private async verifyRefreshToken(
@@ -324,7 +329,7 @@ export class AuthService {
         },
       );
 
-      if (payload.tokenUse !== "refresh") {
+      if (payload.tokenUse !== "refresh" || !payload.sessionId || !payload.id) {
         throw new UnauthorizedException("Invalid refresh token");
       }
 
