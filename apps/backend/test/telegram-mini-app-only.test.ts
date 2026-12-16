@@ -64,6 +64,13 @@ test("authenticated chat entry only offers the Mini App; stale order and cart ac
   await message("/orders");
   await callback("cust:order:detail:old");
   assert.deepEqual(readOnly, ["/orders", "cust:order:detail:old"]);
+  for (const record of delivered.filter((entry) => entry.method === "sendMessage")) {
+    assert.doesNotMatch(String(record.body.text), /reklama|aksiya|obuna/i);
+  }
   assert.equal((await service.handleWebhookUpdate({ message: { from, chat: { id: 43, type: "private" }, text: "/menu" } })).handled, false);
   assert.equal(delivered.filter((entry) => entry.method === "sendMessage" && !removed(entry)).length, 16);
+  delete process.env.TELEGRAM_MINI_APP_URL;
+  assert.equal((await message("/menu")).handled, true);
+  assert.match(String(delivered.at(-1)?.body.text), /Menyu hozircha ochilmayapti/);
+  assert.doesNotMatch(String(delivered.at(-1)?.body.text), /reklama|aksiya|obuna/i);
 });
