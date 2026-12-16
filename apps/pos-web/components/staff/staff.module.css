@@ -3841,6 +3841,14 @@
 .waiterOptionalNote > summary {
   min-height: 44px;
 }
+.courierFilters > summary {
+  min-height: 44px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
 .courierContent .courierQueueTools {
   margin-bottom: 6px;
 }

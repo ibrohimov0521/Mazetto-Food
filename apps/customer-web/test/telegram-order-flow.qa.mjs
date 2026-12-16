@@ -37,17 +37,26 @@ try {
   }));
   await page.goto(origin + "/telegram");
   await page.getByRole("button", { name: "Buyurtmalar", exact: true }).click();
-  await page.getByText("Yangi buyurtma", { exact: true }).waitFor();
+  const current = page.locator("section[data-order-status] > [role=status]");
+  await current.getByText("Yangi buyurtma", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Kuryerni kuzatish" }).count(), 0);
   status = "PREPARING";
-  await page.getByText("Tayyorlanmoqda", { exact: true }).waitFor({ timeout: 10000 });
+  await current.getByText("Tayyorlanmoqda", { exact: true }).waitFor({ timeout: 10000 });
   status = "READY";
-  await page.getByText("Tayyor", { exact: true }).waitFor({ timeout: 10000 });
+  await current.getByText("Tayyor", { exact: true }).waitFor({ timeout: 10000 });
   status = "SERVED";
-  await page.getByText("Kuryer yo\u2018lda", { exact: true }).waitFor({ timeout: 10000 });
+  await current.getByText("Kuryer yo\u2018lda", { exact: true }).waitFor({ timeout: 10000 });
   // The map opens as soon as the order is actually on the way, without an extra click.
   const map = page.getByRole("region", { name: "Yetkazish xaritasi" });
   await map.waitFor();
+  for (const pin of ["courier", "finish"]) {
+    const marker = map.locator(`.mazetto-map-marker--${pin}`);
+    await marker.locator("svg[aria-hidden=true]").waitFor();
+    assert.equal(await marker.count(), 1);
+    assert.equal(await marker.getAttribute("tabindex"), null);
+  }
+  assert.equal(await page.locator("section[data-order-status]").getByRole("region", { name: "Yetkazish xaritasi" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Buyurtma tafsilotlari" }).getAttribute("aria-expanded"), "false");
   await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).waitFor();
   assert.ok(trackingRequests >= 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
@@ -55,6 +64,8 @@ try {
   await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12_000 });
   assert.equal(await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).count(), 0);
   await page.getByText("Sizning manzilingiz", { exact: true }).waitFor();
+  assert.equal(await map.locator(".mazetto-map-marker--courier").count(), 0);
+  assert.equal(await map.locator(".mazetto-map-marker--finish").count(), 1);
   status = "COMPLETED";
   await page.getByText("Faol buyurtma yo‘q", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Tarix", exact: true }).click();
@@ -87,7 +98,10 @@ try {
   await progress.locator("[aria-current=step]").getByText("Готов", { exact: true }).waitFor({ timeout: 15000 });
   assert.deepEqual(await progress.locator("ol li").allTextContents(), ["Новый заказ", "Готовится", "Готов", "Выдан"]);
   assert.equal(await progress.locator("ol li svg").count(), 4);
-  assert.equal(await web.getByText("Новый заказ", { exact: true }).count(), 2); // One step, one timeline row; legacy confirmation is not repeated.
+  const details = web.locator("details").filter({ has: web.locator("summary", { hasText: /^Детали заказа$/ }) });
+  assert.equal(await details.getAttribute("open"), null);
+  await details.locator("summary").first().click();
+  assert.equal(await details.getAttribute("open"), "");
   const viewport = await web.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   assert.equal(viewport, true);
   console.log("Customer pickup webpage: 4 stages/icons, legacy duplicate suppressed, no mobile overflow.");

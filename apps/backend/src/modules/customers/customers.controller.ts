@@ -389,6 +389,14 @@ export class CustomersAdminController {
     return this.tracking.eligibleOrders(user);
   }
 
+  @Get("courier/orders/:id/navigation")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  courierNavigation(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.navigation(id, user);
+  }
+
   @Post("courier/orders/:id/location")
   @HttpCode(200)
   @RequiresTenantFeature("DELIVERY")

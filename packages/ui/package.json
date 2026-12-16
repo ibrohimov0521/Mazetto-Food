@@ -5,7 +5,8 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./form-error-scroll": "./src/form-error-scroll.mjs"
+    "./form-error-scroll": "./src/form-error-scroll.mjs",
+    "./delivery-map-icons": "./src/delivery-map-icons.ts"
   },
   "peerDependencies": {
     "react": "^19.2.0"

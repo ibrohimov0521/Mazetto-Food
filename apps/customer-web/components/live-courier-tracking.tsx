@@ -2,8 +2,9 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { LocateFixed, MapPin, RotateCw } from "lucide-react";
-import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
+import { Bike, Flag, LocateFixed, MapPin, RotateCw } from "lucide-react";
+import type { Marker, Map as LeafletMap, Polyline } from "leaflet";
+import { deliveryMapIcon } from "@mazetto/ui/delivery-map-icons";
 import styles from "./live-courier-tracking.module.css";
 import {
   sanitizeCourierTracking,
@@ -154,6 +155,7 @@ export function LiveCourierTracking({
   const route = location && destination ? current?.route ?? null : null;
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
+      {route && <p className={styles.eta}>{copy.eta(Math.ceil(route.durationSeconds / 60))}</p>}
       <h2 id={titleId} className={styles.title}>{copy.title}</h2>
       <div className={styles.mapFrame}>
         {location || destination ? (
@@ -170,11 +172,10 @@ export function LiveCourierTracking({
       </div>
       {location || destination ? (
         <p className={styles.legend}>
-          {location ? <span><i aria-hidden="true" />{copy.courier}</span> : null}
-          {destination ? <span><i className={styles.destination} aria-hidden="true" />{copy.destination}</span> : null}
+          {location ? <span><Bike size={16} className={styles.courierLegend} aria-hidden="true" />{copy.courier}</span> : null}
+          {destination ? <span><Flag size={16} className={styles.finishLegend} aria-hidden="true" />{copy.destination}</span> : null}
         </p>
       ) : null}
-      {route ? <p className={styles.eta}>{copy.eta(Math.ceil(route.durationSeconds / 60))}</p> : null}
       {location ? (
         <p className={styles.timestamp}>
           {copy.refreshed}:{" "}
@@ -201,7 +202,7 @@ function fitPoints(map: LeafletMap, points: MapPoints) {
   const positions = [...pointArray(points), ...(points.route?.line ?? [])];
   const [first, second] = positions;
   if (first && !second) map.setView(first, 15, { animate: false });
-  else if (positions.length > 1) map.fitBounds(positions, { padding: [32, 32], maxZoom: 16, animate: false });
+  else if (positions.length > 1) map.fitBounds(positions, { paddingTopLeft: [32, 50], paddingBottomRight: [32, 32], maxZoom: 16, animate: false });
 }
 
 function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & {
@@ -233,8 +234,10 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
       instance = view;
       map.current = view;
       let routeLine: Polyline | null = null;
-      let courierMarker: CircleMarker | null = null;
-      let destinationMarker: CircleMarker | null = null;
+      let courierMarker: Marker | null = null;
+      let destinationMarker: Marker | null = null;
+      const courierIcon = leaflet.divIcon(deliveryMapIcon("courier"));
+      const finishIcon = leaflet.divIcon(deliveryMapIcon("finish"));
       renderPoints.current = (points) => {
         const firstRoute = Boolean(points.route && !routeLine);
         if (points.route) {
@@ -248,8 +251,8 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
         if (points.location) {
           const coord = latLng(points.location);
           if (courierMarker) courierMarker.setLatLng(coord);
-          else courierMarker = leaflet.circleMarker(coord, {
-            radius: 10, fillColor: "#006760", fillOpacity: 1, color: "#fff", weight: 3,
+          else courierMarker = leaflet.marker(coord, {
+            icon: courierIcon, interactive: false, keyboard: false, zIndexOffset: 100,
           }).addTo(view);
         } else {
           courierMarker?.remove();
@@ -258,8 +261,8 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
         if (points.destination) {
           const coord = latLng(points.destination);
           if (destinationMarker) destinationMarker.setLatLng(coord);
-          else destinationMarker = leaflet.circleMarker(coord, {
-            radius: 9, fillColor: "#ffda35", fillOpacity: 1, color: "#694f00", weight: 2,
+          else destinationMarker = leaflet.marker(coord, {
+            icon: finishIcon, interactive: false, keyboard: false,
           }).addTo(view);
         } else {
           destinationMarker?.remove();

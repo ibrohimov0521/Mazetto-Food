@@ -15,6 +15,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { requireEmployee } from "./customer-shared";
 import type { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
 import {
+  courierRoadRoute,
   customerRoadEstimate,
   discardCustomerRoadEstimate,
   readRoutePoint,
@@ -157,6 +158,31 @@ export class CourierTrackingService {
       orderBy: { id: "asc" },
     });
     return { orderIds: rows.map(({ id }) => id) };
+  }
+
+  async navigation(id: string, user: AuthenticatedUser) {
+    const { courierId, order, point } = await this.withAssignedDelivery(id, user, async (tx, courierId) => {
+      const [order, point] = await Promise.all([
+        tx.customerOrder.findUnique({ where: { id }, select: { deliveryLocation: true } }),
+        tx.courierTracking.findUnique({
+          where: { customerOrderId: id },
+          select: { courierId: true, latitude: true, longitude: true, updatedAt: true },
+        }),
+      ]);
+      return { courierId, order, point };
+    });
+    const destination = readRoutePoint(order?.deliveryLocation);
+    const origin = point?.courierId === courierId && Date.now() - point.updatedAt.getTime() < FRESHNESS_MS
+      ? readRoutePoint(point)
+      : null;
+    if (!destination) return { status: "missingDestination" as const };
+    if (!origin) return { status: "waiting" as const, destination };
+    try {
+      const route = await courierRoadRoute(id, courierId, origin, destination);
+      return { status: "active" as const, origin, destination, route };
+    } catch {
+      return { status: "unavailable" as const, origin, destination };
+    }
   }
 
   start(id: string, user: AuthenticatedUser) {

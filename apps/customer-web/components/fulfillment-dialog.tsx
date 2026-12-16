@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, MapPin, RotateCw, ShoppingBag, Truck, X } from "lucide-react";
 import { DeliveryAddressPicker } from "./delivery-address-picker";
+import { deliveryPointCoverage } from "../lib/delivery-radius.mjs";
 import { resolveCheckoutBranch } from "../lib/checkout-branch.mjs";
 import { useCheckoutRuntime } from "../lib/checkout-runtime";
 import type { Fulfillment } from "../lib/fulfillment";
@@ -57,6 +58,9 @@ export default function FulfillmentDialog({
   );
   const branch = resolveCheckoutBranch(eligible, branchId);
   const enabled = Boolean(branch && !loading && !error);
+  const outside = type === "DELIVERY" && deliveryPointCoverage(
+    location, branch?.coordinates, branch?.deliveryTiers, branch?.deliveryMaxKm,
+  )?.inside === false;
   function selectType(next: "DELIVERY" | "PICKUP") {
     if (next === type) return;
     setBranchId(branch?.id ?? "");
@@ -104,6 +108,9 @@ export default function FulfillmentDialog({
 
   function confirm(nextLocation: DeliveryLocation | null) {
     if (!branch || !enabled || (type === "DELIVERY" && !nextLocation)) return;
+    if (type === "DELIVERY" && deliveryPointCoverage(
+      nextLocation, branch.coordinates, branch.deliveryTiers, branch.deliveryMaxKm,
+    )?.inside === false) return;
     onConfirm({
       type,
       branchId: branch.id,
@@ -242,6 +249,9 @@ export default function FulfillmentDialog({
             }}
           />
         ) : null}
+        {outside && (
+          <p className="mf-checkout-error" role="alert">{t("deliveryOutsideZone")}</p>
+        )}
         {type === "PICKUP" && enabled && branch ? (
           <div className="mf-pickup-location">
             <ShoppingBag size={28} />

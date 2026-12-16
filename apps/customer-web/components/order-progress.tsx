@@ -1,11 +1,12 @@
 "use client";
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { orderStatusIcon } from "./order-status-icon";
 import { trackingLabel, trackingStatus, trackingSteps, type TrackedOrder } from "../lib/order-tracking";
 import styles from "./order-progress.module.css";
 
-export function OrderProgress({ value }: { value: TrackedOrder }) {
+export function OrderProgress({ value, children }: { value: TrackedOrder; children?: ReactNode }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const status = trackingStatus(value);
@@ -29,13 +30,14 @@ export function OrderProgress({ value }: { value: TrackedOrder }) {
     CANCELLED: "Bu buyurtma bekor qilingan.",
   };
   return (
-    <section className={styles.progress} aria-label={t("buyurtma_bosqichlari_93ff8b5e")} data-order-status={status}>
+    <section className={styles.progress} data-with-map={!!children} aria-label={t("buyurtma_bosqichlari_93ff8b5e")} data-order-status={status}>
       <div className={styles.current} data-cancelled={status === "CANCELLED"} role="status" aria-live="polite" aria-atomic="true">
         <span className={styles.currentIcon}><Icon size={28} aria-hidden="true" /></span>
         <div><strong>{trackingLabel(status, value.type, locale)}</strong><p>{descriptions[status] ?? t("buyurtma_holati_yangilanmoqda_b92fff76")}</p></div>
       </div>
+      {children && <div className={styles.map}>{children}</div>}
       {index >= 0 && (
-        <ol className={styles.steps} data-delivery={delivery}>
+        <ol className={styles.steps}>
           {steps.map((step, position) => {
             const StepIcon = orderStatusIcon(step, value.type);
             const label = trackingLabel(step, value.type, locale);

@@ -47,6 +47,8 @@ const branch = {
   name: "Mazetto Food",
   address: "Toshkent",
   coordinates: TASHKENT_CENTER,
+  deliveryTiers: [{ maxKm: 1, fee: 0 }, { maxKm: 4, fee: 10000 }],
+  deliveryMaxKm: 4,
   acceptsOrders: true,
   deliveryEnabled: true,
   pickupEnabled: true,

@@ -157,6 +157,18 @@ try {
     await street.blur();
     await page.setViewportSize({ width, height: 740 });
     await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
+    // Submit an incomplete new address from the floating dock without calling the API.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const missingPoint = page.locator("#point-error");
+    await button("Jami hisobni ko‘rish").click();
+    await missingPoint.waitFor();
+    await page.waitForFunction(() => {
+      const alert = document.querySelector("#point-error");
+      if (!alert) return false;
+      const rect = alert.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    });
+    assert.equal(requests.includes("checkout/quote"), false);
     await page.getByRole("combobox", { name: "Yetkazish manzili" }).selectOption("saved");
     await button("Jami hisobni ko‘rish").click();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -168,6 +180,7 @@ try {
     await heading("Yakuniy hisob").waitFor();
     assert.equal(await heading("Yakuniy hisob").evaluate((el) => el === el.ownerDocument.activeElement), true);
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
+    await page.getByText(/^10[\s.,]000 so‘m$/).waitFor();
     await page.getByText(/^120[\s.,]000 so‘m$/).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button("Buyurtmani tasdiqlash"));
@@ -179,7 +192,11 @@ try {
     await button("Buyurtmani tasdiqlash").click();
     await heading("Buyurtmalar").waitFor();
     await page.getByText("Buyurtma yuborildi", { exact: true }).waitFor();
+    const details = button("Buyurtma tafsilotlari");
+    assert.equal(await details.getAttribute("aria-expanded"), "false");
+    await details.click();
     await page.getByText("Sinov filial", { exact: false }).waitFor();
+    assert.equal(await details.getAttribute("aria-expanded"), "true");
     assert.equal(await page.getByRole("link", { name: "Filialga qo‘ng‘iroq" }).getAttribute("href"), "tel:+998900000000");
     assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
     await button("Tarix").click();
