@@ -93,10 +93,6 @@ export function DeliveryAddressPicker({
    */
   const autoFilledAddress = useRef<string | null>(null);
   const autoFilledHouse = useRef<string | null>(null);
-  const mapFieldRef = useRef<HTMLDivElement>(null);
-  const addressInputRef = useRef<HTMLInputElement>(null);
-  const houseInputRef = useRef<HTMLInputElement>(null);
-  const labelInputRef = useRef<HTMLInputElement>(null);
   const [locatingAddress, setLocatingAddress] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const request = useRef(0);
@@ -349,16 +345,6 @@ export function DeliveryAddressPicker({
       setFormError(
         field === "label" ? "Manzil nomini kiriting." : deliveryFieldErrors[field],
       );
-      requestAnimationFrame(() => {
-        const target = {
-          point: mapFieldRef.current,
-          address: addressInputRef.current,
-          house: houseInputRef.current,
-          label: labelInputRef.current,
-        }[field];
-        target?.scrollIntoView({ behavior: "instant", block: "center" });
-        target?.focus({ preventScroll: true });
-      });
       return;
     }
     if (!point) return;
@@ -530,6 +516,7 @@ export function DeliveryAddressPicker({
                     <button
                       type="button"
                       className="mf-text-command"
+                      data-form-error-trigger
                       onClick={() => void remove(entry.id)}
                     >
                       {t("o_chirish_85f07602")}</button>
@@ -570,7 +557,6 @@ export function DeliveryAddressPicker({
       {editing ? (
         <div className="mf-address-editor">
           <div
-            ref={mapFieldRef}
             className="mf-address-map-field"
             tabIndex={-1}
             aria-describedby={
@@ -605,7 +591,6 @@ export function DeliveryAddressPicker({
           <div className="mf-address-fields">
             <label className="mf-checkout-field mf-field-wide">
               {t("ko_cha_yoki_mahalla_605c9fea")}<input
-                ref={addressInputRef}
                 className="mf-input"
                 aria-label={t("ko_cha_yoki_mahalla_605c9fea")}
                 aria-invalid={invalidField === "address"}
@@ -639,7 +624,6 @@ export function DeliveryAddressPicker({
             </label>
             <label className="mf-checkout-field">
               {t("uy_bino_34635c72")}<input
-                ref={houseInputRef}
                 className="mf-input"
                 aria-label={t("uy_bino_34635c72")}
                 aria-invalid={invalidField === "house"}
@@ -745,7 +729,6 @@ export function DeliveryAddressPicker({
               ))}
               <div className="mf-address-custom-label">
                 <input
-                  ref={labelInputRef}
                   className="mf-input"
                   aria-label={t("manzil_nomi_0ef85300")}
                   aria-invalid={invalidField === "label"}

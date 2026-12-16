@@ -368,17 +368,6 @@ function CheckoutFlow() {
     }
 
     setErrors(nextErrors);
-    const firstField = Object.keys(nextErrors)[0];
-    if (firstField)
-      requestAnimationFrame(() => {
-        const target = document.getElementById(
-          firstField === "address" || firstField === "branchId"
-            ? "delivery-address"
-            : "checkout-" + firstField,
-        );
-        target?.scrollIntoView({ block: "center", behavior: "instant" });
-        target?.focus({ preventScroll: true });
-      });
     return !Object.keys(nextErrors).length;
   }
 
