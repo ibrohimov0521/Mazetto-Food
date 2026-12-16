@@ -138,6 +138,12 @@ try {
     await panel.getByText("O‘ngga buriling", { exact: true }).waitFor();
     assert.equal(await panel.getByRole("region", { name: "Yetkazish marshruti xaritasi" }).count(), 1);
     await panel.locator(".leaflet-overlay-pane path").first().waitFor();
+    for (const pin of ["courier", "finish"]) {
+      const marker = panel.locator(`.mazetto-map-marker--${pin}`);
+      assert.equal(await marker.count(), 1);
+      assert.equal(await marker.getAttribute("tabindex"), null);
+      await marker.locator("svg[aria-hidden=true]").waitFor();
+    }
     assert.equal(ctx.pages().length, 1, "Navigation stays inside Mazetto");
     await panel.getByRole("button", { name: "Manzilga yetdim" }).click();
     if (pending) {

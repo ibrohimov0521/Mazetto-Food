@@ -49,6 +49,12 @@ try {
   // The map opens as soon as the order is actually on the way, without an extra click.
   const map = page.getByRole("region", { name: "Yetkazish xaritasi" });
   await map.waitFor();
+  for (const pin of ["courier", "finish"]) {
+    const marker = map.locator(`.mazetto-map-marker--${pin}`);
+    await marker.locator("svg[aria-hidden=true]").waitFor();
+    assert.equal(await marker.count(), 1);
+    assert.equal(await marker.getAttribute("tabindex"), null);
+  }
   assert.equal(await page.locator("section[data-order-status]").getByRole("region", { name: "Yetkazish xaritasi" }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Buyurtma tafsilotlari" }).getAttribute("aria-expanded"), "false");
   await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).waitFor();
@@ -58,6 +64,8 @@ try {
   await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12_000 });
   assert.equal(await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).count(), 0);
   await page.getByText("Sizning manzilingiz", { exact: true }).waitFor();
+  assert.equal(await map.locator(".mazetto-map-marker--courier").count(), 0);
+  assert.equal(await map.locator(".mazetto-map-marker--finish").count(), 1);
   status = "COMPLETED";
   await page.getByText("Faol buyurtma yo‘q", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Tarix", exact: true }).click();
