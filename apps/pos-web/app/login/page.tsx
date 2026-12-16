@@ -5,7 +5,7 @@ import { useAuth } from "../../components/auth/auth-provider";
 import { getPrimaryRedirect } from "../../lib/auth";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { isStaffEmail, normalizeStaffEmail } from "../../lib/staff-password-login.mjs";
+import { isStaffEmail, normalizeStaffEmail, StaffSessionTakeoverRequired } from "../../lib/staff-password-login.mjs";
 import { DesktopEnrollmentBadge } from "../../components/auth/desktop-enrollment";
 
 export default function LoginPage() {
@@ -28,6 +28,15 @@ export default function LoginPage() {
   const [selectedSavedIdentifier, setSelectedSavedIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [takeover, setTakeover] = useState<StaffSessionTakeoverRequired | null>(null);
+  const takeoverDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = takeoverDialog.current;
+    if (!dialog) return;
+    if (takeover && !dialog.open) dialog.showModal();
+    else if (!takeover && dialog.open) dialog.close();
+  }, [takeover]);
 
   useEffect(() => {
     const credentials = window.mazettoDesktop?.auth?.credentials;
@@ -68,6 +77,10 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!takeover) await attemptLogin();
+  }
+
+  async function attemptLogin(sessionTakeoverToken = "") {
     if (isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
@@ -79,8 +92,14 @@ export default function LoginPage() {
       !password;
 
     try {
-      await login(currentIdentifier, password, useSavedCredential);
+      await login(currentIdentifier, password, useSavedCredential, sessionTakeoverToken);
+      setTakeover(null);
     } catch (loginError) {
+      if (loginError instanceof StaffSessionTakeoverRequired) {
+        setTakeover(loginError);
+        return;
+      }
+      setTakeover(null);
       setError(
         loginError instanceof Error
           ? loginError.message
@@ -215,6 +234,37 @@ export default function LoginPage() {
           </div>
         </form>
       </section>
+      <dialog
+        ref={takeoverDialog}
+        aria-labelledby="staff-takeover-title"
+        aria-describedby="staff-takeover-description"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-emerald-100 bg-white p-5 text-mz-text shadow-xl backdrop:bg-slate-950/50"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!isSubmitting) setTakeover(null);
+        }}
+      >
+        {takeover ? (
+          <>
+            <h2 id="staff-takeover-title" className="text-lg font-semibold">Bu hisob boshqa qurilmada ochiq</h2>
+            <div id="staff-takeover-description" className="mt-2 space-y-2 text-sm">
+              <p><strong>Faol qurilma:</strong> {takeover.deviceLabel || "Nomi aniqlanmagan"}</p>
+              {takeover.signedInAt ? (
+                <p>Kirilgan vaqt: {new Date(takeover.signedInAt).toLocaleString("uz-UZ", {
+                  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tashkent",
+                })}</p>
+              ) : null}
+              <p>Eski qurilmadan chiqib, shu qurilmada hisobga kirmoqchimisiz?</p>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" autoFocus disabled={isSubmitting} className="rounded-lg border px-4 py-2 text-sm" onClick={() => setTakeover(null)}>Bekor qilish</button>
+              <button type="button" disabled={isSubmitting} className="rounded-lg bg-[#ffd52e] px-5 py-2 text-sm font-semibold" onClick={() => void attemptLogin(takeover.sessionTakeoverToken)}>
+                {isSubmitting ? "Kirilmoqda..." : "OK"}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </dialog>
     </main>
   );
 }

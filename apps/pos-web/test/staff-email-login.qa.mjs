@@ -21,6 +21,8 @@ let allowRefresh = false;
 let refreshLatencyMs = 0;
 let enforceSingleDevice = false;
 let deviceSignedIn = false;
+const syntheticChallenge = "1780000000." + "a".repeat(64);
+let confirmations = 0;
 const api = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   if (req.url === "/api/v1/auth/login" && req.method === "POST") {
@@ -32,13 +34,14 @@ const api = createServer(async (req, res) => {
       res.writeHead(401).end(JSON.stringify({ success: false }));
       return;
     }
-    if (enforceSingleDevice && deviceSignedIn) {
+    if (enforceSingleDevice && deviceSignedIn && body.sessionTakeoverToken !== syntheticChallenge) {
       res.writeHead(409).end(JSON.stringify({
         success: false,
-        error: { code: "STAFF_SESSION_ALREADY_ACTIVE" },
+        error: { code: "STAFF_SESSION_ALREADY_ACTIVE", details: { sessionTakeoverToken: syntheticChallenge, deviceLabel: "Windows brauzeri", signedInAt: "2026-12-16T06:00:00Z" } },
       }));
       return;
     }
+    if (body.sessionTakeoverToken === syntheticChallenge) confirmations++;
     if (enforceSingleDevice) deviceSignedIn = true;
     res.setHeader("Set-Cookie", "mazetto_staff_refresh=fixture-cookie; HttpOnly; SameSite=Lax; Path=/api/v1/auth");
     res.end(JSON.stringify({ success: true, data: session }));
@@ -174,15 +177,21 @@ try {
     await device.getByRole("button", { name: "Kirish", exact: true }).click();
     if (device === deviceA) await device.waitForURL("**/courier");
   }
-  await deviceB.getByRole("alert").filter({ hasText: "Bu hisob boshqa qurilmada ochiq" }).waitFor();
+  const prompt = deviceB.getByRole("dialog", { name: "Bu hisob boshqa qurilmada ochiq" });
+  await prompt.getByText("Windows brauzeri").waitFor();
   assert.ok(deviceA.url().endsWith("/courier"));
   assert.ok(deviceB.url().endsWith("/login"));
   assert.ok((await deviceA.context().cookies()).some(c => c.name === "mazetto_staff_refresh"));
   assert.ok(!(await deviceB.context().cookies()).some(c => c.name === "mazetto_staff_refresh"));
-  await deviceA.request.post(base + "/api/v1/auth/logout", { data: {} });
+  await prompt.getByRole("button", { name: "Bekor qilish", exact: true }).click();
+  await prompt.waitFor({ state: "hidden" });
+  assert.equal(confirmations, 0);
+  assert.ok(deviceSignedIn);
   await deviceB.getByRole("button", { name: "Kirish", exact: true }).click();
+  await prompt.getByRole("button", { name: "OK", exact: true }).click();
   await deviceB.waitForURL("**/courier");
-  console.log("separate browser devices: active courier stays signed in; next device signs in only after logout");
+  assert.equal(confirmations, 1);
+  console.log("separate browser devices: device shown, cancel keeps current session, OK signs into new device");
   await deviceA.close();
   await deviceB.close();
 } finally {

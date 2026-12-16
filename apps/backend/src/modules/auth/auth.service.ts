@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { compare } from "bcryptjs";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { activeStaffSessionWhere, StaffSessionEvents } from "../../common/auth/staff-session";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -67,6 +67,7 @@ export class AuthService {
     clientAddress = "unknown",
     rawHost?: string,
     forwardedHost?: string,
+    userAgent?: string,
   ): Promise<AuthResponse> {
     const tenantContext = await this.tenantRequestContext.resolve(
       rawHost,
@@ -146,7 +147,7 @@ export class AuthService {
 
     const sessionId = randomUUID();
     const { tokens, refreshTokenHash } = await this.signSessionTokens(user, sessionId);
-    await this.prisma.$transaction(async (tx) => {
+    const revokedSessionId = await this.prisma.$transaction(async (tx) => {
       // Updating this one user row serializes successful logins across replicas.
       const locked = await tx.user.updateMany({
         where: { id: userRecord.id, isActive: true, credentialVersion: userRecord.credentialVersion },
@@ -160,22 +161,47 @@ export class AuthService {
           expiresAt: { gt: new Date() },
           refreshTokenHash: { startsWith: "v2:" },
         },
-        select: { id: true },
+        select: { id: true, deviceLabel: true, createdAt: true },
       });
-      if (active) throw new ConflictException({
-        error: "STAFF_SESSION_ALREADY_ACTIVE",
-        message: "Bu hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing. Qurilma qo‘lingizda bo‘lmasa, administratorga murojaat qiling.",
-      });
+      if (active) {
+        const scope = [user.id, user.tenantId ?? null, user.membershipId ?? null, userRecord.credentialVersion, active.id];
+        const offered = dto.sessionTakeoverToken?.split(".");
+        const expiry = Number(offered?.[0]);
+        const now = Math.floor(Date.now() / 1000);
+        const expected = takeoverSignature(scope, expiry);
+        const supplied = offered?.[1] ?? "";
+        if (!Number.isSafeInteger(expiry) || expiry <= now || expiry > now + 300 ||
+            !/^[a-f0-9]{64}$/.test(supplied) ||
+            !timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) {
+          const expires = now + 300;
+          throw new ConflictException({
+            error: "STAFF_SESSION_ALREADY_ACTIVE",
+            message: "Bu hisob boshqa qurilmada ochiq. Yangi qurilmadan kirishni tasdiqlang yoki avval eski qurilmadan chiqing.",
+            details: {
+              sessionTakeoverToken: expires + "." + takeoverSignature(scope, expires),
+              deviceLabel: active.deviceLabel,
+              signedInAt: active.createdAt.toISOString(),
+            },
+          });
+        }
+        await tx.session.update({
+          where: { id: active.id },
+          data: { revokedAt: new Date() },
+        });
+      }
       await tx.session.create({
         data: {
           id: sessionId,
           userId: user.id,
           membershipId: user.membershipId ?? null,
+          deviceLabel: classifyStaffDevice(userAgent),
           refreshTokenHash,
           expiresAt: this.getRefreshExpiresAt(),
         },
       });
+      return active?.id;
     });
+    if (revokedSessionId) this.sessionEvents?.emit("revokedSession", revokedSessionId);
     return { user, tokens };
   }
 
@@ -407,4 +433,22 @@ export class AuthService {
   private getRefreshExpiresAt(): Date {
     return new Date(Date.now() + getJwtRefreshExpiresIn() * 1000);
   }
+}
+
+
+function takeoverSignature(scope: (string | number | null)[], expiry: number): string {
+  return createHmac("sha256", getJwtRefreshSecret())
+    .update(JSON.stringify(["mazetto.staff.session-takeover.v1", scope, expiry]))
+    .digest("hex");
+}
+
+function classifyStaffDevice(agent = ""): string {
+  if (agent.includes("MAZETTO-Desktop/")) return "Mazetto Desktop (Windows)";
+  if (agent.includes("MazettoStaffAndroid/")) return "Mazetto Staff (Android)";
+  if (/Android/i.test(agent)) return "Android brauzeri";
+  if (/iPhone|iPad/i.test(agent)) return "iPhone/iPad brauzeri";
+  if (/Windows/i.test(agent)) return "Windows brauzeri";
+  if (/Macintosh/i.test(agent)) return "Mac brauzeri";
+  if (/Linux/i.test(agent)) return "Linux brauzeri";
+  return "Boshqa qurilma";
 }
