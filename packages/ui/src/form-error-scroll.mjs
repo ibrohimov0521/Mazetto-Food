@@ -55,7 +55,12 @@ function show(node) {
   if (r.top < top || r.top + Math.min(r.height, 48) > bottom) {
     // Center in BOTH a nested modal and the page, without animated jumps or
     // resetting scroll on unrelated panes.
-    node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    try {
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    } catch {
+      // Older embedded WebViews may accept only auto/smooth.
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+    }
   }
   if (!node.matches(CONTROL) && typeof node.focus === "function") {
     const temporary = !node.hasAttribute("tabindex") && node.tabIndex < 0;

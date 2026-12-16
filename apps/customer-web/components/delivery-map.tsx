@@ -53,7 +53,6 @@ export default function DeliveryMap({
     [centerLatitude, centerLongitude, deliveryTiers, deliveryMaxKm],
   );
   const maxRadiusKm = coverage?.extentKm;
-  const ringColor = (fee: number | null) => fee === 0 ? "#087c66" : fee === null ? "#486174" : "#99500c";
   const [mapError, setMapError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);

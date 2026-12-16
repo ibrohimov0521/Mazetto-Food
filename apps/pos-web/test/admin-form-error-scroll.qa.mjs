@@ -1,3 +1,4 @@
+/* global document, localStorage */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
