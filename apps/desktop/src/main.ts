@@ -1009,24 +1009,56 @@ function setupAuthControls(): void {
       );
       if (!password) throw new Error("Login va parolni kiriting");
 
-      const response = await fetch(`${UPSTREAM_API_URL}/auth/login`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "x-mazetto-device-id": store?.deviceId() ?? "",
-          ...(deviceAuthToken
-            ? { "x-mazetto-device-token": deviceAuthToken }
-            : {}),
-        },
-        body: JSON.stringify({ identifier, password }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        success?: boolean;
-        data?: { tokens?: { accessToken?: string; tokenType?: string } };
-        error?: DesktopApiError;
-      } | null;
+      const requestLogin = async (sessionTakeoverToken?: string) => {
+        const response = await fetch(`${UPSTREAM_API_URL}/auth/login`, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": `MAZETTO-Desktop/${app.getVersion()}`,
+            "x-mazetto-device-id": store?.deviceId() ?? "",
+            ...(deviceAuthToken
+              ? { "x-mazetto-device-token": deviceAuthToken }
+              : {}),
+          },
+          body: JSON.stringify({ identifier, password, ...(sessionTakeoverToken ? { sessionTakeoverToken } : {}) }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        const payload = (await response.json().catch(() => null)) as {
+          success?: boolean;
+          data?: { tokens?: { accessToken?: string; tokenType?: string } };
+          error?: DesktopApiError & {
+            code?: string;
+            details?: { sessionTakeoverToken?: unknown; deviceLabel?: unknown; signedInAt?: unknown };
+          };
+        } | null;
+        return { response, payload };
+      };
+
+      let { response, payload } = await requestLogin();
+      while (response.status === 409 && payload?.error?.code === "STAFF_SESSION_ALREADY_ACTIVE") {
+        const details = payload.error.details;
+        const token = details?.sessionTakeoverToken;
+        if (!mainWindow || typeof token !== "string" || !/^\d{10}\.[a-f0-9]{64}$/.test(token)) break;
+        const label = typeof details?.deviceLabel === "string" && details.deviceLabel
+          ? details.deviceLabel
+          : "Nomi aniqlanmagan";
+        const date = typeof details?.signedInAt === "string" ? new Date(details.signedInAt) : null;
+        const signedInAt = date && Number.isFinite(date.getTime())
+          ? `\nKirilgan vaqt: ${date.toLocaleString("uz-UZ", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tashkent" })}`
+          : "";
+        const choice = await dialog.showMessageBox(mainWindow, {
+          type: "question",
+          title: "Faol qurilmani almashtirish",
+          message: "Bu hisob boshqa qurilmada ochiq",
+          detail: `Faol qurilma: ${label}${signedInAt}\n\nEski qurilmadan chiqib, shu qurilmada hisobga kirmoqchimisiz?`,
+          buttons: ["Bekor qilish", "OK"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (choice.response !== 1) throw new Error("Kirish bekor qilindi. Eski qurilma faol qoladi.");
+        ({ response, payload } = await requestLogin(token));
+      }
       if (
         !response.ok ||
         !payload?.success ||

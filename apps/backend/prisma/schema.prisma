@@ -909,6 +909,7 @@ model IdempotencyRequest {
 }
 
 model Session {
+  deviceLabel      String?
   id               String    @id @default(cuid())
   userId           String
   membershipId     String?

@@ -11,6 +11,11 @@ test("desktop login preserves authenticated session until device enrollment", ()
   const loginHandler = mainSource.slice(loginStart, loginEnd);
 
   assert.match(loginHandler, /printWorker\?\.setAuthorization\(/);
+  assert.match(loginHandler, /response.status === 409/);
+  assert.match(loginHandler, /buttons: \["Bekor qilish", "OK"\]/);
+  const cancelCheck = loginHandler.indexOf('if (choice.response !== 1) throw new Error');
+  const confirmRequest = loginHandler.indexOf("await requestLogin(token)");
+  assert.ok(cancelCheck > 0 && confirmRequest > cancelCheck);
   assert.doesNotMatch(loginHandler, /if\s*\(!heartbeat\.ok\)/);
 
   const authProvider = readFileSync(
@@ -19,7 +24,7 @@ test("desktop login preserves authenticated session until device enrollment", ()
   );
   const desktopLoginStart = authProvider.indexOf("if (desktopLogin)");
   const browserLoginStart = authProvider.indexOf(
-    "const response = await fetch",
+    "const baseUrl = getStaffLoginApiBaseUrl()",
     desktopLoginStart,
   );
   assert.notEqual(desktopLoginStart, -1);

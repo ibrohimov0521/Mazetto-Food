@@ -42,6 +42,7 @@ export class AuthController {
       resolveClientAddress(request),
       request.headers.host,
       typeof forwardedHost === "string" ? forwardedHost : undefined,
+      request.get("user-agent"),
     );
     setRefreshCookie(
       response,

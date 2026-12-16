@@ -36,6 +36,7 @@ type AuthContextValue = {
     identifier: string,
     password: string,
     useSavedCredential?: boolean,
+    sessionTakeoverToken?: string,
   ) => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -87,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       identifier: string,
       password: string,
       useSavedCredential = false,
+      sessionTakeoverToken = "",
     ) => {
       identifier = normalizeStaffEmail(identifier);
       if (!isStaffEmail(identifier)) throw new Error("Ish emailingizni kiriting.");
@@ -123,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const baseUrl = getStaffLoginApiBaseUrl();
       const session = await withStaffBrowserAuthLock(async () => {
-        const authenticated = await submitStaffPasswordLogin(baseUrl, identifier, password) as AuthSession;
+        const authenticated = await submitStaffPasswordLogin(baseUrl, identifier, password, fetch, sessionTakeoverToken) as AuthSession;
         const next: AuthSession = {
           ...authenticated,
           ...(baseUrl === "/api/v1" ? { staffAuthSameOrigin: true } : {}),

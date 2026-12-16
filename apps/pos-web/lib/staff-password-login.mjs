@@ -10,7 +10,16 @@ export function isStaffEmail(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export async function submitStaffPasswordLogin(baseUrl, email, password, request = fetch) {
+export class StaffSessionTakeoverRequired extends Error {
+  constructor(sessionTakeoverToken, deviceLabel, signedInAt) {
+    super("Bu hisob boshqa qurilmada ochiq.");
+    this.sessionTakeoverToken = sessionTakeoverToken;
+    this.deviceLabel = deviceLabel;
+    this.signedInAt = signedInAt;
+  }
+}
+
+export async function submitStaffPasswordLogin(baseUrl, email, password, request = fetch, sessionTakeoverToken = "") {
   const identifier = normalizeStaffEmail(email);
   if (!isStaffEmail(identifier)) throw new Error("Ish emailingizni kiriting.");
   const controller = new AbortController();
@@ -21,7 +30,7 @@ export async function submitStaffPasswordLogin(baseUrl, email, password, request
       response = await request(`${baseUrl}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, ...(sessionTakeoverToken ? { sessionTakeoverToken } : {}) }),
         credentials: "include",
         cache: "no-store",
         signal: controller.signal,
@@ -36,6 +45,15 @@ export async function submitStaffPasswordLogin(baseUrl, email, password, request
     if (response.status === 409) {
       const payload = await response.json().catch(() => null);
       if (payload?.error?.code === "STAFF_SESSION_ALREADY_ACTIVE" || payload?.code === "STAFF_SESSION_ALREADY_ACTIVE") {
+        const details = payload.error?.details;
+        if (typeof details?.sessionTakeoverToken === "string" &&
+            /^\d{10}\.[a-f0-9]{64}$/.test(details.sessionTakeoverToken)) {
+          throw new StaffSessionTakeoverRequired(
+            details.sessionTakeoverToken,
+            typeof details.deviceLabel === "string" ? details.deviceLabel : null,
+            typeof details.signedInAt === "string" ? details.signedInAt : null,
+          );
+        }
         throw new Error("Bu hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing. Qurilma qo‘lingizda bo‘lmasa, administratorga murojaat qiling.");
       }
     }
