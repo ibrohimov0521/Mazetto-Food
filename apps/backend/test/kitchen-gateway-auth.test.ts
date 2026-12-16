@@ -18,6 +18,7 @@ function makeGateway(
   tenantContext?: TestTenantContext,
   membershipAuth?: TestMembershipAuth,
   kitchenFeatureEnabled = true,
+  activeSession = true,
 ) {
   const versions = Array.isArray(credentialVersion)
     ? credentialVersion
@@ -27,11 +28,13 @@ function makeGateway(
     verifyAsync: async () => ({
       tenantId: "tenant-a",
       membershipId: "membership-a",
+      sessionId: "session-a",
       ...payload,
       exp: Math.floor(Date.now() / 1000) + 60,
     }),
   } as unknown as JwtService;
   const prisma = {
+    session: { findFirst: async () => activeSession ? { id: "session-a" } : null },
     restaurantTenant: {
       findMany: async () => activeTenantIds.map((id) => ({ id })),
     },
@@ -271,4 +274,12 @@ test("feature invalidation disconnects only sockets subscribed to that tenant fe
   gateway.disconnectTenantFeature("tenant-a", "KITCHEN_DISPLAY");
 
   assert.deepEqual(calls, [{ room: "tenant-feature:tenant-a:KITCHEN_DISPLAY", close: true }]);
+});
+
+test("a replaced staff session cannot reconnect even with a valid signed token", async () => {
+  const gateway = makeGateway({ id: "user-1" }, 0, "KITCHEN", ["tenant-a"], undefined, undefined, true, false);
+  const socket = makeSocket();
+  await gateway.handleConnection(socket.client);
+  assert.equal(socket.wasDisconnected(), true);
+  assert.deepEqual(socket.joined, []);
 });

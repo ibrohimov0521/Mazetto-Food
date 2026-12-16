@@ -42,6 +42,16 @@ export class ShiftsController {
     return this.shiftsService.listShifts(query, user);
   }
 
+  @Get(":id/timeline")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH)
+  getTimeline(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query("before") before?: string,
+  ) {
+    return this.shiftsService.getTimeline(id, user, before);
+  }
+
   @Get("handover-variances")
   @Permissions(PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.CASH_HANDOVER_FORCE)
   listHandoverVariances(

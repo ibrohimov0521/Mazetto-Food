@@ -22,12 +22,14 @@ function createGuard(options: {
     {
       verifyAsync: async () => ({
         id: options.user.id,
+        sessionId: 'session-a',
         tenantId: "tenant-a",
         membershipId: "membership-a",
       }),
     } as never,
     { getAllAndOverride: () => false } as never,
     {
+      session: { findFirst: async () => ({ id: 'session-a' }) },
       device: {
         findUnique: async () => options.device ?? null,
       },

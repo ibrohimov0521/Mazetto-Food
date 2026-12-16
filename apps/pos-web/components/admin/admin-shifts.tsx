@@ -36,6 +36,7 @@ import { moneyCell, numberCell } from "./admin-report-views";
 import { CashTransferDetailButton } from "../staff/cash-transfer-detail";
 import { HandoverVariancePanel } from "./handover-variance-panel";
 import { ShiftClosePrintReport } from "../staff/shift-close-print-report";
+import { ShiftAuditTimeline } from "./shift-audit-timeline";
 
 /*
  * Xodimlarning umumiy kassasi va smena solishtiruvi.
@@ -215,6 +216,8 @@ export function AdminShiftsPage() {
   const { showToast } = useToast();
   const showBranchFilter = canSwitchBranch(user);
   const canClose = hasPermission(user, "SHIFT_CLOSE");
+  const canOpenOrders = hasPermission(user, "ORDER_VIEW");
+  const canViewTimeline = hasPermission(user, "ADMIN_ACCESS") && hasPermission(user, "SHIFT_VIEW_BRANCH");
   const canForceHandover = hasPermission(user, "CASH_HANDOVER_FORCE");
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -710,6 +713,8 @@ export function AdminShiftsPage() {
         autoPrintShiftId={autoPrintShiftId}
         canClose={canClose || canForceHandover}
         canForceHandover={canForceHandover}
+        canOpenOrders={canOpenOrders}
+        canViewTimeline={canViewTimeline}
         onClose={() => {
           setDetail(null);
           setAutoPrintShiftId(null);
@@ -919,6 +924,8 @@ function ShiftDetailModal({
   autoPrintShiftId,
   canClose,
   canForceHandover,
+  canOpenOrders,
+  canViewTimeline,
   onClose,
   onRequestHandover,
   onRequestShiftClose,
@@ -927,6 +934,8 @@ function ShiftDetailModal({
   autoPrintShiftId: string | null;
   canClose: boolean;
   canForceHandover: boolean;
+  canOpenOrders: boolean;
+  canViewTimeline: boolean;
   onClose: () => void;
   onRequestHandover: (shift: Shift) => void;
   onRequestShiftClose: (shift: Shift) => void;
@@ -1077,7 +1086,7 @@ function ShiftDetailModal({
             className="inline-flex min-h-10 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-semibold text-mz-text hover:bg-mz-surface-sunken"
             href={`/admin/shifts/history?shiftId=${encodeURIComponent(shift.id)}`}
           >
-            Smena buyurtmalarini ko'rish
+            Smena tarkibi va buyurtmalari
           </Link>
           <ShiftClosePrintReport key={shift.id} shift={shift} compact autoPrint={autoPrintShiftId === shift.id} />
 
@@ -1104,6 +1113,14 @@ function ShiftDetailModal({
               }
             />
           </div>
+
+          {canViewTimeline && (
+            <ShiftAuditTimeline
+              key={`${shift.id}:${shift.closedAt ?? "open"}`}
+              shiftId={shift.id}
+              canOpenOrders={canOpenOrders}
+            />
+          )}
 
           <dl className="grid gap-2">
             <Row label="Kassir" value={employeeName(shift.employee)} />

@@ -47,7 +47,7 @@ const result = spawnSync(
       // The bundled POS build does not inherit the Docker build argument.
       NEXT_PUBLIC_MAZETTO_TV_APK_URL:
         process.env.NEXT_PUBLIC_MAZETTO_TV_APK_URL ??
-        "https://media.mazettofood.uz/tv.apk",
+        "https://media.mazettofood.uz/tv5.apk",
       MAZETTO_DESKTOP_IMAGE_OPTIMIZER_ORIGIN:
         process.env.MAZETTO_DESKTOP_IMAGE_OPTIMIZER_ORIGIN?.trim() ||
         "https://pos.mazettofood.uz",

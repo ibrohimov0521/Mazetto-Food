@@ -2,6 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import { hash } from "bcryptjs";
 import { AuthService } from "../src/modules/auth/auth.service";
 
@@ -43,11 +44,10 @@ function createService(
     user: {
       findFirst: async () => account,
       findUnique: async () => account,
-      update: async () => ({}),
+      updateMany: async () => ({ count: 1 }),
     },
     session: {
       create: async () => ({ id: "session-a" }),
-      update: async () => ({}),
       findFirst: async () => null,
     },
     ...prismaOverrides,
@@ -62,7 +62,7 @@ function createService(
     clear: async () => undefined,
   };
   return new AuthService(
-    prisma as never,
+    { ...prisma, $transaction: async (fn: (tx: typeof prisma) => unknown) => fn(prisma) } as never,
     jwt as never,
     throttle as never,
     { resolve: async () => null } as never,
@@ -124,7 +124,7 @@ test("refresh cannot renew a legacy restaurant session on an unknown host", asyn
       session: {
         findFirst: async () => ({
           id: "session-a",
-          refreshTokenHash: await hash(refreshToken, 4),
+          refreshTokenHash: "v2:" + createHash("sha256").update(refreshToken).digest("hex"),
           membershipId: null,
         }),
         update: async () => ({}),
