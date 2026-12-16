@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "../components/auth/auth-provider";
+import { FormErrorScrollRuntime } from "../components/admin-ui/form-error-scroll-runtime";
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts";
 import { StaffAppearanceRuntime } from "../components/auth/staff-appearance";
 import { staffThemeBootstrap } from "../lib/staff-appearance";
@@ -54,6 +55,7 @@ export default function RootLayout({
         <AuthProvider>
           <StaffAppearanceRuntime />
           <KeyboardShortcuts />
+          <FormErrorScrollRuntime />
           {children}
         </AuthProvider>
       </body>

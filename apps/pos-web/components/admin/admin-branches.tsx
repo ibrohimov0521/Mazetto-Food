@@ -757,7 +757,7 @@ export function AdminBranchesPage() {
             <Button onClick={closeAll} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={requestSave} size="lg">
+            <Button isLoading={isSaving} data-form-error-trigger onClick={requestSave} size="lg">
               Saqlash
             </Button>
           </>
@@ -1006,7 +1006,7 @@ export function AdminBranchesPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void saveBranch()}
+              data-form-error-trigger onClick={() => void saveBranch()}
               size="lg"
               variant="danger"
             >
@@ -1048,7 +1048,7 @@ export function AdminBranchesPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void saveHours()}
+              data-form-error-trigger onClick={() => void saveHours()}
               size="lg"
             >
               Saqlash

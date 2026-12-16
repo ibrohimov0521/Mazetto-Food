@@ -601,7 +601,7 @@ export function AdminSuppliersPage() {
             </Button>
             <Button
               isLoading={isArchiving}
-              onClick={() => void confirmDelete()}
+              data-form-error-trigger onClick={() => void confirmDelete()}
               size="lg"
               variant="danger"
             >

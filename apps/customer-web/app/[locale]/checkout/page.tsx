@@ -368,17 +368,6 @@ function CheckoutFlow() {
     }
 
     setErrors(nextErrors);
-    const firstField = Object.keys(nextErrors)[0];
-    if (firstField)
-      requestAnimationFrame(() => {
-        const target = document.getElementById(
-          firstField === "address" || firstField === "branchId"
-            ? "delivery-address"
-            : "checkout-" + firstField,
-        );
-        target?.scrollIntoView({ block: "center", behavior: "instant" });
-        target?.focus({ preventScroll: true });
-      });
     return !Object.keys(nextErrors).length;
   }
 
@@ -530,7 +519,7 @@ function CheckoutFlow() {
     Boolean(branchError);
 
   return (
-    <div className="mf-checkout-page mf-order-checkout">
+    <div className="mf-checkout-page mf-order-checkout" id="customer-checkout-errors" data-form-error-scope>
       <header className="mf-checkout-heading">
         <Link href="/cart" className="mf-checkout-back">
           <ArrowLeft size={18} />
@@ -892,7 +881,7 @@ function FieldError({
 }) {
   const locale = useLocale();
   return message ? (
-    <p className="mf-checkout-error" {...(id ? { id } : {})}>
+    <p className="mf-checkout-error" data-form-error {...(id ? { id } : {})}>
       {localizeCustomerCopy(message, locale)}
     </p>
   ) : null;

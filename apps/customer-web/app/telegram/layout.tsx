@@ -1,3 +1,4 @@
+import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Viewport } from "next";
 import { TelegramLocale } from "./telegram-locale";
 import "leaflet/dist/leaflet.css";
@@ -18,6 +19,7 @@ export default function TelegramLayout({
   return (
     <html lang="uz">
       <body className={styles.body}>
+        <FormErrorScroll />
         <TelegramLocale>{children}</TelegramLocale>
       </body>
     </html>

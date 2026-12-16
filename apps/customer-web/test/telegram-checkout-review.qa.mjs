@@ -1,4 +1,4 @@
-/* global window */
+/* global document, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -32,6 +32,7 @@ try {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     let confirmed = false;
+    let rejectNextQuote = true;
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.hostname === "telegram.org" && url.pathname === "/js/telegram-web-app.js")
@@ -74,6 +75,10 @@ try {
       });
       if (key === "checkout/quote") {
         assert.deepEqual(payload, { initData: "checkout-fixture", branchId: "both", addressId: "saved" });
+        if (rejectNextQuote) {
+          rejectNextQuote = false;
+          return route.fulfill({ status: 422, json: { success: false, error: { message: "Manzil yetkazib berish hududidan tashqarida." } } });
+        }
         return reply(quote);
       }
       if (key === "checkout/confirm") {
@@ -134,7 +139,7 @@ try {
     await button("Yetkazib berish").click();
     assert.equal(await branch.count(), 0);
     await page.getByText("Ikkala usul", { exact: true }).waitFor();
-    await page.getByText(/1 km gacha: bepul/).waitFor({ timeout: 7000 });
+    assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
     await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
     assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
     await button("Olib ketish").click();
@@ -153,6 +158,12 @@ try {
     await page.setViewportSize({ width, height: 740 });
     await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
     await page.getByRole("combobox", { name: "Yetkazish manzili" }).selectOption("saved");
+    await button("Jami hisobni ko‘rish").click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const quoteError = page.getByRole("alert").filter({ hasText: "Manzil yetkazib berish hududidan tashqarida." });
+    await quoteError.waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes("Manzil yetkazib berish hududidan tashqarida."));
+    assert.ok(await quoteError.evaluate((node) => node.getBoundingClientRect().top >= 0));
     await button("Jami hisobni ko‘rish").click();
     await heading("Yakuniy hisob").waitFor();
     assert.equal(await heading("Yakuniy hisob").evaluate((el) => el === el.ownerDocument.activeElement), true);

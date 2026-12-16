@@ -53,8 +53,6 @@ export default function DeliveryMap({
     [centerLatitude, centerLongitude, deliveryTiers, deliveryMaxKm],
   );
   const maxRadiusKm = coverage?.extentKm;
-  const distance = new Intl.NumberFormat(locale === "ru" ? "ru-RU" : "uz-UZ", { maximumFractionDigits: 2 });
-  const ringColor = (fee: number | null) => fee === 0 ? "#087c66" : fee === null ? "#486174" : "#99500c";
   const [mapError, setMapError] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
@@ -345,21 +343,6 @@ export default function DeliveryMap({
 
   return (
     <div className="mf-delivery-map">
-      {coverage ? (
-        <div className="mf-map-coverage" aria-label={locale === "ru" ? "Зоны доставки" : "Yetkazish hududlari"}>
-          {coverage.maxKm !== null ? <strong>{locale === "ru" ? "Максимум" : "Eng uzoq masofa"}: {distance.format(coverage.maxKm)} {locale === "ru" ? "км" : "km"}</strong> : null}
-          <ul>
-            {coverage.rings.filter(({ fee }) => fee !== null).map(({ maxKm, fee }) => (
-              <li key={maxKm}>
-                <span aria-hidden="true" className="mf-map-coverage-swatch" style={{ backgroundColor: ringColor(fee) }} />
-                {locale === "ru" ? "До" : ""} {distance.format(maxKm)} {locale === "ru" ? "км" : "km gacha"}:{" "}
-                {fee === 0 ? (locale === "ru" ? "бесплатно" : "bepul")
-                  : `${distance.format(fee ?? 0)} ${locale === "ru" ? "сум" : "so‘m"}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
       <div className="mf-map-surface">
         <div
           className="mf-map-canvas"

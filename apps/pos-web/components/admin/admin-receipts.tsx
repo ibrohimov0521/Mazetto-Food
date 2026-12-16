@@ -575,7 +575,7 @@ export function AdminReceiptsPage() {
             <Button
               disabled={isPrintJobsLoading || !confirmRemovePrintIds.every((id) => visibleRemovableIds.has(id))}
               isLoading={isRemovingPrintJobs}
-              onClick={() => void removeSelectedPrintJobs()}
+              data-form-error-trigger onClick={() => void removeSelectedPrintJobs()}
               variant="danger"
             >
               Navbatdan olib tashlash
@@ -746,7 +746,7 @@ export function AdminReceiptsPage() {
         footer={
           <>
             <Button disabled={isArchivingReceipts} onClick={() => setArchiveAction(null)} variant="ghost">Ortga</Button>
-            <Button disabled={isLoading || Boolean(error)} isLoading={isArchivingReceipts} onClick={() => void applyReceiptArchive()} variant="primary">
+            <Button disabled={isLoading || Boolean(error)} isLoading={isArchivingReceipts} data-form-error-trigger onClick={() => void applyReceiptArchive()} variant="primary">
               {archiveAction?.archived ? "Arxivlash" : "Arxivdan qaytarish"}
             </Button>
           </>

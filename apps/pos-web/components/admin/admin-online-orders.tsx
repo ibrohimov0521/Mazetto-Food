@@ -667,7 +667,7 @@ export function AdminOnlineOrdersPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void submitPending()}
+              data-form-error-trigger onClick={() => void submitPending()}
               variant={
                 pending?.kind === "status" && pending.status === "CANCELLED"
                   ? "danger"

@@ -190,7 +190,7 @@ export function AdminTvDevices() {
         footer={<>
           <Button onClick={() => setDialog(null)} variant="ghost" disabled={saving}>Bekor qilish</Button>
           {dialog?.kind === "revoke"
-            ? <Button onClick={() => void submit()} isLoading={saving} variant="danger">Televizorni uzish</Button>
+            ? <Button data-form-error-trigger onClick={() => void submit()} isLoading={saving} variant="danger">Televizorni uzish</Button>
             : <Button type="submit" form={formId} isLoading={saving} disabled={!valid}>{dialog?.kind === "edit" ? "Saqlash" : "Ulash"}</Button>}
         </>}
       >

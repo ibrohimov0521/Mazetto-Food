@@ -82,6 +82,7 @@ export function AdminRolesPage() {
   const [editing, setEditing] = useState<Role | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [roleName, setRoleName] = useState("");
+  const [roleNameError, setRoleNameError] = useState("");
   const [roleDescription, setRoleDescription] = useState("");
   const [isBranchScoped, setIsBranchScoped] = useState(true);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState<string[]>(
@@ -188,6 +189,7 @@ export function AdminRolesPage() {
   function openCreate(): void {
     setEditing(null);
     setRoleName("");
+    setRoleNameError("");
     setRoleDescription("");
     setIsBranchScoped(true);
     setSelectedPermissionIds([]);
@@ -198,6 +200,7 @@ export function AdminRolesPage() {
   function openEdit(role: Role): void {
     setEditing(role);
     setRoleName(role.name);
+    setRoleNameError("");
     setRoleDescription(role.description ?? "");
     setIsBranchScoped(role.isBranchScoped);
     setSelectedPermissionIds(
@@ -224,7 +227,7 @@ export function AdminRolesPage() {
 
   async function saveRole(): Promise<void> {
     if (!roleName.trim()) {
-      showToast("Rol nomini kiriting.", "danger");
+      setRoleNameError("Rol nomini kiriting.");
       return;
     }
     setIsSaving(true);
@@ -676,7 +679,7 @@ export function AdminRolesPage() {
             <Button disabled={isSaving} onClick={closeEditor} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={() => void saveRole()}>
+            <Button isLoading={isSaving} data-form-error-trigger onClick={() => void saveRole()}>
               Saqlash
             </Button>
           </>
@@ -686,12 +689,12 @@ export function AdminRolesPage() {
         title={editing ? `${editing.name} — tahrirlash` : "Yangi maxsus rol"}
       >
         <div className="grid gap-4">
-          <FormField label="Rol nomi" required>
+          <FormField label="Rol nomi" required {...(roleNameError ? { error: roleNameError } : {})}>
             {(props) => (
               <TextInput
                 {...props}
                 maxLength={80}
-                onChange={(event) => setRoleName(event.target.value)}
+                onChange={(event) => { setRoleName(event.target.value); setRoleNameError(""); }}
                 value={roleName}
               />
             )}
@@ -751,7 +754,7 @@ export function AdminRolesPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void archiveRole()}
+              data-form-error-trigger onClick={() => void archiveRole()}
               variant="danger"
             >
               Arxivlash

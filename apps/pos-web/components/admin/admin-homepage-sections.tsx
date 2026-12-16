@@ -219,7 +219,7 @@ export function AdminHomepageSections({
           >
             Bekor qilish
           </Button>
-          <Button disabled={saving} onClick={() => void save()}>
+          <Button disabled={saving} data-form-error-trigger onClick={() => void save()}>
             {saving ? "Saqlanmoqda…" : "Saqlash"}
           </Button>
         </FloatingFormActions>

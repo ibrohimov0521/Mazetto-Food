@@ -211,7 +211,7 @@ function Profile() {
         </div>
       </div>
 
-      <Panel title={t("saqlangan_manzillar_68b720a3")}>
+      <Panel title={t("saqlangan_manzillar_68b720a3")} errorScope>
         {addressError ? (
           <p role="alert" className="mb-3 text-sm font-bold text-[color:var(--mf-danger)]">
             {addressError}
@@ -236,6 +236,7 @@ function Profile() {
                   aria-label={localizeCustomerCopy((address.label || address.location.address) + " manzilini o'chirish", locale)}
                   className="mf-icon-control shrink-0"
                   disabled={removingAddressId === address.id}
+                  data-form-error-trigger
                   onClick={() => void removeAddress(address.id)}
                   type="button"
                 >
@@ -305,9 +306,9 @@ function Profile() {
 
 
 
-function Panel({ children, title }: { children: React.ReactNode; title: string }) {
+function Panel({ children, title, errorScope }: { children: React.ReactNode; title: string; errorScope?: boolean }) {
   return (
-    <section className={`${styles.section} mt-4 py-4`}>
+    <section data-form-error-scope={errorScope || undefined} className={`${styles.section} mt-4 py-4`}>
       <h2 className="mb-3 text-xl font-black text-[color:var(--mf-text)]">{title}</h2>
       {children}
     </section>

@@ -573,7 +573,7 @@ function SettingControl({
     const isOnlySelection = selected.size === 1;
 
     return (
-      <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0">
+      <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0" data-form-error-scope>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-mz-text">{title}</p>
@@ -653,7 +653,7 @@ function SettingControl({
             */}
             <Button
               isLoading={saving}
-              onClick={() => onSave(draft)}
+              data-form-error-trigger onClick={() => onSave(draft)}
               variant="secondary"
             >
               <Icon className="h-4 w-4" name="check" />
@@ -687,7 +687,7 @@ function SettingControl({
       .join(" · ") || undefined;
 
   return (
-    <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0">
+    <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0" data-form-error-scope>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <FormField {...(hint ? { hint } : {})} label={title}>
@@ -712,7 +712,7 @@ function SettingControl({
                   <>
                     <Button
                       isLoading={saving}
-                      onClick={() => onSave(draft)}
+                      data-form-error-trigger onClick={() => onSave(draft)}
                       variant="secondary"
                     >
                       Saqlash
@@ -782,7 +782,7 @@ function DeliveryTierEditor({
   });
   const dirty = draft !== previous;
   return (
-    <section className="grid min-w-0 gap-3 border-b border-mz-border pb-4" aria-label={title}>
+    <section className="grid min-w-0 gap-3 border-b border-mz-border pb-4" aria-label={title} data-form-error-scope>
       <div>
         <h3 className="font-semibold">{title}</h3>
         <p className="text-sm text-mz-text-muted">Radiuslar restoran joylashuvidan o‘lchanadi. Narx 0 bo‘lsa, zona tekin.</p>
@@ -804,12 +804,12 @@ function DeliveryTierEditor({
         {rows.length ? `Maksimal radius: ${rows.at(-1)?.maxKm || "—"} km. Undan tashqariga yetkazilmaydi.`
           : "Hududlar sozlanmagan. Radius bo‘yicha narx belgilash uchun zona qo‘shing."}
       </p>
-      {dirty && !valid && <p className="text-sm text-mz-danger">Radiuslar oshib borsin va har qatorda narx ko‘rsating.</p>}
+      {dirty && !valid && <p role="alert" className="text-sm text-mz-danger">Radiuslar oshib borsin va har qatorda narx ko‘rsating.</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={saving || rows.length >= 50}
           onClick={() => sendDraft([...rows, { maxKm: rows.length ? "" : "1", fee: rows.length ? "" : "0" }])}>Zona qo‘shish</Button>
         {dirty && <><Button variant="secondary" disabled={!valid} isLoading={saving}
-          onClick={() => onSave(JSON.stringify(clean))}>Saqlash</Button>
+          data-form-error-trigger onClick={() => onSave(JSON.stringify(clean))}>Saqlash</Button>
           <Button variant="ghost" disabled={saving} onClick={() => onChange(previous)}>Qaytarish</Button></>}
       </div>
     </section>

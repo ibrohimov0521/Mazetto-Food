@@ -565,7 +565,7 @@ export function AdminModifiersPage() {
         footer={
           <>
             <Button disabled={bulkBusy} onClick={() => setBulkAction(null)} variant="ghost">Bekor qilish</Button>
-            <Button disabled={!bulkTargets.length} isLoading={bulkBusy} onClick={() => void applyBulkStatus()}>{bulkAction ? "Faollashtirish" : "Nofaol qilish"}</Button>
+            <Button disabled={!bulkTargets.length} isLoading={bulkBusy} data-form-error-trigger onClick={() => void applyBulkStatus()}>{bulkAction ? "Faollashtirish" : "Nofaol qilish"}</Button>
           </>
         }
       >
@@ -582,7 +582,7 @@ export function AdminModifiersPage() {
             <Button onClick={() => setIsEditorOpen(false)} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={() => void save()} size="lg">
+            <Button isLoading={isSaving} data-form-error-trigger onClick={() => void save()} size="lg">
               Saqlash
             </Button>
           </>

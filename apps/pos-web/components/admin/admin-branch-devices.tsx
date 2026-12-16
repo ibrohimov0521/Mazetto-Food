@@ -336,7 +336,7 @@ export function AdminBranchDevices({ branchId }: { branchId: string }) {
             <Button onClick={() => setEditor(null)} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={() => void save()} size="lg">
+            <Button isLoading={isSaving} data-form-error-trigger onClick={() => void save()} size="lg">
               Saqlash
             </Button>
           </>
