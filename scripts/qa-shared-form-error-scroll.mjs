@@ -80,13 +80,17 @@ try {
     <div aria-hidden="true"><p role="alert" id="behind">Underlying alert</p></div>
     <section role="dialog" aria-label="Modal" style="position:fixed;inset:30px;overflow:auto;background:white">
       <div data-form-error-scope>
-        <p id="dialog-error" role="alert" hidden>Mahsulot nomi bo‘sh.</p>
+        <input id="house" aria-label="Uy" aria-describedby="dialog-error">
+        <p id="dialog-error" role="alert" hidden>Uy yoki bino raqamini kiriting.</p>
         <div style="height:1000px"></div>
         <button data-form-error-trigger id="save">Saqlash</button>
       </div>
     </section>
     <script>
-      document.querySelector('#save').onclick = () => document.querySelector('#dialog-error').hidden = false;
+      document.querySelector('#save').onclick = () => {
+        document.querySelector('#house').setAttribute('aria-invalid','true');
+        document.querySelector('#dialog-error').hidden = false;
+      };
     </script>
   `);
   await modal.addScriptTag({ content: source + "\ninstallFormErrorScroll();" });

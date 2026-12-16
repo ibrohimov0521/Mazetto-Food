@@ -10,12 +10,17 @@ const pickerSource = readFileSync(
   "utf8",
 );
 
-test("manzil validatsiyasi xato maydonini fokuslaydi va ekranga olib keladi", () => {
-  assert.match(pickerSource, /houseInputRef\.current/);
-  assert.match(pickerSource, /target\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(pickerSource, /scrollIntoView\(\{/);
+test("manzil validatsiyasi umumiy xato fokusini va satr bilan bog‘lanishni ishlatadi", () => {
+  assert.match(pickerSource, /data-form-error-scope/);
+  assert.match(pickerSource, /data-form-error-trigger/);
   assert.match(pickerSource, /id="delivery-house-error"/);
   assert.match(pickerSource, /aria-invalid=\{invalidField === "house"\}/);
+  assert.match(pickerSource, /invalidField === "house" \? "delivery-house-error"/);
+  const runtime = readFileSync(
+    join(__dirname, "../../customer-web/components/form-error-scroll.tsx"),
+    "utf8",
+  );
+  assert.match(runtime, /installFormErrorScroll/);
 });
 
 test("xaritadan topilgan uy raqami qo'lda yozilgan qiymatni bosib ketmaydi", () => {

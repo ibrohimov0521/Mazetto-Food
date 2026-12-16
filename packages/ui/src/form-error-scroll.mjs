@@ -31,6 +31,17 @@ function signature(node) {
     (node.textContent || "").trim().slice(0, 400);
 }
 
+function describedError(node, scope) {
+  if (!node?.matches(CONTROL)) return node;
+  const ids = [node.getAttribute("aria-errormessage"), node.getAttribute("aria-describedby")]
+    .filter(Boolean).join(" ").split(/\s+/);
+  for (const id of ids) {
+    const message = node.ownerDocument.getElementById(id);
+    if (visible(message) && scope.contains(message) && message.matches(ERROR)) return message;
+  }
+  return node;
+}
+
 function innerViewport(node) {
   const win = node.ownerDocument.defaultView;
   const v = win.visualViewport;
@@ -96,7 +107,7 @@ export function installFormErrorScroll(doc = globalThis.document) {
     const repeated = lastError?.scope === state.scope && lastError.epoch === actionEpoch
       && visible(lastError.node) && (lastError.node.matches(ERROR) || state.invalid === lastError.node)
       ? lastError.node : null;
-    const target = visible(state.invalid) ? state.invalid : fresh || repeated;
+    const target = visible(state.invalid) ? state.invalid : describedError(fresh || repeated, state.scope);
     if (!visible(target)) return;
     lastError = { node: target, scope: state.scope, epoch: actionEpoch };
     clear();
