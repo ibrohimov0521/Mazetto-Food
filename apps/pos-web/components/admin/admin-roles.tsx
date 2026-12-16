@@ -689,7 +689,7 @@ export function AdminRolesPage() {
         title={editing ? `${editing.name} — tahrirlash` : "Yangi maxsus rol"}
       >
         <div className="grid gap-4">
-          <FormField label="Rol nomi" required error={roleNameError || undefined}>
+          <FormField label="Rol nomi" required {...(roleNameError ? { error: roleNameError } : {})}>
             {(props) => (
               <TextInput
                 {...props}
