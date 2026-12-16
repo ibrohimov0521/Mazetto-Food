@@ -130,8 +130,13 @@ export function installFormErrorScroll(doc = globalThis.document) {
   function clicked(e) {
     const trigger = e.target?.closest?.(ACTION);
     if (!trigger || trigger.disabled || trigger.getAttribute("aria-disabled") === "true") return;
-    if (trigger.matches(EXPLICIT) || (trigger.type === "submit" && trigger.form)
-        || (trigger.type === "image" && trigger.form)) arm(scoped(trigger));
+    if (trigger.matches(EXPLICIT)) {
+      const scopeId = trigger.getAttribute("data-form-error-trigger");
+      const portalScope = scopeId ? doc.getElementById(scopeId) : null;
+      arm(portalScope?.matches(SCOPE) ? portalScope : scoped(trigger));
+    } else if ((trigger.type === "submit" || trigger.type === "image") && trigger.form) {
+      arm(scoped(trigger));
+    }
   }
 
   function submitted(e) { arm(scoped(e.submitter || e.target) || e.target); }
