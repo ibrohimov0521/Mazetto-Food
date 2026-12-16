@@ -1467,7 +1467,7 @@ export function AdminTableWorkspace({
                   </FormField>
                   <Button
                     disabled={isSaving || status === table.status}
-                    onClick={() => void saveStatus()}
+                    data-form-error-trigger onClick={() => void saveStatus()}
                     variant="ghost"
                   >
                     Holatni saqlash

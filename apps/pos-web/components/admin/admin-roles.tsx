@@ -676,7 +676,7 @@ export function AdminRolesPage() {
             <Button disabled={isSaving} onClick={closeEditor} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={() => void saveRole()}>
+            <Button isLoading={isSaving} data-form-error-trigger onClick={() => void saveRole()}>
               Saqlash
             </Button>
           </>
@@ -751,7 +751,7 @@ export function AdminRolesPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void archiveRole()}
+              data-form-error-trigger onClick={() => void archiveRole()}
               variant="danger"
             >
               Arxivlash

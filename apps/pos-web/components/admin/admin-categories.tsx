@@ -540,7 +540,7 @@ export function AdminCategoriesPage() {
             <Button onClick={closeForm} variant="ghost">
               Bekor qilish
             </Button>
-            <Button isLoading={isSaving} onClick={() => void save()} size="lg">
+            <Button isLoading={isSaving} data-form-error-trigger onClick={() => void save()} size="lg">
               Saqlash
             </Button>
           </>
@@ -702,7 +702,7 @@ export function AdminCategoriesPage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void confirmPending()}
+              data-form-error-trigger onClick={() => void confirmPending()}
               variant={pending?.mode === "restore" ? "primary" : "danger"}
             >
               {pending?.mode === "permanent" ? "Butunlay o'chirish" : pending?.mode === "archive" ? "Arxivlash" : "Qaytarish"}

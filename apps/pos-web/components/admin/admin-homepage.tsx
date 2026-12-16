@@ -871,7 +871,7 @@ export function AdminHomepagePage() {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void confirmDelete()}
+              data-form-error-trigger onClick={() => void confirmDelete()}
               size="lg"
               variant="danger"
             >

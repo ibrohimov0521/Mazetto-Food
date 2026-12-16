@@ -638,7 +638,7 @@ export function DesktopPrintSettings() {
             <Button
               disabled={!selectedPrinters.length}
               isLoading={printerBusy}
-              onClick={() => void saveSystemPrinters(true)}
+              data-form-error-trigger onClick={() => void saveSystemPrinters(true)}
               size="sm"
               variant="ghost"
             >
@@ -646,7 +646,7 @@ export function DesktopPrintSettings() {
             </Button>
             <Button
               isLoading={printerBusy}
-              onClick={() => void saveSystemPrinters()}
+              data-form-error-trigger onClick={() => void saveSystemPrinters()}
               size="sm"
             >
               <Save aria-hidden="true" size={15} /> Saqlash
@@ -687,7 +687,7 @@ export function DesktopPrintSettings() {
               <Button
                 disabled={!printerHost}
                 isLoading={printerBusy}
-                onClick={() => void saveNetworkPrinter()}
+                data-form-error-trigger onClick={() => void saveNetworkPrinter()}
                 size="sm"
                 variant="ghost"
               >
@@ -696,7 +696,7 @@ export function DesktopPrintSettings() {
               <Button
                 disabled={!printerHost}
                 isLoading={printerBusy}
-                onClick={() => void saveNetworkPrinter(true)}
+                data-form-error-trigger onClick={() => void saveNetworkPrinter(true)}
                 size="sm"
               >
                 Sinash
@@ -1048,7 +1048,7 @@ export function DesktopPrintSettings() {
                   <Button
                     disabled={!receiptDirty || profileBusy}
                     isLoading={profileBusy}
-                    onClick={() => void saveProfile()}
+                    data-form-error-trigger onClick={() => void saveProfile()}
                     size="sm"
                   >
                     <Save aria-hidden="true" size={15} /> O‘zgarishlarni saqlash

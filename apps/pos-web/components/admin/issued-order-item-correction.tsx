@@ -132,7 +132,7 @@ export function IssuedOrderItemCorrection({ order, user, onChanged }: {
           footer={<>
             <Button disabled={saving} onClick={close} variant="ghost">Ortga</Button>
             <Button disabled={loading || !shiftId || reason.trim().length < 3 || order.version !== target.version}
-              isLoading={saving} onClick={() => void submit()} variant="danger">Tasdiqlash</Button>
+              isLoading={saving} data-form-error-trigger onClick={() => void submit()} variant="danger">Tasdiqlash</Button>
           </>}
           isOpen
           onClose={close}

@@ -645,7 +645,7 @@ export function AdminProductsPage() {
         footer={(
           <>
             <Button disabled={isMutating} onClick={() => setBulkPending(null)} variant="ghost">Bekor qilish</Button>
-            <Button isLoading={isMutating} onClick={() => void applyBulkAction()} variant={bulkPending?.mode === "delete" ? "danger" : "primary"}>
+            <Button isLoading={isMutating} data-form-error-trigger onClick={() => void applyBulkAction()} variant={bulkPending?.mode === "delete" ? "danger" : "primary"}>
               {bulkPending?.mode === "delete" ? "Butunlay o‘chirish" : bulkPending?.mode === "archive" ? "Menyudan olish" : "Menyuga qaytarish"}
             </Button>
           </>
@@ -670,7 +670,7 @@ export function AdminProductsPage() {
             </Button>
             <Button
               isLoading={isMutating}
-              onClick={() => void confirmPending()}
+              data-form-error-trigger onClick={() => void confirmPending()}
               variant={
                 pending?.mode === "archive" || pending?.mode === "delete"
                   ? "danger"

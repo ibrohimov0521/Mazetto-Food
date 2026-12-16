@@ -693,7 +693,7 @@ export function AdminPaymentsPage() {
             <Button
               disabled={!refundShiftId || refundReason.trim().length < 3}
               isLoading={isRefunding}
-              onClick={() => void submitRefund()}
+              data-form-error-trigger onClick={() => void submitRefund()}
               variant="danger"
             >
               Qaytarishni tasdiqlash

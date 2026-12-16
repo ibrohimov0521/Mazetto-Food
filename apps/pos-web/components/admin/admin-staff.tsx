@@ -1019,7 +1019,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5" data-form-error-scope>
       {error ? (
         <ErrorState
           message={error}
@@ -1537,7 +1537,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             </Button>
             <Button
               isLoading={isSaving}
-              onClick={() => void save()}
+              data-form-error-trigger onClick={() => void save()}
               size="lg"
               variant="danger"
             >

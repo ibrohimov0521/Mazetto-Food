@@ -1122,7 +1122,7 @@ export function AdminOrdersPage() {
         footer={
           <>
             <Button disabled={archiveBusy} onClick={() => setArchiveAction(null)} variant="ghost">Bekor qilish</Button>
-            <Button isLoading={archiveBusy} onClick={() => void applyArchiveAction()}>
+            <Button isLoading={archiveBusy} data-form-error-trigger onClick={() => void applyArchiveAction()}>
               {archiveAction?.archived ? "Arxivlash" : "Qaytarish"}
             </Button>
           </>
@@ -1779,7 +1779,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
             <Button
               disabled={!domainActions || isLoading}
               isLoading={isChanging}
-              onClick={() => void changeStatus()}
+              data-form-error-trigger onClick={() => void changeStatus()}
               variant={pendingStatus === "CANCELLED" ? "danger" : "primary"}
             >
               {pendingStatus === "CANCELLED"
