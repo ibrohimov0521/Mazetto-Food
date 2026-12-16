@@ -12,9 +12,9 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/classes" "$work/unit" "$work/dex" "$(dirname "$output")"
 sources="$root/src/main/java/uz/mazettofood/staff/nativeapp"
-javac --release 17 -classpath "$ANDROID_PLATFORM_JAR" -d "$work/classes" "$sources"/*.java
+javac -encoding UTF-8 --release 17 -classpath "$ANDROID_PLATFORM_JAR" -d "$work/classes" "$sources"/*.java
 if [[ -n "${MAZETTO_JSON_TEST_JAR:-}" ]]; then
-  javac --release 17 -classpath "$work/classes:$MAZETTO_JSON_TEST_JAR:$ANDROID_PLATFORM_JAR" -d "$work/unit" "$root"/test/*.java
+  javac -encoding UTF-8 --release 17 -classpath "$work/classes:$MAZETTO_JSON_TEST_JAR:$ANDROID_PLATFORM_JAR" -d "$work/unit" "$root"/test/*.java
   for test in NativeStaffApiPolicyTest StaffCardsTest; do
     java -cp "$work/classes:$work/unit:$MAZETTO_JSON_TEST_JAR:$ANDROID_PLATFORM_JAR" "uz.mazettofood.staff.nativeapp.$test"
   done
