@@ -6,7 +6,7 @@ import {
   recordApiResponseFreshness,
 } from "./offline-freshness.mjs";
 import { withApiErrorReference } from "./api-error-reference.mjs";
-import { readSession, writeSession } from "./session";
+import { adoptRefreshedBrowserSession, readSession, readSessionForRefresh, sameLogin, withStaffBrowserAuthLock, writeSession } from "./session";
 
 /*
  * Backend javob konverti.
@@ -75,7 +75,8 @@ export function isOfflineQueuedResult(
  * yaroqsiz bo'ladi. Shuning uchun bir vaqtda faqat bitta yangilash bo'lishi shart:
  * parallel 401 lar bitta va'daga qo'shiladi.
  */
-let refreshInFlight: Promise<AuthSession | null> | null = null;
+const refreshInFlight = new Map<string, Promise<AuthSession | null>>();
+
 
 export async function apiFetch<T>(
   path: string,
@@ -146,11 +147,13 @@ async function requestWithRefreshedSession(
   let response = await requestWithSession(path, init, session, allowDesktopJsonFallback, baseUrl);
   if (response.status === 401 && session) {
     const refreshed = await refreshSession(session);
-    if (!refreshed) throw new SessionExpiredError();
+    if (!refreshed) throw sessionErrorIfSuperseded(session);
+    const latest = readSessionForRefresh();
+    if (!latest || !sameLogin(refreshed, latest)) throw sessionErrorIfSuperseded(refreshed);
     response = await requestWithSession(path, init, refreshed, allowDesktopJsonFallback, baseUrl);
     if (response.status === 401) {
-      writeSession(null);
-      throw new SessionExpiredError();
+      clearSessionIfCurrent(refreshed);
+      throw sessionErrorIfSuperseded(refreshed);
     }
   }
   return response;
@@ -210,33 +213,57 @@ async function requestWithSession(
 async function refreshSession(
   session: AuthSession,
 ): Promise<AuthSession | null> {
-  refreshInFlight ??= performRefresh(session).finally(() => {
-    refreshInFlight = null;
-  });
+  const accessToken = session.tokens.accessToken;
+  const existing = refreshInFlight.get(accessToken);
+  if (existing) return existing;
 
-  return refreshInFlight;
+  const refresh = withStaffBrowserAuthLock(() => performRefresh(session))
+    .finally(() => { refreshInFlight.delete(accessToken); });
+  refreshInFlight.set(accessToken, refresh);
+  return refresh;
 }
 
-async function performRefresh(
-  session: AuthSession,
-): Promise<AuthSession | null> {
-  /*
-   * Boshqa bir so'rov biz kutayotgan vaqtda yangilab ulgurgan bo'lishi mumkin.
-   * Saqlangan token o'zgargan bo'lsa, uni ishlatamiz.
-   */
-  const current = readSession();
+function sessionErrorIfSuperseded(expected: AuthSession): Error {
+  const latest = readSessionForRefresh();
+  return latest && (!sameLogin(expected, latest) || latest.tokens.accessToken !== expected.tokens.accessToken)
+    ? new ApiRequestError("Sessiya o‘zgardi. Bu oynani yangilang.", 409)
+    : new SessionExpiredError();
+}
 
-  if (current && current.tokens.accessToken !== session.tokens.accessToken) {
-    return current;
+function clearSessionIfCurrent(expected: AuthSession): void {
+  const latest = readSessionForRefresh();
+  if (latest && sameLogin(expected, latest) &&
+    latest.tokens.accessToken === expected.tokens.accessToken) writeSession(null);
+}
+
+function useRefreshSnapshot(
+  original: AuthSession, snapshot: AuthSession | null,
+): AuthSession | null {
+  if (!snapshot || !sameLogin(original, snapshot)) return null;
+  if (typeof window !== "undefined" && !window.mazettoDesktop?.session) {
+    adoptRefreshedBrowserSession(snapshot);
+  }
+  return snapshot;
+}
+
+async function performRefresh(session: AuthSession): Promise<AuthSession | null> {
+  const current = readSessionForRefresh();
+  if (!current || !sameLogin(session, current)) return null;
+  if (current.tokens.accessToken !== session.tokens.accessToken) {
+    return useRefreshSnapshot(session, current);
   }
 
   let response: Response;
+  // AbortController is supported by WebViews even when AbortSignal.timeout is not.
+  const controller = window.mazettoDesktop?.session ? undefined : new AbortController();
+  const deadline = controller ? window.setTimeout(() => controller.abort(), 12_000) : undefined;
 
   try {
     response = await requestWithSession(
       "/auth/refresh",
       {
         method: "POST",
+        ...(controller ? { signal: controller.signal } : {}),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           session.tokens.refreshToken
@@ -250,11 +277,17 @@ async function performRefresh(
     );
   } catch {
     throw new ApiRequestError("Serverga ulanib bo'lmadi. Qayta urinib ko'ring.", 503);
+  } finally {
+    if (deadline !== undefined) window.clearTimeout(deadline);
   }
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
-      writeSession(null);
+      const latest = readSessionForRefresh();
+      if (latest && latest.tokens.accessToken !== session.tokens.accessToken) {
+        return useRefreshSnapshot(session, latest);
+      }
+      clearSessionIfCurrent(session);
       return null;
     }
     throw new ApiRequestError("Sessiyani hozir yangilab bo'lmadi. Qayta urinib ko'ring.", response.status);
@@ -270,6 +303,13 @@ async function performRefresh(
     ...payload.data,
     ...(session.staffAuthSameOrigin === true ? { staffAuthSameOrigin: true } : {}),
   };
+  const latest = readSessionForRefresh();
+  if (!latest || !sameLogin(session, latest)) return null;
+  if (latest.tokens.accessToken !== session.tokens.accessToken) {
+    return useRefreshSnapshot(session, latest);
+  }
+  // The shared cookie may have been replaced by login in another tab.
+  if (!sameLogin(session, refreshed)) return null;
   writeSession(refreshed);
 
   return refreshed;

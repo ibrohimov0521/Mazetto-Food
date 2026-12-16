@@ -18,6 +18,9 @@ let logins = 0;
 let refreshes = 0;
 let seenCookie = false;
 let allowRefresh = false;
+let refreshLatencyMs = 0;
+let enforceSingleDevice = false;
+let deviceSignedIn = false;
 const api = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   if (req.url === "/api/v1/auth/login" && req.method === "POST") {
@@ -29,8 +32,23 @@ const api = createServer(async (req, res) => {
       res.writeHead(401).end(JSON.stringify({ success: false }));
       return;
     }
+    if (enforceSingleDevice && deviceSignedIn) {
+      res.writeHead(409).end(JSON.stringify({
+        success: false,
+        error: { code: "STAFF_SESSION_ALREADY_ACTIVE" },
+      }));
+      return;
+    }
+    if (enforceSingleDevice) deviceSignedIn = true;
     res.setHeader("Set-Cookie", "mazetto_staff_refresh=fixture-cookie; HttpOnly; SameSite=Lax; Path=/api/v1/auth");
     res.end(JSON.stringify({ success: true, data: session }));
+    return;
+  }
+  if (req.url === "/api/v1/auth/logout" && req.method === "POST") {
+    const ownsSession = String(req.headers.cookie || "").includes("mazetto_staff_refresh=fixture-cookie");
+    if (ownsSession) deviceSignedIn = false;
+    res.setHeader("Set-Cookie", "mazetto_staff_refresh=; Max-Age=0; HttpOnly; SameSite=Lax; Path=/api/v1/auth");
+    res.end(JSON.stringify({ success: true, data: { revoked: ownsSession } }));
     return;
   }
   if (req.url === "/api/v1/auth/refresh") {
@@ -40,6 +58,7 @@ const api = createServer(async (req, res) => {
       res.writeHead(503).end(JSON.stringify({ success: false }));
       return;
     }
+    if (refreshLatencyMs) await new Promise(resolve => setTimeout(resolve, refreshLatencyMs));
     res.end(JSON.stringify({ success: true, data: { ...session, tokens: { accessToken: "fixture-refreshed", tokenType: "Bearer" } } }));
     return;
   }
@@ -110,6 +129,62 @@ try {
     console.log(`${width}px: email-only, offline error, invalid credentials, successful login, refresh outage recovery, and refresh cookie`);
     await page.close();
   }
+  const tabContext = await browser.newContext();
+  // Older Android WebViews support AbortController but not AbortSignal.timeout.
+  await tabContext.addInitScript(() => {
+    Object.defineProperty(globalThis.AbortSignal, "timeout", { value: undefined, configurable: true });
+  });
+  await tabContext.addCookies([{
+    name: "mazetto_staff_refresh", value: "fixture-cookie", domain: "127.0.0.1",
+    path: "/api/v1/auth", httpOnly: true, sameSite: "Lax",
+  }]);
+  const tabs = await Promise.all([tabContext.newPage(), tabContext.newPage()]);
+  await tabs[0].goto(base + "/login");
+  await tabs[0].evaluate((value) => globalThis.localStorage.setItem("mazetto.auth.session", JSON.stringify(value)), {
+    ...session, staffAuthSameOrigin: true,
+  });
+  assert.equal(await tabs[0].evaluate(() => !!globalThis.navigator.locks), true);
+  allowRefresh = true;
+  refreshLatencyMs = 750;
+  const before = refreshes;
+  const finished = tabs.map(page => page.waitForResponse(response =>
+    response.url().includes("/api/v1/") &&
+    response.request().headers().authorization === "Bearer fixture-refreshed" &&
+    response.status() === 200,
+  ));
+  await Promise.all(tabs.map(page => page.goto(base + "/courier")));
+  await Promise.all(finished);
+  for (const page of tabs) {
+    assert.ok(page.url().endsWith("/courier"));
+    assert.equal(await page.evaluate(() =>
+      JSON.parse(globalThis.localStorage.getItem("mazetto.auth.session") || "null")?.tokens.accessToken), "fixture-refreshed");
+  }
+  assert.equal(refreshes - before, 1, "simultaneous browser tabs must rotate the cookie only once");
+  await tabContext.close();
+  console.log("two Chromium tabs retained the session after exactly one refresh");
+
+  enforceSingleDevice = true;
+  refreshLatencyMs = 0;
+  const deviceA = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const deviceB = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  for (const device of [deviceA, deviceB]) {
+    await device.goto(base + "/login");
+    await device.getByLabel("Email").fill(email);
+    await device.getByLabel("Parol").fill(password);
+    await device.getByRole("button", { name: "Kirish", exact: true }).click();
+    if (device === deviceA) await device.waitForURL("**/courier");
+  }
+  await deviceB.getByRole("alert").filter({ hasText: "Bu hisob boshqa qurilmada ochiq" }).waitFor();
+  assert.ok(deviceA.url().endsWith("/courier"));
+  assert.ok(deviceB.url().endsWith("/login"));
+  assert.ok((await deviceA.context().cookies()).some(c => c.name === "mazetto_staff_refresh"));
+  assert.ok(!(await deviceB.context().cookies()).some(c => c.name === "mazetto_staff_refresh"));
+  await deviceA.request.post(base + "/api/v1/auth/logout", { data: {} });
+  await deviceB.getByRole("button", { name: "Kirish", exact: true }).click();
+  await deviceB.waitForURL("**/courier");
+  console.log("separate browser devices: active courier stays signed in; next device signs in only after logout");
+  await deviceA.close();
+  await deviceB.close();
 } finally {
   await browser?.close();
   server.kill();

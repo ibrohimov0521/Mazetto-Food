@@ -7,6 +7,7 @@ import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 function createGuard(
   credentialVersion: number | undefined,
   cachedVersion: number,
+  sessionId: string | null = 'session-a',
 ) {
   const request = {
     headers: { authorization: "Bearer access-token" },
@@ -14,9 +15,9 @@ function createGuard(
     socket: { remoteAddress: "127.0.0.1" },
   };
   const guard = new JwtAuthGuard(
-    { verifyAsync: async () => ({ id: "user-1", credentialVersion }) } as never,
+    { verifyAsync: async () => ({ id: "user-1", sessionId, credentialVersion }) } as never,
     { getAllAndOverride: () => false } as never,
-    {} as never,
+    { session: { findFirst: async () => ({ id: sessionId }) } } as never,
     {
       read: async () =>
         ({
@@ -46,7 +47,7 @@ test("access token is rejected after password credentials are changed", async ()
   );
 });
 
-test("legacy access token remains valid for an unchanged version-zero account", async () => {
-  const { guard, context } = createGuard(undefined, 0);
-  assert.equal(await guard.canActivate(context as never), true);
+test("pre-upgrade access token without session ID requires reauthentication", async () => {
+  const { guard, context } = createGuard(undefined, 0, null);
+  await assert.rejects(guard.canActivate(context as never), UnauthorizedException);
 });

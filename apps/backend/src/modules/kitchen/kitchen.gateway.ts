@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional, type OnModuleInit, type OnModuleDestroy } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import {
   WebSocketGateway,
@@ -6,6 +6,7 @@ import {
   type OnGatewayConnection,
 } from "@nestjs/websockets";
 import type { Server, Socket } from "socket.io";
+import { hasActiveStaffSession, StaffSessionEvents } from "../../common/auth/staff-session";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
 import { TenantRequestContextService } from "../../common/tenant/tenant-request-context.service";
@@ -26,7 +27,7 @@ import { TenantMembershipAuthService } from "../auth/tenant-membership-auth.serv
     origin: resolveAllowedOrigins(),
   },
 })
-export class KitchenGateway implements OnGatewayConnection {
+export class KitchenGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KitchenGateway.name);
 
   constructor(
@@ -34,10 +35,42 @@ export class KitchenGateway implements OnGatewayConnection {
     private readonly prisma: PrismaService,
     private readonly tenantRequestContext: TenantRequestContextService,
     private readonly tenantMembershipAuth: TenantMembershipAuthService,
+    @Optional() private readonly sessionEvents?: StaffSessionEvents,
   ) {}
 
   @WebSocketServer()
   private readonly server!: Server;
+
+  private readonly onStaffLogout = (sessionId: string) => {
+    try {
+      this.server?.in(this.staffSessionRoom(sessionId)).disconnectSockets(true);
+    } catch {
+      // The database remains authoritative; the socket timer also rechecks.
+      this.logger.warn("Staff session socket disconnect will be retried");
+    }
+  };
+
+  onModuleInit(): void {
+    this.sessionEvents?.on("revokedSession", this.onStaffLogout);
+  }
+
+  onModuleDestroy(): void {
+    this.sessionEvents?.off("revokedSession", this.onStaffLogout);
+  }
+
+  private watchStaffSession(client: Socket, auth: Extract<RealtimeAuth, { kind: "staff" }>): void {
+    let checking = false;
+    const timer = setInterval(() => {
+      if (checking) return;
+      checking = true;
+      void hasActiveStaffSession(this.prisma, auth.sessionId, auth.userId, auth.membershipId)
+        .then((active) => { if (!active) client.disconnect(true); })
+        .catch(() => { client.disconnect(true); })
+        .finally(() => { checking = false; });
+    }, 15_000);
+    timer.unref();
+    client.once?.("disconnect", () => clearInterval(timer));
+  }
 
   async handleConnection(client: Socket): Promise<void> {
     let auth = await this.authenticateSocket(client);
@@ -78,6 +111,7 @@ export class KitchenGateway implements OnGatewayConnection {
     }
 
     if (auth.kind === "staff") {
+      await client.join(this.staffSessionRoom(auth.sessionId));
       await client.join(this.staffUserRoom(auth.userId));
       await client.join(this.staffMembershipRoom(auth.membershipId));
       const token = this.extractToken(client);
@@ -93,6 +127,7 @@ export class KitchenGateway implements OnGatewayConnection {
         revalidated.kind !== "staff" ||
         revalidated.membershipId !== auth.membershipId ||
         revalidated.userId !== auth.userId ||
+        revalidated.sessionId !== auth.sessionId ||
         client.disconnected
       ) {
         client.disconnect(true);
@@ -100,6 +135,7 @@ export class KitchenGateway implements OnGatewayConnection {
       }
       auth = revalidated;
       client.data.mazettoAuth = auth;
+      this.watchStaffSession(client, auth);
     }
     if (auth.kind === "staff" && auth.kitchenFeatureEnabled) {
       await client.join(this.tenantFeatureRoom(auth.tenantId, "KITCHEN_DISPLAY"));
@@ -296,16 +332,16 @@ export class KitchenGateway implements OnGatewayConnection {
       .catch(() => null);
     if (!tenantContext || tenantContext.kind !== "TRUSTED") return null;
 
-    let payload: AuthenticatedUser & { exp?: number };
+    let payload: AuthenticatedUser & { exp?: number; sessionId?: string; tokenUse?: string };
     try {
-      payload = await this.jwtService.verifyAsync<AuthenticatedUser>(token, {
+      payload = await this.jwtService.verifyAsync<typeof payload>(token, {
         secret: getJwtAccessSecret(),
       });
     } catch {
       return null;
     }
 
-    if (typeof payload.exp !== "number") return null;
+    if (typeof payload.exp !== "number" || !payload.sessionId || payload.tokenUse) return null;
     if (
       !payload.tenantId ||
       !payload.membershipId ||
@@ -316,6 +352,7 @@ export class KitchenGateway implements OnGatewayConnection {
 
     let user: AuthenticatedUser | null;
     try {
+      if (!await hasActiveStaffSession(this.prisma, payload.sessionId, payload.id, payload.membershipId)) return null;
       user = await this.tenantMembershipAuth.resolve(
         payload.id,
         payload.tenantId,
@@ -357,6 +394,7 @@ export class KitchenGateway implements OnGatewayConnection {
     return {
       kind: "staff",
       userId: user.id,
+      sessionId: payload.sessionId,
       membershipId: payload.membershipId,
       kitchenFeatureEnabled,
       global,
@@ -530,6 +568,10 @@ export class KitchenGateway implements OnGatewayConnection {
     return `branch:${branchId}`;
   }
 
+  private staffSessionRoom(sessionId: string): string {
+    return "staff-session:" + sessionId;
+  }
+
   private staffUserRoom(userId: string): string {
     return `staff-user:${userId}`;
   }
@@ -554,6 +596,7 @@ type RealtimeAuth =
   | {
       kind: "staff";
       userId: string;
+      sessionId: string;
       tenantId: string;
       membershipId: string;
       branchId?: string;

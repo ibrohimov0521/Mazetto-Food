@@ -30,9 +30,9 @@ function createGuard(input: {
   let membershipCalls = 0;
   let cacheReads = 0;
   const guard = new JwtAuthGuard(
-    { verifyAsync: async () => input.payload } as never,
+    { verifyAsync: async () => ({ sessionId: 'session-a', ...input.payload }) } as never,
     { getAllAndOverride: () => false } as never,
-    {} as never,
+    { session: { findFirst: async () => ({ id: 'session-a' }) } } as never,
     {
       read: async () => {
         cacheReads += 1;

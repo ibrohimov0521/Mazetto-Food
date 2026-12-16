@@ -21,6 +21,9 @@ import {
 import { isStaffEmail, normalizeStaffEmail, submitStaffPasswordLogin } from "../../lib/staff-password-login.mjs";
 import {
   hydrateSession,
+  readSessionForRefresh,
+  sameLogin,
+  withStaffBrowserAuthLock,
   subscribeToSession,
   writeSession,
 } from "../../lib/session";
@@ -119,21 +122,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const baseUrl = getStaffLoginApiBaseUrl();
-      const authenticated = await submitStaffPasswordLogin(baseUrl, identifier, password) as AuthSession;
-      const session: AuthSession = {
-        ...authenticated,
-        ...(baseUrl === "/api/v1" ? { staffAuthSameOrigin: true } : {}),
-      };
-      writeSession(session);
+      const session = await withStaffBrowserAuthLock(async () => {
+        const authenticated = await submitStaffPasswordLogin(baseUrl, identifier, password) as AuthSession;
+        const next: AuthSession = {
+          ...authenticated,
+          ...(baseUrl === "/api/v1" ? { staffAuthSameOrigin: true } : {}),
+        };
+        writeSession(next);
+        return next;
+      });
       router.replace(await getLoginRedirect(session));
     },
     [router],
   );
 
-  const logout = useCallback(async () => {
-    const refreshToken = session?.tokens.refreshToken;
+  const logout = useCallback(() => withStaffBrowserAuthLock(async () => {
+    const active = readSessionForRefresh();
+    if (active && (!session || !sameLogin(active, session))) return;
+    const refreshToken = active?.tokens.refreshToken;
 
-    if (session) {
+    if (session && active) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 4000);
       try {
@@ -152,8 +160,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Sessiyani tozalash login'ga yo'naltirishni ham ishga tushiradi (yuqoridagi subscribe).
-    writeSession(null);
-  }, [session]);
+    const latest = readSessionForRefresh();
+    if (!latest || (session && sameLogin(latest, session))) writeSession(null);
+  }), [session]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
