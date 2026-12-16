@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
+import type { Category } from "@/lib/types";
 import { ProductAddons } from "@/components/product-addons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
@@ -53,6 +55,7 @@ type Product = {
   price: number;
   imageUrl: string | null;
   category: { id: string; name: string };
+  miniCategoryId?: string | null;
   variants: { id: string; name: string; price: number }[];
   modifiers: {
     id: string;
@@ -79,6 +82,7 @@ type Cart = {
 type CartAction = "dec" | "inc" | "remove";
 type Menu = {
   products: Product[];
+  categories?: Category[];
   linked: boolean;
   botLink: string | null;
   cart: Cart | null;
@@ -253,6 +257,11 @@ export function TelegramMenu() {
   );
   const [newest, setNewest] = useState<TrackedOrder | null>(null);
   const [category, setCategory] = useState("");
+  const [miniCategory, setMiniCategory] = useState("");
+  const selectCategory = (id: string) => {
+    if (id !== category) setMiniCategory("");
+    setCategory(id);
+  };
   const [query, setQuery] = useState("");
   const [menuMessage, setMenuMessage] = useState("");
   const [contactMessage, setContactMessage] = useState("");
@@ -522,12 +531,15 @@ export function TelegramMenu() {
   }
 
   const categories = useMemo(
-    () => [...new Map(menu?.products.map((product) => [product.category.id, product.category])).values()],
-    [menu?.products],
+    (): Category[] => menu?.categories
+      ?? [...new Map(menu?.products.map((product) => [product.category.id, product.category])).values()],
+    [menu?.categories, menu?.products],
   );
   const activeCategory = categories.some(({ id }) => id === category)
     ? category
     : "";
+  const miniCategories = categories.find(({ id }) => id === activeCategory)?.miniCategories ?? [];
+  const activeMiniCategory = miniCategories.some(({ id }) => id === miniCategory) ? miniCategory : "";
   const catalogVisible = tab === "menu" && !selected;
   const search = catalogVisible ? searchText(query) : "";
   const products =
@@ -535,6 +547,7 @@ export function TelegramMenu() {
       ? menu?.products.filter(
           (product) =>
             (!activeCategory || activeCategory === product.category.id) &&
+            (!activeMiniCategory || activeMiniCategory === product.miniCategoryId) &&
             (!search || searchText(product.name).includes(search)),
         )
       : undefined) ?? [];
@@ -827,7 +840,7 @@ export function TelegramMenu() {
                 <button
                   type="button"
                   aria-pressed={!activeCategory}
-                  onClick={() => setCategory("")}
+                  onClick={() => selectCategory("")}
                 >
                   Hammasi
                 </button>
@@ -836,12 +849,27 @@ export function TelegramMenu() {
                     key={item.id}
                     type="button"
                     aria-pressed={activeCategory === item.id}
-                    onClick={() => setCategory(item.id)}
+                    onClick={() => selectCategory(item.id)}
                   >
+                    {item.code && <CatalogCategoryIcon code={item.code} className={styles.categoryIcon ?? ""} />}
                     {item.name}
                   </button>
                 ))}
               </nav>
+              {miniCategories.length > 0 && (
+                <nav key={activeCategory} className={`${styles.categories} ${styles.miniCategories}`} aria-label="Ichimlik turlari">
+                  <button type="button" aria-pressed={!activeMiniCategory} onClick={() => setMiniCategory("")}>
+                    Barchasi
+                  </button>
+                  {miniCategories.map((item) => (
+                    <button type="button" key={item.id} aria-pressed={activeMiniCategory === item.id}
+                      onClick={() => setMiniCategory(item.id)}>
+                      <CatalogCategoryIcon code={item.icon} className={styles.categoryIcon ?? ""} />
+                      {item.name}
+                    </button>
+                  ))}
+                </nav>
+              )}
               {!products.length && (
                 <div className={styles.contactPrompt}>
                   <p role="status">
@@ -855,7 +883,7 @@ export function TelegramMenu() {
                       type="button"
                       onClick={() => {
                         setQuery("");
-                        setCategory("");
+                        selectCategory("");
                       }}
                     >
                       Barcha taomlarni ko‘rish
