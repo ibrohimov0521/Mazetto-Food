@@ -23,7 +23,9 @@ fi
 "$ANDROID_BUILD_TOOLS/aapt2" link -o "$work/base.apk" -I "$ANDROID_PLATFORM_JAR" --manifest "$root/src/main/AndroidManifest.xml" "$work/resources.zip"
 jar cf "$work/staff.jar" -C "$work/classes" .
 "$ANDROID_BUILD_TOOLS/d8" --release --min-api 26 --lib "$ANDROID_PLATFORM_JAR" --output "$work/dex" "$work/staff.jar"
-(cd "$work/dex"; zip -q -j "$work/base.apk" classes*.dex)
+for dex in "$work/dex"/classes*.dex; do
+  jar --update --file "$work/base.apk" --no-manifest -C "$work/dex" "$(basename "$dex")"
+done
 "$ANDROID_BUILD_TOOLS/zipalign" -f -P 16 4 "$work/base.apk" "$work/aligned.apk"
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks "$MAZETTO_NATIVE_KEYSTORE" --ks-key-alias mazetto-native     --ks-pass "file:$MAZETTO_NATIVE_PASS_FILE" --v4-signing-enabled false --out "$output" "$work/aligned.apk"
 "$ANDROID_BUILD_TOOLS/zipalign" -c -P 16 4 "$output"
