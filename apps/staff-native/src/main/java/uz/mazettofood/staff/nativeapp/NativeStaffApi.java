@@ -53,9 +53,7 @@ public final class NativeStaffApi {
     }
 
     public synchronized Object get(String path) throws IOException, JSONException {
-        if (!path.equals("/auth/me") && !path.startsWith("/courier/") &&
-                !path.matches("/shifts(?:/|\\?|$).*") && !path.startsWith("/cash-register/courier-shift"))
-            throw new IllegalArgumentException("Unsupported staff endpoint");
+        if (!allowedRead(path)) throw new IllegalArgumentException("Unsupported staff endpoint");
         JSONObject current = session();
         if (current == null) throw new NativeApiException(401, null, "Hisobga qayta kiring.");
         try {
@@ -132,13 +130,7 @@ public final class NativeStaffApi {
             JSONObject payload = null;
             try (InputStream in = status >= 200 && status < 300 ? c.getInputStream() : c.getErrorStream()) {
                 if (in != null) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    for (int read; (read = in.read(buffer)) != -1;) {
-                        if (out.size() + read > 1048576) throw new IOException("Server javobi juda katta.");
-                        out.write(buffer, 0, read);
-                    }
-                    try { payload = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)); }
+                    try { payload = new JSONObject(readBounded(in)); }
                     catch (JSONException ignored) { /* Normalize all protocol errors below. */ }
                 }
             }
@@ -152,6 +144,24 @@ public final class NativeStaffApi {
         } finally {
             c.disconnect();
         }
+    }
+
+    static boolean allowedRead(String path) {
+        if (path == null || !PATH.matcher(path).matches()) return false;
+        String route = path.split("\\?", 2)[0];
+        return route.equals("/auth/me") || route.equals("/kitchen/orders") ||
+                route.startsWith("/courier/") || route.equals("/shifts") ||
+                route.startsWith("/shifts/") || route.equals("/cash-register/courier-shift");
+    }
+
+    static String readBounded(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int read; (read = in.read(buffer)) != -1;) {
+            if (out.size() + read > 1048576) throw new IOException("Server javobi juda katta.");
+            out.write(buffer, 0, read);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     static String errorMessage(int status, String code, String path) {
