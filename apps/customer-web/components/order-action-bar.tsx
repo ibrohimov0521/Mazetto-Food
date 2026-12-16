@@ -99,6 +99,7 @@ export function OrderActionBar({
             type="button"
             disabled={disabled}
             aria-busy={busy}
+            data-form-error-trigger={placement === "checkout" ? "customer-checkout-errors" : undefined}
             onClick={onConfirm}
           >
             {content}

@@ -145,10 +145,6 @@ export function TelegramCheckout({
   const [error, setError] = useState("");
   const pending = useRef(false);
   const quoteHeading = useRef<HTMLHeadingElement>(null);
-  const branchField = useRef<HTMLSelectElement>(null);
-  const mapField = useRef<HTMLDivElement>(null);
-  const addressField = useRef<HTMLInputElement>(null);
-  const houseField = useRef<HTMLInputElement>(null);
   const [invalidField, setInvalidField] = useState<CheckoutField | null>(null);
 
   const branches =
@@ -282,16 +278,6 @@ export function TelegramCheckout({
     setError("");
     if (!quote && missing) {
       setInvalidField(missing);
-      requestAnimationFrame(() => {
-        const target = {
-          branch: branchField.current,
-          point: mapField.current,
-          address: addressField.current,
-          house: houseField.current,
-        }[missing];
-        target?.scrollIntoView({ block: "center", behavior: "instant" });
-        target?.focus({ preventScroll: true });
-      });
       return;
     }
     setInvalidField(null);
@@ -329,7 +315,7 @@ export function TelegramCheckout({
   }
 
   return (
-    <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={Boolean(options)}>
+    <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={Boolean(options)} data-form-error-scope>
       <div className={checkoutStyles.headingRow}>
         <button
           className={styles.secondary}
@@ -399,7 +385,6 @@ export function TelegramCheckout({
                 <label>
                   Filial
                   <select
-                    ref={branchField}
                     aria-label="Filial"
                     aria-invalid={shownError === "branch"}
                     aria-describedby={shownError === "branch" ? "branch-error" : undefined}
@@ -441,7 +426,6 @@ export function TelegramCheckout({
                     <>
                       <p className={checkoutStyles.hint}>Xaritada yetkazish nuqtasini belgilang. Joylashuvga ruxsat bermasangiz, xaritada qo‘lda belgilashingiz mumkin.</p>
                       <div
-                        ref={mapField}
                         tabIndex={-1}
                         aria-describedby={
                           shownError === "point" ? "point-error" : undefined
@@ -460,7 +444,6 @@ export function TelegramCheckout({
                       <label>
                         Ko‘cha
                         <input
-                          ref={addressField}
                           autoComplete="address-line1"
                           aria-label="Ko‘cha"
                           aria-invalid={shownError === "address"}
@@ -483,7 +466,6 @@ export function TelegramCheckout({
                       <label>
                         Uy
                         <input
-                          ref={houseField}
                           aria-label="Uy"
                           aria-invalid={shownError === "house"}
                           aria-describedby={
@@ -519,6 +501,7 @@ export function TelegramCheckout({
               className={styles.primary}
               type="button"
               disabled={busy || branches.length === 0}
+              data-form-error-trigger
               onClick={submit}
             >
               {busy ? "Yuklanmoqda…" : quote ? "Buyurtmani tasdiqlash" : "Jami hisobni ko‘rish"}

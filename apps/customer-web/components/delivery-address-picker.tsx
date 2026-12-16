@@ -451,6 +451,7 @@ export function DeliveryAddressPicker({
   return (
     <fieldset
       className="mf-address-picker"
+      data-form-error-scope
       disabled={disabled || busy}
       id="delivery-address"
       tabIndex={-1}
@@ -788,6 +789,7 @@ export function DeliveryAddressPicker({
             <button
               type="button"
               className="mf-location-button is-primary"
+              data-form-error-trigger
               onClick={() => void confirm()}
             >
               <Check size={18} />

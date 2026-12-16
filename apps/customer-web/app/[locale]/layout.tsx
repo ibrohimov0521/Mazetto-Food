@@ -1,3 +1,4 @@
+import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { hasLocale } from "next-intl";
@@ -92,6 +93,7 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
+        <FormErrorScroll />
         <script dangerouslySetInnerHTML={{
           __html: `
             if (/^\\/(?:uz\\/?|ru\\/?)?$/.test(location.pathname) &&
