@@ -50,6 +50,10 @@ function configuredApkUrl(): string | null {
   if (/^\/(?![/\\])[^\\\s?#]+\.apk$/i.test(href)) return href;
   try {
     const url = new URL(href);
+    // Existing deployments may still have the previous first-party URL set as a build argument.
+    if (url.href === "https://media.mazettofood.uz/tv.apk") {
+      return "https://media.mazettofood.uz/tv5.apk";
+    }
     return url.protocol === "https:" && !url.username && !url.password && url.pathname.endsWith(".apk") ? url.href : null;
   } catch {
     return null;
@@ -140,7 +144,7 @@ export function AdminTvDevices() {
     <Card>
       <CardHeader
         title="Mazetto TV"
-        description="Filialdagi buyurtma raqamlarini ko‘rsatadigan Android TV ekranlari."
+        description="Filialdagi buyurtma raqamlarini ko‘rsatadigan Android TV ekranlari. Alohida TV ilovasi o‘rnatilsa, uni yangi kod bilan ulang."
         actions={
           <div className="flex flex-wrap gap-2">
             {downloadUrl ? <ButtonLink href={downloadUrl} variant="ghost">TV APK yuklash</ButtonLink> : null}
