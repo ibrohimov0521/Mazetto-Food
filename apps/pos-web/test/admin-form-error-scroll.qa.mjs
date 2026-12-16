@@ -12,8 +12,8 @@ try {
   })));
   let posted = 0;
   await page.route("**/api/v1/**", (route) => {
-    if (route.request().method() === "POST") posted++;
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/roles") && route.request().method() === "POST") posted++;
     const data = path.endsWith("/permissions") ? [
       { id: "menu-view", code: "MENU_VIEW", name: "Menyu" },
       ...Array.from({ length: 45 }, (_, i) => ({ id: `permission-${i}`, code: `FIXTURE_${i}`, name: `Sinov huquqi ${i}` })),
@@ -27,10 +27,16 @@ try {
   await dialog.evaluate((el) => {
     const body = el.children[1];
     if (!body) throw new Error("Missing dialog body");
+    el.style.height = "440px";
+    el.style.maxHeight = "440px";
+    el.style.overflowY = "auto";
     body.style.minHeight = "1300px";
+    const footer = el.querySelector("[data-keyboard-actions]");
+    if (footer) footer.style.position = "static";
   });
   const name = dialog.getByLabel("Rol nomi");
   const save = dialog.getByRole("button", { name: "Saqlash", exact: true });
+  await dialog.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await save.scrollIntoViewIfNeeded();
   assert.ok(await dialog.evaluate(el => el.scrollTop > 0));
   await save.click();

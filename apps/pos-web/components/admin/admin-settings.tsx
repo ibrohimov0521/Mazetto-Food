@@ -573,7 +573,7 @@ function SettingControl({
     const isOnlySelection = selected.size === 1;
 
     return (
-      <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0">
+      <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0" data-form-error-scope>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-mz-text">{title}</p>
@@ -687,7 +687,7 @@ function SettingControl({
       .join(" · ") || undefined;
 
   return (
-    <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0">
+    <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0" data-form-error-scope>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <FormField {...(hint ? { hint } : {})} label={title}>
