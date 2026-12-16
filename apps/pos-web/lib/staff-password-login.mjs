@@ -33,6 +33,12 @@ export async function submitStaffPasswordLogin(baseUrl, email, password, request
     if (response.status === 400) throw new Error("Email va parolni tekshiring.");
     if (response.status === 401) throw new Error("Email yoki parol noto‘g‘ri.");
     if (response.status === 403) throw new Error("Bu hisob panelga kira olmaydi. Administratorga murojaat qiling.");
+    if (response.status === 409) {
+      const payload = await response.json().catch(() => null);
+      if (payload?.error?.code === "STAFF_SESSION_ALREADY_ACTIVE" || payload?.code === "STAFF_SESSION_ALREADY_ACTIVE") {
+        throw new Error("Bu hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing. Qurilma qo‘lingizda bo‘lmasa, administratorga murojaat qiling.");
+      }
+    }
     if (response.status === 429) throw new Error("Urinishlar ko‘payib ketdi. Birozdan keyin qayta urinib ko‘ring.");
     if (!response.ok) throw new Error(serverError);
 

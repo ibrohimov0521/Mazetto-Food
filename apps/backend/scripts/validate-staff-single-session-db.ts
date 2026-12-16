@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
-import { UnauthorizedException } from "@nestjs/common";
+import { ConflictException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { hash } from "bcryptjs";
 import { AuthService } from "../src/modules/auth/auth.service";
@@ -43,25 +43,38 @@ async function main(): Promise<void> {
     const getId = (token: string): string => jwt.verify(token, { secret: getJwtAccessSecret() }).sessionId;
     const old = getId(s0.tokens.accessToken);
     assert.equal(await hasActiveStaffSession(db, old, account.id, membership.id), true);
-    const result = await Promise.all([a.login(dto), b.login(dto), a.login(dto), b.login(dto)]);
-    assert.equal(await hasActiveStaffSession(db, old, account.id, membership.id), false);
-    assert.ok(revoked.includes(old));
-    const active = await db.session.findMany({ where: { userId: account.id, revokedAt: null } });
-    assert.equal(active.length, 1);
-    const winner = result.find((r) => getId(r.tokens.accessToken) === active[0]!.id)!;
-    for (const loser of [s0, ...result.filter((r) => r !== winner)]) {
-      await assert.rejects(a.refresh(loser.tokens.refreshToken), UnauthorizedException);
-    }
+    const isActiveConflict = (e: unknown) =>
+      e instanceof ConflictException &&
+      (e.getResponse() as { error?: string }).error === "STAFF_SESSION_ALREADY_ACTIVE";
+    const blocked = await Promise.allSettled([a.login(dto), b.login(dto), a.login(dto), b.login(dto)]);
+    assert.ok(blocked.every((r) => r.status === "rejected" && isActiveConflict(r.reason)));
+    assert.equal(await hasActiveStaffSession(db, old, account.id, membership.id), true);
+    assert.deepEqual(revoked, []);
     const rotated = await Promise.allSettled([
-      a.refresh(winner.tokens.refreshToken), b.refresh(winner.tokens.refreshToken),
+      a.refresh(s0.tokens.refreshToken), b.refresh(s0.tokens.refreshToken),
     ]);
     assert.equal(rotated.filter((r) => r.status === "fulfilled").length, 1);
     const current = rotated.find((r) => r.status === "fulfilled")!.value;
-    assert.equal(getId(current.tokens.accessToken), active[0]!.id);
+    assert.equal(getId(current.tokens.accessToken), old);
     assert.equal((await b.logout(current.tokens.refreshToken)).revoked, true);
-    assert.equal(await hasActiveStaffSession(db, active[0]!.id, account.id, membership.id), false);
+    assert.equal(await hasActiveStaffSession(db, old, account.id, membership.id), false);
     await assert.rejects(a.refresh(current.tokens.refreshToken), UnauthorizedException);
-    console.log("Single staff session verified: concurrent login, old access/refresh rejection, concurrent refresh, logout");
+    assert.deepEqual(revoked, [old]);
+
+    const contenders = await Promise.allSettled([a.login(dto), b.login(dto), a.login(dto), b.login(dto)]);
+    assert.equal(contenders.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(contenders.filter((r) => r.status === "rejected" && isActiveConflict(r.reason)).length, 3);
+    const winner = contenders.find((r) => r.status === "fulfilled")!.value;
+    const active = await db.session.findMany({ where: { userId: account.id, revokedAt: null } });
+    assert.deepEqual(active.map((row) => row.id), [getId(winner.tokens.accessToken)]);
+
+    await db.session.update({ where: { id: active[0]!.id }, data: { expiresAt: new Date(0) } });
+    const recovered = await b.login(dto);
+    const recoveredId = getId(recovered.tokens.accessToken);
+    assert.notEqual(recoveredId, active[0]!.id);
+    assert.equal(await hasActiveStaffSession(db, active[0]!.id, account.id, membership.id), false);
+    assert.equal(await hasActiveStaffSession(db, recoveredId, account.id, membership.id), true);
+    console.log("Single staff session verified: second device blocked, first device stays active, concurrent login/refresh, logout and expiry");
   } finally {
     await db.onModuleDestroy();
   }

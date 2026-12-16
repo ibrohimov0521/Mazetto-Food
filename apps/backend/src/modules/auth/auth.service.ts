@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   Optional,
@@ -145,17 +146,25 @@ export class AuthService {
 
     const sessionId = randomUUID();
     const { tokens, refreshTokenHash } = await this.signSessionTokens(user, sessionId);
-    const revokedSessions = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       // Updating this one user row serializes successful logins across replicas.
       const locked = await tx.user.updateMany({
         where: { id: userRecord.id, isActive: true, credentialVersion: userRecord.credentialVersion },
         data: { lastLoginAt: new Date() },
       });
       if (locked.count !== 1) throw new UnauthorizedException("Credentials changed; sign in again");
-      const revoked = await tx.session.updateManyAndReturn({
-        where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
-        data: { revokedAt: new Date() },
+      const active = await tx.session.findFirst({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+          refreshTokenHash: { startsWith: "v2:" },
+        },
         select: { id: true },
+      });
+      if (active) throw new ConflictException({
+        error: "STAFF_SESSION_ALREADY_ACTIVE",
+        message: "Bu hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing. Qurilma qo‘lingizda bo‘lmasa, administratorga murojaat qiling.",
       });
       await tx.session.create({
         data: {
@@ -166,9 +175,7 @@ export class AuthService {
           expiresAt: this.getRefreshExpiresAt(),
         },
       });
-      return revoked;
     });
-    for (const revoked of revokedSessions) this.sessionEvents?.emit("revokedSession", revoked.id);
     return { user, tokens };
   }
 

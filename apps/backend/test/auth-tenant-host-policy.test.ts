@@ -48,7 +48,6 @@ function createService(
     },
     session: {
       create: async () => ({ id: "session-a" }),
-      updateManyAndReturn: async () => [],
       findFirst: async () => null,
     },
     ...prismaOverrides,

@@ -139,7 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => withStaffBrowserAuthLock(async () => {
     const active = readSessionForRefresh();
     if (active && (!session || !sameLogin(active, session))) return;
-    const refreshToken = session?.tokens.refreshToken;
+    const refreshToken = active?.tokens.refreshToken;
 
     if (session && active) {
       const controller = new AbortController();

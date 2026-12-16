@@ -27,3 +27,18 @@ test("does not confuse connectivity and malformed responses with a wrong passwor
   await assert.rejects(send(async () => new Response("<html>maintenance</html>")), /vaqtincha/);
   await assert.rejects(send(async () => Response.json({ success: true, data: { user: {} } })), /vaqtincha/);
 });
+
+test("explains that the current device keeps its session when a second login is blocked", async () => {
+  await assert.rejects(
+    submitStaffPasswordLogin("/api/v1", "staff@example.invalid", "fixture123", async () =>
+      Response.json({ success: false, error: { code: "STAFF_SESSION_ALREADY_ACTIVE" } }, { status: 409 }),
+    ),
+    /Bu hisob boshqa qurilmada ochiq.*Avval o‘sha qurilmadan chiqing/,
+  );
+  await assert.rejects(
+    submitStaffPasswordLogin("/api/v1", "staff@example.invalid", "fixture123", async () =>
+      Response.json({ success: false, error: { code: "OTHER_CONFLICT" } }, { status: 409 }),
+    ),
+    /vaqtincha/,
+  );
+});
