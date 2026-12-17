@@ -31,6 +31,8 @@ import {
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
+import { ChipGroup } from "../admin-ui/tabs";
+import { ShiftArchiveDialog } from "./shift-archive-dialog";
 import { useToast } from "../admin-ui/toast";
 import { moneyCell, numberCell } from "./admin-report-views";
 import { CashTransferDetailButton } from "../staff/cash-transfer-detail";
@@ -79,6 +81,7 @@ type Shift = {
   status: "OPEN" | "CLOSED";
   openedAt: string;
   closedAt?: string | null;
+  adminArchivedAt?: string | null;
   openingBalance: string;
   currentCash?: string | null;
   closingBalance?: string | null;
@@ -218,6 +221,7 @@ export function AdminShiftsPage() {
   const canClose = hasPermission(user, "SHIFT_CLOSE");
   const canOpenOrders = hasPermission(user, "ORDER_VIEW");
   const canViewTimeline = hasPermission(user, "ADMIN_ACCESS") && hasPermission(user, "SHIFT_VIEW_BRANCH");
+  const canArchive = canViewTimeline && canOpenOrders && hasPermission(user, "ORDER_UPDATE");
   const canForceHandover = hasPermission(user, "CASH_HANDOVER_FORCE");
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -226,6 +230,9 @@ export function AdminShiftsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [offset, setOffset] = useState(0);
+  const [showArchive, setShowArchive] = useState(false);
+  const [archiveShift, setArchiveShift] = useState<Shift | null>(null);
+  const archivedView = canViewTimeline && showArchive;
 
   const [detail, setDetail] = useState<Shift | null>(null);
   const [autoPrintShiftId, setAutoPrintShiftId] = useState<string | null>(null);
@@ -273,6 +280,7 @@ export function AdminShiftsPage() {
         limit: String(pageSize),
         offset: String(offset),
       });
+      if (canViewTimeline) params.set("adminArchive", archivedView ? "archived" : "visible");
       if (status) params.set("status", status);
       if (branchId) params.set("branchId", branchId);
       /* Date inputs represent Tashkent calendar days, not UTC days. */
@@ -280,10 +288,13 @@ export function AdminShiftsPage() {
       if (to) params.set("to", tashkentDateEndUtc(to));
       return apiFetch<Shift[]>(`/shifts?${params.toString()}`);
     },
-    [branchId, offset, status, from, to, rangeError],
+    [branchId, offset, status, from, to, rangeError, canViewTimeline, archivedView],
     "Smenalarni yuklab bo'lmadi.",
   );
-  const shifts = data ?? [];
+  const shifts = useMemo(
+    () => data?.filter((shift) => !canViewTimeline || Boolean(shift.adminArchivedAt) === archivedView) ?? [],
+    [data, canViewTimeline, archivedView],
+  );
 
   const stats = useMemo(() => {
     const open = shifts.filter((shift) => shift.status === "OPEN").length;
@@ -577,6 +588,24 @@ export function AdminShiftsPage() {
           title="Smenalar"
         />
 
+        {canViewTimeline && (
+          <div className="px-4 pb-3">
+            <ChipGroup
+              active={archivedView ? "archive" : "current"}
+              items={[
+                { key: "current", label: "Joriy ro‘yxat" },
+                { key: "archive", label: "Arxiv" },
+              ]}
+              label="Smenalar ro‘yxati"
+              onChange={(tab) => {
+                setShowArchive(tab === "archive");
+                setStatus("");
+                setOffset(0);
+              }}
+            />
+          </div>
+        )}
+
         <FilterBar>
           <div className="w-44">
             <FormField label="Holat">
@@ -590,7 +619,7 @@ export function AdminShiftsPage() {
                   value={status}
                 >
                   <option value="">Barcha holatlar</option>
-                  <option value="OPEN">Ochiq</option>
+                  {!archivedView && <option value="OPEN">Ochiq</option>}
                   <option value="CLOSED">Yopilgan</option>
                 </Select>
               )}
@@ -672,6 +701,11 @@ export function AdminShiftsPage() {
                 label={`#${shift.shiftNumber} smenani ochish`}
                 onClick={() => setDetail(shift)}
               />
+              {canArchive && shift.status === "CLOSED" && (
+                <Button onClick={() => setArchiveShift(shift)} size="sm" variant="secondary">
+                  {shift.adminArchivedAt ? "Arxivdan qaytarish" : "Arxivlash"}
+                </Button>
+              )}
               {/*
                * Yopilgan smenada tugma UMUMAN chizilmaydi. `RowAction` da
                * `disabled` yo'q, shuning uchun uni `onClick` siz chizish
@@ -708,6 +742,26 @@ export function AdminShiftsPage() {
           pageSize={pageSize}
         />
       </Card>
+
+      {archiveShift && (
+        <ShiftArchiveDialog
+          archived={Boolean(archiveShift.adminArchivedAt)}
+          onClose={() => setArchiveShift(null)}
+          onComplete={(archived, orderCount) => {
+            showToast(
+              archived
+                ? `Smena va ${orderCount} ta buyurtma arxivlandi.`
+                : `Smena va ${orderCount} ta buyurtma arxivdan qaytarildi.`,
+              "success",
+            );
+            setArchiveShift(null);
+            if (offset > 0 && shifts.length <= 1) setOffset(offset - pageSize);
+            else load();
+          }}
+          shiftId={archiveShift.id}
+          shiftNumber={archiveShift.shiftNumber}
+        />
+      )}
 
       <ShiftDetailModal
         autoPrintShiftId={autoPrintShiftId}
@@ -1074,6 +1128,7 @@ function ShiftDetailModal({
             <Badge tone={shift.status === "OPEN" ? "info" : "neutral"} withDot>
               {shift.status === "OPEN" ? "Ochiq" : "Yopilgan"}
             </Badge>
+            {shift.adminArchivedAt && <Badge tone="neutral">Arxivda</Badge>}
             {shift.branch ? (
               <Badge tone="neutral">{shift.branch.name}</Badge>
             ) : null}

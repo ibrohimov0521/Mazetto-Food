@@ -1,6 +1,6 @@
 import { ShiftStatus } from "@prisma/client";
 import { Type } from "class-transformer";
-import { IsEnum, IsInt, IsISO8601, IsOptional, IsString, Max, Min } from "class-validator";
+import { IsEnum, IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, Min } from "class-validator";
 
 export class ListShiftsDto {
   @IsOptional()
@@ -14,6 +14,10 @@ export class ListShiftsDto {
   @IsOptional()
   @IsEnum(ShiftStatus)
   status?: ShiftStatus;
+
+  @IsOptional()
+  @IsIn(["visible", "archived"])
+  adminArchive?: "visible" | "archived";
 
   /** Smena ochilgan sana chegarasi (ISO). */
   @IsOptional()

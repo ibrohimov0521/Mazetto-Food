@@ -12,7 +12,7 @@ import {
   ShiftStatus,
   ShiftType,
 } from "@prisma/client";
-import { hasPermission } from "../../common/auth/authorization";
+import { assertPermission, hasPermission } from "../../common/auth/authorization";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveRequiredBranchScope } from "../../common/auth/access-scope";
 import { IdempotencyService } from "../../common/idempotency/idempotency.service";
@@ -46,6 +46,7 @@ import {
   type ShiftPayment,
 } from "./shift-payment-report";
 import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
+import { previewShiftArchive, setShiftArchived } from "./shift-admin-archive";
 import { readShiftTimeline } from "./shift-timeline";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
@@ -53,6 +54,14 @@ import { calculateCashBalance } from "../cash-register/cash-balance";
 export class ShiftsService {
   getTimeline(id: string, user: AuthenticatedUser, before?: string) {
     return readShiftTimeline(this.prisma, user, id, before);
+  }
+
+  previewArchive(id: string, user: AuthenticatedUser) {
+    return previewShiftArchive(this.prisma, user, id);
+  }
+
+  setArchived(id: string, user: AuthenticatedUser, archived: boolean, expectedOrderCount: number) {
+    return setShiftArchived(this.prisma, user, id, archived, expectedOrderCount);
   }
 
   listHandoverVariances(user: AuthenticatedUser, branchId: string) {
@@ -77,6 +86,8 @@ export class ShiftsService {
    * filialni so'rasa `ForbiddenException` qaytadi.
    */
   async listShifts(query: ListShiftsDto, user: AuthenticatedUser) {
+    if (query.adminArchive) assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
+
     const scope = await resolveRestaurantScope(
       this.prisma,
       user,
@@ -98,6 +109,9 @@ export class ShiftsService {
         ...(query.employeeId ? { employeeId: query.employeeId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(openedAt ? { openedAt } : {}),
+        ...(query.adminArchive
+          ? { adminArchivedAt: query.adminArchive === "archived" ? { not: null } : null }
+          : {}),
       },
       orderBy: { openedAt: "desc" },
       skip: query.offset,

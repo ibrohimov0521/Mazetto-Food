@@ -24,6 +24,7 @@ const terminal = (id: string, adminArchivedAt: Date | null = null) => ({
   type: OrderType.DINE_IN as OrderType,
   paymentStatus: PaymentStatus.PAID as PaymentStatus,
   adminArchivedAt,
+  adminArchivedByShiftId: null as string | null,
 });
 function fixture(
   rows: ReturnType<typeof terminal>[],
@@ -73,7 +74,7 @@ test("a scoped admin archives all selected terminal orders without updating fina
         branch: { tenantId: "tenant-a" },
         branchId: "branch-a",
       },
-      select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true },
+      select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true },
     },
   ]);
   assert.equal(writes.length, 1);
@@ -154,6 +155,18 @@ test("restore and repeated archive are both safe", async () => {
     adminArchivedAt: null,
     adminArchivedByUserId: null,
   });
+});
+
+test("orders archived with a shift require restoring that shift", async () => {
+  const { service, writes } = fixture([
+    terminal("a", new Date()),
+    { ...terminal("b", new Date()), adminArchivedByShiftId: "shift-a" },
+  ]);
+  await assert.rejects(
+    service.setOrdersArchived({ orderIds: ["a", "b"], archived: false }, admin),
+    /smenani arxivdan qaytaring/,
+  );
+  assert.equal(writes.length, 0);
 });
 
 test("archive filters are explicit, keeping legacy lists untouched and reopened orders visible", async () => {

@@ -228,6 +228,9 @@ function AuditEventText({
     <div className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <p className="font-semibold text-mz-text">{label}</p>
+        {(event.type === "SHIFT_ARCHIVED" || event.type === "SHIFT_RESTORED") && event.detail != null && (
+          <span className="text-sm text-mz-text-muted">{event.detail} ta buyurtma</span>
+        )}
         {orderNumber &&
           (canOpenOrders && event.orderId ? (
             <Link
