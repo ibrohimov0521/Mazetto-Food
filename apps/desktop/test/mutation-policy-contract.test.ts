@@ -82,6 +82,7 @@ test("TV credentials and administration never enter the offline queue", () => {
   }
 });
 
-test("archiving and restoring orders are never queued offline", () => {
+test("archiving and restoring orders or shifts are never queued offline", () => {
   assert.equal(classifyOfflineMutation("PATCH", "/api/v1/orders/bulk/archive"), "online-only");
+  assert.equal(classifyOfflineMutation("PATCH", "/api/v1/shifts/id-sample/archive"), "online-only");
 });
