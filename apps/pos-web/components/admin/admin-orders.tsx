@@ -166,6 +166,7 @@ export type AdminOrder = {
   orderState: AllowedOrderActions["orderState"];
   version: number;
   shiftId?: string | null;
+  adminArchivedByShiftId?: string | null;
   paymentStatus: PaymentStatus;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -507,7 +508,9 @@ export function AdminOrdersPage() {
     [orders, selectedOrderIds],
   );
   const selectableOrders = orders;
-  const archiveEligibleOrders = archivedView ? selectedOrders : selectedOrders.filter(
+  const archiveEligibleOrders = archivedView
+    ? selectedOrders.filter(({ adminArchivedByShiftId }) => !adminArchivedByShiftId)
+    : selectedOrders.filter(
     ({ status, type, paymentStatus }) => status === "COMPLETED" || status === "CANCELLED" ||
       (status === "SERVED" && (type === "DINE_IN" || type === "TAKEAWAY") && paymentStatus === "PAID"),
   );
@@ -1016,9 +1019,11 @@ export function AdminOrdersPage() {
               </Button>
               </> : null}
             </div>
-            {!archivedView && canArchive && unarchivableCount > 0 ? (
+            {canArchive && unarchivableCount > 0 ? (
               <p className="w-full text-[13px] text-mz-text-muted">
-                {unarchivableCount} ta faol yoki to‘lovi yakunlanmagan buyurtma arxivlanmaydi.
+                {archivedView
+                  ? `${unarchivableCount} ta buyurtmani qaytarish uchun ularning smenasini arxivdan qaytaring.`
+                  : `${unarchivableCount} ta faol yoki to‘lovi yakunlanmagan buyurtma arxivlanmaydi.`}
               </p>
             ) : null}
             {!archivedView && !bulkStatusOptions.length ? (

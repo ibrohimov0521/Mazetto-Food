@@ -7,7 +7,7 @@ import { SHIFT_SALE_PAYMENT_STATUSES } from "./shift-payment-report";
 
 const PAGE_SIZE = 50;
 type EventType = "SHIFT_OPENED" | "SHIFT_CLOSED" | "ORDER_ADDED" | "ORDER_CANCELLED" |
-  "PAYMENT_ADDED" | "REFUND" | "CASH_MOVEMENT" | "ORDER_ITEM_CHANGED";
+  "PAYMENT_ADDED" | "REFUND" | "CASH_MOVEMENT" | "ORDER_ITEM_CHANGED" | "SHIFT_ARCHIVED" | "SHIFT_RESTORED";
 type TimelineRow = {
   id: string; type: EventType; at: Date; actorId: string | null; actorName: string | null;
   orderId: string | null; orderNumber: string | null; amount: Prisma.Decimal | null;
@@ -118,6 +118,12 @@ export async function readShiftTimeline(prisma: PrismaService, actor: Authentica
       FROM shifts st LEFT JOIN LATERAL (
         SELECT "createdById" FROM shift_cash WHERE type IN ('CLOSING_BALANCE', 'CLOSING') ORDER BY "occurredAt" DESC, id DESC LIMIT 1
       ) c ON true WHERE st.id = ${shift.id} AND st."closedAt" IS NOT NULL
+      UNION ALL
+      SELECT 'audit:' || a.id, a.action, a."createdAt", a."userId", NULL, NULL, NULL, NULL,
+        a.metadata->>'orderCount'
+      FROM audit_logs a
+      WHERE a."tenantId" = ${scope.tenantId} AND a.entity = 'Shift' AND a."entityId" = ${shift.id}
+        AND a.action IN ('SHIFT_ARCHIVED', 'SHIFT_RESTORED')
       UNION ALL
       SELECT 'order:' || o.id, 'ORDER_ADDED', o."createdAt", NULL, o."createdById", o.id, NULL, NULL, NULL
       FROM relevant_orders o WHERE o."shiftId" = ${shift.id}

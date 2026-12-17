@@ -1365,6 +1365,7 @@ model Order {
   cancelledAt            DateTime?
   adminArchivedAt        DateTime?
   adminArchivedByUserId  String?
+  adminArchivedByShiftId String?
   version                Int           @default(1)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
@@ -1377,6 +1378,7 @@ model Order {
   createdBy               Employee?                @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   servedBy                Employee?                @relation("OrderServedBy", fields: [servedById], references: [id], onDelete: SetNull)
   shift                   Shift?                   @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  adminArchivedByShift    Shift?                   @relation("ShiftArchivedOrders", fields: [adminArchivedByShiftId], references: [id], onDelete: SetNull)
   table                   RestaurantTable?         @relation(fields: [tableId], references: [id], onDelete: SetNull)
   waiter                  Employee?                @relation("OrderWaiter", fields: [waiterId], references: [id], onDelete: SetNull)
   cashTransactions        CashTransaction[]
@@ -1399,6 +1401,7 @@ model Order {
   @@index([branchId, status])
   @@index([branchId, orderState, createdAt])
   @@index([shiftId])
+  @@index([adminArchivedByShiftId])
   @@index([source])
   @@index([displayOrderDate, source])
   @@index([tenantId, source, displayOrderDate])
@@ -2011,6 +2014,7 @@ model Shift {
   type               ShiftType   @default(CASHIER)
   openedAt           DateTime    @default(now())
   closedAt           DateTime?
+  adminArchivedAt    DateTime?
   openingBalance     Decimal     @default(0) @db.Decimal(12, 2)
   closingBalance     Decimal?    @db.Decimal(12, 2)
   expectedCash       Decimal?    @db.Decimal(12, 2)
@@ -2036,6 +2040,7 @@ model Shift {
   cashTransactions      CashTransaction[]
   expenses              Expense[]
   orders                Order[]
+  adminArchivedOrders   Order[]           @relation("ShiftArchivedOrders")
   revenueRecords        RevenueRecord[]
   paymentRefunds        PaymentRefund[]
   outgoingCashTransfers CashTransfer[]    @relation("CashTransferFromShift")

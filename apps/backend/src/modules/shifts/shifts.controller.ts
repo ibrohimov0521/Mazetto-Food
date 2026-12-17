@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
-import { IsIn, IsString, MaxLength } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsString, MaxLength, Min } from "class-validator";
 import { varianceDecisions } from "./handover-variance-review";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -29,6 +29,15 @@ class HandoverVarianceReviewDto {
   reason!: string;
 }
 
+class ShiftArchiveDto {
+  @IsBoolean()
+  archived!: boolean;
+
+  @IsInt()
+  @Min(0)
+  expectedOrderCount!: number;
+}
+
 @Controller("shifts")
 export class ShiftsController {
   constructor(private readonly shiftsService: ShiftsService) {}
@@ -40,6 +49,22 @@ export class ShiftsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.shiftsService.listShifts(query, user);
+  }
+
+  @Get(":id/archive")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.ORDER_VIEW, PERMISSIONS.ORDER_UPDATE)
+  previewArchive(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.shiftsService.previewArchive(id, user);
+  }
+
+  @Patch(":id/archive")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.ORDER_VIEW, PERMISSIONS.ORDER_UPDATE)
+  setArchived(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() input: ShiftArchiveDto,
+  ) {
+    return this.shiftsService.setArchived(id, user, input.archived, input.expectedOrderCount);
   }
 
   @Get(":id/timeline")

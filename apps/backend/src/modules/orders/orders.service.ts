@@ -1,3 +1,4 @@
+import { adminArchiveEligibility, isAdminArchiveEligible } from "./order-admin-archive";
 import { withBranchCommerceWrite, withCommerceConflictRetry } from "./commerce-write-admission";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { syncKitchenTickets } from "../kitchen/kitchen-status-sync";
@@ -163,21 +164,6 @@ async function assertTenantFeatureEnabled(
   if (!feature?.isEnabled) {
     throw new ForbiddenException("Bu restoran uchun tanlangan buyurtma turi o‘chirilgan.");
   }
-}
-
-const adminArchiveStatuses: OrderStatus[] = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
-const adminArchiveEligibility: Prisma.OrderWhereInput = {
-  OR: [
-    { status: { in: adminArchiveStatuses } },
-    { status: OrderStatus.SERVED, type: { in: [OrderType.DINE_IN, OrderType.TAKEAWAY] }, paymentStatus: PaymentStatus.PAID },
-  ],
-};
-
-function isAdminArchiveEligible(order: { status: OrderStatus; type: OrderType; paymentStatus: PaymentStatus }): boolean {
-  return adminArchiveStatuses.includes(order.status) ||
-    (order.status === OrderStatus.SERVED &&
-      (order.type === OrderType.DINE_IN || order.type === OrderType.TAKEAWAY) &&
-      order.paymentStatus === PaymentStatus.PAID);
 }
 
 @Injectable()
@@ -1121,13 +1107,16 @@ export class OrdersService {
     return this.prisma.$transaction(async (tx) => {
       const orders = await tx.order.findMany({
         where: scoped,
-        select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true },
+        select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true },
       });
       if (orders.length !== ids.length) {
         throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
       }
       if (dto.archived && orders.some((order) => !isAdminArchiveEligible(order))) {
         throw new ConflictException("Faqat yakunlangan, bekor qilingan yoki to‘liq to‘langan va mijozga topshirilgan zal/olib ketish buyurtmalarini arxivlash mumkin.");
+      }
+      if (!dto.archived && orders.some((order) => order.adminArchivedByShiftId)) {
+        throw new ConflictException("Smena bilan arxivlangan buyurtmalarni tiklash uchun smenani arxivdan qaytaring.");
       }
       const changedIds = orders
         .filter(({ adminArchivedAt }) => Boolean(adminArchivedAt) !== dto.archived)
@@ -1140,7 +1129,7 @@ export class OrdersService {
           id: { in: changedIds },
           ...(dto.archived
             ? { ...adminArchiveEligibility, adminArchivedAt: null }
-            : { adminArchivedAt: { not: null } }),
+            : { adminArchivedAt: { not: null }, adminArchivedByShiftId: null }),
         },
         data: {
           adminArchivedAt: dto.archived ? new Date() : null,
@@ -2033,6 +2022,7 @@ export class OrdersService {
         if (order.adminArchivedAt && !isAdminArchiveEligible({ ...order, status: nextStatus })) {
           data.adminArchivedAt = null;
           data.adminArchivedByUserId = null;
+          data.adminArchivedByShift = { disconnect: true };
         }
 
         if (nextStatus === OrderStatus.SERVED) {
