@@ -18,7 +18,7 @@ import { extname, isAbsolute, join } from "node:path";
 import { desktopScaleOptions, desktopWindowSize, desktopZoomFactor, parseDesktopScale, type DesktopScale } from "./display-scale.js";
 import { installImmutableProductImageCache, productImageCacheScheme } from "./product-image-cache.js";
 import { DesktopGateway } from "./gateway.js";
-import { offlineShellUrl } from "./offline-shell.js";
+import { isDesktopPanelOrigin, offlineShellUrl, shouldRecoverDesktopNavigation, type DesktopPanelFailure } from "./offline-shell.js";
 import { DesktopStore } from "./store.js";
 import {
   DesktopPrintWorker,
@@ -376,11 +376,39 @@ async function createWindow(uiUrl?: string): Promise<void> {
     if (process.platform !== "darwin" || requestedInstaller) beginDesktopShutdown();
   });
 
+  let navigationReady = false;
+  let showingRecovery = false;
+  const showRecovery = async (failure: DesktopPanelFailure) => {
+    if (showingRecovery || shutdownStarted || window !== mainWindow || window.isDestroyed() || window.webContents.isDestroyed()) return;
+    showingRecovery = true;
+    await window.loadURL(offlineShellUrl(targetUiUrl, `http://127.0.0.1:${GATEWAY_PORT}/desktop/status`, failure));
+    if (!window.isDestroyed()) window.show();
+  };
+  const scheduleRecovery = (failure: DesktopPanelFailure) => {
+    // Electron may still be finishing renderer teardown inside the event.
+    setImmediate(() => {
+      void showRecovery(failure).catch(() => console.error("[desktop] panel recovery view could not load", failure));
+    });
+  };
+  window.webContents.on("did-finish-load", () => {
+    if (isDesktopPanelOrigin(window.webContents.getURL(), rendererOrigin)) showingRecovery = false;
+  });
+  window.webContents.on("did-fail-load", (_event, code, _description, url, mainFrame) => {
+    if (!navigationReady || !shouldRecoverDesktopNavigation(mainFrame, code, url, rendererOrigin)) return;
+    // Let a cashier retry the initial panel explicitly after a network failure.
+    showingRecovery = false;
+    scheduleRecovery("navigation");
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    if (navigationReady && details.reason !== "clean-exit") scheduleRecovery("renderer");
+  });
+
   try {
-    await mainWindow.loadURL(targetUiUrl);
+    await window.loadURL(targetUiUrl);
   } catch {
-    await mainWindow.loadURL(offlineShellUrl(targetUiUrl, `http://127.0.0.1:${GATEWAY_PORT}/desktop/status`));
-    mainWindow.show();
+    await showRecovery("startup");
+  } finally {
+    navigationReady = true;
   }
 }
 

@@ -4,8 +4,31 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
+export type DesktopPanelFailure = "startup" | "navigation" | "renderer";
+
+export function isDesktopPanelOrigin(url: string, allowedOrigin: string): boolean {
+  try {
+    const target = new URL(url);
+    return (target.protocol === "http:" || target.protocol === "https:") && target.origin === allowedOrigin;
+  } catch {
+    return false;
+  }
+}
+
+export function shouldRecoverDesktopNavigation(mainFrame: boolean, code: number, url: string, allowedOrigin: string): boolean {
+  // Chromium's ERR_ABORTED is also emitted for normal interrupted navigation.
+  return mainFrame && Number.isInteger(code) && code < 0 && code !== -3 && isDesktopPanelOrigin(url, allowedOrigin);
+}
+
+const failureLabels: Record<DesktopPanelFailure, { title: string; code: string }> = {
+  startup: { title: "Mahalliy panel ochilmadi", code: "MZ-SHELL-BOOT" },
+  navigation: { title: "Panel sahifasi yuklanmadi", code: "MZ-SHELL-NAV" },
+  renderer: { title: "Panel oynasi ishini to‘xtatdi", code: "MZ-SHELL-RENDER" },
+};
+
 /** A self-contained recovery screen: no IPC, file URLs, or inline scripts. */
-export function offlineShellUrl(uiUrl: string, statusUrl: string): string {
+export function offlineShellUrl(uiUrl: string, statusUrl: string, failure: DesktopPanelFailure = "startup"): string {
+  const label = failureLabels[failure];
   let reloadLink = "";
   try {
     const target = new URL(uiUrl);
@@ -34,8 +57,10 @@ a:focus-visible,summary:focus-visible{outline:2px solid #126962;outline-offset:3
 </style></head><body>
 <main aria-labelledby="offline-heading">
   <div class="brand"><span class="brand-mark" aria-hidden="true">M</span>MAZETTO DESKTOP</div>
-  <h1 id="offline-heading">Mahalliy panel ochilmadi</h1>
+  <h1 id="offline-heading">${label.title}</h1>
   <p>Qayta urinib ko‘ring. Agar panel ochilmasa, ilovani yopib, qayta ishga tushiring.</p>
+  <p>Xato to‘lov vaqtida chiqqan bo‘lsa, qayta to‘lashdan oldin tarixni tekshiring.</p>
+  <p>Yordam kodi: ${label.code}</p>
   ${reloadLink ? `<div class="actions">${reloadLink}</div>` : ""}
   <details><summary>Diagnostika</summary><p>Mahalliy holat manzili:</p><code>${escapeHtml(statusUrl)}</code></details>
 </main></body></html>`;
