@@ -6733,3 +6733,62 @@ test("POS validators reduce repeated catalog transfers only after upstream auth 
     store.close();
   }
 });
+
+test("the live cashier shift is not shadowed by a queued local shift", async () => {
+  const store = new DesktopStore(":memory:");
+  const authorization = desktopJwt("cashier-shift-recovery", "branch-1");
+  const authScope = DesktopStore.mutationScope(authorization);
+  const liveShift = { id: "server-shift-53", shiftNumber: 53, status: "OPEN", employee: { firstName: "Cashier" }, branch: { name: "Test" } };
+  let open: typeof liveShift | null = null;
+  let unblock = () => {};
+  const pendingReplay = new Promise<void>((resolve) => { unblock = resolve; });
+  store.enqueueMutation({
+    idempotencyKey: "pending-offline-shift",
+    commandType: "shift.open",
+    aggregateType: "shifts",
+    aggregateId: "local-stale-shift",
+    actorId: "cashier-shift-recovery",
+    branchId: "branch-1",
+    authScope,
+    payload: {
+      commandType: "shift.open",
+      queuedEmployeeId: null,
+      localAggregateId: "local-stale-shift",
+      method: "POST",
+      pathname: "/api/v1/cash-register/shift/open",
+      targetUrl: "https://api.example.test/api/v1/cash-register/shift/open",
+      headers: { "content-type": "application/json", "idempotency-key": "pending-offline-shift" },
+      body: JSON.stringify({ openingBalance: 0 }),
+    },
+  });
+  const gateway = new DesktopGateway({
+    host: "127.0.0.1", port: 0, store,
+    upstreamApiUrl: "https://api.example.test/api/v1",
+    fetchImpl: async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/health")) return jsonResponse({ ok: true });
+      if (init?.method === "POST") {
+        assert.equal(path, "/api/v1/cash-register/shift/open");
+        await pendingReplay;
+        return new Response(null, { status: 409 });
+      }
+      return jsonResponse({ success: true, data: open });
+    },
+  });
+  try {
+    const port = await gateway.start();
+    const url = "http://127.0.0.1:" + port + "/api/v1/cash-register/shift";
+    const headers = { Authorization: authorization };
+    const first = await fetch(url, { headers });
+    assert.equal(first.headers.get("x-mazetto-desktop"), "online-optimistic");
+    assert.equal((await first.json() as { data: { id: string } }).data.id, "local-stale-shift");
+    open = liveShift;
+    const recovered = await fetch(url, { headers });
+    assert.equal(recovered.headers.get("x-mazetto-desktop"), "online");
+    assert.deepEqual((await recovered.json() as { data: unknown }).data, liveShift);
+  } finally {
+    unblock();
+    await gateway.stop();
+    store.close();
+  }
+});

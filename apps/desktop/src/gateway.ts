@@ -581,6 +581,7 @@ export class DesktopGateway {
               responseBody,
               targetUrl,
               this.store.listActiveMutations(authScope),
+              true,
             )
           : null;
       response.writeHead(upstream.status, {
@@ -3012,6 +3013,7 @@ function applyOptimisticProjection(
   source: string,
   targetUrl: string,
   commands: PendingOutboxCommand[],
+  fromServer = false,
 ): { body: string; commandIds: string[] } | null {
   if (!commands.length) return null;
 
@@ -3025,6 +3027,10 @@ function applyOptimisticProjection(
   const pathname = new URL(targetUrl).pathname;
   const applied: string[] = [];
   const isCurrentCashShift = pathname === "/api/v1/cash-register/shift";
+  const upstreamCashShift = fromServer && isCurrentCashShift ? responseDataRecord(projected) : null;
+  const upstreamCashShiftId = upstreamCashShift?.status === "OPEN"
+    ? stringField(upstreamCashShift, "id")
+    : null;
   const isCashShiftReport = isCurrentCashShift || /^\/api\/v1\/cash-register\/shifts\/[^/]+$/.test(pathname);
   for (const command of commands) {
     const payload = parseJsonObject(command.payloadJson);
@@ -3378,6 +3384,9 @@ function applyOptimisticProjection(
         command.commandType === "shift.open" &&
         commandPath === "/api/v1/cash-register/shift/open"
       ) {
+        // A queued local shift must never hide a real open shift returned for
+        // this cashier. Keep the pending command intact for normal replay.
+        if (upstreamCashShiftId) continue;
         projected = replaceResponseData(
           projected,
           optimisticCashShift(command, payload, commandBody ?? {}),
@@ -3387,6 +3396,8 @@ function applyOptimisticProjection(
         command.commandType === "shift.close" &&
         /^\/api\/v1\/cash-register\/shift\/[^/]+\/close$/.test(commandPath)
       ) {
+        const closingShiftId = commandPath.split("/").at(-2);
+        if (upstreamCashShiftId && closingShiftId !== encodeURIComponent(upstreamCashShiftId)) continue;
         projected = replaceResponseData(projected, null);
         applied.push(command.id);
       }

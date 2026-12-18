@@ -70,8 +70,9 @@ type Shift = ShiftPaymentTotals & {
   orderCount?: number;
   openedAt: string;
   closedAt?: string | null;
-  branch: { id: string; name: string; address?: string | null };
-  employee: { id?: string; firstName: string; lastName?: string | null };
+  branch?: { id: string; name: string; address?: string | null } | null;
+  employee?: { id?: string; firstName: string; lastName?: string | null } | null;
+  pendingSync?: boolean;
   cashTransactions?: {
     id: string;
     type: string;
@@ -446,11 +447,11 @@ function ShiftConsole() {
         <div className={`${styles.overview} ${styles.opsOverview} ${styles.shiftOverview}`}>
           <div>
             <h2 className={styles.pageHeading}>
-              {shift ? `Smena #${shift.shiftNumber}` : "Kassa"}
+              {shift ? (shift.shiftNumber > 0 ? `Smena #${shift.shiftNumber}` : "Mahalliy smena") : "Kassa"}
             </h2>
             <p className={styles.muted}>
               {shift
-                ? [shift.employee.firstName, shift.employee.lastName]
+                ? [shift.employee?.firstName, shift.employee?.lastName]
                     .filter(Boolean)
                     .join(" ")
                 : (user?.email ?? user?.phone)}
@@ -499,7 +500,12 @@ function ShiftConsole() {
                 <strong>{shift.orderCount ?? 0} ta</strong>
               </div>
             </section>
-            <ShiftPaymentSummary totals={shift} cached={shiftCached} />
+            {shift.pendingSync ? (
+              <p className={styles.note} role="status">
+                Mahalliy smena hali server bilan sinxronlanmagan.
+              </p>
+            ) : null}
+            <ShiftPaymentSummary totals={shift} cached={shiftCached || shift.pendingSync === true} />
             <Link className={styles.button} href={"/pos/history?shiftId=" + encodeURIComponent(shift.id)}>
               Smena buyurtmalarini izlash va filtrlash
             </Link>
@@ -570,8 +576,8 @@ function ShiftConsole() {
               <section className={styles.shiftSummary}>
                 <div className={styles.toolbar}>
                   <div>
-                    <h2>{shift.branch.name}</h2>
-                    <p className={styles.muted}>{shift.branch.address}</p>
+                    <h2>{shift.branch?.name ?? "Filial"}</h2>
+                    {shift.branch?.address ? <p className={styles.muted}>{shift.branch.address}</p> : null}
                   </div>
                   <span className={styles.badge} data-tone="ready">
                     <DoorOpen size={14} />
