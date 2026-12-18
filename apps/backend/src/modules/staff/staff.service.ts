@@ -14,6 +14,7 @@ import {
 } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
 import { randomInt } from "node:crypto";
+import { assertSeparatedStaffRoles, staffRoleCapabilities } from "../../common/auth/staff-role-separation";
 import { isPlatformRoleCode, restaurantUserWhere, resolveBranchScope } from "../../common/auth/access-scope";
 import {
   resolveRestaurantTenantId,
@@ -152,6 +153,7 @@ export class StaffService {
     const user = await this.prisma.$transaction(async (tx) => {
       await this.assertUniqueLogin(tx, normalized);
       const roles = await this.findActiveRoles(tx, roleCodes);
+      assertSeparatedStaffRoles(roles);
       const telegramUserId = this.normalizeTelegramUserId(dto.telegramUserId);
       await this.assertUniqueTelegramUserId(tx, telegramUserId);
       const created = await tx.user.create({
@@ -308,6 +310,13 @@ export class StaffService {
         tx,
       );
       const roles = await this.findActiveRoles(tx, roleCodes);
+      assertSeparatedStaffRoles(roles);
+      if (roles.some((role) => staffRoleCapabilities(
+        role.code, role.permissions?.map(({ permission }) => permission.code) ?? [],
+      ).management)) {
+        // Keep workers able to close or reconcile a drawer before reassigning them.
+        await this.assertNoOpenFinancialDuties(existing.employee?.id, tx);
+      }
 
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.userRole.createMany({
@@ -960,7 +969,12 @@ export class StaffService {
   private async findActiveRoles(tx: Prisma.TransactionClient, codes: string[]) {
     const roles = await tx.role.findMany({
       where: { code: { in: codes }, isActive: true },
-      select: { id: true, code: true, isBranchScoped: true },
+      select: {
+        id: true,
+        code: true,
+        isBranchScoped: true,
+        permissions: { select: { permission: { select: { code: true } } } },
+      },
     });
 
     const found = new Set(roles.map((role) => role.code));
@@ -1239,15 +1253,16 @@ export class StaffService {
 
   private async assertNoOpenFinancialDuties(
     employeeId?: string,
+    tx: Prisma.TransactionClient = this.prisma,
   ): Promise<void> {
     if (!employeeId) return;
 
     const [openShift, pendingTransfer] = await Promise.all([
-      this.prisma.shift.findFirst({
+      tx.shift.findFirst({
         where: { employeeId, status: ShiftStatus.OPEN },
         select: { id: true, shiftNumber: true },
       }),
-      this.prisma.cashTransfer.findFirst({
+      tx.cashTransfer.findFirst({
         where: {
           status: CashTransferStatus.PENDING,
           OR: [{ fromShift: { employeeId } }, { toShift: { employeeId } }],

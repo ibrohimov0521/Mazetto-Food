@@ -23,7 +23,7 @@ import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
 import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
 import { useStaffRealtime } from "../../lib/use-staff-realtime";
-import { hasPermission } from "../../lib/auth";
+import { canOpenOwnStaffShift, hasPermission } from "../../lib/auth";
 import {
   formatMoney,
   orderStatusLabels,
@@ -148,6 +148,7 @@ const courierHistoryStatuses = ["SERVED", "COMPLETED", "CANCELLED"] as const;
 
 export function CourierOrdersPage() {
   const { user, session } = useAuth();
+  const canOpenShift = canOpenOwnStaffShift(user);
   const [orders, setOrders] = useState<CourierOrder[]>([]);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -464,7 +465,7 @@ export function CourierOrdersPage() {
   }
 
   async function openCourierShift() {
-    if (shiftBusy) return;
+    if (!canOpenShift || shiftBusy) return;
     setShiftBusy(true);
     setShiftError("");
     try {
@@ -679,7 +680,7 @@ export function CourierOrdersPage() {
               )}
               {cashPanelOpen ? "Yig'ish" : "Kassani boshqarish"}
             </button>
-          ) : (
+          ) : canOpenShift ? (
             <button
               className={styles.primary}
               disabled={shiftBusy}
@@ -688,7 +689,7 @@ export function CourierOrdersPage() {
             >
               Smenani ochish
             </button>
-          )}
+          ) : null}
         </div>
         {courierShift && cashPanelOpen ? (
           <div className={styles.courierCashControls}>

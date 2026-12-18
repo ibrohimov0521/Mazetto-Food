@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
+import { assertSeparatedStaffRoles } from "../../common/auth/staff-role-separation";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { writeAuditLog } from "../audit/audit-write";
@@ -281,7 +282,12 @@ export class PlatformTenantMembershipService {
   private async loadRestaurantRoles(roleCodes: string[]) {
     const roles = await this.prisma.role.findMany({
       where: { code: { in: roleCodes }, isActive: true },
-      select: { id: true, code: true, isBranchScoped: true },
+      select: {
+        id: true,
+        code: true,
+        isBranchScoped: true,
+        permissions: { select: { permission: { select: { code: true } } } },
+      },
     });
     if (
       roles.length !== roleCodes.length ||
@@ -291,6 +297,7 @@ export class PlatformTenantMembershipService {
         "Faqat faol restoran rollarini tanlash mumkin.",
       );
     }
+    assertSeparatedStaffRoles(roles);
     return roles;
   }
 

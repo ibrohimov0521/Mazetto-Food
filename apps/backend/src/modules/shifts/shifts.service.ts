@@ -13,6 +13,7 @@ import {
   ShiftType,
 } from "@prisma/client";
 import { assertPermission, hasPermission } from "../../common/auth/authorization";
+import { isStaffManagement } from "../../common/auth/staff-role-separation";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { resolveRequiredBranchScope } from "../../common/auth/access-scope";
 import { IdempotencyService } from "../../common/idempotency/idempotency.service";
@@ -336,8 +337,11 @@ export class ShiftsService {
     context?: { idempotencyKey?: string; correlationId?: string },
   ) {
     const employeeId = this.resolveTargetEmployee(dto.employeeId, user);
+    if (employeeId === user.employeeId && isStaffManagement(user.roles, user.permissions)) {
+      throw new ForbiddenException("Boshqaruv roli bilan ishchi smenasini ochib bo‘lmaydi.");
+    }
     const branchId = resolveRequiredBranchScope(user, dto.branchId);
-    await assertBranchBelongsToActor(this.prisma, user, branchId);
+    const tenantId = await assertBranchBelongsToActor(this.prisma, user, branchId);
 
     if (!employeeId) {
       throw new ForbiddenException(
@@ -347,6 +351,9 @@ export class ShiftsService {
 
     await this.assertEmployeeInBranch(this.prisma, employeeId, branchId);
     await this.assertDeviceInBranch(this.prisma, dto.deviceId, branchId);
+    if (employeeId !== user.employeeId) {
+      await this.assertDelegatedShiftTarget(this.prisma, employeeId, tenantId);
+    }
 
     const idempotencyKey = context?.idempotencyKey
       ? normalizeIdempotencyKey(context.idempotencyKey)
@@ -2396,6 +2403,35 @@ export class ShiftsService {
           : total,
       new Prisma.Decimal(0),
     );
+  }
+
+  private async assertDelegatedShiftTarget(
+    tx: Prisma.TransactionClient,
+    employeeId: string,
+    tenantId: string,
+  ): Promise<void> {
+    const roleSelection = {
+      where: { role: { isActive: true } },
+      select: { role: { select: {
+        code: true,
+        permissions: { select: { permission: { select: { code: true } } } },
+      } } },
+    } as const;
+    const membership = await tx.tenantMembership.findFirst({
+      where: { tenantId, status: "ACTIVE", user: { employee: { id: employeeId } } },
+      select: { roles: roleSelection },
+    });
+    const legacy = membership ? null : await tx.user.findFirst({
+      where: { employee: { id: employeeId } },
+      select: { roles: roleSelection },
+    });
+    const roles = (membership ?? legacy)?.roles.map(({ role }) => role) ?? [];
+    if (isStaffManagement(
+      roles.map((role) => role.code),
+      roles.flatMap((role) => role.permissions.map(({ permission }) => permission.code)),
+    )) {
+      throw new ForbiddenException("Boshqaruv roli bilan ishchi smenasini ochib bo‘lmaydi.");
+    }
   }
 
   private async assertEmployeeInBranch(

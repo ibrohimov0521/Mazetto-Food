@@ -54,6 +54,7 @@ type Role = {
   code: string;
   name: string;
   isBranchScoped?: boolean;
+  staffCapabilities?: { management: boolean; operational: boolean };
 };
 
 type Branch = {
@@ -117,6 +118,17 @@ type StaffFormState = {
   branchId: string;
   isActive: boolean;
 };
+
+const staffManagementRoles = new Set(["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"]);
+const staffOperationalRoles = new Set(["CASHIER", "KITCHEN", "COURIER", "WAITER"]);
+const staffRoleConflict = "Boshqaruv va ishchi rollarini bitta xodimga biriktirib bo‘lmaydi.";
+
+function staffCapabilities(role: Role) {
+  return role.staffCapabilities ?? {
+    management: staffManagementRoles.has(role.code),
+    operational: staffOperationalRoles.has(role.code),
+  };
+}
 
 const branchScopedRoles = new Set([
   "ADMIN",
@@ -512,7 +524,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
     phone: "",
     telegramUserId: "",
     password: "",
-    roleCodes: ["CASHIER"],
+    roleCodes: [],
     branchId: "",
     isActive: true,
   });
@@ -657,6 +669,14 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       next.roleCodes = "Kamida bitta rol tanlanishi kerak.";
     }
 
+    const selectedRoles = roles.filter((role) => form.roleCodes.includes(role.code)).map(staffCapabilities);
+    if (
+      (isNew || !sameRoles(staff?.roles.map((role) => role.code) ?? [], form.roleCodes)) &&
+      selectedRoles.some((role) => role.management) &&
+      selectedRoles.some((role) => role.operational)
+    ) {
+      next.roleCodes = staffRoleConflict;
+    }
     if (needsBranch(form.roleCodes, roles) && !form.branchId) {
       next.branchId = "Bu rol uchun filial tanlanishi kerak.";
     }
@@ -1180,7 +1200,18 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   : {})}
             >
               <div className="grid gap-1 rounded-mz-control border border-mz-border bg-mz-surface-sunken p-2 sm:grid-cols-2 2xl:grid-cols-4">
-                {roles.map((role) => (
+                {roles.filter((role) => {
+                  // Keep legacy selections removable; never silently modify persisted roles.
+                  if (form.roleCodes.includes(role.code)) return true;
+                  const candidate = staffCapabilities(role);
+                  if (candidate.management && candidate.operational) return false;
+                  return !roles.some((selected) => {
+                    if (!form.roleCodes.includes(selected.code)) return false;
+                    const current = staffCapabilities(selected);
+                    return (current.management && candidate.operational) ||
+                      (current.operational && candidate.management);
+                  });
+                }).map((role) => (
                   <Checkbox
                     checked={form.roleCodes.includes(role.code)}
                     /*
@@ -1218,6 +1249,9 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   />
                 ))}
               </div>
+              <p className="text-sm text-mz-text-muted">
+                Boshqaruvdan ishchi roliga yoki aksincha o‘tish uchun avval mos kelmaydigan rolni olib tashlang.
+              </p>
             </CheckboxGroup>
           </section>
 
