@@ -4,6 +4,9 @@ import { FormErrorScrollRuntime } from "../components/admin-ui/form-error-scroll
 import { KeyboardShortcuts } from "../components/keyboard-shortcuts";
 import { StaffAppearanceRuntime } from "../components/auth/staff-appearance";
 import { staffThemeBootstrap } from "../lib/staff-appearance";
+import { PanelReadyMarker } from "../components/panel-ready-marker";
+import { PanelStartupRecovery } from "../components/panel-startup-recovery";
+import { panelStartupFallback } from "../lib/panel-startup-fallback";
 import "./globals.css";
 import "./search-input.css";
 
@@ -50,8 +53,11 @@ export default function RootLayout({
       <head>
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: staffThemeBootstrap }} />
+        <script dangerouslySetInnerHTML={{ __html: panelStartupFallback }} />
       </head>
       <body>
+        <PanelStartupRecovery />
+        <PanelReadyMarker />
         <AuthProvider>
           <StaffAppearanceRuntime />
           <KeyboardShortcuts />

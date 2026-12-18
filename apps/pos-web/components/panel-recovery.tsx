@@ -15,7 +15,9 @@ export function PanelRecovery({ scope, retry }: RecoveryProps) {
         <p>Agar xato to‘lov tasdiqlanayotganda chiqqan bo‘lsa, qayta to‘lashdan oldin buyurtma tarixini tekshiring.</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
           <button type="button" onClick={retry} style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, background: "#004f55", color: "#fff" }}>Qayta ochish</button>
-          {/* Use a fresh document when a shared application chunk could not load. */}
+          {/* Next's retry can keep the same broken application modules after an update. */}
+          <button type="button" onClick={() => window.location.reload()} style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid GrayText", color: "CanvasText", background: "Canvas" }}>Sahifani yangilash</button>
+          {/* Full navigation, not a client router transition dependent on a shared chunk. */}
           <a href="/" style={{ padding: 8, textDecoration: "underline" }}>Bosh sahifaga</a>
         </div>
         <p style={{ fontSize: 12, marginBottom: 0 }}>Yordam kodi: {scope === "page" ? "MZ-UI-PAGE" : "MZ-UI-ROOT"}</p>
