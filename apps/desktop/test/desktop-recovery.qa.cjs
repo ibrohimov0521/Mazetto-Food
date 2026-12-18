@@ -19,7 +19,7 @@ const mainInfo=(electron,t)=>electron.evaluate(({BrowserWindow},t)=>{
  const u=win.webContents.getURL();return {healthy:u===t || u===t+"/",recovery:u.startsWith("data:text/html")?decodeURIComponent(u.slice(u.indexOf(",")+1)).match(/MZ-SHELL-[A-Z]+/)?.[0]:null};
 },t);
 async function expectState(e,t,key,val){
- let last;for(let j=0;j<100;j++){try{last=await mainInfo(e,t);if(last?.[key]===val)return;}catch{}await sleep(100)}
+ let last;for(let j=0;j<100;j++){try{last=await mainInfo(e,t);if(last?.[key]===val)return;}catch { /* The renderer can be unavailable while its replacement starts. */ }await sleep(100)}
  assert.fail("expected "+key+"="+val+", got "+JSON.stringify(last));
 }
 async function clickRetry(e){
