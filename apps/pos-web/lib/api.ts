@@ -76,6 +76,9 @@ export function isOfflineQueuedResult(
  * parallel 401 lar bitta va'daga qo'shiladi.
  */
 const refreshInFlight = new Map<string, Promise<AuthSession | null>>();
+// Publishing a rotated token rerenders subscribed panels. If those new reads
+// also return 401 before the token has worked, do not start another rotation.
+let refreshedTokenAwaitingAcceptance: string | null = null;
 
 
 export async function apiFetch<T>(
@@ -145,12 +148,24 @@ async function requestWithRefreshedSession(
   baseUrl = getApiBaseUrl(),
 ): Promise<Response> {
   let response = await requestWithSession(path, init, session, allowDesktopJsonFallback, baseUrl);
+  if (session && refreshedTokenAwaitingAcceptance === session.tokens.accessToken) {
+    if (response.status === 401) {
+      refreshedTokenAwaitingAcceptance = null;
+      clearSessionIfCurrent(session);
+      throw sessionErrorIfSuperseded(session);
+    }
+    if (response.ok || response.status === 403) refreshedTokenAwaitingAcceptance = null;
+  }
   if (response.status === 401 && session) {
     const refreshed = await refreshSession(session);
     if (!refreshed) throw sessionErrorIfSuperseded(session);
     const latest = readSessionForRefresh();
     if (!latest || !sameLogin(refreshed, latest)) throw sessionErrorIfSuperseded(refreshed);
     response = await requestWithSession(path, init, refreshed, allowDesktopJsonFallback, baseUrl);
+    if (refreshedTokenAwaitingAcceptance === refreshed.tokens.accessToken &&
+        (response.ok || response.status === 401 || response.status === 403)) {
+      refreshedTokenAwaitingAcceptance = null;
+    }
     if (response.status === 401) {
       clearSessionIfCurrent(refreshed);
       throw sessionErrorIfSuperseded(refreshed);
@@ -185,15 +200,18 @@ async function requestWithSession(
   try {
     return await fetch(`${baseUrl}${path}`, request);
   } catch (error) {
+    // Cancellation/timeout is not a transport failover signal. In particular,
+    // do not send another copy of a possibly in-flight payment or order.
+    if (init?.signal?.aborted) throw init.signal.reason ?? error;
     const desktopApi = window.mazettoDesktop?.api;
     if (!desktopApi || !allowDesktopJsonFallback || isMultipart) throw error;
     const body = typeof init?.body === "string" ? init.body : undefined;
-    const nativeResponse = await desktopApi.request({
+    const nativeResponse = await waitForNativeResponse(desktopApi.request({
       path,
       method: init?.method ?? "GET",
       ...(body ? { body } : {}),
       headers: Object.fromEntries(headers.entries()),
-    });
+    }), init?.signal);
     const responseHeaders = new Headers({
       "Content-Type": nativeResponse.contentType,
     });
@@ -208,6 +226,30 @@ async function requestWithSession(
       status: nativeResponse.status,
     });
   }
+}
+
+function waitForNativeResponse<T>(
+  pending: Promise<T>,
+  signal: AbortSignal | null | undefined,
+): Promise<T> {
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new DOMException("Request aborted", "AbortError"));
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    // IPC cannot be cancelled from this renderer. Its main-process timeout
+    // still applies; the caller must stop waiting at its own deadline.
+    void pending.then(
+      (value) => {
+        signal.removeEventListener("abort", abort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", abort);
+        reject(error);
+      },
+    );
+  });
 }
 
 async function refreshSession(
@@ -310,6 +352,7 @@ async function performRefresh(session: AuthSession): Promise<AuthSession | null>
   }
   // The shared cookie may have been replaced by login in another tab.
   if (!sameLogin(session, refreshed)) return null;
+  refreshedTokenAwaitingAcceptance = refreshed.tokens.accessToken;
   writeSession(refreshed);
 
   return refreshed;

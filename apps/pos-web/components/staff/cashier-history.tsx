@@ -26,6 +26,7 @@ import { apiFetch, ApiRequestError, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { hasIssuedReceiptOrPayment, isReceiptCorrectionAdmin } from "../../lib/issued-receipt-policy";
 import { orderItemCancellationRefundPlan } from "../../lib/order-item-cancellation.mjs";
+import { isRecordList, isOptionalRecordList } from "../../lib/staff-read-shape";
 import { formatMoney, orderStatusLabels } from "../../lib/order-display";
 
 type ShiftRow = ShiftPaymentTotals & {
@@ -305,6 +306,17 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           },
         );
         if (controller.signal.aborted) return;
+        if (!isRecordList(page) || !page.every((order) =>
+          isRecordList(order.items) &&
+          isOptionalRecordList(order.receipts) &&
+          isOptionalRecordList(order.revenueRecords) &&
+          isOptionalRecordList(order.cashTransactions) &&
+          isOptionalRecordList(order.statusHistory) &&
+          isOptionalRecordList(order.payments) &&
+          (order.payments == null || order.payments.every((payment) => isOptionalRecordList(payment.refunds))),
+        )) {
+          throw new Error("Buyurtmalar tarixi to'liq kelmadi. Yangilab ko'ring.");
+        }
         setOrders((current) =>
           append
             ? [

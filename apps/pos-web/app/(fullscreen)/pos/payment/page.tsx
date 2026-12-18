@@ -33,6 +33,7 @@ import {
 } from "../../../../components/payment/payment-methods";
 import { PartialCashFields } from "../../../../components/payment/partial-cash-fields";
 import { PARTIAL_CASH, canSplitCashAndCard, splitCashAndCard } from "../../../../lib/partial-cash-payment.mjs";
+import { isRecordList, isOptionalRecordList } from "../../../../lib/staff-read-shape";
 import { calculateOutstandingPaymentBalance } from "../../../../lib/payment-balance.mjs";
 import {
   apiFetch,
@@ -207,6 +208,20 @@ function PaymentTerminal() {
 
       if (controller.signal.aborted) {
         return false;
+      }
+      const ordersToCheck = isRecordList(nextOrders) && requestedOrder ? [...nextOrders, requestedOrder] : nextOrders;
+      if (
+        !isRecordList(ordersToCheck) ||
+        !ordersToCheck.every((order) => isRecordList(order.items) &&
+          isOptionalRecordList(order.payments) &&
+          (order.payments == null || order.payments.every((payment) =>
+            typeof payment.status === "string" &&
+            (typeof payment.amount === "string" || typeof payment.amount === "number") &&
+            isOptionalRecordList(payment.refunds),
+          ))) ||
+        !isRecordList(nextPaymentMethods)
+      ) {
+        throw new Error("Buyurtma ma'lumoti to'liq emas. Yangilab ko'ring.");
       }
       if (!nextPaymentMethods.length) {
         throw new Error("Kassada hozircha faol to'lov usuli yo'q.");

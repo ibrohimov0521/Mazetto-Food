@@ -45,6 +45,7 @@ import {
   filterOfflinePaymentMethods,
   isOfflineCatalogSnapshot,
 } from "../../../lib/offline-payment-methods.mjs";
+import { isDataRecord, isRecordList, isOptionalRecordList } from "../../../lib/staff-read-shape";
 import { readOfflinePosCatalogSnapshot } from "../../../lib/offline-pos-bootstrap.mjs";
 import {
   buildPosCheckoutPayloadSignature,
@@ -300,6 +301,18 @@ function PosTerminal() {
         } catch {
           throw catalogError;
         }
+      }
+      if (
+        !isDataRecord(data) ||
+        !isRecordList(data.categories) ||
+        !data.categories.every((category) => isOptionalRecordList(category.miniCategories)) ||
+        !isRecordList(data.products) ||
+        !data.products.every((product) => isRecordList(product.variants) && isRecordList(product.modifiers)) ||
+        !isOptionalRecordList(data.paymentMethods) ||
+        !isOptionalRecordList(data.tables)
+      ) {
+        setCatalog(null);
+        throw new Error("Katalog ma'lumoti to'liq emas. Yangilab ko'ring.");
       }
       const branchId = shift.branchId || user?.branchId;
       if (branchId && data.branchId !== branchId) {
