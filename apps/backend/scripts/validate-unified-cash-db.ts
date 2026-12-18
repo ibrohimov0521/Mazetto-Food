@@ -1,6 +1,7 @@
 import { IdempotencyService } from "../src/common/idempotency/idempotency.service";
 import "reflect-metadata";
 import { assertDisposableLoopbackDatabase } from "./isolated-db-target";
+import { PERMISSIONS } from "../src/common/auth/permissions";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -24,6 +25,30 @@ import { PaymentsService } from "../src/modules/payments/payments.service";
 import { SettingsService } from "../src/modules/settings/settings.service";
 import { CustomerCourierService } from "../src/modules/customers/customer-courier.service";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
+
+// This integration calls service methods directly. Give each actor the
+// relevant permissions from the production role rather than a super-admin
+// wildcard, which would conceal meaningful authorization differences.
+const P = PERMISSIONS;
+const fixtureRolePermissions: Readonly<Record<string, readonly string[]>> = {
+  CASHIER: [
+    P.POS_USE, P.ORDER_VIEW, P.ORDER_CREATE, P.ORDER_UPDATE, P.PAYMENT_CREATE,
+    P.RECEIPT_VIEW, P.RECEIPT_PRINT, P.SHIFT_VIEW_OWN, P.SHIFT_OPEN,
+    P.SHIFT_CLOSE, P.CASH_TRANSACTION_CREATE,
+  ],
+  KITCHEN: [P.KITCHEN_VIEW, P.KITCHEN_ACCEPT, P.KITCHEN_STATUS_UPDATE],
+  COURIER: [
+    P.COURIER_DELIVERY_VIEW, P.COURIER_DELIVERY_UPDATE, P.SHIFT_VIEW_OWN,
+    P.SHIFT_OPEN, P.SHIFT_CLOSE, P.CASH_TRANSACTION_CREATE,
+  ],
+  WAITER: [P.TABLE_VIEW, P.ORDER_VIEW, P.ORDER_CREATE, P.ORDER_UPDATE, P.ORDER_SEND_KITCHEN],
+  BRANCH_MANAGER: [
+    P.ADMIN_ACCESS, P.SHIFT_VIEW_BRANCH, P.SHIFT_OPEN, P.SHIFT_CLOSE,
+    P.CASH_HANDOVER_FORCE, P.CASH_TRANSACTION_CREATE, P.PAYMENT_REFUND,
+  ],
+  ADMIN: [P.ADMIN_ACCESS],
+  ACCOUNTANT: [P.DASHBOARD_VIEW, P.PAYMENT_VIEW, P.REPORT_EXPENSES_VIEW],
+};
 
 async function main() {
   assert.equal(process.env.MAZETTO_CASH_DB_SMOKE, "1");
@@ -75,7 +100,11 @@ async function main() {
         employeeId: employee.id,
         branchId: branch.id,
         roles,
-        permissions: ["*"],
+        permissions: [...new Set(roles.flatMap((role) => {
+          const permissions = fixtureRolePermissions[role];
+          assert.ok(permissions, "Unexpected integration fixture role: " + role);
+          return permissions;
+        }))],
       };
     };
     const worker = await actor("Worker", ["KITCHEN", "CASHIER", "COURIER"]);
@@ -204,6 +233,23 @@ async function main() {
       undefined,
       settings,
     );
+    // Existing legacy mixed assignments must not open a new own work shift
+    // through either entry point, even when the actor has SHIFT_OPEN.
+    const adminCashier = await actor("LegacyAdminCashier", ["ADMIN", "CASHIER"]);
+    const accountantCourier = await actor("LegacyAccountantCourier", ["ACCOUNTANT", "COURIER"]);
+    for (const manager of [branchManager, adminCashier, accountantCourier]) {
+      assert.ok(manager.permissions.includes(P.SHIFT_OPEN));
+      await assert.rejects(() => cash.openShift({ openingBalance: 0 }, manager), /ishchi smenasini/);
+      await assert.rejects(() => cash.openCourierShift({ openingBalance: 0 }, manager), /ishchi smenasini/);
+    }
+    await assert.rejects(() => cash.openShift({
+      employeeId: adminCashier.employeeId!,
+      openingBalance: 0,
+    }, branchManager), /ishchi smenasini/);
+    assert.equal(await prisma.shift.count({
+      where: { employeeId: { in: [branchManager, adminCashier, accountantCourier].map(({ employeeId }) => employeeId!) } },
+    }), 0, "rejected management actions must not write any shift");
+
     const sourceShift = await shifts.openShift({ openingBalance: 0 }, worker);
     const targetShift = await shifts.openShift({ openingBalance: 0 }, receiver);
     const cashOperatorShift = await shifts.openShift(
@@ -587,7 +633,16 @@ async function main() {
     const review = { branchId: branch.id, decision: "REQUEST_RECOUNT" as const, reason: "Qayta sanang" };
     assert.ok(worker.employeeId);
     for (const participant of [worker, receiver, { ...branchManager, employeeId: worker.employeeId }]) {
-      await assert.rejects(() => shifts.reviewHandoverVariance(participant, evidence.id, review), /qatnashgan/);
+      // Deliberately authorize the reviewer at this call site to reach the
+      // independent participant check, without elevating worker/receiver elsewhere.
+      const participantWithReviewPermission = {
+        ...participant,
+        permissions: [P.SHIFT_VIEW_BRANCH, P.CASH_HANDOVER_FORCE],
+      };
+      await assert.rejects(
+        () => shifts.reviewHandoverVariance(participantWithReviewPermission, evidence.id, review),
+        /qatnashgan/,
+      );
     }
     await assert.rejects(() => shifts.listHandoverVariances({ ...receiver, permissions: ["SHIFT_VIEW_BRANCH"] }, branch.id), /Missing required permission/);
     const otherBranch = await prisma.branch.create({ data: { code: "CASHQAREVIEW" + id, name: "Other QA Branch" } });
