@@ -255,6 +255,11 @@ export const routeAccessRules: RouteAccessRule[] = [
   { pattern: "/admin/settings", roles: [SUPER], permission: "SETTING_MANAGE" },
 
   {
+    pattern: "/admin/shifts/history",
+    roles: [SUPER, MANAGER],
+    permission: "SHIFT_VIEW_BRANCH",
+  },
+  {
     pattern: "/admin/shifts",
     roles: [SUPER, MANAGER],
     permission: "SHIFT_VIEW_BRANCH",

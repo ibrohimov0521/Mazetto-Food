@@ -77,7 +77,7 @@ try {
       await page.goto(new URL(options.route + (isShiftList ? "" : "?shiftId=chosen-shift"), base).href, { waitUntil: "domcontentloaded" });
       if (isShiftList) {
         await page.getByRole("button", { name: "#41 smenani ochish" }).click();
-        await page.getByRole("dialog").getByRole("link", { name: "Smena buyurtmalarini ko'rish" }).waitFor();
+        await page.getByRole("dialog").getByRole("link", { name: "Smena tarkibi va buyurtmalari" }).waitFor();
       }
       const print = page.getByRole("button", { name: "Buyurtmalar hisobotini chop etish" });
       await print.waitFor();

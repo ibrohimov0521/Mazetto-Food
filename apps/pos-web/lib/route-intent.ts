@@ -8,6 +8,7 @@ const sidebarRoutes = new Set(
 
 const childRoutes = new Set([
   "/admin/orders/:id",
+  "/admin/shifts/history",
   "/admin/products/new",
   "/admin/products/:id",
   "/admin/staff/new",

@@ -156,6 +156,7 @@ export const adminNavGroups: AdminNavGroup[] = [
         label: "Smenalar",
         icon: "clock",
         href: "/admin/shifts",
+        matchPrefix: "/admin/shifts",
         // 4-bosqichda qo'shilgan permission — `SHIFT_VIEW_OWN` dan farqli,
         // butun filial smenalarini ko'rish huquqini beradi.
         permission: "SHIFT_VIEW_BRANCH",
