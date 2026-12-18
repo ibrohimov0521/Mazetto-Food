@@ -29,6 +29,17 @@ export type AuthUser = {
   permissions: string[];
 };
 
+const shiftManagementRoles = new Set(["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"]);
+
+export function canOpenOwnStaffShift(user: AuthUser | null): boolean {
+  if (!user || !hasPermission(user, "SHIFT_OPEN")) return false;
+  return !user.roles.some((role) => shiftManagementRoles.has(role)) &&
+    !hasPermission(user, "ADMIN_ACCESS") &&
+    !["DASHBOARD_VIEW", "PAYMENT_VIEW", "REPORT_EXPENSES_VIEW"].every(
+      (permission) => hasPermission(user, permission),
+    );
+}
+
 export type AuthTokens = {
   accessToken: string;
   refreshToken?: string;

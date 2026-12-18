@@ -61,6 +61,8 @@ test("maxsus rolga barcha huquqlar jokeri berilmaydi", async () => {
 test("rol o'zgarganda biriktirilgan xodimlar keshi bekor qilinadi", async () => {
   const invalidated: string[] = [];
   const tx = {
+    user: { findMany: async () => [] },
+    tenantMembership: { findMany: async () => [] },
     role: { update: async () => undefined },
     rolePermission: {
       deleteMany: async () => undefined,

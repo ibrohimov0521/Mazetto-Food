@@ -23,7 +23,7 @@ import {
 import styles from "../../../components/staff/staff.module.css";
 import { apiFetch, ApiRequestError, SessionExpiredError } from "../../../lib/api";
 import { getIdempotencyIntent } from "../../../lib/idempotency-intent.mjs";
-import { hasPermission } from "../../../lib/auth";
+import { canOpenOwnStaffShift, hasPermission } from "../../../lib/auth";
 import {
   CashHandover,
   type CashReceiver,
@@ -102,6 +102,7 @@ export default function ShiftPage() {
 function ShiftConsole() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const canOpenShift = canOpenOwnStaffShift(user);
   const canTrade = hasPermission(user, "POS_USE");
   const canReceive = Boolean(user?.roles.some(role => ["CASHIER", "BRANCH_MANAGER", "SUPER_ADMIN"].includes(role))) && hasPermission(user, "CASH_TRANSACTION_CREATE");
   const [transferConfirmation, setTransferConfirmation] = useState<{ transfer: CashTransfer; action: "accept" | "reject" } | null>(null);
@@ -356,7 +357,7 @@ function ShiftConsole() {
   }
 
   async function openShift() {
-    if (saving.current || !openingValid) return;
+    if (!canOpenShift || saving.current || !openingValid) return;
     saving.current = true;
     setIsSaving(true);
     setError(null);
@@ -704,63 +705,67 @@ function ShiftConsole() {
                 </>
               )}
             </section>
-            <section className={styles.shiftFinance}>
-              <h2 className={styles.pageHeading}>Smenani ochish</h2>
-              {needsBranchChoice && (
-                <label className={styles.field} style={{ marginTop: 20 }}>
-                  Smena uchun filial
-                  <StaffSelect
+            {canOpenShift ? (
+              <section className={styles.shiftFinance}>
+                <h2 className={styles.pageHeading}>Smenani ochish</h2>
+                {needsBranchChoice && (
+                  <label className={styles.field} style={{ marginTop: 20 }}>
+                    Smena uchun filial
+                    <StaffSelect
+                      className={styles.input}
+                      value={openingBranchId}
+                      onChange={(event) => setOpeningBranchId(event.target.value)}
+                      disabled={isSaving}
+                    >
+                      <option value="">Filialni tanlang</option>
+                      {branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </StaffSelect>
+                    {branchLoadError && (
+                      <span className={styles.error} role="alert">
+                        {branchLoadError}
+                      </span>
+                    )}
+                  </label>
+                )}
+                <label
+                  className={styles.field}
+                  style={{ marginTop: needsBranchChoice ? 12 : 20 }}
+                >
+                  Boshlang'ich naqd summa
+                  <input
                     className={styles.input}
-                    value={openingBranchId}
-                    onChange={(event) => setOpeningBranchId(event.target.value)}
+                    type="number"
+                    min="0"
+                    step="1000"
+                    inputMode="numeric"
+                    value={openingCash}
+                    onChange={(event) => setOpeningCash(event.target.value)}
                     disabled={isSaving}
-                  >
-                    <option value="">Filialni tanlang</option>
-                    {branches.map((branch) => (
-                      <option key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </StaffSelect>
-                  {branchLoadError && (
-                    <span className={styles.error} role="alert">
-                      {branchLoadError}
-                    </span>
-                  )}
+                  />
                 </label>
-              )}
-              <label
-                className={styles.field}
-                style={{ marginTop: needsBranchChoice ? 12 : 20 }}
-              >
-                Boshlang'ich naqd summa
-                <input
-                  className={styles.input}
-                  type="number"
-                  min="0"
-                  step="1000"
-                  inputMode="numeric"
-                  value={openingCash}
-                  onChange={(event) => setOpeningCash(event.target.value)}
-                  disabled={isSaving}
-                />
-              </label>
-              <button
-                className={`${styles.primary} ${styles.full}`}
-                style={{ marginTop: 18 }}
-                disabled={
-                  isSaving ||
-                  !openingValid ||
-                  loadFailed ||
-                  Boolean(branchLoadError)
-                }
-                onClick={() => void openShift()}
-                type="button"
-              >
-                <Banknote size={18} />
-                {isSaving ? "Ochilmoqda..." : "Smenani ochish"}
-              </button>
-            </section>
+                <button
+                  className={`${styles.primary} ${styles.full}`}
+                  style={{ marginTop: 18 }}
+                  disabled={
+                    isSaving ||
+                    !openingValid ||
+                    loadFailed ||
+                    Boolean(branchLoadError)
+                  }
+                  onClick={() => void openShift()}
+                  type="button"
+                >
+                  <Banknote size={18} />
+                  {isSaving ? "Ochilmoqda..." : "Smenani ochish"}
+                </button>
+              </section>
+            ) : (
+              <p className={styles.muted}>Bu rol bilan ishchi smenasini ochib bo‘lmaydi.</p>
+            )}
           </div>
         )}
       </div>

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { assertSeparatedStaffRoles, staffRoleCapabilities } from "../../common/auth/staff-role-separation";
 import { UserAuthCacheService } from "../../common/auth/user-auth-cache.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -20,7 +21,7 @@ export class RolesService {
   ) {}
 
   async listRoles() {
-    return this.prisma.role.findMany({
+    const roles = await this.prisma.role.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
       select: {
@@ -49,6 +50,13 @@ export class RolesService {
         },
       },
     });
+    return roles.map((role) => ({
+      ...role,
+      staffCapabilities: staffRoleCapabilities(
+        role.code,
+        role.permissions.map(({ permission }) => permission.code),
+      ),
+    }));
   }
 
   async listPermissions() {
@@ -64,7 +72,8 @@ export class RolesService {
   }
 
   async createRole(dto: CreateRoleDto, actor: AuthenticatedUser) {
-    await this.assertAssignablePermissions(dto.permissionIds);
+    const permissions = await this.assertAssignablePermissions(dto.permissionIds);
+    assertSeparatedStaffRoles([{ code: "", permissions: permissions.map((permission) => ({ permission })) }]);
     const role = await this.prisma.$transaction(async (tx) => {
       const created = await tx.role.create({
         data: {
@@ -103,11 +112,40 @@ export class RolesService {
 
   async updateRole(id: string, dto: UpdateRoleDto, actor: AuthenticatedUser) {
     const role = await this.findCustomRole(id);
-    if (dto.permissionIds) {
-      await this.assertAssignablePermissions(dto.permissionIds);
-    }
+    const permissions = dto.permissionIds
+      ? (await this.assertAssignablePermissions(dto.permissionIds)).map((permission) => ({ permission }))
+      : undefined;
 
     await this.prisma.$transaction(async (tx) => {
+      if (permissions) {
+        const nextRole = { code: "", permissions };
+        assertSeparatedStaffRoles([nextRole]);
+        const activeRoleSelect = {
+          code: true,
+          permissions: { select: { permission: { select: { code: true } } } },
+        } as const;
+        // Editing a custom role cannot introduce a conflicting assignment
+        // through the roles editor instead of the employee editor.
+        const [users, memberships] = await Promise.all([
+          tx.user.findMany({
+            where: { roles: { some: { roleId: id } } },
+            select: { roles: {
+              where: { roleId: { not: id }, role: { isActive: true } },
+              select: { role: { select: activeRoleSelect } },
+            } },
+          }),
+          tx.tenantMembership.findMany({
+            where: { roles: { some: { roleId: id } } },
+            select: { roles: {
+              where: { roleId: { not: id }, role: { isActive: true } },
+              select: { role: { select: activeRoleSelect } },
+            } },
+          }),
+        ]);
+        for (const { roles } of [...users, ...memberships]) {
+          assertSeparatedStaffRoles([nextRole, ...roles.map(({ role }) => role)]);
+        }
+      }
       await tx.role.update({
         where: { id },
         data: {
@@ -262,7 +300,7 @@ export class RolesService {
 
   private async assertAssignablePermissions(
     permissionIds: string[],
-  ): Promise<void> {
+  ) {
     const permissions = await this.prisma.permission.findMany({
       where: { id: { in: permissionIds } },
       select: { id: true, code: true },
@@ -275,6 +313,7 @@ export class RolesService {
         "Barcha huquqlar jokeri faqat Super Admin tizim roliga tegishli",
       );
     }
+    return permissions;
   }
 
   private createCustomRoleCode(name: string): string {
