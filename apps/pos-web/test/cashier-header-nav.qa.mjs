@@ -12,9 +12,9 @@ const shift = { id: "fixture-shift", shiftNumber: 1, status: "OPEN", openingBala
 const retained = { id: "left", orderNumber: "01", type: "DINE_IN", status: "READY", paymentStatus: "PENDING", total: "10000", items: [], payments: [{ id: "p1", amount: "5000", status: "SUCCESS" }] };
 
 try {
-  for (const [width, desktop, canPay, cashierOnly] of [[320, false, true, true], [390, true, true], [960, false, true], [1440, true, true], [360, false, false]]) {
+  for (const [width, desktop, canPay, cashierOnly] of [[320, false, true, true], [390, true, true], [960, false, true], [1440, true, true], [360, false, false], [390, false, true], [430, false, true]]) {
     const context = await browser.newContext({
-      viewport: { width, height: 880 }, hasTouch: width < 500,
+      viewport: { width, height: 880 }, hasTouch: width < 500, isMobile: !desktop && width < 500,
       ...(desktop ? { userAgent: "MAZETTO-Desktop/0.2.12" } : {}),
     });
     try {
@@ -81,6 +81,21 @@ try {
       await history.click();
       await page.waitForURL((url) => url.pathname === "/pos/history");
       assert.equal(await history.getAttribute("aria-current"), "page");
+      if (!desktop && width <= 900) {
+        const profile = header.getByRole("button", { name: "Profil menyusi" });
+        const [trigger, headerBox] = await Promise.all([profile.boundingBox(), header.boundingBox()]);
+        assert.ok(trigger && headerBox && trigger.x + trigger.width >= width - 16, JSON.stringify({ width, trigger }));
+        assert.ok(trigger.y + trigger.height <= right.y, JSON.stringify({ width, trigger, nav: right }));
+        await profile.click();
+        const menuId = await profile.getAttribute("aria-controls");
+        assert.ok(menuId);
+        const menu = page.locator(`[id="${menuId}"]`);
+        const box = await menu.boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, JSON.stringify({ width, box }));
+        assert.equal(await menu.getByRole("button", { name: "Chiqish" }).isVisible(), true);
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "hidden" });
+      }
       const returnToPos = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" }).first().getByRole("link", { name: "Kassa", exact: true });
       await returnToPos.click();
       await page.waitForURL((url) => url.pathname === "/pos");

@@ -978,7 +978,10 @@ html:has(.mz-panel-header[data-desktop="true"]) [data-desktop-subnav] a {
     inset-inline-start: 8px;
     inset-inline-end: calc(50% + 4px);
   }
-  .mz-panel-header[data-cashier-header] .mz-cashier-header-spacer { display: block; }
+  /* The workspace nav leaves the flex row on narrow screens, so restore its spacer. */
+  .mz-panel-header[data-cashier-header] .mz-cashier-workspaces ~ .mz-cashier-header-spacer {
+    display: block;
+  }
   .mz-cashier-header-nav {
     position: absolute;
     inset-block-start: 42px;

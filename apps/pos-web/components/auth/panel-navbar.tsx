@@ -234,7 +234,7 @@ export function PanelNavbar({
 
         {isMenuOpen ? (
           <div
-            className="absolute right-0 top-full mt-1.5 w-60 overflow-hidden rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay"
+            className="absolute right-0 top-full mt-1.5 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay"
             id={menuId}
             style={{ zIndex: "var(--mz-z-header)" }}
           >
