@@ -485,19 +485,11 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   }
 
   if (!isReady || !user || (!canViewOwn && !canViewBranch)) {
-    return <main className="min-h-screen bg-white" />;
+    return administrative ? null : <main className="min-h-screen bg-white" />;
   }
 
-  return (
-    <StaffShell
-      title={administrative ? "Smena buyurtmalari" : "Kassa"}
-      actions={administrative ? (
-        <Link className={styles.button} href="/admin/shifts">
-          Smenalar ro'yxati
-        </Link>
-      ) : undefined}
-      headerActions={administrative ? undefined : <CashierWorkspaceNavigation user={user} />}
-    >
+  const content = (
+    <>
       <div className={styles.content}>
         <div className={styles.overview}>
           <div>
@@ -511,6 +503,11 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
             ) : null}
           </div>
           <div className={styles.inlineActions}>
+            {administrative ? (
+              <Link className={styles.button} href="/admin/shifts">
+                Smenalar ro'yxati
+              </Link>
+            ) : null}
             {hasMoreShifts ? (
               <button
                 className={styles.button}
@@ -1024,6 +1021,14 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           </div>
         </StaffDialog>
       ) : null}
+    </>
+  );
+
+  if (administrative) return content;
+
+  return (
+    <StaffShell title="Kassa" headerActions={<CashierWorkspaceNavigation user={user} />}>
+      {content}
     </StaffShell>
   );
 }

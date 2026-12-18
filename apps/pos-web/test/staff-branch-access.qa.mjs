@@ -26,8 +26,8 @@ const shift = {
   employee: { id: "qa-employee", firstName: "QA" },
 };
 
-async function userContext(user) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function userContext(user, width = 1440) {
+  const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript((sessionUser) => {
     localStorage.setItem("mazetto.auth.session", JSON.stringify({
       user: sessionUser, tokens: { accessToken: "qa-staff", tokenType: "Bearer" },
@@ -93,6 +93,56 @@ try {
   assert.deepEqual(owner.errors, []);
   await owner.context.close();
   console.log("Unassigned owner: launcher + ten direct routes + accounting and administrative finance preserved");
+
+  const mobileOwner = await userContext({
+    id: "qa-mobile-owner", roles: ["SUPER_ADMIN"], permissions: ["*"], isGlobalScope: true,
+  }, 390);
+  const mobile = mobileOwner.page;
+  const adminMenu = mobile.getByRole("dialog", { name: "Admin navigatsiyasi" });
+  await go(mobile, "/admin/shifts");
+  const shell = mobile.locator("[data-mz-admin-shell]");
+  await mobile.getByRole("button", { name: "#1 smenani ochish" }).waitFor();
+  const originalShell = await shell.elementHandle();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await mobile.getByRole("button", { name: "#1 smenani ochish" }).click();
+    await mobile.getByRole("dialog").getByRole("link", { name: "Smena tarkibi va buyurtmalari" }).click();
+    await waitPath(mobile, "/admin/shifts/history");
+    assert.equal(new URL(mobile.url()).searchParams.get("shiftId"), "qa-shift");
+    await mobile.getByRole("heading", { name: "Smena va buyurtmalar tarixi" }).waitFor();
+    await mobile.getByText("Smena #1", { exact: false }).first().waitFor();
+    assert.equal(await shell.evaluate((node, original) => node === original, originalShell), true);
+    assert.equal(await mobile.locator("#staff-sidebar").count(), 0);
+    await mobile.getByRole("button", { name: "Menyuni ochish" }).click();
+    const shiftNav = adminMenu.getByRole("link", { name: "Smenalar", exact: true });
+    await shiftNav.waitFor();
+    assert.equal(await shiftNav.getAttribute("aria-current"), "page");
+    assert.ok(await adminMenu.getByRole("link", { name: "To'lovlar", exact: true }).isVisible());
+    if (attempt === 0) {
+      await adminMenu.getByRole("button", { name: "Menyuni yopish" }).click();
+      await mobile.getByRole("link", { name: "Smenalar ro'yxati", exact: true }).click();
+    } else if (attempt === 1) {
+      await shiftNav.click();
+    } else {
+      await adminMenu.getByRole("button", { name: "Menyuni yopish" }).click();
+      await mobile.goBack();
+    }
+    await waitPath(mobile, "/admin/shifts");
+    await mobile.getByRole("button", { name: "#1 smenani ochish" }).waitFor();
+    assert.equal(await shell.evaluate((node, original) => node === original, originalShell), true);
+    assert.equal(await mobile.getByRole("heading", { name: "Smena va buyurtmalar tarixi" }).count(), 0);
+  }
+  assert.deepEqual(mobileOwner.errors, []);
+  await mobileOwner.context.close();
+  console.log("390px admin shift list → detail → list: full sidebar and active Smenalar retained, return links and browser back verified");
+
+  const deniedAdmin = await userContext({
+    id: "qa-no-branch-shifts", roles: ["ACCOUNTANT"], permissions: ["ADMIN_ACCESS", "DASHBOARD_VIEW"],
+  });
+  await go(deniedAdmin.page, "/admin/shifts/history?shiftId=qa-shift");
+  await deniedAdmin.page.getByRole("heading", { name: "Bu bo'lim sizning rolingiz uchun ochilmagan" }).waitFor();
+  await waitPath(deniedAdmin.page, "/admin/shifts/history");
+  assert.ok(!deniedAdmin.requests.some((path) => path === "/shifts" || path.startsWith("/cash-register/shift")));
+  await deniedAdmin.context.close();
 
   const roles = [
     { role: "CASHIER", route: "/shift", title: "Kassa", permissions: ["SHIFT_VIEW_OWN", "POS_USE", "PAYMENT_CREATE", "RECEIPT_VIEW"] },
