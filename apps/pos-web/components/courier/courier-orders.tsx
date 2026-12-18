@@ -18,6 +18,7 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import { isRecordList } from "../../lib/staff-read-shape";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
 import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
@@ -286,6 +287,9 @@ export function CourierOrdersPage() {
         },
       );
       if (current !== version.current) return false;
+      if (!isCourierOrderList(data)) {
+        throw new Error("Kuryer buyurtmalari to'liq kelmadi. Yangilab ko'ring.");
+      }
       setOrders(data.slice(0, courierPageSize));
       setHasNextPage(data.length > courierPageSize);
       setUpdatedAt(new Date());
@@ -320,15 +324,17 @@ export function CourierOrdersPage() {
     if (historyStatus) params.set("status", historyStatus);
     if (historySearch.trim()) params.set("search", historySearch.trim());
     try {
-      setHistoryOrders(
-        await apiFetch<CourierOrder[]>(
-          `/courier/orders/history?${params.toString()}`,
-          {
-            cache: "no-store",
-            signal: AbortSignal.timeout(12000),
-          },
-        ),
+      const data = await apiFetch<CourierOrder[]>(
+        `/courier/orders/history?${params.toString()}`,
+        {
+          cache: "no-store",
+          signal: AbortSignal.timeout(12000),
+        },
       );
+      if (!isCourierOrderList(data)) {
+        throw new Error("Kuryer buyurtmalari to'liq kelmadi. Yangilab ko'ring.");
+      }
+      setHistoryOrders(data);
     } catch (caught) {
       setHistoryError(
         caught instanceof Error ? caught.message : "Tarix yuklanmadi.",
@@ -1188,4 +1194,10 @@ function resolvePoint(
     ...(location.label ? { label: location.label } : {}),
     ...(location.address ? { address: location.address } : {}),
   };
+}
+
+function isCourierOrderList(data: unknown): boolean {
+  return isRecordList(data) && data.every((order) =>
+    typeof order.id === "string" && typeof order.createdAt === "string",
+  );
 }
