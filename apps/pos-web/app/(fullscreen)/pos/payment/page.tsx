@@ -128,6 +128,7 @@ function PaymentTerminal() {
   const [partialCash, setPartialCash] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [currentShift, setCurrentShift] = useState<Shift>(null);
+  const [rejectedShiftId, setRejectedShiftId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -188,7 +189,7 @@ function PaymentTerminal() {
             cache: "no-store",
             signal,
           }),
-          apiFetch<Shift>("/cash-register/shift", { signal }).catch(() => null),
+          apiFetch<Shift>("/cash-register/shift", { cache: "no-store", signal }).catch(() => null),
           requestedOrderId
             ? apiFetch<Order>(
                 `/orders/${encodeURIComponent(requestedOrderId)}`,
@@ -321,7 +322,8 @@ function PaymentTerminal() {
   const cashDue = payload.find((item) => item.code === "CASH")?.amount ?? 0;
   const cash = resolveCash(!isSplit && cashDue > 0 ? cashReceived : "", cashDue);
   const needsShift = payload.length > 0;
-  const shiftMissing = needsShift && currentShift?.status !== "OPEN";
+  const shiftRejected = !!rejectedShiftId && currentShift?.id === rejectedShiftId;
+  const shiftMissing = needsShift && (currentShift?.status !== "OPEN" || shiftRejected);
   const canSubmit =
     !!selectedOrder &&
     paymentBalanceValid &&
@@ -392,6 +394,7 @@ function PaymentTerminal() {
     setSubmitError(null);
     const order = selectedOrder;
     const orderLabel = order.displayOrderNumber ?? order.orderNumber;
+    let refreshAfterSubmit = false;
     try {
       const result = await apiFetch<ProcessResult>("/payments/process", {
         method: "POST",
@@ -434,12 +437,20 @@ function PaymentTerminal() {
       setPaymentChoice("CASH");
       setPartialCash("");
       setCashReceived("");
-      await loadOrders();
+      refreshAfterSubmit = true;
     } catch (caught) {
-      setSubmitError(handleFailure(caught, "To'lov qabul qilinmadi."));
+      if (caught instanceof Error && caught.message === "Open shift not found for this employee and branch") {
+        setRejectedShiftId(currentShift?.id ?? null);
+        setConfirmOpen(false);
+        setSubmitError("To'lov yozilmadi. Kassir va filialga mos smenani tekshiring, so'ng to'lovni qayta tasdiqlang.");
+        refreshAfterSubmit = true;
+      } else {
+        setSubmitError(handleFailure(caught, "To'lov qabul qilinmadi."));
+      }
     } finally {
       submissionLock.current = false;
       setIsSubmitting(false);
+      if (refreshAfterSubmit) void loadOrders();
     }
   }
 
@@ -672,7 +683,7 @@ function PaymentTerminal() {
                       <button
                         className={styles.button}
                         disabled={isSubmitting}
-                        onClick={() => void submitPayment()}
+                        onClick={() => { if (canSubmit) setConfirmOpen(true); else void loadOrders(); }}
                         type="button"
                       >
                         <RotateCcw size={16} aria-hidden="true" />
