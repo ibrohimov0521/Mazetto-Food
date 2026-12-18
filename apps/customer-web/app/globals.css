@@ -790,7 +790,9 @@ img {
 .mf-category-strip {
   overscroll-behavior-inline: contain;
   inline-size: 100%;
-  max-inline-size: calc(100vw - 2rem);
+  /* The sticky wrapper already applies its own horizontal spacing. */
+  max-inline-size: 100%;
+  padding-inline: 6px;
   contain: inline-size;
   border: 0;
   background: transparent;
