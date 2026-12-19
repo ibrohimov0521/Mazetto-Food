@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
+import { HomeRepeatPicks } from "@/components/home-repeat-picks";
 import { HomepagePhotoRail, PromotionSlider } from "@/components/homepage-sliders";
 import { MediaImage } from "@/components/media-image";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
@@ -146,6 +147,8 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
             </section>
           )
         ) : null}
+
+        <HomeRepeatPicks />
 
         {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
 

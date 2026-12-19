@@ -14,6 +14,12 @@
     "ariaLabel": "Язык сайта"
   },
   "Customer": {
+    "homeAccountPicks": "Избранное и прошлые заказы",
+    "homeAccountPicksShow": "Показать",
+    "homeAccountPicksHide": "Скрыть",
+    "homeAccountPicksLoading": "Проверяем меню…",
+    "homeAccountPicksError": "Сейчас не удалось показать блюда.",
+    "homeAccountPicksEmpty": "В текущем меню нет ваших избранных или ранее заказанных блюд.",
     "webOrderUpdated": "Последнее изменение статуса",
     "webOrderHistoryEmpty": "Завершённых заказов пока нет.",
     "webOrderHistoryDescription": "Завершённые и отменённые заказы появятся здесь.",

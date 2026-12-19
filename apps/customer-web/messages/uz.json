@@ -14,6 +14,12 @@
     "ariaLabel": "Sayt tili"
   },
   "Customer": {
+    "homeAccountPicks": "Sevimlilar va avvalgi taomlar",
+    "homeAccountPicksShow": "Ko‘rsatish",
+    "homeAccountPicksHide": "Yashirish",
+    "homeAccountPicksLoading": "Taomlar tekshirilmoqda…",
+    "homeAccountPicksError": "Taomlarni hozir ko‘rsatib bo‘lmadi.",
+    "homeAccountPicksEmpty": "Sevimli yoki avval buyurtma qilgan taomlaringizdan hozir menyuda borlari topilmadi.",
     "webOrderUpdated": "Holat oxirgi yangilangan vaqt",
     "webOrderHistoryEmpty": "Yakunlangan buyurtmalar hozircha yo‘q.",
     "webOrderHistoryDescription": "Yakunlangan yoki bekor qilingan buyurtmalar shu yerda ko‘rinadi.",

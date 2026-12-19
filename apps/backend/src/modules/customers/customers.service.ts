@@ -186,6 +186,55 @@ export class CustomersService {
     return this.customerOrderEngine.quoteCheckout(customerId, dto);
   }
 
+  async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
+    // The Home reveal needs only identifiers. Never load a full profile,
+    // order snapshot, price, staff history, contact, or delivery location.
+    const rows = await this.prisma.customer.findFirst({
+      where: { id: customerId, tenantId },
+      select: {
+        favorites: {
+          orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
+          take: 20,
+          select: { productId: true },
+        },
+        customerOrders: {
+          where: {
+            branch: { tenantId },
+            order: { tenantId },
+            OR: [
+              { order: { status: OrderStatus.COMPLETED } },
+              { type: "PICKUP", order: { status: OrderStatus.SERVED } },
+            ],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 12,
+          select: {
+            order: {
+              select: {
+                items: {
+                  where: { status: "ACTIVE", productId: { not: null } },
+                  orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                  take: 12,
+                  select: { productId: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!rows) return { productIds: [] };
+    const picks = new Set<string>();
+    for (const { productId } of rows.favorites) picks.add(productId);
+    for (const { order } of rows.customerOrders) {
+      for (const { productId } of order.items) {
+        if (productId) picks.add(productId);
+        if (picks.size === 24) return { productIds: [...picks] };
+      }
+    }
+    return { productIds: [...picks] };
+  }
+
   async getCustomerDashboard(customerId: string) {
     const customer = await this.prisma.customer.findUniqueOrThrow({
       where: { id: customerId },
