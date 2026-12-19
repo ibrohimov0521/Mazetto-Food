@@ -116,8 +116,8 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
         {hasCampaign ? (
           <section aria-label={t("homepageCampaign")} className="mf-catalog-inset" data-home-campaign>
-            <PromotionSlider compact promotions={home.promotions} />
-            <HomepagePhotoRail compact fallbackProduct={heroProduct} loading={false} slides={home.heroSlides} />
+            <PromotionSlider compact prioritizeFirst promotions={home.promotions} />
+            <HomepagePhotoRail compact fallbackProduct={heroProduct} loading={false} prioritizeFirst={home.promotions.length === 0} slides={home.heroSlides} />
           </section>
         ) : null}
 

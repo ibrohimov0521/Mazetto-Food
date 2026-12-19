@@ -10,11 +10,12 @@ import { formatCustomerNumber } from "../lib/customer-display";
 import "./homepage-sliders.css";
 import type { HomepageHeroSlide, HomepagePromotion, Product } from "../lib/types";
 
-export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = false }: {
+export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = false, prioritizeFirst = false }: {
   slides: HomepageHeroSlide[];
   fallbackProduct: Product | undefined;
   loading: boolean;
   compact?: boolean;
+  prioritizeFirst?: boolean;
 }) {
   const t = useTranslations("Customer");
   const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
@@ -45,7 +46,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = 
         >
           {loading && !photos.length ? (
             <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
-          ) : photos.map((slide) => (
+          ) : photos.map((slide, index) => (
             <button
               aria-label={t("openPhoto", { title: slide.title })}
               aria-haspopup="dialog"
@@ -60,6 +61,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = 
                 fallbackLabel={slide.title}
                 src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
                 mobileSrc={slide.mobileImageUrl}
+                priority={prioritizeFirst && index === 0}
                 mobileSizes={compact ? "(max-width: 767px) 128px, 44vw" : "44vw"}
                 sizes={compact ? "(max-width: 767px) 128px, (max-width: 1023px) 212px, 20vw" : "(max-width: 639px) 44vw, (max-width: 1023px) 212px, 20vw"}
               />
@@ -103,7 +105,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = 
   );
 }
 
-export function PromotionSlider({ promotions, compact = false }: { promotions: HomepagePromotion[]; compact?: boolean }) {
+export function PromotionSlider({ promotions, compact = false, prioritizeFirst = false }: { promotions: HomepagePromotion[]; compact?: boolean; prioritizeFirst?: boolean }) {
   const t = useTranslations("Customer");
   if (!promotions.length) return null;
 
@@ -115,7 +117,7 @@ export function PromotionSlider({ promotions, compact = false }: { promotions: H
         label={t("aksiyalar_0f33a44b")}
         trackClassName="mf-offers-track no-scrollbar"
       >
-        {promotions.map((promotion) => {
+        {promotions.map((promotion, index) => {
           const href = promotion.targetUrl || (promotion.product
             ? "/product/" + promotion.product.id
             : promotion.category ? "/menu?category=" + encodeURIComponent(promotion.category.id) : "/menu");
@@ -143,6 +145,7 @@ export function PromotionSlider({ promotions, compact = false }: { promotions: H
                     aspectClassName="mf-offer-art"
                     mobileSizes="calc(100vw - 36px)"
                     mobileSrc={promotion.mobileImageUrl}
+                    priority={prioritizeFirst && index === 0}
                     sizes="(max-width: 767px) calc(100vw - 36px), 23vw"
                     src={imageUrl}
                   />
