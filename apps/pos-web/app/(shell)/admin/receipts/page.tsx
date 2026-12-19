@@ -9,7 +9,7 @@ export default function AdminReceiptsPageRoute() {
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Kassa va moliya" },
+          { label: "Moliya" },
           { label: "Cheklar" },
         ]}
         description="Chek holati va printer drayveri javobi"

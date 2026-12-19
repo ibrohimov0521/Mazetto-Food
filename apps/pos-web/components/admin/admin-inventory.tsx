@@ -2,7 +2,7 @@
 
 import { SearchInput } from "../ui/search-input";
 
-import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -26,6 +26,7 @@ import {
 import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
+import { Tabs } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 import { moneyCell, numberCell } from "./admin-report-views";
 
@@ -206,6 +207,22 @@ export function AdminInventoryPage() {
   const showBranchFilter = canSwitchBranch(user);
 
   const [branchId, setBranchId] = useState("");
+  const [inventoryTab, setInventoryTab] = useState("stock");
+  const [showDirectory, setShowDirectory] = useState(false);
+  useEffect(() => {
+    const readHash = () => {
+      const hash = window.location.hash;
+      if (hash === "#inventory-movements") setInventoryTab("movements");
+      if (hash === "#inventory-stock") setInventoryTab("stock");
+      if (hash === "#inventory-ingredients" || hash === "#inventory-warehouses") {
+        setInventoryTab("stock");
+        setShowDirectory(true);
+      }
+    };
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => window.removeEventListener("hashchange", readHash);
+  }, []);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [movementType, setMovementType] = useState("");
@@ -775,7 +792,39 @@ export function AdminInventoryPage() {
 
   return (
     <div className="grid gap-5">
-      {stockError ? (
+      <div className="grid items-end gap-3 sm:grid-cols-[minmax(12rem,1fr)_2fr]">
+          {showBranchFilter ? (
+            <div className="min-w-0">
+              <FormField label="Filial">
+                {(props) => (
+                  <Select
+                    {...props}
+                    onChange={(event) => setBranchId(event.target.value)}
+                    value={branchId}
+                  >
+                    <option value="">Barcha filiallar</option>
+                    {branches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </FormField>
+            </div>
+          ) : <p className="pb-2 text-sm font-semibold text-mz-text">Filial: {branches.find((branch) => branch.id === user?.branchId)?.name ?? "Biriktirilgan filial"}</p>}
+        <Tabs
+          active={inventoryTab}
+          items={[{ key: "stock", label: "Qoldiq" }, { key: "movements", label: "Harakatlar" }]}
+          label="Ombor bo‘limlari"
+          onChange={(next) => {
+            setInventoryTab(next);
+            window.history.replaceState(null, "", "#inventory-" + next);
+          }}
+          panelId="inventory-panel"
+        />
+      </div>
+      {inventoryTab === "stock" && stockError ? (
         <ErrorState message={stockError} onRetry={() => reloadStock()} />
       ) : null}
 
@@ -842,7 +891,7 @@ export function AdminInventoryPage() {
         )
       ) : null}
 
-      <StatGrid>
+      {inventoryTab === "stock" && <StatGrid>
         <InfoBox
           icon="boxes"
           label="Zaxira qatorlari"
@@ -867,53 +916,14 @@ export function AdminInventoryPage() {
           tone="brand"
           value={formatMoney(stats.value)}
         />
-      </StatGrid>
+      </StatGrid>}
 
-      <nav aria-label="Ombor bo‘limlari" className="flex flex-wrap gap-2">
-        {[
-          ["stock", "Zaxira"],
-          ["ingredients", "Ingredientlar"],
-          ["warehouses", "Omborlar"],
-          ["movements", "Harakatlar"],
-        ].map(([id, label]) => (
-          <a key={id} href={"#inventory-" + id} className="inline-flex min-h-10 items-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-medium text-mz-text hover:bg-mz-surface-sunken">{label}</a>
-        ))}
-      </nav>
+      <div role="tabpanel" id="inventory-panel" className="grid gap-4">
+      {inventoryTab === "stock" && <>
       <Card id="inventory-stock" className="scroll-mt-20">
-        <CardHeader
-          actions={
-            <>
-              {canCreate ? (
-                <>
-                  <Button
-                    onClick={openIngredientForm}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <Icon className="h-4 w-4" name="plus" />
-                    Ingredient
-                  </Button>
-                  <Button onClick={openWarehouseForm} size="sm" variant="ghost">
-                    <Icon className="h-4 w-4" name="plus" />
-                    Ombor
-                  </Button>
-                </>
-              ) : null}
-              <GuardedButton
-                blockedReason={movementBlockedReason}
-                onClick={openMovementForm}
-                size="lg"
-              >
-                Harakat qo&apos;shish
-              </GuardedButton>
-            </>
-          }
-          description="Ombor bo'yicha ingredient qoldiqlari"
-          title="Zaxira"
-        />
-
+        <CardHeader description="Ombor bo‘yicha ingredient qoldiqlari" title="Zaxira qoldiqlari" />
         <FilterBar>
-          <div className="min-w-52 flex-1">
+          <div className="min-w-0 flex-1">
             <SearchInput
               aria-label="Ingredient yoki ombor qidirish"
               onChange={(event) => setSearch(event.target.value)}
@@ -941,26 +951,7 @@ export function AdminInventoryPage() {
             </FormField>
           </div>
 
-          {showBranchFilter ? (
-            <div className="w-56">
-              <FormField label="Filial">
-                {(props) => (
-                  <Select
-                    {...props}
-                    onChange={(event) => setBranchId(event.target.value)}
-                    value={branchId}
-                  >
-                    <option value="">Barcha filiallar</option>
-                    {branches.map((branch) => (
-                      <option key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </FormField>
-            </div>
-          ) : null}
+
         </FilterBar>
 
         <DataTable
@@ -978,18 +969,16 @@ export function AdminInventoryPage() {
           rows={filteredStock}
         />
 
-        <CardBody className="border-t border-mz-border">
-          <p className="text-[13px] text-mz-text-muted">
-            Qidiruv va holat filtri shu ro&apos;yxat ichida ishlaydi: backend
-            zaxirani sahifalamaydi va &quot;kam qoldi&quot; uchun alohida
-            endpoint bermaydi.
-          </p>
-        </CardBody>
       </Card>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <details open={showDirectory} onToggle={(event) => setShowDirectory(event.currentTarget.open)} className="rounded-mz-card border border-mz-border p-3">
+        <summary className="cursor-pointer py-2 font-semibold">Ma’lumotnoma: ingredientlar va omborlar</summary>
+        <div className="mt-2 grid gap-4 xl:grid-cols-2">
         <Card id="inventory-ingredients" className="scroll-mt-20">
-          <CardHeader description="Retseptlarda ishlatiladigan xomashyolar" title="Ingredientlar" actions={canEdit && selectedIngredientIds.length ? <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("ingredients", selectedIngredientIds)}>{selectedIngredientIds.length} ta o'chirish</Button> : undefined} />
+          <CardHeader description="Retseptlarda ishlatiladigan xomashyolar" title="Ingredientlar" actions={<>
+            {canCreate && <Button size="sm" variant="secondary" onClick={openIngredientForm}>Ingredient qo‘shish</Button>}
+            {canEdit && selectedIngredientIds.length > 0 && <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("ingredients", selectedIngredientIds)}>{selectedIngredientIds.length} ta o‘chirish</Button>}
+          </>} />
           <DataTable
             caption="Ingredientlar"
             selectable={canEdit}
@@ -1008,7 +997,10 @@ export function AdminInventoryPage() {
           />
         </Card>
         <Card id="inventory-warehouses" className="scroll-mt-20">
-          <CardHeader description="Filialning faol saqlash joylari" title="Omborlar" actions={canEdit && selectedWarehouseIds.length ? <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("warehouses", selectedWarehouseIds)}>{selectedWarehouseIds.length} ta o'chirish</Button> : undefined} />
+          <CardHeader description="Filialning faol saqlash joylari" title="Omborlar" actions={<>
+            {canCreate && <Button size="sm" variant="secondary" onClick={openWarehouseForm}>Ombor qo‘shish</Button>}
+            {canEdit && selectedWarehouseIds.length > 0 && <Button size="sm" variant="danger" onClick={() => void permanentlyDeleteMaster("warehouses", selectedWarehouseIds)}>{selectedWarehouseIds.length} ta o‘chirish</Button>}
+          </>} />
           <DataTable
             caption="Omborlar"
             selectable={canEdit}
@@ -1025,12 +1017,15 @@ export function AdminInventoryPage() {
             rows={warehouses}
           />
         </Card>
-      </div>
+        </div>
+      </details>
+      </>}
 
-      <Card id="inventory-movements" className="scroll-mt-20">
+      {inventoryTab === "movements" && <Card id="inventory-movements" className="scroll-mt-20">
         <CardHeader
           description="Kirim, chiqim, tuzatish va yo'qotishlar"
-          title="Harakatlar"
+          title="Zaxira harakatlari"
+          actions={<GuardedButton blockedReason={movementBlockedReason} onClick={openMovementForm} size="lg">Harakat qo‘shish</GuardedButton>}
         />
 
         <FilterBar>
@@ -1112,7 +1107,8 @@ export function AdminInventoryPage() {
             rows={movements}
           />
         )}
-      </Card>
+      </Card>}
+      </div>
 
       <Modal
         description="Miqdor doim MUSBAT kiritiladi — chiqim va yo'qotish uchun ishorani server qo'yadi."

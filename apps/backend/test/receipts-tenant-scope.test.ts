@@ -278,3 +278,39 @@ test("all documents and print history are protected from legacy deletion", async
     assert.equal(transactionStarted, false);
   }
 });
+
+test("receipt number search precedes pagination and queue count cannot cross tenant scope", async () => {
+  let receiptList: Record<string, unknown> = {};
+  let queueFilter: Record<string, unknown> = {};
+  const branchLookups: unknown[] = [];
+  const service = new ReceiptsService({
+    ...activeTenant,
+    branch: {
+      findFirst: async ({ where }: { where: { id: string; tenantId: string } }) => {
+        branchLookups.push(where);
+        return where.id === "branch-a" && where.tenantId === "tenant-a" ? { id: "branch-a" } : null;
+      },
+    },
+    receipt: { findMany: async (query: Record<string, unknown>) => { receiptList = query; return []; } },
+    printJob: { count: async ({ where }: { where: Record<string, unknown> }) => { queueFilter = where; return 27; } },
+  } as never);
+
+  await service.listReceipts({ branchId: "branch-a", search: "RCPT-201", archived: false, limit: 10, offset: 0 }, owner);
+  assert.deepEqual(receiptList.where, {
+    branch: { tenantId: "tenant-a" },
+    branchId: "branch-a",
+    receiptNumber: { contains: "RCPT-201", mode: "insensitive" },
+    adminArchive: { is: null },
+  });
+  assert.equal(receiptList.take, 10);
+  assert.equal(receiptList.skip, 0);
+
+  assert.deepEqual(await service.getPrintJobErrorCount("branch-a", owner), { count: 27 });
+  assert.deepEqual(queueFilter, { branch: { tenantId: "tenant-a" }, branchId: "branch-a", status: "DEAD_LETTER" });
+  await assert.rejects(service.getPrintJobErrorCount("branch-b", owner), /Branch not found/);
+  assert.deepEqual(branchLookups, [
+    { id: "branch-a", tenantId: "tenant-a" },
+    { id: "branch-a", tenantId: "tenant-a" },
+    { id: "branch-b", tenantId: "tenant-a" },
+  ]);
+});

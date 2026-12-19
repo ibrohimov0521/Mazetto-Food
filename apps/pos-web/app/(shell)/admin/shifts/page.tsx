@@ -9,7 +9,7 @@ export default function AdminShiftsPageRoute() {
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Kassa va moliya" },
+          { label: "Moliya" },
           { label: "Smenalar" },
         ]}
         description="Xodimlarning umumiy kassasi va smena solishtiruvi"

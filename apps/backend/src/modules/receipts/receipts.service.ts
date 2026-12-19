@@ -80,6 +80,7 @@ export class ReceiptsService {
         branch: { tenantId },
         ...(branchId ? { branchId } : {}),
         ...(query.orderId ? { orderId: query.orderId } : {}),
+        ...(query.search ? { receiptNumber: { contains: query.search, mode: "insensitive" } } : {}),
         ...(typeof query.printed === "boolean" ? { printed: query.printed } : {}),
         ...(query.printed === false ? excludePaidReceiptAfterOrderSlip : {}),
         ...(typeof query.archived === "boolean"
@@ -116,6 +117,14 @@ export class ReceiptsService {
         },
       },
     });
+  }
+
+  async getPrintJobErrorCount(branchFilter: string | undefined, user: AuthenticatedUser) {
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user, branchFilter);
+    const count = await this.prisma.printJob.count({
+      where: { branch: { tenantId }, ...(branchId ? { branchId } : {}), status: "DEAD_LETTER" },
+    });
+    return { count };
   }
 
   async listPrintJobs(query: ListPrintJobsDto, user: AuthenticatedUser) {
