@@ -1,3 +1,4 @@
+import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   ArrayUnique,
@@ -5,9 +6,13 @@ import {
   IsBoolean,
   IsDateString,
   IsEmail,
+  IsIn,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from "class-validator";
 
@@ -146,4 +151,43 @@ export class ChangeOwnPasswordDto {
   @IsString()
   @MinLength(8)
   confirmation!: string;
+}
+
+export class ListStaffDirectoryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  roleCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  branchId?: string;
+
+  @IsOptional()
+  @IsIn(["BRANCHLESS"])
+  scope?: "BRANCHLESS";
+
+  @IsOptional()
+  @IsIn(["ACTIVE", "BLOCKED"])
+  status?: "ACTIVE" | "BLOCKED";
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 50;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  offset = 0;
 }

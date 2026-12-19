@@ -76,7 +76,28 @@ for (const width of widths) {
         return route.fulfill({ status: 200, json: { success: true, data: {} } });
       }
       let data = mockRows[endpoint] ?? [];
-      if (endpoint === "customers/statistics") {
+      if (endpoint === "staff/directory/options") {
+        data = { branches: mockRows.branches, roles: [staffRole] };
+      } else if (endpoint === "staff/directory") {
+        const oldest = { ...mockRows.staff[0], id: "staff-201", displayName: "Eng eski xodim", phone: "+998991234567", email: "oldest@example.invalid", isActive: false };
+        const filler = Array.from({ length: 197 }, (_, index) => ({
+          ...mockRows.staff[0], id: "staff-filler-" + index, displayName: "Namuna xodim " + index,
+        }));
+        const search = url.searchParams.get("search")?.toLowerCase();
+        const status = url.searchParams.get("status");
+        const branchId = url.searchParams.get("branchId");
+        const roleCode = url.searchParams.get("roleCode");
+        const offset = Number(url.searchParams.get("offset"));
+        const limit = Number(url.searchParams.get("limit"));
+        const matches = [...mockRows.staff, ...filler, oldest].filter((row) =>
+          (!search || [row.displayName, row.email].some((value) => value.toLowerCase().includes(search))
+            || (row.phone && /^[+\d(). -]+$/.test(search) && row.phone.includes(search.replace(/\D/g, ""))))
+          && (!status || (status === "ACTIVE") === row.isActive)
+          && (!branchId || row.employee.branchId === branchId)
+          && (!roleCode || row.roles.some((role) => role.code === roleCode)),
+        );
+        data = { items: matches.slice(offset, offset + limit), hasMore: matches.length > offset + limit };
+      } else if (endpoint === "customers/statistics") {
         data = { customers: 101, onlineOrders: 12, bonusLiability: "9000" };
       } else if (endpoint === "customers/directory") {
         const page2 = { ...mockRows.customers[0], id: "page2", phone: "+998901234567", name: "Ikkinchi sahifadagi mijoz", telegramUserId: "qa" };
@@ -106,9 +127,44 @@ for (const width of widths) {
         const target = await link.boundingBox();
         assert.ok(target.width >= 44 && target.height >= 44, "staff open target must be at least 44px");
         await page.getByText("Filtrlar", { exact: true }).click();
-        await page.getByLabel("Holat", { exact: true }).selectOption("BLOCKED");
+        await page.getByRole("combobox", { name: "Holat", exact: true }).click();
+        await page.getByRole("option", { name: "Bloklangan", exact: true }).click();
         await page.getByText("Sinov xodimi 2", { exact: true }).and(page.locator(":visible")).first().waitFor();
         assert.equal(await name.isVisible(), false);
+        await page.getByRole("combobox", { name: "Holat", exact: true }).click();
+        await page.getByRole("option", { name: "Barcha holatlar", exact: true }).click();
+        await page.getByText("Sinov xodimi 1", { exact: true }).and(page.locator(":visible")).first().waitFor();
+        const nextPage = page.getByRole("button", { name: /Keyingi/ });
+        assert.ok(await nextPage.isEnabled());
+        const pageTwo = page.waitForRequest((requested) =>
+          new URL(requested.url()).pathname.endsWith("/staff/directory")
+          && new URL(requested.url()).searchParams.get("offset") === "50",
+        );
+        await nextPage.click();
+        await pageTwo;
+        const search = page.getByRole("searchbox", { name: "Xodimlarni qidirish" });
+        const oldest = page.getByText("Eng eski xodim", { exact: true }).and(page.locator(":visible")).first();
+        for (const value of ["Eng eski", "+998 (99) 123-45-67"]) {
+          const request = page.waitForRequest((requested) =>
+            new URL(requested.url()).pathname.endsWith("/staff/directory")
+            && new URL(requested.url()).searchParams.get("search") === value
+            && new URL(requested.url()).searchParams.get("offset") === "0",
+          );
+          await search.fill(value);
+          await request;
+          await oldest.waitFor();
+          assert.equal(await page.getByRole("button", { name: /Keyingi/ }).isEnabled(), false);
+        }
+        const request = page.waitForRequest((requested) => {
+          const params = new URL(requested.url()).searchParams;
+          return params.get("roleCode") === "CASHIER" && params.get("branchId") === branch.id && params.get("offset") === "0";
+        });
+        await page.getByRole("combobox", { name: "Rol", exact: true }).click();
+        await page.getByRole("option", { name: "Kassir", exact: true }).click();
+        await page.getByRole("combobox", { name: "Filial", exact: true }).click();
+        await page.getByRole("option", { name: branch.name, exact: true }).click();
+        await request;
+        await oldest.waitFor();
       } else if (route === "customers") {
         const open = page.getByRole("button", { name: "Sinov mijozi 1 kartasini ochish" }).last();
         const target = await open.boundingBox();
