@@ -704,6 +704,8 @@ export function TelegramMenu() {
             <TelegramCheckout
               request={request}
               locateDevice={locateInTelegram}
+              allowSetComparison={new Set(cart?.items.map(({ productId }) => productId).filter(Boolean)).size >= 2
+                && Boolean(cart?.items.every(({ productId, quantity, modifiers }) => productId && Number.isSafeInteger(quantity) && !modifiers?.length))}
               onBack={openCart}
               onComplete={(order) => {
                 setNewest(order);

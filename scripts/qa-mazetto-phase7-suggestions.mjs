@@ -43,7 +43,9 @@ try {
               quotes.push(body);
               // Different from local catalog subtotal intentionally to prove real quote precedence.
               const amount = body.items.length > 1 ? "59999" : "51000";
-              return result({ subtotal: amount, deliveryFee: "0", total: amount });
+              return result({ subtotal: amount, deliveryFee: "0", total: amount, ...(body.compareSet ? {
+                setComparison: { productId: "qa-set", name: "Fixture Set", subtotal: "55000.00", savings: "4999.00" },
+              } : {}) });
             }
             if (!["GET", "HEAD"].includes(req.method())) { writes++; return route.abort(); }
             if (url.pathname === "/api/v1/customer/menu/products") {
@@ -87,6 +89,18 @@ try {
             assert.deepEqual(quotes.at(-1).items.map((item) => item.productId), ["qa-burger", "qa-cola"]);
             assert.equal(quotes.at(-1).branchId, "qa-branch");
             assert.equal(quotes.at(-1).items[1].unitPrice, undefined);
+            assert.ok(quotes.every((quote) => !quote.compareSet), "No comparison request before the customer asks");
+            const compare = page.getByRole("button",{name:ru ? "Проверить наборы" : "Mos setni tekshirish"});
+            await compare.click();
+            await page.getByText(/Fixture Set.*4\s999/).waitFor();
+            assert.equal(quotes.at(-1).compareSet, true);
+            assert.equal(quotes.filter((quote) => quote.compareSet).length, 1);
+            assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("mazetto.customer.cart") ?? "[]")), cart);
+            const link = page.getByRole("link",{name:ru ? "Посмотреть набор" : "Setni ko‘rish"});
+            assert.match(await link.getAttribute("href"), /\/product\/qa-set$/);
+            await page.getByRole("button",{name:ru ? /Original Meal QA.*увеличить количество/i : /Original Meal QA.*oshirish/i}).first().click();
+            await link.waitFor({state:"detached"});
+
           } else {
             assert.equal(quotes.length, 0);
           }

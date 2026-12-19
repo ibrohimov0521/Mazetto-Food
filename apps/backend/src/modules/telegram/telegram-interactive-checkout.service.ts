@@ -45,6 +45,7 @@ const selection = z
     branchId: z.string().min(1).max(40),
     addressId: z.string().min(1).max(80).optional(),
     location: coordinate.optional(),
+    compareSet: z.boolean().optional(),
   })
   .refine((value) => !(value.addressId && value.location));
 
@@ -337,7 +338,7 @@ export class TelegramInteractiveCheckout {
         ? { deliveryLocation, address: deliveryAddressText(deliveryLocation) }
         : {}),
     };
-    const price = await this.orders.quoteCheckout(customer.id, dto, includeItems);
+    const price = await this.orders.quoteCheckout(customer.id, { ...dto, compareSet: includeItems && choice.compareSet === true }, includeItems);
     await this.cache.setJson(
       this.key(customer, "quote", ref),
       { dto, revision: revision(cart), total: price.total } satisfies Quote,
