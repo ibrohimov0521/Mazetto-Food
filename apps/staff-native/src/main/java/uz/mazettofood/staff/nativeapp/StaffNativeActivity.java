@@ -3,6 +3,8 @@ package uz.mazettofood.staff.nativeapp;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.net.Uri;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
@@ -49,6 +51,8 @@ public final class StaffNativeActivity extends Activity {
     private LinearLayout routeCard;
     private TextView routeTitle, routeEta;
     private NativeRoadPreview routeOutline;
+    private Button routeNavigate;
+    private String routeDestination;
     private String routeOrderId = "";
     private NativeRoadPreview.Preview routeData;
     private boolean foreground, routeReading;
@@ -224,6 +228,9 @@ public final class StaffNativeActivity extends Activity {
             routeCard.addView(routeTitle, spaceAbove(4));
             routeCard.addView(routeEta, spaceAbove(4));
             routeCard.addView(routeOutline, new LinearLayout.LayoutParams(-1, dp(128)));
+            routeNavigate = button("Xarita ilovasida ochish", false, v -> openNavigation());
+            routeNavigate.setVisibility(View.GONE);
+            routeCard.addView(routeNavigate, spaceAbove(4));
             routeCard.setVisibility(View.GONE);
             root.addView(routeCard, spaceAbove(8));
         }
@@ -247,6 +254,12 @@ public final class StaffNativeActivity extends Activity {
         list.setPadding(0, dp(6), 0, dp(8));
         rows = new Rows();
         list.setAdapter(rows);
+        if (selected == StaffCards.Screen.COURIER && canShareGps()) {
+            list.setOnItemClickListener((parent, view, position, id) -> {
+                StaffCards.Row row = (StaffCards.Row) rows.getItem(position);
+                if (isOwnDelivery(row)) setRoadOrder(row);
+            });
+        }
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
@@ -300,19 +313,25 @@ public final class StaffNativeActivity extends Activity {
         routeEta = null;
         routeTitle = null;
         routeOutline = null;
+        routeNavigate = null;
+        routeDestination = null;
         nextRouteRead = 0;
     }
 
+    private boolean isOwnDelivery(StaffCards.Row row) {
+        if (user == null || row == null) return false;
+        String courierId = user.optString("employeeId");
+        return !courierId.isEmpty() && courierId.equals(row.courierId) && !row.activeDeliveryId.isEmpty();
+    }
     private void selectRoadPreview(List<StaffCards.Row> data) {
         if (routeCard == null || user == null) return;
-        String courierId = user.optString("employeeId");
+        StaffCards.Row first = null;
         for (StaffCards.Row row : data) {
-            if (!courierId.isEmpty() && courierId.equals(row.courierId) && !row.activeDeliveryId.isEmpty()) {
-                setRoadOrder(row);
-                return;
-            }
+            if (!isOwnDelivery(row)) continue;
+            if (row.activeDeliveryId.equals(routeOrderId)) { setRoadOrder(row); return; }
+            if (first == null) first = row;
         }
-        setRoadOrder(null);
+        setRoadOrder(first);
     }
 
     private void setRoadOrder(StaffCards.Row row) {
@@ -320,6 +339,7 @@ public final class StaffNativeActivity extends Activity {
         String next = row == null ? "" : row.activeDeliveryId;
         if (!routeOrderId.equals(next)) {
             routeData = null;
+            routeDestination = null;
             routeOrderId = next;
             nextRouteRead = 0;
         }
@@ -332,6 +352,7 @@ public final class StaffNativeActivity extends Activity {
         if (!foreground || routeCard == null || routeOrderId.isEmpty()) return;
         if (routeData != null && routeData.expiresAt <= System.currentTimeMillis()) routeData = null;
         routeOutline.show(routeData);
+        routeNavigate.setVisibility(routeDestination == null ? View.GONE : View.VISIBLE);
         routeEta.setText(routeData == null ? "Marshrut ma’lumoti kutilmoqda" : "Taxminan " + routeData.minutes + " daqiqa");
         long now = android.os.SystemClock.elapsedRealtime();
         if (busy || routeReading || now < nextRouteRead) return;
@@ -341,18 +362,38 @@ public final class StaffNativeActivity extends Activity {
         nextRouteRead = now + 8000;
         worker.execute(() -> {
             NativeRoadPreview.Preview result = null;
+            String destination = null;
             try {
                 Object data = api.get(NativeStaffApi.locationPath(id) + "/location");
                 result = NativeRoadPreview.read(data, System.currentTimeMillis());
+                destination = NativeRoadPreview.destinationUri(data);
             } catch (Exception unavailable) { /* Do not present a stale route as current. */ }
             final NativeRoadPreview.Preview estimate = result;
+            final String target = destination;
             runOnUiThread(() -> {
                 routeReading = false;
                 if (destroyed || !foreground || routeCard != identity || !routeOrderId.equals(id)) return;
                 routeData = estimate;
+                routeDestination = target;
                 updateRoadPreview();
             });
         });
+    }
+
+    private void openNavigation() {
+        final String target = routeDestination, order = routeOrderId;
+        if (target == null || !foreground || !canShareGps()) return;
+        new AlertDialog.Builder(this).setTitle("Xarita ilovasida ochish?")
+                .setMessage("Tanlangan xarita ilovasiga faqat yetkazish nuqtasi uzatiladi.")
+                .setNegativeButton("Bekor qilish", null)
+                .setPositiveButton("Xaritani tanlash", (dialog, which) -> {
+                    if (!foreground || !order.equals(routeOrderId) || !target.equals(routeDestination)) return;
+                    try {
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(target)), "Xarita ilovasi"));
+                    } catch (ActivityNotFoundException unavailable) {
+                        errorText("Telefoningizda xarita ilovasi topilmadi.");
+                    }
+                }).show();
     }
 
     private boolean canShareGps() {
@@ -409,6 +450,8 @@ public final class StaffNativeActivity extends Activity {
     @Override protected void onPause() {
         foreground = false;
         routeData = null;
+        routeDestination = null;
+        if (routeNavigate != null) routeNavigate.setVisibility(View.GONE);
         if (routeOutline != null) routeOutline.show(null);
         gpsUi.removeCallbacks(gpsStatusTick);
         super.onPause();

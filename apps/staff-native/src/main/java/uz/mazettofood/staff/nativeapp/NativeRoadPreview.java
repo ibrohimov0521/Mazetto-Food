@@ -29,6 +29,18 @@ final class NativeRoadPreview extends View {
         }
     }
 
+    static String destinationUri(Object value) {
+        if (!(value instanceof JSONObject)) return null;
+        JSONObject data = (JSONObject) value;
+        String state = data.optString("status");
+        if (!("waiting".equals(state) || "active".equals(state) || "stale".equals(state))) return null;
+        JSONObject target = data.optJSONObject("destination");
+        if (target == null) return null;
+        double lat = target.optDouble("latitude"), lon = target.optDouble("longitude");
+        if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+        return "geo:0,0?q=" + lat + "," + lon;
+    }
+
     static Preview read(Object value, long now) {
         if (!(value instanceof JSONObject)) return null;
         JSONObject data = (JSONObject) value, route = data.optJSONObject("route"), location = data.optJSONObject("location");
