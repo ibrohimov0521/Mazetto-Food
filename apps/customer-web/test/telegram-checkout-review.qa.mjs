@@ -210,7 +210,7 @@ try {
     await heading(labels.review).waitFor();
     assert.equal(await heading(labels.review).evaluate((el) => el === el.ownerDocument.activeElement), true);
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
-    await page.getByText(labels.total).waitFor();
+    await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button(labels.place));
     await page.evaluate(() => { window.qaNativeBack?.(); });
