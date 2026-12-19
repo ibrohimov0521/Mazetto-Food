@@ -534,7 +534,7 @@ export function AdminRolesPage() {
                 : "Ruxsatlar ro‘yxatini yuklab bo‘lmadi."
             }
             icon={hasFilters ? "search" : "inbox"}
-            title={hasFilters ? "Huquq topilmadi" : "Permission yo'q"}
+            title={hasFilters ? "Ruxsat topilmadi" : "Ruxsatlar mavjud emas"}
           />
         ) : (
           /*

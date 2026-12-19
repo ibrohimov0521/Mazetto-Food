@@ -1746,7 +1746,7 @@ img {
   }
 
   .mf-product-card-locked.is-compact > div:last-child {
-    grid-template-rows: 2.3rem 2rem 1.75rem;
+    grid-template-rows: auto auto 1fr;
     gap: 0.3rem;
     padding: 0.65rem;
   }

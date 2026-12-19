@@ -108,6 +108,14 @@ try {
             assert.equal(await page.locator("html").getAttribute("lang"), mode === "light" ? "uz" : "ru");
           } else if (surface === "telegram") {
             input = page.getByRole("searchbox", { name: "Taom qidirish" });
+            const orders = page.getByRole("button", { name: "Buyurtmalar", exact: true });
+            if (!checkBaseline) {
+              const nav = await orders.evaluate((el) => {
+                const rect = el.getBoundingClientRect();
+                return { clipped: el.scrollWidth > el.clientWidth + 1, right: rect.right, viewport: document.documentElement.clientWidth };
+              });
+              assert.ok(!nav.clipped && nav.right <= nav.viewport + 1, JSON.stringify({ width, nav }));
+            }
             inputRatio = await contrast(input);
             control(inputBox = await box(input), 44, 14, surface);
             await page.getByRole("button", { name: "Profil", exact: true }).click();

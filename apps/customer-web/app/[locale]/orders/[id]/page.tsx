@@ -260,7 +260,7 @@ function OrderDetail() {
             >
               <MessageCircle aria-hidden="true" size={17} />
               {t("yordam_2e430e2e")}</a>
-            {isSupportPhoneValid ? (
+            {isSupportPhoneValid && !showCallToCancel ? (
               <a
                 className="pressable mf-button-secondary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold"
                 href={`tel:${supportPhone.href}`}

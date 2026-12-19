@@ -1172,7 +1172,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   isTerminated
                     ? "Ishdan ketgan"
                     : form.isActive
-                      ? "Faol account"
+                      ? "Hisob faol"
                       : "Bloklangan account"
                 }
                 onChange={(checked) => setForm({ ...form, isActive: checked })}
@@ -1264,13 +1264,12 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             <section className="rounded-mz-card border border-mz-border bg-mz-surface p-5 shadow-mz-card">
               <p className="text-sm font-black text-mz-text">Xavfsizlik</p>
               <p className="mt-2 text-sm leading-6 text-mz-text-muted">
-                Parol hash ko'rinishida saqlanadi. Bu sahifada parol hash yoki
-                token ko'rsatilmaydi.
+                Amaldagi parolni ko‘rib bo‘lmaydi. Kerak bo‘lsa, yangi parol belgilang.
               </p>
               {isProtectedSuperAdmin ? (
                 <div className="mt-3 rounded-mz-control bg-mz-warning-bg px-3 py-2">
                   <p className="text-[13px] font-bold text-mz-warning">
-                    Bu SUPER_ADMIN accounti — himoyalangan qoidalar amal qiladi.
+                    Bu bosh administrator hisobi. Uni o‘zgartirish cheklangan.
                   </p>
                 </div>
               ) : null}

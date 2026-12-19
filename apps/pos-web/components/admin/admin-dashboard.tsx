@@ -721,7 +721,7 @@ function TopProductsCard({
       header: "Tushum",
       align: "right",
       render: (row) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(row.amount)}
         </span>
       ),
@@ -775,7 +775,7 @@ function PaymentMixCard({ rows }: { rows: SalesReport["paymentBreakdown"] }) {
       header: "Summa",
       align: "right",
       render: (row) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(row.amount)}
         </span>
       ),
@@ -826,7 +826,7 @@ function BranchBreakdownCard({
       header: "Tushum",
       align: "right",
       render: (row) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(row.amount)}
         </span>
       ),
@@ -905,7 +905,7 @@ function OpenShiftsCard({ shifts }: { shifts: SalesReport["shiftBreakdown"] }) {
       align: "right",
       hideOnMobile: true,
       render: (row) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(row.cashSales)}
         </span>
       ),
@@ -915,7 +915,7 @@ function OpenShiftsCard({ shifts }: { shifts: SalesReport["shiftBreakdown"] }) {
       header: "Jami",
       align: "right",
       render: (row) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(row.grossSales)}
         </span>
       ),
