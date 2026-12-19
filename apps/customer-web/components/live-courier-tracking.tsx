@@ -138,7 +138,7 @@ export function LiveCourierTracking({
           );
         } else {
           const next = status === "waiting" || status === "stale" || status === "ended" ? status : "unavailable";
-          if (next === "waiting" || next === "ended") lastFixAt = null;
+          if (next !== "stale") lastFixAt = null;
           if (next === "stale") lastFixAt = staleCourierFixTimestamp(response, now) ?? lastFixAt;
           display(next);
           ended = next === "ended";
@@ -146,6 +146,8 @@ export function LiveCourierTracking({
       } catch {
         if (!disposed && !current.signal.aborted && request === current) {
           clearTimeout(expires);
+          // Authorization may have been revoked: do not reuse the prior fix.
+          lastFixAt = null;
           display("unavailable");
         }
       } finally {
