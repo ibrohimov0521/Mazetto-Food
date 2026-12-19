@@ -1,0 +1,36 @@
+/* Shared values; surface aliases remain owned by each app and its theme selector. */
+:root {
+  --mz-design-teal: #00575a;
+  --mz-design-teal-deep: #003e41;
+  --mz-design-gold: #ffd83d;
+  --mz-design-gold-hover: #ffe15c;
+  --mz-design-day: #f6f8f7;
+  --mz-design-day-panel: #fff;
+  --mz-design-day-raised: #e8f0ec;
+  --mz-design-day-ink: #07373a;
+  --mz-design-day-muted: #4d6867;
+  --mz-design-day-border: #d1dfda;
+  --mz-design-day-control-border: #718e8a;
+  --mz-design-day-focus: #087b73;
+  --mz-design-night: #0d1b1d;
+  --mz-design-night-panel: #192b2c;
+  --mz-design-night-raised: #253e3e;
+  --mz-design-night-ink: #f4f8f1;
+  --mz-design-night-muted: #b3c9c4;
+  --mz-design-night-border: #405957;
+  --mz-design-night-control-border: #789d97;
+  --mz-design-night-accent: #89d7c8;
+  --mz-design-night-focus: #95e4ce;
+  --mz-design-card-radius: 1rem;
+  --mz-design-control-radius: .875rem;
+  --mz-design-touch: 2.75rem;
+  --mz-design-primary-size: 3rem;
+  --mz-design-text: .875rem;
+  --mz-design-input-touch-text: 1rem;
+  --mz-design-space-1: .25rem;
+  --mz-design-space-2: .5rem;
+  --mz-design-space-3: .75rem;
+  --mz-design-space-4: 1rem;
+  --mz-design-space-6: 1.5rem;
+  --mz-design-glass-sheen: inset 0 1px rgb(255 255 255 / 18%), 0 2px 10px rgb(0 32 35 / 12%);
+}
