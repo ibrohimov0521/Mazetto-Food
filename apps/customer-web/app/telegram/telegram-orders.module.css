@@ -1,0 +1,75 @@
+.refreshRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 14px;
+  margin-block: 4px 8px;
+}
+.refreshRow p { margin: 0; font-size: .85rem; }
+.refreshRow time { font-variant-numeric: tabular-nums; }
+.refreshRow button { min-height: 44px; }
+.refreshRow button[aria-disabled="true"] { cursor: wait; }
+
+.expanded {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.expanded h2[tabindex] {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  scroll-margin-block-start: 120px;
+}
+.expanded h2:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.timeline {
+  display: grid;
+  gap: 0;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+  padding: 4px 5px 8px;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.timeline li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: 24px -7px;
+  inset-inline-start: 16px;
+  width: 2px;
+  background: currentColor;
+  opacity: .42;
+}
+.timeline li > span {
+  z-index: 1;
+  display: grid;
+  width: 24px;
+  min-height: 24px;
+  place-items: center;
+  align-self: start;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--mf-card, var(--tg-theme-secondary-bg-color, #fff));
+  font-size: .8rem;
+  font-weight: 700;
+}
+.timeline li[aria-current="step"] { font-weight: 800; }
+.timeline li[aria-current="step"] > span { background: #00575a; color: #fff; border-color: #008c8f; }
+
+.help { display: grid; justify-items: start; gap: 4px; margin-block-start: 8px; }
+.help p { margin: 0; font-size: .85rem; }
