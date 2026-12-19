@@ -174,9 +174,14 @@ try {
     assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
     await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
     assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
-    await page.locator(".leaflet-container").click({ position: { x: 35, y: 65 } });
+    const map = page.locator(".leaflet-container");
+    const mapRect = await map.boundingBox();
+    assert.ok(mapRect);
+    // Pick near the valid branch center, away from controls and map bounds.
+    await map.click({ position: { x: Math.floor(mapRect.width / 2) + 16, y: Math.floor(mapRect.height / 2) } });
     await page.waitForFunction(() =>
       [...document.querySelectorAll("input")].some((input) => input.value.includes("Sinov ko‘chasi")),
+      null, { timeout: 7000 },
     );
     await button(labels.pickup).click();
     assert.equal(await branch.inputValue(), "both");
