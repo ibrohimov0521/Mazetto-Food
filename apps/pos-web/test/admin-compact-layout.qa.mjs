@@ -85,11 +85,12 @@ try {
       await page.goto(new URL("/admin/orders", base).href, { waitUntil: "domcontentloaded" });
       const first = page.getByRole("link", { name: "#1048", exact: true });
       await first.waitFor({ timeout: 30_000 });
-      await page.getByRole("checkbox", { name: "#1048 buyurtmani tanlash", exact: true }).click();
+      const rowSelection = first.locator("xpath=ancestor::*[self::li or self::tr][1]").getByRole("checkbox");
+      await rowSelection.click();
       await page.getByText("1 ta buyurtma tanlandi", { exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: /Bazadan o.chirish/i }).count(), 0);
       assert.equal(await page.getByRole("combobox", { name: "Tanlangan buyurtmalar uchun ommaviy amal", exact: true }).isVisible(), true);
-      await page.getByRole("checkbox", { name: "#1048 buyurtmani tanlash", exact: true }).click();
+      await rowSelection.click();
       const orderWidth = await readWidth(page);
       assert.ok(orderWidth.bounds <= width + 1, `orders overflow at ${width}: ${JSON.stringify(orderWidth)}`);
       const status = page.getByLabel("Holat", { exact: true });
