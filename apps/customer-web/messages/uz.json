@@ -14,6 +14,12 @@
     "ariaLabel": "Sayt tili"
   },
   "Customer": {
+    "homeAccountPicks": "Sevimlilar va avvalgi taomlar",
+    "homeAccountPicksShow": "Ko‘rsatish",
+    "homeAccountPicksHide": "Yashirish",
+    "homeAccountPicksLoading": "Taomlar tekshirilmoqda…",
+    "homeAccountPicksError": "Taomlarni hozir ko‘rsatib bo‘lmadi.",
+    "homeAccountPicksEmpty": "Sevimli yoki avval buyurtma qilgan taomlaringizdan hozir menyuda borlari topilmadi.",
     "webOrderUpdated": "Holat oxirgi yangilangan vaqt",
     "webOrderHistoryEmpty": "Yakunlangan buyurtmalar hozircha yo‘q.",
     "webOrderHistoryDescription": "Yakunlangan yoki bekor qilingan buyurtmalar shu yerda ko‘rinadi.",
@@ -54,6 +60,10 @@
     "yetkazish_manzili_1de1c8d6": "Yetkazish manzili",
     "manzil_hali_tanlanmagan_f53fd2a0": "Manzil hali tanlanmagan",
     "manzilni_o_zgartirish_928ae6cc": "Manzilni o'zgartirish",
+    "cart_suggestions_title": "Savatga mos qo‘shimchalar",
+    "cart_suggestions_optional": "Ixtiyoriy. Faqat o‘zingiz tanlasangiz qo‘shiladi.",
+    "cart_suggestion_catalog_price": "Asosiy narx: {price}",
+    "cart_suggestion_choose": "{product}: turini tanlash",
     "tavsiyalar_71b5be55": "Tavsiyalar",
     "rasmiylashtirish_28dca60c": "Rasmiylashtirish",
     "telefonni_tasdiqlang_517d50f6": "Telefonni tasdiqlang",

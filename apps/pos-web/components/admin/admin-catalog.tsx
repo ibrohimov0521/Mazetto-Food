@@ -9,6 +9,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { formatMoney } from "../../lib/order-display";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
@@ -100,6 +101,7 @@ export function AdminProductsPage() {
   const desktop = useSyncExternalStore(subscribeCatalogWidth, isDesktopCatalog, () => true);
   const { user } = useAuth();
   const { showToast } = useToast();
+  const result = useAdminResultId("productId");
   const canEdit = hasPermission(user, "MENU_EDIT");
   const canCreate = hasPermission(user, "MENU_CREATE");
   const canArchive = hasPermission(user, "MENU_DELETE");
@@ -146,6 +148,7 @@ export function AdminProductsPage() {
     const needle = query.trim().toLowerCase();
 
     return products.filter((product) => {
+      if (result.id) return product.id === result.id;
       const matchesSearch =
         !needle ||
         product.name.toLowerCase().includes(needle) ||
@@ -163,15 +166,16 @@ export function AdminProductsPage() {
         (!activeMiniCategoryId || product.miniCategoryId === activeMiniCategoryId)
       );
     });
-  }, [activeMiniCategoryId, categoryId, products, query, status, visibility]);
+  }, [activeMiniCategoryId, categoryId, products, query, result.id, status, visibility]);
 
-  const isFiltered =
+  const isFiltered = Boolean(result.id) ||
     query.trim() !== "" ||
     categoryId !== "ALL" ||
     visibility !== "ALL" ||
     status !== "ALL";
 
   function resetFilters(): void {
+    result.clear();
     setQuery("");
     setCategoryId("ALL");
     setMiniCategoryId("");
@@ -225,7 +229,7 @@ export function AdminProductsPage() {
     }
   }
 
-  const filterKey = JSON.stringify([query, categoryId, visibility, status, activeMiniCategoryId]);
+  const filterKey = JSON.stringify([query, categoryId, visibility, status, activeMiniCategoryId, result.id]);
   if (selection.key !== filterKey) {
     setSelection({ key: filterKey, ids: [] });
     setBulkMode("");

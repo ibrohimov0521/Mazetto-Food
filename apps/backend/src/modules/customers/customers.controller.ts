@@ -233,6 +233,13 @@ export class CustomerPublicController {
   }
 
   @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Get("me/repeat-picks")
+  getRepeatPicks(@CurrentCustomer() customer: AuthenticatedCustomer) {
+    return this.customersService.getRepeatProductIds(customer.id, customer.tenantId);
+  }
+
+  @CustomerAuth()
   @Get("me/orders")
   listOrders(
     @CurrentCustomer() customer: AuthenticatedCustomer,

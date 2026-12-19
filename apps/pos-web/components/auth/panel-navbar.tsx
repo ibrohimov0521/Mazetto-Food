@@ -23,9 +23,7 @@ import { StaffAppearanceControl } from "./staff-appearance";
  * "Chiqish" foydalanuvchi menyusi ichida: ilgari u header'da ochiq turardi,
  * ya'ni eng qaytarib bo'lmaydigan amal har bir admin sahifada eng bosiladigan
  * joyda edi.
- *
- * Global qidiruv ATAYLAB qo'shilmagan: backend'da qidiruv endpoint'i yo'q,
- * ishlamaydigan input esa bo'sh joydan yomonroq.
+
  */
 
 function initialsOf(user: AuthUser | null): string {
@@ -71,6 +69,7 @@ export function PanelNavbar({
   className = "",
   inert,
   headerActions,
+  adminTools,
 }: {
   user: AuthUser | null;
   isCollapsed: boolean;
@@ -85,6 +84,7 @@ export function PanelNavbar({
   className?: string;
   inert?: boolean;
   headerActions?: ReactNode;
+  adminTools?: ReactNode;
 }) {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -196,6 +196,7 @@ export function PanelNavbar({
       )}
 
       {headerActions}
+      {adminTools}
       <div className="mz-panel-runtime-status">
         <DesktopStatusBadge />
       </div>

@@ -7,6 +7,7 @@ import { DirectoryDisclosure } from "./directory-disclosure";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import { canSwitchBranch } from "../../lib/admin-nav";
 import {
@@ -148,6 +149,7 @@ const formatter = new Intl.DateTimeFormat("uz-UZ", {
 export function AdminStaffPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const result = useAdminResultId("staffId");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -171,13 +173,15 @@ export function AdminStaffPage() {
     return () => window.clearTimeout(timeout);
   }, [normalizedQuery, waitingForSearch]);
 
-  const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
-  if (search) params.set("search", search);
-  if (status !== "ALL") params.set("status", status);
-  if (roleFilter) params.set("roleCode", roleFilter);
-  if (canFilterByBranch && branchFilter !== "ALL") {
-    if (branchFilter === "GLOBAL") params.set("scope", "BRANCHLESS");
-    else params.set("branchId", branchFilter);
+  const params = result.id ? new URLSearchParams({ staffId: result.id, limit: "1" }) : new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+  if (!result.id) {
+    if (search) params.set("search", search);
+    if (status !== "ALL") params.set("status", status);
+    if (roleFilter) params.set("roleCode", roleFilter);
+    if (canFilterByBranch && branchFilter !== "ALL") {
+      if (branchFilter === "GLOBAL") params.set("scope", "BRANCHLESS");
+      else params.set("branchId", branchFilter);
+    }
   }
   const listUrl = "/staff/directory?" + params;
   const { data, isLoading, error, reload: load } = useApiResource(
@@ -302,7 +306,7 @@ export function AdminStaffPage() {
 
   const visibleSelection = staff.filter((item) => item.id !== user?.id && selectedIds.includes(item.id)).map((item) => item.id);
   const hasFilters =
-    Boolean(normalizedQuery) || status !== "ALL" || branchFilter !== "ALL" || Boolean(roleFilter);
+    Boolean(normalizedQuery || result.id) || status !== "ALL" || branchFilter !== "ALL" || Boolean(roleFilter);
 
   async function deleteSelectedStaff(): Promise<void> {
     if (!visibleSelection.length) return;
@@ -351,6 +355,7 @@ export function AdminStaffPage() {
           title="Xodimlar"
         />
 
+        {result.id ? <Button variant="ghost" onClick={result.clear}>Barcha xodimlarga qaytish</Button> : null}
         <FilterBar className="mz-staff-directory-filters">
           <div className="min-w-0 flex-1">
             <SearchInput

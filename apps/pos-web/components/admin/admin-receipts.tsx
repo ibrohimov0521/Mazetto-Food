@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useSavedListState } from "../../lib/use-saved-list-state";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import { canSwitchBranch } from "../../lib/admin-nav";
 import {
@@ -168,6 +169,7 @@ export function AdminReceiptsPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const showBranchFilter = canSwitchBranch(user);
+  const result = useAdminResultId("receiptId");
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [receiptTab, setReceiptTab] = useState("receipts");
@@ -225,15 +227,16 @@ export function AdminReceiptsPage() {
   }, [receiptSearch, receiptSearchPending, setOffset]);
 
   const openDetail = useCallback(
-    async (receiptId: string) => {
+    async (receiptId: string, signal?: AbortSignal) => {
       setDetailId(receiptId);
       setDetail(null);
       setIsDetailLoading(true);
 
       try {
-        setDetail(await apiFetch<ReceiptDetail>(`/receipts/${receiptId}`));
+        const next = await apiFetch<ReceiptDetail>("/receipts/" + encodeURIComponent(receiptId), signal ? { signal } : undefined);
+        if (!signal?.aborted) setDetail(next);
       } catch (caught) {
-        if (caught instanceof SessionExpiredError) {
+        if (signal?.aborted || caught instanceof SessionExpiredError) {
           return;
         }
 
@@ -243,11 +246,23 @@ export function AdminReceiptsPage() {
         );
         setDetailId(null);
       } finally {
-        setIsDetailLoading(false);
+        if (!signal?.aborted) setIsDetailLoading(false);
       }
     },
     [showToast],
   );
+
+  useEffect(() => {
+    if (!result.id) return;
+    const controller = new AbortController();
+    void openDetail(result.id, controller.signal);
+    return () => controller.abort();
+  }, [openDetail, result.id]);
+
+  function closeDetail() {
+    setDetailId(null);
+    result.clear();
+  }
 
   const rangeError =
     from && to && from > to
@@ -820,7 +835,7 @@ export function AdminReceiptsPage() {
       <Modal
         footer={
           <>
-            <Button onClick={() => setDetailId(null)} variant="ghost">
+            <Button onClick={closeDetail} variant="ghost">
               Yopish
             </Button>
             {/*
@@ -857,7 +872,7 @@ export function AdminReceiptsPage() {
           </>
         }
         isOpen={detailId !== null}
-        onClose={() => setDetailId(null)}
+        onClose={closeDetail}
         title={detail ? detail.receiptNumber : "Chek"}
       >
         {isDetailLoading || !detail ? (

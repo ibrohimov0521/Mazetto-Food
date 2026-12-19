@@ -186,6 +186,74 @@ export class CustomersService {
     return this.customerOrderEngine.quoteCheckout(customerId, dto);
   }
 
+  async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
+    // The Home reveal needs only identifiers. Never load a full profile,
+    // order snapshot, price, staff history, contact, or delivery location.
+    const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId } }] };
+    const productScope: Prisma.ProductWhereInput = {
+      ...ownedCatalog, isAvailable: true,
+      category: { ...ownedCatalog, isActive: true },
+    };
+    const rows = await this.prisma.customer.findFirst({
+      where: { id: customerId, tenantId },
+      select: {
+        favorites: {
+          where: { product: productScope },
+          orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
+          take: 20,
+          select: { productId: true },
+        },
+        customerOrders: {
+          where: {
+            branch: { tenantId },
+            order: { tenantId },
+            OR: [
+              { order: { status: OrderStatus.COMPLETED } },
+              { type: "PICKUP", order: { status: OrderStatus.SERVED } },
+            ],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 12,
+          select: {
+            order: {
+              select: {
+                items: {
+                  where: { status: "ACTIVE", productId: { not: null }, product: productScope },
+                  orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                  take: 12,
+                  select: { productId: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!rows) return { productIds: [] };
+    // Keep both genuine signals in the first rows even when someone has
+    // many favorites. Fill from either source if the other is exhausted.
+    const favorites = rows.favorites.map(({ productId }) => productId);
+    const previous = rows.customerOrders.flatMap(({ order }) =>
+      order.items.flatMap(({ productId }) => productId ? [productId] : []),
+    );
+    const sources = [favorites.values(), previous.values()];
+    const picks = new Set<string>();
+    while (picks.size < 24) {
+      let added = false;
+      for (const source of sources) {
+        for (const id of source) {
+          if (picks.has(id)) continue;
+          picks.add(id);
+          added = true;
+          break;
+        }
+        if (picks.size === 24) break;
+      }
+      if (!added) break;
+    }
+    return { productIds: [...picks] };
+  }
+
   async getCustomerDashboard(customerId: string) {
     const customer = await this.prisma.customer.findUniqueOrThrow({
       where: { id: customerId },
@@ -404,6 +472,7 @@ export class CustomersService {
     const phone = search && /^[+\d(). -]+$/.test(search) ? search.replace(/\D/g, "") : "";
     const rows = await this.prisma.customer.findMany({
       where: {
+        ...(query.customerId ? { id: query.customerId } : {}),
         tenantId,
         ...(branchId ? { customerOrders: { some: { branchId } } } : {}),
         ...(query.channel === "TELEGRAM" ? { telegramUserId: { not: null } } : {}),

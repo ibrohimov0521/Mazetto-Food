@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import ts from "typescript";
-import { classifyOfflineMutation } from "../src/commands.js";
+import { classifyOfflineMutation, resolveOfflineCommand } from "../src/commands.js";
 
 const modulesRoot = resolve(process.cwd(), "../backend/src/modules");
 
@@ -85,4 +85,10 @@ test("TV credentials and administration never enter the offline queue", () => {
 test("archiving and restoring orders or shifts are never queued offline", () => {
   assert.equal(classifyOfflineMutation("PATCH", "/api/v1/orders/bulk/archive"), "online-only");
   assert.equal(classifyOfflineMutation("PATCH", "/api/v1/shifts/id-sample/archive"), "online-only");
+});
+
+test("private admin search stays online-only and never resolves to a replay command", () => {
+  const route = "/api/v1/admin-search";
+  assert.equal(classifyOfflineMutation("POST", route), "online-only");
+  assert.equal(resolveOfflineCommand("POST", route), null);
 });

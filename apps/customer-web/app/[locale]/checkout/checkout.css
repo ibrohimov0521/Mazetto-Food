@@ -875,7 +875,13 @@
   margin-top: 0;
 }
 .mf-cart-recommendations .mf-upsell-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0;
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .mf-cart-recommendations .mf-upsell-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .mf-cart-recommendations h2 {
   font-size: 21px;

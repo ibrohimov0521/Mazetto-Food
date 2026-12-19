@@ -49,7 +49,7 @@ async function measure(url, width, expectedCompact) {
     const page = await context.newPage();
     await page.goto(new URL("/admin/dashboard", url).href);
     const metrics = page.getByRole("region", { name: "Asosiy ko‘rsatkichlar" });
-    await metrics.getByText("Ochiq buyurtmalar", { exact: true }).waitFor({ timeout: 60_000 });
+    await metrics.getByText("Ochiq smenalar", { exact: true }).waitFor({ timeout: 60_000 });
     const metricRect = await metrics.boundingBox();
     const firstMetrics = await metrics.locator(":scope > *").evaluateAll((nodes) =>
       nodes.map((node) => ({ x: node.getBoundingClientRect().x, y: node.getBoundingClientRect().y })));

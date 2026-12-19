@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { AdminStaffPage } from "../../../../components/admin/admin-staff";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
@@ -11,7 +13,7 @@ export default function StaffPage() {
         description="Rol, filial, parol reset va bloklash"
         title="Xodimlar"
       />
-      <AdminStaffPage />
+      <Suspense fallback={null}><AdminStaffPage /></Suspense>
     </>
   );
 }
