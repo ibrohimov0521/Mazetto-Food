@@ -2,17 +2,20 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { LocateFixed, MapPin, RotateCw } from "lucide-react";
+import { LocateFixed, RotateCw } from "lucide-react";
 import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
 import {
   sanitizeCourierTracking,
   sanitizeTrackingDestination,
   sanitizeTrackingRoute,
+  staleCourierFixTimestamp,
+  TRACKING_REQUEST_TIMEOUT_MS,
   TRACKING_ACTIVE_POLL_MS,
   TRACKING_FRESH_MS,
   TRACKING_WAIT_POLL_MS,
 } from "@/lib/courier-tracking.mjs";
+import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
 
 type Point = { latitude: number; longitude: number };
 
@@ -35,14 +38,12 @@ const translations = {
     stale: "GPS signali vaqtincha yo‘q",
     ended: "Bu buyurtma uchun kuzatuv tugadi.",
     unavailable: "Joylashuvni hozir tekshirib bo‘lmadi.",
-    refreshed: "Oxirgi yangilanish",
+    refreshed: "Oxirgi GPS nuqtasi",
     refresh: "Qayta tekshirish",
     noMap: "Xarita yuklanmadi.",
-    noPoint: "Joylashuv aniqlanganda xaritada ko‘rinadi.",
     courier: "Kuryer",
     destination: "Sizning manzilingiz",
     center: "Xaritani markazlash",
-    eta: (minutes: number) => `Taxminiy vaqt: ${minutes} daq.`,
   },
   ru: {
     title: "Отследить курьера",
@@ -53,14 +54,12 @@ const translations = {
     stale: "Сигнал GPS временно недоступен",
     ended: "Отслеживание этого заказа завершено.",
     unavailable: "Не удалось проверить местоположение.",
-    refreshed: "Последнее обновление",
+    refreshed: "Последняя точка GPS",
     refresh: "Проверить ещё раз",
     noMap: "Не удалось загрузить карту.",
-    noPoint: "Метка появится, когда станет известно местоположение.",
     courier: "Курьер",
     destination: "Ваш адрес",
     center: "Центрировать карту",
-    eta: (minutes: number) => `Примерное время: ${minutes} мин.`,
   },
 };
 
@@ -68,50 +67,80 @@ export function LiveCourierTracking({
   scope,
   locale,
   load,
+  compact = false,
+  hideRefresh = false,
+  refreshSignal = 0,
 }: {
   scope: string;
   locale: string;
   load: (signal: AbortSignal) => Promise<unknown>;
+  compact?: boolean;
+  hideRefresh?: boolean;
+  refreshSignal?: number;
 }) {
   const titleId = useId();
   const copy = translations[locale === "ru" ? "ru" : "uz"];
-  const [retry, setRetry] = useState(0);
-  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null } | null>(null);
+  const refreshRef = useRef<(() => void) | null>(null);
+  const lastSignal = useRef(refreshSignal);
+  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null; lastFixAt: string | null } | null>(null);
 
   useEffect(() => {
     let disposed = false;
     let ended = false;
     let request: AbortController | null = null;
-    let timer: ReturnType<typeof setTimeout>;
-    let expires: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let expires: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    let lastFixAt: string | null = null;
     const clear = () => {
       clearTimeout(timer);
       clearTimeout(expires);
+      clearTimeout(watchdog);
     };
     function display(state: StateName, location: Location | null = null, destination: Point | null = null, route: Route | null = null) {
-      if (!disposed) setView({ scope, state, location, destination, route });
+      if (!disposed) setView({ scope, state, location, destination, route, lastFixAt });
+    }
+    function schedule(delay: number) {
+      clearTimeout(timer);
+      if (!disposed && !ended && document.visibilityState === "visible" && navigator.onLine) {
+        timer = setTimeout(() => void refresh(), delay);
+      }
     }
     async function refresh() {
       if (disposed || ended || document.visibilityState !== "visible" || request) return;
+      if (!navigator.onLine) { clearTimeout(expires); display("unavailable"); return; }
+      clearTimeout(timer);
       const current = new AbortController();
       request = current;
       let interval = TRACKING_WAIT_POLL_MS;
+      watchdog = setTimeout(() => {
+        if (request !== current) return;
+        current.abort();
+        request = null;
+        clearTimeout(expires);
+        display("unavailable");
+        schedule(TRACKING_WAIT_POLL_MS);
+      }, TRACKING_REQUEST_TIMEOUT_MS);
       try {
         const response = await load(current.signal);
         if (disposed || current.signal.aborted || request !== current) return;
-        const { status, location } = sanitizeCourierTracking(response, Date.now());
-        const destination = sanitizeTrackingDestination(response);
+        const now = Date.now();
+        const { status, location } = sanitizeCourierTracking(response, now);
         clearTimeout(expires);
         if (status === "active" && location) {
+          lastFixAt = location.updatedAt;
+          const destination = sanitizeTrackingDestination(response);
           display("active", location, destination, sanitizeTrackingRoute(response));
           interval = TRACKING_ACTIVE_POLL_MS;
           expires = setTimeout(
-            () => display("stale", null, destination),
-            Math.max(0, Math.min(TRACKING_FRESH_MS, Date.parse(location.updatedAt) + TRACKING_FRESH_MS - Date.now())),
+            () => display("stale"),
+            Math.max(0, Math.min(TRACKING_FRESH_MS, Date.parse(location.updatedAt) + TRACKING_FRESH_MS - now)),
           );
         } else {
           const next = status === "waiting" || status === "stale" || status === "ended" ? status : "unavailable";
-          display(next, null, destination);
+          if (next === "waiting" || next === "ended") lastFixAt = null;
+          if (next === "stale") lastFixAt = staleCourierFixTimestamp(response, now) ?? lastFixAt;
+          display(next);
           ended = next === "ended";
         }
       } catch {
@@ -121,10 +150,9 @@ export function LiveCourierTracking({
         }
       } finally {
         if (request === current) {
+          clearTimeout(watchdog);
           request = null;
-          if (!disposed && !ended && document.visibilityState === "visible") {
-            timer = setTimeout(() => void refresh(), interval);
-          }
+          schedule(interval);
         }
       }
     }
@@ -133,58 +161,63 @@ export function LiveCourierTracking({
       request?.abort();
       request = null;
       if (ended) return;
-      // Never show a previously received pin on reopening a suspended browser.
-      display("loading");
+      // Never show a previously received pin after suspension or loss of connectivity.
+      display(navigator.onLine ? "loading" : "unavailable");
       void refresh();
     }
+    refreshRef.current = () => void refresh();
     visibility();
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", visibility);
+    window.addEventListener("offline", visibility);
     return () => {
       disposed = true;
       clear();
       request?.abort();
+      refreshRef.current = null;
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", visibility);
+      window.removeEventListener("offline", visibility);
     };
-  }, [load, retry, scope]);
+  }, [load, scope]);
+
+  useEffect(() => {
+    if (lastSignal.current === refreshSignal) return;
+    lastSignal.current = refreshSignal;
+    refreshRef.current?.();
+  }, [refreshSignal]);
 
   const current = view?.scope === scope ? view : null;
   const state = current?.state ?? "loading";
-  const location = state === "active" ? current?.location : null;
-  const destination = state !== "ended" ? current?.destination ?? null : null;
+  const location = state === "active" ? current?.location ?? null : null;
+  const destination = location ? current?.destination ?? null : null;
   const route = location && destination ? current?.route ?? null : null;
+  const fix = current?.lastFixAt;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
+    <section className={styles.panel} data-compact={compact} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.title}>{copy.title}</h2>
-      <div className={styles.mapFrame}>
-        {location || destination ? (
-          <ReadOnlyCourierMap location={location ?? null} destination={destination} route={route} copy={copy} />
-        ) : (
-          <div className={styles.placeholder} role="region" aria-label={copy.map}>
-            <MapPin size={22} aria-hidden="true" />
-            {state !== "ended" ? <span>{copy.noPoint}</span> : null}
-          </div>
-        )}
-        <p className={styles.status} role="status" data-live={state === "active"}>
-          <span aria-hidden="true" />{copy[state]}
-        </p>
-      </div>
-      {location || destination ? (
-        <p className={styles.legend}>
-          {location ? <span><i aria-hidden="true" />{copy.courier}</span> : null}
-          {destination ? <span><i className={styles.destination} aria-hidden="true" />{copy.destination}</span> : null}
-        </p>
-      ) : null}
-      {route ? <p className={styles.eta}>{copy.eta(Math.ceil(route.durationSeconds / 60))}</p> : null}
-      {location ? (
+      <p className={styles.status} role="status" data-live={state === "active"}>
+        <span aria-hidden="true" />{copy[state]}
+      </p>
+      {fix && state !== "loading" ? (
         <p className={styles.timestamp}>
           {copy.refreshed}:{" "}
-          <time dateTime={location.updatedAt}>{new Intl.DateTimeFormat(locale === "ru" ? "ru-RU" : "uz-UZ", {
-            hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Tashkent",
-          }).format(new Date(location.updatedAt))}</time>
+          <time dateTime={fix}>{formatStorefrontTimestamp(fix, locale)}</time>
         </p>
       ) : null}
-      {state === "unavailable" || state === "stale" ? (
-        <button type="button" onClick={() => setRetry((value) => value + 1)} className={styles.retry}>
+      {location ? (
+        <>
+          <div className={styles.mapFrame}>
+            <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} />
+          </div>
+          <p className={styles.legend}>
+            <span><i aria-hidden="true" />{copy.courier}</span>
+            {destination ? <span><i className={styles.destination} aria-hidden="true" />{copy.destination}</span> : null}
+          </p>
+        </>
+      ) : null}
+      {!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting") ? (
+        <button type="button" onClick={() => refreshRef.current?.()} className={styles.retry}>
           <RotateCw size={15} aria-hidden="true" /> {copy.refresh}
         </button>
       ) : null}

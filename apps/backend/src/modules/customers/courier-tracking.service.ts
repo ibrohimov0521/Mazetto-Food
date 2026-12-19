@@ -28,7 +28,8 @@ const UUID =
   /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
 type TrackingView =
-  | { status: "waiting" | "stale"; location: null; destination?: RoutePoint }
+  | { status: "waiting"; location: null; destination?: RoutePoint }
+  | { status: "stale"; location: null; destination?: RoutePoint; lastFixAt: string }
   | { status: "ended"; location: null }
   | {
       status: "active";
@@ -94,13 +95,13 @@ export class CourierTrackingService {
       discardCustomerRoadEstimate(id);
       return { status: "waiting", location: null, ...target };
     }
-    if (Date.now() - value.updatedAt.getTime() >= FRESHNESS_MS) {
-      discardCustomerRoadEstimate(id);
-      return { status: "stale", location: null, ...target };
-    }
     if (value.latitude === null || value.longitude === null) {
       discardCustomerRoadEstimate(id);
       return { status: "waiting", location: null, ...target };
+    }
+    if (Date.now() - value.updatedAt.getTime() >= FRESHNESS_MS) {
+      discardCustomerRoadEstimate(id);
+      return { status: "stale", location: null, lastFixAt: value.updatedAt.toISOString(), ...target };
     }
     const route = point
       ? customerRoadEstimate(
