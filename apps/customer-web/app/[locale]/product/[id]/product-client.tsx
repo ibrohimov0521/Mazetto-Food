@@ -146,7 +146,7 @@ function ProductDetails({
           >
             {t("qayta_urinish_422d2790")}
           </button>
-          <Link className="mt-4 block font-bold" href={menuHref}>
+          <Link className="mt-4 block font-bold" href={menuHref} prefetch={false}>
             {t("menyuga_qaytish_1bc4a9f0")}
           </Link>
         </div>
@@ -186,6 +186,7 @@ function ProductDetails({
               aria-label={t("menyuga_qaytish_1bc4a9f0")}
               className={styles.backButton}
               href={menuHref}
+              prefetch={false}
             >
               <ArrowLeft aria-hidden="true" size={20} />
               <span>{t("menyu_e4bc6451")}</span>
@@ -358,7 +359,7 @@ function ProductDetails({
             <span>{t("savatchaga_qo_shish_87a3b40d")}</span>
             <span>{formatStorefrontMoney(total, locale)}</span>
           </button>
-          <Link aria-label={cartCount ? cartLabel + ", " + formatStorefrontProductCount(cartCount, locale) : cartLabel} href="/cart" data-cart-target="true" className={styles.dockCart}>
+          <Link aria-label={cartCount ? cartLabel + ", " + formatStorefrontProductCount(cartCount, locale) : cartLabel} href="/cart" prefetch={false} data-cart-target="true" className={styles.dockCart}>
             <ShoppingBag aria-hidden="true" size={19} />
             {cartCount > 0 ? <span aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span> : null}
           </Link>
@@ -422,7 +423,7 @@ function RelatedProducts({ product, menuHref, menuQuery }: { product: Product; m
           </ul>
         </>
       ) : null}
-      <Link className={styles.backButton} href={menuHref}>{t("menyuga_qaytish_1bc4a9f0")}</Link>
+      <Link className={styles.backButton} href={menuHref} prefetch={false}>{t("menyuga_qaytish_1bc4a9f0")}</Link>
     </section>
   );
 }

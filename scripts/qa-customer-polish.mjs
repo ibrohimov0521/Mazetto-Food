@@ -181,8 +181,7 @@ try {
     "true",
   );
   const titleBefore = await first.locator(".mf-product-title").boundingBox();
-  await first.locator(".mf-product-stepper button").click();
-  await first.getByRole("button", { name: / qo'shish$/ }).click();
+  await first.getByRole("button", { name: /miqdorini oshirish$/ }).click();
   await page.waitForFunction(
     () =>
       JSON.parse(localStorage.getItem("mazetto.customer.cart") || "[]")[0]

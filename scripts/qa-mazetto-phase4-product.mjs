@@ -15,7 +15,7 @@ const detail = {
   })),
 };
 const quick = make("qa-quick", "Sinov oddiy lavash");
-const products = [detail, quick, ...Array.from({length: 6}, (_, i) => make("qa-similar-" + i, "Sinov mos lavash " + i)), make("qa-other", "Sinov bir dona choy", other)];
+const products = [quick, ...Array.from({length: 12}, (_, i) => make("qa-similar-" + i, "Sinov mos lavash " + i)), detail, make("qa-other", "Sinov bir dona choy", other)];
 
 function fixturePayload(pathname, searchParams) {
   if (pathname === "/api/v1/customer/menu/categories") return [food, other];
@@ -103,6 +103,12 @@ if (process.argv.includes("--fixture")) {
           await page.waitForURL(/menu\?category=qa-food/);
           const config = page.locator("#menu-product-qa-detail");
           const oneTap = page.locator("#menu-product-qa-quick");
+          await page.waitForFunction(() => {
+            const row = document.getElementById("menu-product-qa-detail");
+            if (!row) return false;
+            const rect = row.getBoundingClientRect();
+            return window.scrollY > 0 && rect.top >= 0 && rect.top < 300;
+          }, null, {timeout: 6000});
           const configure = config.getByRole("link", {name: ru ? /Выбрать.*(добавки|параметры|вариант)/i : /tanlash/i});
           await configure.waitFor();
           assert.match(await configure.innerText(), ru ? /Выбрать/ : /Tanlash/);
