@@ -1,0 +1,39 @@
+.dialog {
+  max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(14px, env(safe-area-inset-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.content { display: grid; gap: 8px; margin-top: 8px; overflow-wrap: anywhere; }
+.content p, .account { margin: 0; }
+.card, .account { padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; }
+.card p, .card ul, .account { padding-block: 8px; }
+.card summary { display: list-item; min-height: 44px; padding-block: 11px; cursor: pointer; font-weight: 650; }
+.card ul { margin: 0; padding-inline-start: 18px; }
+.card li + li { margin-top: 6px; }
+.card li span { display: block; color: var(--mf-muted); font-size: .9rem; }
+.account { display: grid; gap: 6px; }
+.account dt { color: var(--mf-muted); font-size: .8rem; }
+.account dd { margin: 0; font-weight: 650; text-align: start; }
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+.card .action { margin-bottom: 8px; }
+.dialog .action[aria-pressed="true"] { background: var(--brand); color: var(--ink); border-color: transparent; }
+.action:focus-visible, .card summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.language { min-inline-size: 0; display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
+.language legend { padding: 4px 0; font-weight: 650; }
+.language button { flex: 1 1 110px; }
+.action:disabled { opacity: .55; }

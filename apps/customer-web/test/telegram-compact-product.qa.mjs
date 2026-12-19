@@ -42,6 +42,7 @@ try {
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
         if (action === "menu") return reply({ products: [product, burger, set, noImage], linked: true, cart });
+        if (action === "profile") return reply({ name: "Sinov", phone: "", addresses: [], favorites: [] });
         if (action === "cart" && input.productId === burger.id) {
           assert.equal(input.variantId, null);
           assert.equal(input.quantity, 1);

@@ -18,7 +18,7 @@ import {
   TelegramOrders,
   type TrackedOrder,
 } from "./telegram-checkout";
-import { TelegramProfile } from "./telegram-profile";
+import { TelegramProfile, type TelegramProfileData } from "./telegram-profile";
 import styles from "./telegram-menu.module.css";
 
 type TelegramApp = {
@@ -335,6 +335,20 @@ export function TelegramMenu() {
     [],
   );
 
+  function openOrderHistory() {
+    if (cartBusy) return;
+    rememberMenu();
+    setMenuMessage("");
+    setTab("orders");
+    setSelected(null);
+  }
+
+  function loadProfile(signal: AbortSignal) {
+    const initData = telegram()?.initData;
+    if (!initData) return Promise.reject(new Error("Telegram session required"));
+    return post<TelegramProfileData | null>("profile", { initData }, signal);
+  }
+
   function rememberMenu(productId = "") {
     if (tab === "menu" && !selected)
       menuPosition.current = {
@@ -613,19 +627,14 @@ export function TelegramMenu() {
               type="button"
               disabled={cartBusy}
               aria-pressed={tab === "orders"}
-              onClick={() => {
-                rememberMenu();
-                setMenuMessage("");
-                setTab("orders");
-                setSelected(null);
-              }}
+              onClick={openOrderHistory}
             >
               {copy.orders}
             </button>
           </nav>
         )}
         {menu && (
-          <TelegramProfile />
+          <TelegramProfile linked={menu.linked} botLink={menu.botLink} onOpenOrders={openOrderHistory} ordersDisabled={cartBusy} loadProfile={loadProfile} />
         )}
       </header>
 
