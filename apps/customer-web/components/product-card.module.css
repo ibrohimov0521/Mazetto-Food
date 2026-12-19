@@ -1,0 +1,61 @@
+.card div.actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--mf-control-height);
+}
+.card div.actions > span {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.card .action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  margin-inline-start: auto;
+  border-radius: var(--mf-radius-control);
+}
+.card .choose {
+  padding: 4px 7px;
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+}
+.card .stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(21px, auto) 44px;
+  align-items: center;
+  max-width: 100%;
+  margin-inline-start: auto;
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-control);
+  background: var(--mf-card);
+  color: var(--mf-text);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.card .stepper button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--mf-radius-control);
+  color: inherit;
+  background: var(--mf-raised);
+}
+.card :is(.stepper button, .action, .title):focus-visible {
+  outline: 2px solid var(--mf-focus);
+  outline-offset: -2px;
+}
+.card .title {
+  min-height: 2.5em;
+  line-height: 1.25;
+}
+.card .description {
+  min-height: 0;
+  font-size: 13px;
+}

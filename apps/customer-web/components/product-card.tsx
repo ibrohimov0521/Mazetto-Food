@@ -3,10 +3,13 @@ import { Heart, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import styles from "./product-card.module.css";
+import { conciseProductDetail } from "../lib/product-discovery.mjs";
 import { MediaImage } from "./media-image";
 import { hapticTap } from "./motion-primitives";
-import { cartItemKey, formatMoney, useCart } from "../lib/cart";
+import { cartItemKey, useCart } from "../lib/cart";
+import { formatStorefrontMoney } from "../lib/storefront-format.mjs";
 import type { Product } from "../lib/types";
 import { localizeMenuName } from "../lib/customer-display";
 
@@ -21,7 +24,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
-  const description = product.description?.trim();
+  const description = conciseProductDetail(displayName, product.description, product.variants);
   const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
   const preserveMenuHistory = menuContext ? () => {
     window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
@@ -31,20 +34,26 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
   const hasAddons = product.modifiers.length > 0;
-  const requiresConfiguration = hasAddons || product.variants.length > 1 || !variant;
-  const quickCartKey = useMemo(
-    () =>
-      cartItemKey({
-        productId: product.id,
-        variantId: variant?.id,
-        modifiers: [],
-      }),
-    [product.id, variant?.id],
-  );
+  const requiresConfiguration = hasAddons || product.variants.length > 1;
+  const quickCartKey = cartItemKey({ productId: product.id, variantId: variant?.id, modifiers: [] });
   const cartLine = items.find((item) => item.key === quickCartKey);
+  const initialButtonRef = useRef<HTMLButtonElement | null>(null);
+  const increaseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusAfterChange = useRef<"initial" | "increase" | null>(null);
+  useEffect(() => {
+    if (focusAfterChange.current === "initial" && !cartLine) {
+      initialButtonRef.current?.focus({ preventScroll: true });
+      focusAfterChange.current = null;
+    } else if (focusAfterChange.current === "increase" && cartLine) {
+      increaseButtonRef.current?.focus({ preventScroll: true });
+      focusAfterChange.current = null;
+    }
+  }, [cartLine]);
   const actionControl = cartLine && !requiresConfiguration ? (
     <ProductQuantityControl
-      onDecrease={() => {
+      increaseRef={increaseButtonRef}
+      onDecrease={(keyboard) => {
+        if (keyboard && cartLine.quantity === 1) focusAfterChange.current = "initial";
         hapticTap(8);
         updateQuantity(cartLine.key, cartLine.quantity - 1);
       }}
@@ -56,14 +65,16 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       quantity={cartLine.quantity}
     />
   ) : requiresConfiguration ? (
-    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className="pressable ripple mf-button-primary mf-product-plus justify-self-end text-center font-black" href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
-      {compact ? <Plus aria-hidden="true" size={19} /> : t("tanlash_9c8e93d8")}
+    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className={styles.action + " " + styles.choose + " pressable ripple mf-button-primary font-bold"} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
+      {t("tanlash_9c8e93d8")}
     </Link>
   ) : (
     <button
       aria-label={meta("addToCart", { product: displayName })}
-      className="pressable ripple mf-button-primary mf-product-plus justify-self-end font-black"
-      onClick={() => {
+      className={styles.action + " pressable ripple mf-button-primary font-black"}
+      ref={initialButtonRef}
+      onClick={(event) => {
+        if (event.detail === 0) focusAfterChange.current = "increase";
         const rect = imageRef.current?.getBoundingClientRect();
 
         hapticTap([10, 24, 10]);
@@ -77,11 +88,12 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
           quantity: 1,
           modifiers: [],
         });
+        if (!added) focusAfterChange.current = null;
         if (added && rect) triggerCartFlight(product.imageUrl, rect);
       }}
       type="button"
     >
-      {compact ? <Plus aria-hidden="true" size={19} /> : t("qo_shish_50bbede6")}
+      <Plus aria-hidden="true" size={19} />
     </button>
   );
 
@@ -90,7 +102,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       // Lift without scaling/tilting the text and image's rasterized layer.
       data-product-card="true"
       id={anchorId}
-      className={`mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
+      className={`${styles.card} mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
         <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
@@ -124,117 +136,44 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
-          <Link className={`${compact ? "line-clamp-2 text-[13px] sm:text-sm" : "text-lg"} mf-product-title min-w-0 break-words font-black leading-tight text-white transition hover:text-[#F5CF00]`} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
+          <Link className={styles.title + " line-clamp-2 mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
             {displayName}
           </Link>
           <span className={`${compact ? "hidden" : "inline-flex mt-1"} mf-product-badge shrink-0 rounded-full bg-white/12 px-2 py-1 text-[11px] font-black text-[#DDFCF3] sm:px-3 sm:text-xs`}>
             {product.preparationTime != null ? meta("minutes", { minutes: product.preparationTime }) : ""}
           </span>
         </div>
-        {description ? <p className="mf-product-description line-clamp-2 text-sm">{description}</p> : null}
-        <div className="mf-product-price-row flex min-w-0 items-center justify-between gap-2 sm:gap-3">
+        {description ? <p className={styles.description + " mf-product-description line-clamp-2"}>{description}</p> : null}
+        <div className={styles.actions + " min-w-0"}>
           <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00]`}>
-            {formatMoney(price, locale)}
+            {formatStorefrontMoney(price, locale)}
           </span>
+          {actionControl}
         </div>
-        <div className="mf-product-action-slot">{actionControl}</div>
       </div>
     </article>
   );
 }
 
 function ProductQuantityControl({
+  increaseRef,
   onDecrease,
   onIncrease,
   productName,
   quantity,
 }: {
-  onDecrease: () => void;
+  increaseRef: RefObject<HTMLButtonElement | null>;
+  onDecrease: (keyboard: boolean) => void;
   onIncrease: () => void;
   productName: string;
   quantity: number;
 }) {
   const meta = useTranslations("CustomerMeta");
-  const [expanded, setExpanded] = useState(false);
-  const stepperRef = useRef<HTMLDivElement | null>(null);
-  const collapseTimer = useRef<number | null>(null);
-
-  const clearCollapseTimer = useCallback(() => {
-    if (collapseTimer.current) {
-      window.clearTimeout(collapseTimer.current);
-      collapseTimer.current = null;
-    }
-  }, []);
-
-  const scheduleCollapse = useCallback(() => {
-    clearCollapseTimer();
-    collapseTimer.current = window.setTimeout(() => {
-      if (stepperRef.current?.contains(document.activeElement)) return;
-      setExpanded(false);
-      collapseTimer.current = null;
-    }, 2000);
-  }, [clearCollapseTimer]);
-
-  const expand = useCallback(() => {
-    setExpanded(true);
-    scheduleCollapse();
-  }, [scheduleCollapse]);
-
-  useEffect(() => clearCollapseTimer, [clearCollapseTimer]);
-
-  useEffect(() => {
-    if (expanded) {
-      scheduleCollapse();
-    }
-  }, [expanded, quantity, scheduleCollapse]);
-
   return (
-    <div
-      ref={stepperRef}
-      className={`mf-product-stepper mf-button-primary ${expanded ? "is-expanded" : "is-collapsed"} relative items-center overflow-hidden rounded-full text-sm font-black`}
-      onFocusCapture={() => { setExpanded(true); clearCollapseTimer(); }}
-      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) scheduleCollapse(); }}
-    >
-      <div aria-hidden={!expanded} className="mf-stepper-face grid h-full w-full grid-cols-3 items-center" data-visible={expanded ? "true" : "false"}>
-        <button
-          aria-label={meta("decreaseQuantity", { product: productName })}
-          className="pressable h-full w-full"
-          onClick={() => {
-            onDecrease();
-            scheduleCollapse();
-          }}
-          tabIndex={expanded ? undefined : -1}
-          type="button"
-        >
-          -
-        </button>
-        <span className="mf-stepper-count text-center" key={quantity}>
-          {quantity}
-        </span>
-        <button
-          aria-label={meta("increaseQuantity", { product: productName })}
-          className="pressable h-full w-full"
-          onClick={() => {
-            onIncrease();
-            scheduleCollapse();
-          }}
-          tabIndex={expanded ? undefined : -1}
-          type="button"
-        >
-          +
-        </button>
-      </div>
-      <button
-        aria-hidden={expanded}
-        aria-label={meta("changeQuantity", { product: productName, quantity })}
-        className="mf-stepper-face pressable grid h-full w-full place-items-center"
-        data-visible={expanded ? "false" : "true"}
-        onClick={expand}
-        tabIndex={expanded ? -1 : undefined}
-        type="button"
-      >
-        {quantity}
-      </button>
+    <div className={styles.stepper}>
+      <button aria-label={meta("decreaseQuantity", { product: productName })} onClick={(event) => onDecrease(event.detail === 0)} type="button">−</button>
+      <output aria-live="polite">{quantity}</output>
+      <button ref={increaseRef} aria-label={meta("increaseQuantity", { product: productName })} onClick={onIncrease} type="button">+</button>
     </div>
   );
 }
