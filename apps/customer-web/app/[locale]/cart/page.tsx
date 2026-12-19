@@ -16,10 +16,10 @@ import {
 import { MediaImage } from "@/components/media-image";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
+import { selectCartSuggestions } from "@/lib/cart-suggestions.mjs";
 import { cartItemTotal } from "@/lib/cart-item-total.mjs";
 import { cartReviewPricing, customerOrderItemsPayload } from "@/lib/cart-review.mjs";
 import {
-  displayCategory,
   displayProducts,
   localizeMenuName,
 } from "@/lib/customer-display";
@@ -27,7 +27,7 @@ import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { useCart } from "@/lib/cart";
 import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
 import { CheckoutAddress } from "@/components/checkout-address";
-import type { Category, Product } from "@/lib/types";
+import type { Product } from "@/lib/types";
 
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
 type QuoteRequest = { body: string; accessToken: string };
@@ -59,9 +59,11 @@ function CartReview() {
     fulfillmentConfirmed,
     openFulfillment,
   } = useCart();
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  const [catalogCategories, setCatalogCategories] = useState<Category[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalog, setCatalog] = useState<{ branchId: string | null; products: Product[] } | null>(null);
+  const selectedBranchId = fulfillmentConfirmed ? fulfillment?.branchId ?? null : null;
+  // Guest/legacy carts may still contain lines without an image snapshot.
+  const needsImageFallback = items.some((item) => !item.imageUrl);
+  const shouldLoadCatalog = items.length > 0 && Boolean(selectedBranchId || needsImageFallback);
   const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
   const [quoteRetry, setQuoteRetry] = useState(0);
   const accessToken = customer?.accessToken;
@@ -128,67 +130,32 @@ function CartReview() {
       controller.abort();
     };
   }, [quoteRequest]);
-  const cartProductKey = useMemo(
-    () =>
-      items
-        .map((item) => item.productId)
-        .sort()
-        .join("|"),
-    [items],
-  );
+  const matchingCatalog = catalog?.branchId === selectedBranchId ? catalog : null;
   const catalogImageByProductId = useMemo(
-    () =>
-      new Map(catalogProducts.map((product) => [product.id, product.imageUrl])),
-    [catalogProducts],
+    () => new Map(matchingCatalog?.products.map((product) => [product.id, product.imageUrl])),
+    [matchingCatalog],
+  );
+  const optionalProducts = useMemo(
+    () => selectedBranchId && matchingCatalog
+      ? displayProducts(selectCartSuggestions(matchingCatalog.products, items), locale)
+      : [],
+    [items, locale, matchingCatalog, selectedBranchId],
   );
 
   useEffect(() => {
-    if (!items.length) {
-      setCatalogProducts([]);
-      setCatalogCategories([]);
-      setCatalogLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setCatalogLoading(true);
-    const branchId = window.localStorage.getItem("mazetto.customer.branchId");
-    const branchQuery = branchId
-      ? `?branchId=${encodeURIComponent(branchId)}`
-      : "";
-
-    Promise.all([
-      apiFetch<Category[]>(`/customer/menu/categories${branchQuery}`),
-      apiFetch<Product[]>(`/customer/menu/products${branchQuery}`),
-    ])
-      .then(([nextCategories, nextProducts]) => {
-        if (cancelled) {
-          return;
-        }
-
-        setCatalogCategories(
-          nextCategories.map((category) => displayCategory(category, locale)),
-        );
-        setCatalogProducts(displayProducts(nextProducts, locale));
+    if (!shouldLoadCatalog) return;
+    let active = true;
+    const query = selectedBranchId ? `?branchId=${encodeURIComponent(selectedBranchId)}` : "";
+    // This is optional, never on the critical quote path. Re-use the catalog independently of quantity and locale.
+    void apiFetch<Product[]>(`/customer/menu/products${query}`)
+      .then((products) => {
+        if (active) setCatalog({ branchId: selectedBranchId, products });
       })
       .catch(() => {
-        if (cancelled) {
-          return;
-        }
-
-        setCatalogCategories([]);
-        setCatalogProducts([]);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setCatalogLoading(false);
-        }
+        if (active) setCatalog(null);
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cartProductKey, items.length, locale]);
+    return () => { active = false; };
+  }, [selectedBranchId, shouldLoadCatalog]);
 
   return (
     <MotionDiv
@@ -364,18 +331,7 @@ function CartReview() {
         ) : null}
       </div>
 
-      {items.length ? (
-        <aside
-          className="mf-cart-recommendations min-w-0"
-          aria-label={t("tavsiyalar_71b5be55")}
-        >
-          <CartUpsell
-            categories={catalogCategories}
-            loading={catalogLoading}
-            products={catalogProducts}
-          />
-        </aside>
-      ) : null}
+      <CartUpsell products={optionalProducts} />
 
       {items.length ? (
         <OrderActionBar

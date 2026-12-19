@@ -1,121 +1,31 @@
 "use client";
+
+import { useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
-
+import { Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MediaImage } from "./media-image";
-import { MotionButton, MotionDiv, buttonMotion, hapticTap, sectionMotion } from "./motion-primitives";
-import { apiFetch } from "../lib/api";
-import { displayCategory, displayProducts, localizeMenuName } from "../lib/customer-display";
-import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
+import { hapticTap } from "./motion-primitives";
 import { formatMoney, useCart } from "../lib/cart";
-import type { Category, Product } from "../lib/types";
+import { readCartSuggestionPrice } from "../lib/cart-suggestions.mjs";
+import type { Product } from "../lib/types";
 
-const upsellCategoryCodes = ["SAUCES", "DRINKS", "FAST_FOOD"];
-
-type CartUpsellProps = {
-  categories?: Category[];
-  loading?: boolean;
-  products?: Product[];
-};
-
-export function CartUpsell({ categories: providedCategories, loading: providedLoading, products: providedProducts }: CartUpsellProps = {}) {
-  const locale = useLocale();
+export function CartUpsell({ products }: { products: Product[] }) {
   const t = useTranslations("Customer");
-  const { addItem, items, triggerCartFlight } = useCart();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(false);
-  const activeProducts = providedProducts ?? products;
-  const activeCategories = providedCategories ?? categories;
-  const activeLoading = providedLoading ?? loading;
-  const shouldLoadCatalog = !providedProducts || !providedCategories;
+  const { addItem, triggerCartFlight } = useCart();
 
-  const loadUpsell = useCallback(async () => {
-    if (!shouldLoadCatalog) {
-      return;
-    }
-
-    if (!items.length) {
-      setProducts([]);
-      setCategories([]);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const [nextCategories, nextProducts] = await Promise.all([
-        apiFetch<Category[]>("/customer/menu/categories"),
-        apiFetch<Product[]>("/customer/menu/products"),
-      ]);
-      setCategories(nextCategories.map((category) => displayCategory(category, locale)));
-      setProducts(displayProducts(nextProducts, locale));
-    } catch {
-      setProducts([]);
-      setCategories([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [items.length, locale, shouldLoadCatalog]);
-
-  useEffect(() => {
-    void loadUpsell();
-  }, [loadUpsell]);
-
-  const recommended = useMemo(() => {
-    const categoryRank = new Map(activeCategories.map((category) => [category.id, getUpsellRank(category)]));
-    const cartProductIds = new Set(items.map((item) => item.productId));
-
-    return activeProducts
-      .filter((product) => !cartProductIds.has(product.id))
-      .map((product) => ({ product, rank: categoryRank.get(product.categoryId) ?? getUpsellRank(product.category) }))
-      .filter(({ rank }) => rank < Number.POSITIVE_INFINITY)
-      .sort((a, b) => a.rank - b.rank || Number(a.product.sellingPrice) - Number(b.product.sellingPrice) || a.product.name.localeCompare(b.product.name))
-      .slice(0, 8)
-      .map(({ product }) => product);
-  }, [activeCategories, activeProducts, items]);
-
-  if (!items.length) {
-    return null;
-  }
-
-  if (activeLoading) {
-    return (
-      <section className="mt-5">
-        <div className="skeleton h-6 w-56 rounded-full" />
-        <div className="mf-upsell-grid mt-3">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div className="skeleton h-48 min-w-0 rounded-2xl" key={index} />
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  if (!recommended.length) {
-    return null;
-  }
+  if (!products.length) return null;
 
   return (
-    <MotionDiv {...sectionMotion} className="mt-5">
-      <div className="mb-2.5 flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-black text-[color:var(--mf-text)] sm:text-2xl">{t("hech_narsa_qolib_ketmadimi_8b2f80d0")}</h2>
-          <p className="mt-0.5 text-xs font-semibold text-[color:var(--mf-muted)] sm:text-sm">{t("sous_ichimlik_yoki_gazak_qo_shing_9da8955d")}</p>
-        </div>
-        <Link className="hidden text-sm font-black text-[color:var(--mf-ink-accent)] sm:inline" href="/menu">{t("menyu_e4bc6451")}</Link>
-      </div>
-      <div
-        aria-label={t("qo_shimcha_mahsulotlar_02bd5846")}
-        className="mf-upsell-grid"
-        data-upsell-rail
-        role="region"
-      >
-        {recommended.map((product) => (
+    <aside aria-labelledby="cart-suggestions-heading" className="mf-cart-recommendations min-w-0" data-cart-suggestions>
+      <h2 className="font-black text-[color:var(--mf-text)]" id="cart-suggestions-heading">{t("cart_suggestions_title")}</h2>
+      <p className="mt-1 text-sm text-[color:var(--mf-muted)]">{t("cart_suggestions_optional")}</p>
+      <div className="mf-upsell-grid mt-3">
+        {products.map((product) => (
           <UpsellCard addItem={addItem} key={product.id} product={product} triggerCartFlight={triggerCartFlight} />
         ))}
       </div>
-    </MotionDiv>
+    </aside>
   );
 }
 
@@ -129,86 +39,62 @@ function UpsellCard({
   triggerCartFlight: ReturnType<typeof useCart>["triggerCartFlight"];
 }) {
   const locale = useLocale();
+  const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
-  const displayName = localizeMenuName(product.name, locale);
   const imageRef = useRef<HTMLDivElement | null>(null);
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
-  const price = variant?.sellingPrice ?? product.sellingPrice;
-  const canQuickAdd = product.variants.length <= 1 && !product.modifiers.length;
+  const price = readCartSuggestionPrice(product);
+  if (price === null) return null;
+  const canQuickAdd = product.variants.length <= 1 && product.modifiers.length === 0;
 
   return (
-    <article className="mf-cart-upsell-card grid min-w-0 overflow-hidden rounded-2xl">
+    <article className="mf-cart-upsell-card grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2.5 overflow-hidden rounded-2xl p-2.5">
       <MediaImage
-        alt={displayName}
-        aspectClassName="h-24 sm:h-[6.5rem]"
+        alt=""
+        aspectClassName="h-14 rounded-lg"
         ref={imageRef}
-        sizes="168px"
+        sizes="56px"
         src={product.imageUrl}
       />
-      <div className="grid min-w-0 gap-2 p-2.5">
-        <h3 className="line-clamp-2 min-h-[2.25rem] text-sm font-black leading-tight text-[color:var(--mf-text)]">{displayName}</h3>
-        <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <span className="min-w-0 truncate text-xs font-black text-[color:var(--mf-ink-accent)]">{formatMoney(price, locale)}</span>
-          {canQuickAdd ? (
-            <MotionButton
-              {...buttonMotion}
-              aria-label={meta("addToCart", { product: displayName })}
-              className="pressable ripple mf-button-primary grid h-9 w-9 shrink-0 place-items-center rounded-xl text-base font-black"
-              onClick={() => {
-                const rect = imageRef.current?.getBoundingClientRect();
-
-                hapticTap([8, 20, 8]);
-                const added = addItem({
-                  productId: product.id,
-                  productName: product.name,
-                  imageUrl: product.imageUrl,
-                  variantId: variant?.id,
-                  variantName: variant?.name,
-                  unitPrice: price,
-                  quantity: 1,
-                  modifiers: [],
-                });
-                if (added && rect) triggerCartFlight(product.imageUrl, rect);
-              }}
-              type="button"
-            >
-              +
-            </MotionButton>
-          ) : (
-            <Link
-              aria-label={localizeCustomerCopy(product.name + " tanlash", locale)}
-              className="mf-button-primary grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black"
-              href={`/product/${product.id}`}
-            >
-              →
-            </Link>
-          )}
-        </div>
+      <div className="min-w-0">
+        <h3 className="break-words text-sm font-bold leading-tight text-[color:var(--mf-text)]">{product.name}</h3>
+        <p className="mt-1 text-xs font-bold text-[color:var(--mf-ink-accent)]">
+          {canQuickAdd ? formatMoney(price, locale) : t("cart_suggestion_catalog_price", { price: formatMoney(price, locale) })}
+        </p>
       </div>
+      {canQuickAdd ? (
+        <button
+          aria-label={meta("addToCart", { product: product.name })}
+          className="mf-button-primary grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl"
+          onClick={() => {
+            const rect = imageRef.current?.getBoundingClientRect();
+            hapticTap([8, 20, 8]);
+            const added = addItem({
+              productId: product.id,
+              productName: product.name,
+              imageUrl: product.imageUrl,
+              variantId: variant?.id,
+              variantName: variant?.name,
+              unitPrice: price,
+              quantity: 1,
+              modifiers: [],
+            });
+            if (added && rect) triggerCartFlight(product.imageUrl, rect);
+          }}
+          type="button"
+        >
+          <Plus aria-hidden="true" size={19} />
+        </button>
+      ) : (
+        <Link
+          aria-label={t("cart_suggestion_choose", { product: product.name })}
+          className="mf-button-primary grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl px-2 text-xs font-bold"
+          href={`/product/${product.id}`}
+          prefetch={false}
+        >
+          {t("tanlash_9c8e93d8")}
+        </Link>
+      )}
     </article>
   );
-}
-
-function getUpsellRank(category?: Pick<Category, "code" | "name"> | null): number {
-  const normalizedCode = category?.code?.toUpperCase();
-
-  if (normalizedCode && upsellCategoryCodes.includes(normalizedCode)) {
-    return upsellCategoryCodes.indexOf(normalizedCode);
-  }
-
-  const normalizedName = category?.name.toLowerCase() ?? "";
-
-  if (normalizedName.includes("sauce") || normalizedName.includes("sous")) {
-    return 0;
-  }
-
-  if (normalizedName.includes("drink") || normalizedName.includes("ichimlik")) {
-    return 1;
-  }
-
-  if (normalizedName.includes("fast") || normalizedName.includes("fries") || normalizedName.includes("fri")) {
-    return 2;
-  }
-
-  return Number.POSITIVE_INFINITY;
 }
