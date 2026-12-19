@@ -113,6 +113,12 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
         aria-labelledby={titleId}
         ref={dialogRef}
         onClose={close}
+        onCancel={(event) => { event.preventDefault(); close(); }}
+        onKeyDownCapture={(event) => {
+          // Some browsers use Escape to clear a nonempty native search input
+          // before delivering the dialog's cancel event.
+          if (event.key === "Escape") { event.preventDefault(); close(); }
+        }}
         className="fixed left-1/2 top-4 m-0 max-h-[calc(100dvh-2rem)] w-[min(35rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-mz-card border border-mz-border bg-mz-surface p-3 text-mz-text shadow-mz-overlay backdrop:bg-black/50 sm:top-14 sm:max-h-[calc(100dvh-5rem)] sm:p-5"
       >
         <div className="flex items-center justify-between gap-2">

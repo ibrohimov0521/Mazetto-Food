@@ -72,7 +72,7 @@ try {
             const bounds = await target.boundingBox();
             assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
           }
-          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "No sideways scroll; desktop scrollbar may reduce the content width");
           if (signedIn) await page.getByText(/51\s000/).last().waitFor();
           await add.focus();
           await page.keyboard.press("Enter");
