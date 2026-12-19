@@ -20,40 +20,31 @@ export function ContactFooter({ showProfile = false }: { showProfile?: boolean }
       <div className={styles.row}>
         <div className={styles.contacts}>
           <p className={styles.heading}>{t("biz_bilan_bog_laning_d72e6366")}</p>
-          <div className={styles.links}>
-            <a className={styles.link} href={supportLinks.instagram} target="_blank" rel="noopener noreferrer">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></svg><span>{t("instagram_5721bbef")}</span>
-            </a>
-            <a className={styles.link} href={supportLinks.telegram} target="_blank" rel="noopener noreferrer">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.4 3.6 18.2 20c-.2 1.2-.9 1.5-1.8.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L5.8 13.8 1 12.3c-1-.3-1.1-1 .2-1.5L20 3.5c.9-.3 1.7.2 1.4.1Z" /></svg><span>{t("telegram_edbea9ff")}</span>
-            </a>
-            {/*
-              Raqam yaroqsiz bo'lsa (hozir shunday: +998 dan keyin 8
-              raqam) `tel:` havolasi berilmaydi — bosiladigan, lekin
-              hech qayerga ulanmaydigan havola ko'rsatishdan ko'ra
-              matn sifatida ko'rsatish to'g'riroq.
-            */}
+          <div className={styles.primaryActions}>
             {isSupportPhoneValid ? (
-              <a className={styles.link} data-contact-phone href={`tel:${supportPhone.href}`}>
-                <Phone aria-hidden="true" size={17} /><span>{supportPhone.display}</span>
+              <a className={styles.link} data-contact-phone href={"tel:" + supportPhone.href}>
+                <Phone aria-hidden="true" size={17} />
+                <span>{t("contactCall")}<span className={styles.phoneNumber}>{supportPhone.display}</span></span>
               </a>
             ) : (
               <span className={styles.link} data-contact-phone>
                 <Phone aria-hidden="true" size={17} /><span>{supportPhone.display}</span>
               </span>
             )}
-            {/*
-              Ikki xarita xizmati ATAYLAB: O'zbekistonda Yandex keng
-              tarqalgan, lekin hamma unda emas. Tanlov "xaritam
-              ochilmadi" holatini butunlay yo'q qiladi.
-            */}
-            <a className={styles.link} href={branchMapLinks.yandex} target="_blank" rel="noopener noreferrer">
-              <MapPin aria-hidden="true" size={17} /><span>{t("yandex_xarita_ae7e848a")}</span>
-            </a>
-            <a className={styles.link} href={branchMapLinks.google} target="_blank" rel="noopener noreferrer">
-              <MapPin aria-hidden="true" size={17} /><span>{t("google_xarita_6ccca36b")}</span>
-            </a>
+            <details className={styles.location}>
+              <summary className={styles.link}>
+                <MapPin aria-hidden="true" size={17} /><span>{t("contactLocation")}</span>
+              </summary>
+              <ul aria-label={t("contactMapChooser")} className={styles.providers}>
+                <li><a href={branchMapLinks.yandex} target="_blank" rel="noopener noreferrer">{t("yandex_xarita_ae7e848a")}</a></li>
+                <li><a href={branchMapLinks.google} target="_blank" rel="noopener noreferrer">{t("google_xarita_6ccca36b")}</a></li>
+              </ul>
+            </details>
           </div>
+          <ul aria-label={t("contactSocial")} className={styles.social}>
+            <li><a href={supportLinks.instagram} target="_blank" rel="noopener noreferrer">{t("instagram_5721bbef")}</a></li>
+            <li><a href={supportLinks.telegram} target="_blank" rel="noopener noreferrer">{t("telegram_edbea9ff")}</a></li>
+          </ul>
         </div>
         {showProfile ? (
           <div className={styles.profile}>

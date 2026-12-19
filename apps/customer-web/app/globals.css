@@ -2354,3 +2354,13 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 @media (prefers-color-scheme: dark) {
   html:not([data-maze-theme="light"]) .mf-shell .mf-input { border-color: var(--mz-design-night-control-border); }
 }
+
+/* Custom purchase docks reserve their own content space. Shell chrome must not
+   leave a second bottom-navigation gutter or place notices over their CTA. */
+.mf-app-shell[data-bottom-dock] {
+  --mf-bottom-nav-space: 0px;
+  padding-bottom: 0;
+}
+.mf-app-shell[data-bottom-dock] .mf-shell-toast {
+  bottom: calc(var(--mf-route-dock-height, 4.5rem) + env(safe-area-inset-bottom) + .5rem);
+}

@@ -264,3 +264,17 @@ html:has(.mf-story-dialog[open]) { overflow: hidden; }
   flex: 0 0 auto;
 }
 .mf-category-loop-group[aria-hidden="true"] { cursor: pointer; }
+
+/* Earlier in the home flow, let the active campaign carry the visual weight. */
+@media (max-width: 767px) {
+  .mf-story-track-compact .mf-story-preview {
+    flex-basis: clamp(88px, 29vw, 128px);
+    border-radius: 14px;
+  }
+  .mf-offers-compact .mf-offer-copy {
+    padding: 12px;
+  }
+  .mf-offers-compact .mf-offer-copy p {
+    -webkit-line-clamp: 2;
+  }
+}

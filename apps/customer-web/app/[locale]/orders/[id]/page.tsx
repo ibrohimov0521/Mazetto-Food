@@ -1,4 +1,5 @@
 "use client";
+import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
@@ -268,7 +269,7 @@ function OrderDetail() {
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
           <h1 className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1>
           <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">
-            {new Intl.DateTimeFormat(locale === "ru" ? "ru-RU" : "uz-UZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tashkent" }).format(new Date(order.createdAt))} · {orderTypeLabel(order.type, locale)}
+            <time dateTime={order.createdAt}>{formatStorefrontTimestamp(order.createdAt, locale)}</time> · {orderTypeLabel(order.type, locale)}
           </p>
           <div className="mf-order-metrics mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Metric label={meta("product")} value={`${itemCount} ${meta("itemUnit")}`} />
@@ -557,7 +558,7 @@ function StatusHistory({
                       className="text-xs font-semibold text-[color:var(--mf-muted)]"
                       dateTime={entry.createdAt}
                     >
-                      {new Date(entry.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")}
+                      <time dateTime={entry.createdAt}>{formatStorefrontTimestamp(entry.createdAt, locale)}</time>
                     </time>
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[color:var(--mf-muted)]">

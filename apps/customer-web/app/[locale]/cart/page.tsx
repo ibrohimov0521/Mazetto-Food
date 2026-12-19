@@ -5,10 +5,9 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CartUpsell } from "@/components/cart-upsell";
 import { OrderActionBar } from "@/components/order-action-bar";
-import { MapPin, ShoppingBag } from "lucide-react";
+import { ArrowLeft, MapPin, ShoppingBag } from "lucide-react";
 import "../checkout/checkout.css";
 import {
-  AnimatedMoney,
   MotionDiv,
   hapticTap,
   pageMotion,
@@ -26,6 +25,8 @@ import {
 } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { useCart } from "@/lib/cart";
+import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
+import { CheckoutAddress } from "@/components/checkout-address";
 import type { Category, Product } from "@/lib/types";
 
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
@@ -35,8 +36,9 @@ type QuoteResult =
   | { request: QuoteRequest; quote: null; error: true };
 
 export default function CartPage() {
+  const { items } = useCart();
   return (
-    <SiteShell>
+    <SiteShell {...(items.length ? { bottomDock: "cart" as const } : {})}>
       <CartReview />
     </SiteShell>
   );
@@ -82,6 +84,17 @@ function CartReview() {
   const currentQuote = quoteRequest && quoteResult?.request === quoteRequest ? quoteResult : null;
   const quotePending = Boolean(quoteRequest && !currentQuote);
   const pricing = cartReviewPricing(subtotal, currentQuote?.quote);
+  const feeText = pricing.deliveryFee !== null
+    ? pricing.deliveryFee > 0
+      ? formatStorefrontMoney(pricing.deliveryFee, locale)
+      : t("bepul_e462cc49")
+    : t(quotePending
+        ? "hisoblanmoqda_82915ab1"
+        : !destinationReady
+          ? "cart_fee_after_address"
+          : !accessToken
+            ? "cart_fee_after_verification"
+            : "cart_quote_unavailable");
   const destinationAction = destinationReady
     ? t(pickup ? "cart_change_branch" : "manzilni_o_zgartirish_928ae6cc")
     : t(pickup ? "filial_tanlash_0ab2f13f" : "cart_choose_address");
@@ -181,17 +194,21 @@ function CartReview() {
     <MotionDiv
       {...pageMotion}
       className="mf-cart-page mf-page-gutter grid w-full gap-5 pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,360px)]"
+      data-with-cart-dock={items.length > 0 || undefined}
     >
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
+            <Link className="mf-cart-menu-link" href="/menu">
+              <ArrowLeft size={18} aria-hidden="true" />
+              {t("menyuga_qaytish_1bc4a9f0")}
+            </Link>
             <h1 className="text-2xl font-black text-[color:var(--mf-text)]">
               {t("savatcha_7a2af186")}
             </h1>
           </div>
           <span className="text-sm font-bold text-[color:var(--mf-ink-accent)]">
-            {items.reduce((count, item) => count + item.quantity, 0)}{" "}
-            {t("ta_mahsulot_27250bf2")}
+            {formatStorefrontProductCount(items.reduce((count, item) => count + item.quantity, 0), locale)}
           </span>
         </div>
 
@@ -282,7 +299,7 @@ function CartReview() {
                       </button>
                     </div>
                     <span className="min-w-0 break-words text-right font-black text-[color:var(--mf-ink-accent)]">
-                      <AnimatedMoney value={cartItemTotal(item)} />
+                      {formatStorefrontMoney(cartItemTotal(item), locale)}
                     </span>
                   </div>
                 </div>
@@ -294,12 +311,6 @@ function CartReview() {
             <p className="font-bold text-[color:var(--mf-text)]">
               {t("savatchangiz_hozircha_bo_sh_44282cb8")}
             </p>
-            <Link
-              className="pressable ripple mf-button-primary mt-4 inline-flex px-5 py-3 font-bold"
-              href="/menu"
-            >
-              {t("menyuga_o_tish_cd33f01c")}
-            </Link>
           </div>
         )}
 
@@ -320,41 +331,20 @@ function CartReview() {
               {pickup ? <ShoppingBag size={22} aria-hidden="true" /> : <MapPin size={22} aria-hidden="true" />}
               <div className="min-w-0">
                 <strong>{t(pickup ? "olib_ketish_903d19bf" : "yetkazish_manzili_1de1c8d6")}</strong>
-                <p>
-                  {destinationReady && fulfillment
-                    ? pickup
-                      ? fulfillment.branchAddress
-                      : [fulfillment.location?.address, fulfillment.location?.house].filter(Boolean).join(", ")
-                    : t(pickup ? "filial_tanlang_5c7edf5a" : "manzil_hali_tanlanmagan_f53fd2a0")}
-                </p>
-                <button
-                  className="mf-location-button mt-2 min-h-11"
-                  type="button"
-                  onClick={openFulfillment}
-                >
-                  {destinationAction}
-                </button>
+                {destinationReady && fulfillment ? (
+                  pickup ? <p>{fulfillment.branchAddress || fulfillment.branchName}</p>
+                    : fulfillment.location ? <CheckoutAddress location={fulfillment.location} /> : null
+                ) : (
+                  <p>{t(pickup ? "filial_tanlang_5c7edf5a" : "manzil_hali_tanlanmagan_f53fd2a0")}</p>
+                )}
+                {destinationReady ? (
+                  <button className="mf-location-button mt-2 min-h-11" type="button" onClick={openFulfillment}>
+                    {destinationAction}
+                  </button>
+                ) : null}
               </div>
             </div>
             <div className="grid gap-3 pb-4" aria-live="polite">
-              <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
-                <span>{t("cart_subtotal")}</span>
-                <span className="min-w-0 break-words text-right">
-                  <AnimatedMoney value={pricing.subtotal} />
-                </span>
-              </div>
-              {!pickup ? (
-                <div className="flex min-w-0 justify-between gap-3 text-sm font-bold text-[color:var(--mf-muted)]">
-                  <span>{t("yetkazib_berish_199c427a")}</span>
-                  <span className="min-w-0 break-words text-right">
-                    {pricing.deliveryFee !== null
-                      ? pricing.deliveryFee > 0
-                        ? <AnimatedMoney value={pricing.deliveryFee} />
-                        : t("bepul_e462cc49")
-                      : t(quotePending ? "hisoblanmoqda_82915ab1" : !destinationReady ? "cart_fee_after_address" : !accessToken ? "cart_fee_after_verification" : "cart_quote_unavailable")}
-                  </span>
-                </div>
-              ) : null}
               {pickup && (quotePending || currentQuote?.error) ? (
                 <p className="text-sm font-bold text-[color:var(--mf-muted)]">
                   {t(quotePending ? "hisoblanmoqda_82915ab1" : "cart_quote_unavailable")}
@@ -368,12 +358,6 @@ function CartReview() {
                 >
                   {t("qayta_urinish_422d2790")}
                 </button>
-              ) : null}
-              {pricing.quoted ? (
-                <div className="flex min-w-0 justify-between gap-3 border-t border-[color:var(--mf-divider)] pt-3 text-lg font-black text-[color:var(--mf-text)]">
-                  <span>{t("jami_52cea6a5")}</span>
-                  <span className="min-w-0 break-words text-right"><AnimatedMoney value={pricing.total} /></span>
-                </div>
               ) : null}
             </div>
           </section>
@@ -396,6 +380,7 @@ function CartReview() {
       {items.length ? (
         <OrderActionBar
           total={pricing.total}
+          {...(!pickup ? { feeLabel: t("yetkazib_berish_199c427a"), fee: feeText } : {})}
           totalLabel={t(pricing.quoted ? "jami_52cea6a5" : "cart_subtotal")}
           label={destinationReady
             ? accessToken ? meta("checkout") : t("telefonni_tasdiqlang_517d50f6")

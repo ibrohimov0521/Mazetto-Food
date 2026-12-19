@@ -110,11 +110,6 @@
 .options textarea {
   min-height: 64px;
 }
-.options :global(.mf-product-action) {
-  gap: 10px;
-  padding-top: 12px;
-  grid-template-columns: 124px minmax(0, 1fr);
-}
 @media (min-width: 768px) {
   .layout {
     display: grid;
@@ -171,21 +166,141 @@
     gap: 12px;
     margin-top: 14px;
   }
-  /*
-   * Sahifaning ASOSIY tugmasi eng kichik matnda bo'lmasligi kerak.
-   * Ilgari 12px/8px edi; balandlik 48px ga ko'tarildi, chunki dizayn
-   * qoidasi asosiy amal uchun shuni talab qiladi.
-   */
-  .options :global(.mf-detail-add) {
-    min-height: 48px;
-    font-size: 14px;
-    padding: 10px;
-    gap: 4px;
-  }
+
 }
 @media (prefers-reduced-motion: reduce) {
   .backButton,
   .favoriteButton {
     transition: none;
+  }
+}
+
+.onlyVariant {
+  margin-top: 4px;
+  color: var(--mf-muted);
+  font-size: 14px;
+}
+.options :is(input, textarea, button),
+.related :is(a, h2) {
+  scroll-margin-block-end: calc(var(--mf-route-dock-height, 4.5rem) + env(safe-area-inset-bottom, 0px) + 8px);
+}
+.dock {
+  position: fixed;
+  z-index: 30;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--mf-card);
+  border-top: 1px solid var(--mf-border);
+  box-shadow: 0 -2px 8px rgb(0 36 38 / 9%);
+}
+.dockContent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+  gap: clamp(6px, 2vw, 12px);
+  align-items: center;
+  max-width: 1000px;
+  margin-inline: auto;
+}
+.quantity {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 44px minmax(23px, auto) 44px;
+  color: var(--mf-text);
+  font-weight: 700;
+  text-align: center;
+}
+.quantity button,
+.dockCart {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-control);
+  background: var(--mf-card);
+  color: var(--mf-text);
+}
+.quantity button:disabled {
+  color: var(--mf-muted);
+}
+.dockCart {
+  position: relative;
+}
+.dockCart span {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 1px;
+  border-radius: 999px;
+  background: var(--mf-gold);
+  color: #07373a;
+  padding-inline: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.dock button.add {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: var(--mf-radius-control);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+}
+.add span + span {
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.dock :is(a, button):focus-visible,
+.related a:focus-visible {
+  outline: 2px solid var(--mf-focus);
+  outline-offset: 2px;
+}
+.related {
+  max-width: 1050px;
+  margin: 0 auto calc(var(--mf-route-dock-height, 4.5rem) + env(safe-area-inset-bottom, 0px) + 16px);
+}
+.related h2 {
+  margin-block: 12px;
+  color: var(--mf-text);
+  font-size: 20px;
+  font-weight: 700;
+}
+.relatedGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.relatedGrid a {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+  padding: 6px;
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-control);
+  background: var(--mf-card);
+  color: var(--mf-text);
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.relatedGrid strong {
+  align-self: end;
+  color: var(--mf-ink-accent);
+}
+@media (min-width: 768px) {
+  .dockContent {
+    grid-template-columns: auto minmax(180px, 300px) 44px;
+    justify-content: end;
+  }
+  .relatedGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

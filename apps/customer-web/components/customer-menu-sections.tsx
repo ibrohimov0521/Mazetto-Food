@@ -1,4 +1,5 @@
 "use client";
+import { storefrontProductNoun } from "@/lib/storefront-format.mjs";
 import { CatalogCategoryIcon } from "../../../packages/ui/src/catalog-category-icon";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -374,7 +375,7 @@ export function CustomerMenuSections({
                     <h2 className="mf-menu-section-heading flex min-w-0 flex-wrap items-baseline gap-x-2 text-2xl font-bold text-[color:var(--mf-text)]">
                       <span>{category.name}</span>
                       <span className="text-sm font-semibold tabular-nums text-[color:var(--mf-ink-accent)]">
-                        <span aria-hidden="true">· </span>{visibleProducts.length} <span className="sr-only">{t("ta_mahsulot_27250bf2")}</span>
+                        <span aria-hidden="true">· </span>{visibleProducts.length} <span className="sr-only">{storefrontProductNoun(visibleProducts.length, locale)}</span>
                       </span>
                     </h2>
                     {category.description ? <p className="mf-menu-section-description hidden max-w-md text-right text-sm text-[color:var(--mf-muted)] md:block">{category.description}</p> : null}

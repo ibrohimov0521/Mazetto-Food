@@ -152,3 +152,38 @@
 @media (prefers-reduced-motion: reduce) {
   .mf-order-action { transition: none !important; }
 }
+
+/* A route dock owns the bottom edge. Do not reserve the global nav twice. */
+.mf-order-action[data-placement="cart"] {
+  bottom: calc(8px + env(safe-area-inset-bottom));
+}
+.mf-order-action-row:not([data-with-total]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mf-order-action-total > strong > span:first-child {
+  font-size: var(--mz-design-text);
+  font-weight: 700;
+}
+.mf-order-action-fee {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 479px) {
+  .mf-order-action[data-placement="cart"] .mf-order-action-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mz-design-space-1);
+  }
+  .mf-order-action[data-placement="cart"] .mf-order-action-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--mz-design-space-2);
+    align-items: baseline;
+  }
+  .mf-order-action[data-placement="cart"] .mf-order-action-total > strong {
+    text-align: end;
+    justify-self: end;
+  }
+}
+@media (max-width: 359px) {
+  .mf-order-action[data-placement="cart"] .mf-order-action-total {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

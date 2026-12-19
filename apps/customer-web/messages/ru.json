@@ -14,6 +14,11 @@
     "ariaLabel": "Язык сайта"
   },
   "Customer": {
+    "homepageCampaign": "Действующие акции и фотографии",
+    "contactCall": "Позвонить",
+    "contactLocation": "Адрес",
+    "contactMapChooser": "Выберите карту",
+    "contactSocial": "Социальные сети",
     "savedAddressDeleteTitle": "Удалить сохранённый адрес",
     "savedAddressDeleteLabel": "Удалить адрес «{address}»",
     "savedAddressDeletePrompt": "Удалить «{address}» из списка сохранённых адресов?",
