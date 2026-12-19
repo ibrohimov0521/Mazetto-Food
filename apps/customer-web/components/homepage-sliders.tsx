@@ -10,10 +10,11 @@ import { formatCustomerNumber } from "../lib/customer-display";
 import "./homepage-sliders.css";
 import type { HomepageHeroSlide, HomepagePromotion, Product } from "../lib/types";
 
-export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
+export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = false }: {
   slides: HomepageHeroSlide[];
   fallbackProduct: Product | undefined;
   loading: boolean;
+  compact?: boolean;
 }) {
   const t = useTranslations("Customer");
   const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
@@ -40,7 +41,7 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
           controls={false}
           itemCount={photos.length}
           label={t("mazetto_taomlari_c11c4a49")}
-          trackClassName="mf-story-track no-scrollbar"
+          trackClassName={"mf-story-track no-scrollbar" + (compact ? " mf-story-track-compact" : "")}
         >
           {loading && !photos.length ? (
             <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
@@ -59,8 +60,8 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
                 fallbackLabel={slide.title}
                 src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
                 mobileSrc={slide.mobileImageUrl}
-                mobileSizes="44vw"
-                sizes="(max-width: 639px) 44vw, (max-width: 1023px) 212px, 20vw"
+                mobileSizes={compact ? "(max-width: 767px) 128px, 44vw" : "44vw"}
+                sizes={compact ? "(max-width: 767px) 128px, (max-width: 1023px) 212px, 20vw" : "(max-width: 639px) 44vw, (max-width: 1023px) 212px, 20vw"}
               />
             </button>
           ))}
@@ -102,12 +103,12 @@ export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
   );
 }
 
-export function PromotionSlider({ promotions }: { promotions: HomepagePromotion[] }) {
+export function PromotionSlider({ promotions, compact = false }: { promotions: HomepagePromotion[]; compact?: boolean }) {
   const t = useTranslations("Customer");
   if (!promotions.length) return null;
 
   return (
-    <div className="mf-offers pb-8">
+    <div className={compact ? "mf-offers mf-offers-compact pb-3" : "mf-offers pb-8"}>
       <h2 className="mf-section-heading mb-3">{t("aksiyalar_0f33a44b")}</h2>
       <ScrollCarousel
         itemCount={promotions.length}
