@@ -11,6 +11,7 @@ try {
   let status = "CONFIRMED";
   let trackingStatus = "active";
   let trackingRequests = 0;
+  const staleFix = new Date(Date.now() - 90_000).toISOString();
   await page.route("https://telegram.org/**", (route) =>
     route.fulfill({ contentType: "application/javascript", body: 'window.Telegram={WebApp:{initData:"fixture-only",ready(){},expand(){}}};' }),
   );
@@ -24,7 +25,7 @@ try {
       const location = { latitude: 41.31, longitude: 69.25, updatedAt: new Date().toISOString() };
       return route.fulfill({ json: { success: true, data: trackingStatus === "active"
         ? { status: "active", destination, location, route: { geometry: [[41.31, 69.25], [41.313, 69.253]], distanceMeters: 540, durationSeconds: 160 } }
-        : { status: "stale", location: null, destination } } });
+        : { status: "stale", location: null, lastFixAt: staleFix, destination } } });
     }
     const orders = route.request().url().endsWith("/checkout/orders");
     const data = orders ? [{ id: "fixture-1", type: "DELIVERY", number: "TG-1", statusCode: status, status: "stale label" }]
@@ -45,16 +46,18 @@ try {
   await page.getByText("Tayyor", { exact: true }).waitFor({ timeout: 10000 });
   status = "SERVED";
   await page.getByText("Kuryer yo\u2018lda", { exact: true }).waitFor({ timeout: 10000 });
-  // The map opens as soon as the order is actually on the way, without an extra click.
+  assert.equal(trackingRequests, 0, "No tracking poll before explicit map open");
+  await page.getByRole("button", { name: "Kuryerni kuzatish", exact: true }).click();
   const map = page.getByRole("region", { name: "Yetkazish xaritasi" });
   await map.waitFor();
-  await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).waitFor();
   assert.ok(trackingRequests >= 1);
+  assert.equal(await page.getByText(/Taxminiy vaqt/).count(), 0, "No unconfirmed ETA");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   trackingStatus = "stale";
-  await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12_000 });
-  assert.equal(await page.getByText("Taxminiy vaqt: 3 daq.", { exact: true }).count(), 0);
-  await page.getByText("Sizning manzilingiz", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Holatni yangilash", exact: true }).click();
+  await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12000 });
+  assert.equal(await map.count(), 0, "No stale courier or destination-only map");
+  await page.locator('time[datetime="' + staleFix + '"]').waitFor();
   status = "COMPLETED";
   await page.getByText("Faol buyurtma yo‘q", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Tarix", exact: true }).click();
