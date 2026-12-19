@@ -9,7 +9,6 @@ import {
   MapPin,
   MessageCircle,
   Phone,
-  RotateCcw,
   XCircle,
 } from "lucide-react";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
@@ -29,7 +28,7 @@ import {
 import { useOrderUpdates } from "@/lib/use-order-updates";
 import { localizeMenuName } from "@/lib/customer-display";
 import { formatMoney, useCart } from "@/lib/cart";
-import { buildReorderItems, reorderMessage } from "@/lib/reorder";
+import { OrderReorderAction } from "@/components/order-reorder-action";
 import {
   isSupportPhoneValid,
   supportLinks,
@@ -96,8 +95,7 @@ function OrderDetail() {
   const meta = useTranslations("CustomerMeta");
   const t = useTranslations("Customer");
   const params = useParams<{ id: string }>();
-  const { addItem, customer, refreshCustomer, showToast } = useCart();
-  const [reordering, setReordering] = useState(false);
+  const { customer, refreshCustomer } = useCart();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -195,22 +193,6 @@ function OrderDetail() {
     }
   }
 
-  async function reorder() {
-    if (reordering || !order) return;
-    setReordering(true);
-    try {
-      const result = await buildReorderItems(order.order.items, {
-        accessToken: customer?.accessToken,
-      });
-      for (const item of result.restored) addItem(item);
-      showToast(reorderMessage(result));
-    } catch {
-      showToast("Menyu yuklanmadi. Qayta urinib ko'ring.");
-    } finally {
-      setReordering(false);
-    }
-  }
-
   if (!customer?.accessToken) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-10">
@@ -263,28 +245,7 @@ function OrderDetail() {
             <time dateTime={order.createdAt}>{formatStorefrontTimestamp(order.createdAt, locale)}</time> · {orderTypeLabel(order.type, locale)}
           </p>
           <OrderProgress value={order} events={order.order.statusHistory ?? []} />
-          {/*
-            QAYTA BUYURTMA va ALOQA. Ilgari buyurtma sahifasida ikkisi
-            ham yo'q edi: doimiy mijoz savatni qaytadan yigardi, muammo
-            chiqsa esa sahifadan chiqib ketishdan boshqa yo'l yo'q edi
-            (`ContactFooter` faqat bosh sahifa, menyu va profilda).
-          */}
-          {/*
-            O'lcham va joylashuv Tailwind klasslaridan keladi — `mf-button-*`
-            faqat rang va chegarani beradi. Uchtasi ham bir xil balandlik
-            (44px) va bir xil ichki bo'shliq oladi, shunda qator tekis
-            ko'rinadi.
-          */}
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <button
-              className="pressable ripple mf-button-primary inline-flex min-h-11 items-center gap-2 px-5 py-3 text-sm font-black"
-              disabled={reordering}
-              onClick={() => void reorder()}
-              type="button"
-            >
-              <RotateCcw aria-hidden="true" size={17} />
-              {reordering ? t("qo_shilmoqda_5abdc1bc") : t("qayta_buyurtma_3180ac19")}
-            </button>
             {enRoute ? (
               <a className="pressable mf-button-primary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold" href="#courier-tracking">
                 <MapPin aria-hidden="true" size={17} />
@@ -350,6 +311,10 @@ function OrderDetail() {
             </p>
           ) : null}
         </section>
+
+        {isFinishedOrder(order) ? (
+          <OrderReorderAction key={order.id} items={order.order.items} />
+        ) : null}
 
         {enRoute ? (
           <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>

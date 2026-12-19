@@ -45,9 +45,12 @@ export type ReorderResult = {
 
 export async function buildReorderItems(
   items: ReorderSourceItem[],
-  options: { accessToken?: string | undefined } = {},
+  options: { accessToken?: string | undefined; branchId?: string | undefined; signal?: AbortSignal } = {},
 ): Promise<ReorderResult> {
-  const products = await apiFetch<Product[]>("/customer/menu/products", {
+  const query = options.branchId ? "?branchId=" + encodeURIComponent(options.branchId) : "";
+  const products = await apiFetch<Product[]>("/customer/menu/products" + query, {
+    cache: "no-store",
+    ...(options.signal ? { signal: options.signal } : {}),
     ...(options.accessToken ? { accessToken: options.accessToken } : {}),
   });
   const byId = new Map(products.map((product) => [product.id, product]));
@@ -71,7 +74,9 @@ export async function buildReorderItems(
       ? product.variants.find((candidate) => candidate.id === item.variantId)
       : undefined;
 
-    if (item.variantId && !variant) {
+    // Match checkout’s current default pricing when a historical line had no explicit variant.
+    const price = variant?.sellingPrice ?? product.variants.find((choice) => choice.isDefault)?.sellingPrice ?? product.sellingPrice;
+    if ((item.variantId && !variant) || !Number.isFinite(Number(price)) || Number(price) < 0) {
       skipped.push(item.productName);
       continue;
     }
@@ -91,7 +96,7 @@ export async function buildReorderItems(
       productName: product.name,
       imageUrl: product.imageUrl,
       ...(variant ? { variantId: variant.id, variantName: variant.name } : {}),
-      unitPrice: variant?.sellingPrice ?? product.sellingPrice,
+      unitPrice: price,
       quantity,
       modifiers,
       ...(item.notes ? { notes: item.notes } : {}),
@@ -99,17 +104,4 @@ export async function buildReorderItems(
   }
 
   return { restored, skipped };
-}
-
-/** Natijani foydalanuvchiga bir qatorda tushuntiradi. */
-export function reorderMessage(result: ReorderResult): string {
-  if (!result.restored.length) {
-    return "Bu buyurtmadagi mahsulotlar hozir menyuda yo'q";
-  }
-
-  if (result.skipped.length) {
-    return `${result.restored.length} ta mahsulot savatga qo'shildi, ${result.skipped.length} tasi menyuda yo'q`;
-  }
-
-  return "Buyurtma savatga qo'shildi";
 }
