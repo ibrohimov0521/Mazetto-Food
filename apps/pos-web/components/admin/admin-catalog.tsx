@@ -317,11 +317,9 @@ export function AdminProductsPage() {
               {catalogVisibilityLabel(product.catalogVisibility)}
             </UiBadge>
             {product.isCombo ? <UiBadge tone="info">SET</UiBadge> : null}
-            {!product.isAvailable ? (
-              <UiBadge tone="neutral" withDot>
-                Arxivda
-              </UiBadge>
-            ) : null}
+            <UiBadge tone={product.isAvailable ? "success" : "neutral"} withDot>
+              {product.isAvailable ? "Menyuda" : "Arxivda"}
+            </UiBadge>
             {product.isRecommended ? (
               <UiBadge tone="warning">Tavsiya</UiBadge>
             ) : null}
