@@ -189,10 +189,16 @@ export class CustomersService {
   async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
     // The Home reveal needs only identifiers. Never load a full profile,
     // order snapshot, price, staff history, contact, or delivery location.
+    const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId } }] };
+    const productScope: Prisma.ProductWhereInput = {
+      ...ownedCatalog, isAvailable: true,
+      category: { ...ownedCatalog, isActive: true },
+    };
     const rows = await this.prisma.customer.findFirst({
       where: { id: customerId, tenantId },
       select: {
         favorites: {
+          where: { product: productScope },
           orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
           take: 20,
           select: { productId: true },
@@ -212,7 +218,7 @@ export class CustomersService {
             order: {
               select: {
                 items: {
-                  where: { status: "ACTIVE", productId: { not: null } },
+                  where: { status: "ACTIVE", productId: { not: null }, product: productScope },
                   orderBy: [{ createdAt: "asc" }, { id: "asc" }],
                   take: 12,
                   select: { productId: true },

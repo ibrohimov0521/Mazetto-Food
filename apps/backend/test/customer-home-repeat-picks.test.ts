@@ -23,10 +23,12 @@ test("home repeat candidates are bounded, tenant-and-account scoped, and project
   assert.equal(productIds.length, 24);
   assert.equal(new Set(productIds).size, productIds.length);
   assert.deepEqual(productIds.slice(0, 4), ["favorite", "duplicate", "favorite-2", "0-0"]);
+  const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId: "restaurant-a" } }] };
+  const productScope = { ...ownedCatalog, isAvailable: true, category: { ...ownedCatalog, isActive: true } };
   assert.deepEqual(seen[0], {
     where: { id: "mine", tenantId: "restaurant-a" },
     select: {
-      favorites: { orderBy: [{ createdAt: "desc" }, { productId: "asc" }], take: 20, select: { productId: true } },
+      favorites: { where: { product: productScope }, orderBy: [{ createdAt: "desc" }, { productId: "asc" }], take: 20, select: { productId: true } },
       customerOrders: {
         where: {
           branch: { tenantId: "restaurant-a" }, order: { tenantId: "restaurant-a" },
@@ -34,7 +36,7 @@ test("home repeat candidates are bounded, tenant-and-account scoped, and project
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 12,
         select: { order: { select: { items: {
-          where: { status: "ACTIVE", productId: { not: null } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          where: { status: "ACTIVE", productId: { not: null }, product: productScope }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           take: 12, select: { productId: true },
         } } } },
       },
