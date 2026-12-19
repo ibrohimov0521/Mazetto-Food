@@ -261,9 +261,9 @@
 .cartActions .cartRemove {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: var(--mz-design-touch);
+  height: var(--mz-design-touch);
+  min-height: var(--mz-design-touch);
   padding: 0;
   border-radius: 9px;
 }
@@ -767,10 +767,9 @@
 .cardStepper {
   position: absolute;
   inset: auto 6px 6px auto;
-  display: grid;
-  grid-template-columns: 32px minmax(19px, auto) 32px;
+  display: flex;
+  max-inline-size: calc(100% - 12px);
   align-items: center;
-  justify-items: center;
   gap: 1px;
   padding: 2px;
   border: 1px solid #fff9;
@@ -782,8 +781,10 @@
 }
 .cardStepper button {
   display: grid;
-  width: 32px;
-  height: 32px;
+  inline-size: var(--mz-design-touch);
+  min-inline-size: var(--mz-design-touch);
+  block-size: var(--mz-design-touch);
+  flex-shrink: 0;
   place-items: center;
   border: 0;
   border-radius: 8px;
@@ -794,8 +795,9 @@
 }
 .cardStepper button:disabled { opacity: .42; cursor: default; }
 .cardMinus { background: #edf4ef; }
-.cardPlus { background: #ffda35; }
-.cardStepper output { font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cardPlus, .cardChoose { background: var(--brand); }
+.cardStepper .cardChoose { inline-size: auto; padding-inline: 5px; font-size: .75rem; white-space: nowrap; }
+.cardStepper output { min-inline-size: 16px; text-align: center; font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 /* Reserve room so the last modifier remains reachable above the floating action. */
 .productPanel[data-floating-add="true"] {
@@ -1036,4 +1038,9 @@
 .profileDialog { border-radius: var(--mz-design-card-radius); }
 @media (pointer: coarse) {
   .app .searchBox input { font-size: var(--mz-design-input-touch-text); }
+}
+
+/* The explicit clear button is the single search reset, also when no results match. */
+.app .searchBox input::-webkit-search-cancel-button {
+  appearance: none;
 }

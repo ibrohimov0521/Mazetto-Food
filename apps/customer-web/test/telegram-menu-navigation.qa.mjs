@@ -123,7 +123,7 @@ try {
     await search.fill("no matching product");
     await page.getByText("Mos taom topilmadi.").waitFor();
     await page
-      .getByRole("button", { name: "Barcha taomlarni ko‘rish" })
+      .getByRole("button", { name: "Tozalash" })
       .click();
     await page
       .getByRole("button", { name: "Ichimliklar", exact: true })
@@ -229,7 +229,7 @@ try {
       .getByText("Bodiringsiz")
       .waitFor();
     await page
-      .getByText(/26.000 so‘m/)
+      .getByText(/26[\s,]000\s+so‘m/)
       .first()
       .waitFor();
     assert.equal(

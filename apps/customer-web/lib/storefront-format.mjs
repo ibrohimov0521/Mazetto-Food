@@ -42,6 +42,7 @@ export function formatStorefrontTimestamp(value, locale = "uz") {
   const { day, month, year, hour, minute } = Object.fromEntries(tashkentParts.formatToParts(date).map(({ type, value: part }) => [type, part]));
   const lang = language(locale);
   const monthName = months[lang][Number(month) - 1];
-  const time = hour + ":" + minute;
-  return lang === "ru" ? day + " " + monthName + " " + year + " г., " + time : day + "-" + monthName + ", " + year + ", " + time;
+  const dayNumber = String(Number(day));
+  const time = hour.padStart(2, "0") + ":" + minute.padStart(2, "0");
+  return lang === "ru" ? dayNumber + " " + monthName + " " + year + " г., " + time : dayNumber + "-" + monthName + ", " + year + ", " + time;
 }

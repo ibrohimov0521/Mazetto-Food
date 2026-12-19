@@ -5,11 +5,13 @@ const origin = new URL(process.argv[2] ?? "http://127.0.0.1:3935").origin;
 if (!/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin)) {
   throw new Error("Run this fixture only against a loopback customer app.");
 }
+const russian = process.env.QA_TELEGRAM_LOCALE === "ru";
 const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
 let releaseFirstScript;
 const firstStall = new Promise((resolve) => { releaseFirstScript = resolve; });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 740 } });
+  if (russian) await page.addInitScript(() => window.localStorage.setItem("mazetto.telegram.locale", "ru"));
   let bridgeLoads = 0;
   let menuLoads = 0;
   const bridge = `window.Telegram={WebApp:{
@@ -42,20 +44,21 @@ try {
     return route.continue();
   });
   await page.goto(origin + "/telegram", { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name:"Mazetto menyusi" }).waitFor();
-  const retry = page.getByRole("button", { name:"Qayta urinish" });
+  await page.getByRole("heading", { name: russian ? "Меню Mazetto" : "Mazetto menyusi" }).waitFor();
+  const retry = page.getByRole("button", { name: russian ? "Повторить" : "Qayta urinish" });
   await retry.waitFor({timeout:12500});
+  if (russian) await page.getByText(/Не удалось подключиться к Telegram/).waitFor();
   assert.equal(bridgeLoads,1);
   assert.equal(menuLoads,0,"No unauthenticated menu request while the bridge stalls");
   await retry.click();
-  await page.getByRole("searchbox", { name:"Taom qidirish" }).waitFor();
+  await page.getByRole("searchbox", { name: russian ? "Поиск блюда" : "Taom qidirish" }).waitFor();
   assert.equal(bridgeLoads,2);
   assert.equal(menuLoads,1);
   assert.ok(await page.evaluate(() => window.fixtureReady && window.fixtureExpanded));
   await page.getByText("Sinov lavashi", {exact:true}).click();
   await page.waitForFunction(() => window.fixtureBack === true);
   await page.evaluate(() => window.fixtureBackAction());
-  await page.getByRole("searchbox", { name:"Taom qidirish" }).waitFor();
+  await page.getByRole("searchbox", { name: russian ? "Поиск блюда" : "Taom qidirish" }).waitFor();
   console.log("A stalled official SDK leaves the Mini App retryable; leading auth and native BackButton recover.");
 } finally {
   releaseFirstScript();

@@ -78,7 +78,7 @@ try {
       assert.equal(await page.getByRole("searchbox", { name: "Taom qidirish" }).inputValue(), "sInOv");
       await button(/Savatni ochish/).click();
       await visible(page.getByText(/Bodiringsiz/).first());
-      await button("Buyurtma berish").click();
+      await button("Davom etish").click();
       const branch = page.getByLabel("Filial", { exact: true });
       await visible(branch);
       await branch.selectOption("pickup");
@@ -92,8 +92,8 @@ try {
       await visible(page.getByText("Sinov A", { exact: true }));
       await page.getByLabel("Yetkazish manzili", { exact: true }).selectOption("saved");
       await visible(page.getByText(/Naqd/i).first());
-      await button("Jami hisobni ko‘rish").click();
-      const confirm = button("Buyurtmani tasdiqlash");
+      await button("Hisobni ko‘rish").click();
+      const confirm = button(/^Buyurtma berish · 42[\s.,]000\sso‘m$/);
       await visible(confirm);
       await visible(page.getByText(/Bodiringsiz/).first());
       for (const amount of [/30\D?000/, /12\D?000/, /42\D?000/]) await visible(page.getByText(amount).first());
