@@ -26,6 +26,7 @@ async function openMenu(page, width) {
   if (width < 1024) await page.getByRole("button", { name: "Menyuni ochish" }).click();
   const sidebar = page.locator("#admin-sidebar");
   await sidebar.waitFor();
+  await sidebar.locator("[data-mz-nav-group]").first().waitFor();
   return sidebar;
 }
 
