@@ -780,6 +780,12 @@
   color: #103c34;
   pointer-events: auto;
 }
+/* A configured item can have both a quantity and a longer localized action.
+   Let the action wrap to a second row instead of clipping a 44px target. */
+.cardStepper[data-quantity][data-configurable] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .cardStepper button {
   display: grid;
   inline-size: var(--mz-design-touch);

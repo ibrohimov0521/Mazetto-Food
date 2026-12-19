@@ -297,7 +297,7 @@ function OrderDetail() {
             <p className="mt-3 text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
               {t("oshxona_tayyorlashni_boshladi_bekor_qi_44e7e094")}{" "}
               {isSupportPhoneValid ? (
-                <a className="inline-flex min-h-8 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
+                <a className="inline-flex min-h-11 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
                   {supportPhone.display}
                 </a>
               ) : (

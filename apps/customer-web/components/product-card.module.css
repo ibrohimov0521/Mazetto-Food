@@ -68,16 +68,19 @@
   line-height: 1.25;
 }
 .card .description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  margin: 0;
+  min-width: 0;
   min-height: 0;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 359px) {
-  /* The linked product page has the full description; keep the name intact. */
-  .card .title { display: block; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
-  .card .description { display: none; }
+  .card .title {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: unset;
+  }
+  .card .description { font-size: 12px; }
 }

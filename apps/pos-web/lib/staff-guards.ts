@@ -56,8 +56,8 @@ export function resolveStaffActionBlock({
 
   if (targetIsSuperAdmin && !actorIsSuperAdmin) {
     return action === "password"
-      ? "SUPER_ADMIN parolini faqat SUPER_ADMIN reset qila oladi."
-      : "SUPER_ADMIN accountini faqat SUPER_ADMIN boshqara oladi.";
+      ? "Bosh administrator parolini faqat bosh administrator yangilay oladi."
+      : "Bosh administrator hisobini faqat bosh administrator boshqara oladi.";
   }
 
   if (!targetIsSuperAdmin || !allStaff) {

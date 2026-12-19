@@ -469,7 +469,7 @@ export function AdminRolesPage() {
           />
           <InfoBox
             icon="check"
-            label="Permissionlar"
+            label="Ruxsatlar"
             value={`${permissions.length} ta`}
           />
           <InfoBox

@@ -109,6 +109,10 @@ if (process.argv.includes("--fixture")) {
             const rect = row.getBoundingClientRect();
             return window.scrollY > 0 && rect.top >= 0 && rect.top < 300;
           }, null, {timeout: 6000});
+          const blurb = config.locator(".mf-product-description");
+          await blurb.waitFor({ state: "visible" });
+          assert.ok(await blurb.evaluate((node) => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1),
+            "A compact product card shows the provided short description without clipping it");
           const configure = config.getByRole("link", {name: ru ? /Выбрать.*(добавки|параметры|вариант)/i : /tanlash/i});
           await configure.waitFor();
           assert.match(await configure.innerText(), ru ? /Выбрать/ : /Tanlash/);
