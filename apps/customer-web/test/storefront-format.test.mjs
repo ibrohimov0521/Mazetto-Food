@@ -13,6 +13,8 @@ test("Russian catalog quantities agree with 1, 2 and 5 and the teen exceptions",
   assert.deepEqual([1, 2, 5].map(n => formatStorefrontProductCount(n, "uz")), ["1 ta mahsulot", "2 ta mahsulot", "5 ta mahsulot"]);
 });
 test("order timestamps cross into the new year at Tashkent midnight, not device midnight", () => {
+  assert.match(formatStorefrontTimestamp("2026-12-31T19:02:00Z", "uz"), /^1-yan/);
+  assert.match(formatStorefrontTimestamp("2026-12-31T19:02:00Z", "ru"), /^1 янв/);
   for (const locale of ["uz", "ru"]) {
     assert.match(formatStorefrontTimestamp("2026-12-31T18:59:00Z", locale), /2026.*23:59/);
     assert.match(formatStorefrontTimestamp("2026-12-31T19:02:00Z", locale), /2027.*00:02/);
