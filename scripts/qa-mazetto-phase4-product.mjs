@@ -74,8 +74,6 @@ if (process.argv.includes("--fixture")) {
           const add = dock.getByRole("button", { name: ru ? /в корзину|добавить/i : /savat/i });
           const up = dock.getByRole("button", {name: ru ? /Увеличить/ : /oshirish/});
           const notes = page.locator("textarea");
-          const lastAddon = page.getByText("Sinov qo‘shimcha 9", {exact:true});
-          await lastAddon.scrollIntoViewIfNeeded();
           await page.getByRole("checkbox", { name: /Sinov qo‘shimcha 9/ }).check();
           await notes.scrollIntoViewIfNeeded();
           await notes.focus();
