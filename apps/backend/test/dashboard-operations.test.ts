@@ -60,6 +60,7 @@ test("dashboard skips unauthorized metrics and preserves unknown states", async 
   await assert.rejects(service.getOperations({ ...actor, permissions: ["DASHBOARD_VIEW", "ORDER_VIEW"] }), /Missing required permission/);
   const noOperationalPermissions = await service.getOperations({ ...actor, permissions: ["DASHBOARD_VIEW", "ADMIN_ACCESS"] });
   assert.deepEqual(noOperationalPermissions, { counts: {} });
-  const global = { ...actor, isGlobalScope: true, branchId: undefined };
+  const global: AuthenticatedUser = { ...actor, isGlobalScope: true };
+  delete global.branchId;
   await assert.rejects(service.getOperations(global, "foreign-branch"), /Branch not found/);
 });
