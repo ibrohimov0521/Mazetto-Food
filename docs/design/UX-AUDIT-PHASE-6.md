@@ -26,3 +26,7 @@ This stage covers findings 17–20, following the Telegram Mini App stage.
 Browser tests use isolated fixture orders/coordinates and a loopback build,
 not actual customers, native GPS, orders, live traffic or measured production
 latency.
+
+The 390px loopback startup kept one read-only menu call and the same script
+and style counts: decoded JS 638,648 → 644,244 bytes (+0.9%), CSS
+76,384 → 78,575 bytes (+2.9%). These are asset sizes, not live latency.
