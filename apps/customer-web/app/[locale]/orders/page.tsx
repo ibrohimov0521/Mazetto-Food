@@ -1,4 +1,5 @@
 "use client";
+import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
@@ -252,7 +253,7 @@ function OrdersDashboard() {
                   <div className="min-w-0">
                     <p className="break-words font-black leading-tight text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</p>
                     <p className="mt-1 text-sm leading-5 text-[color:var(--mf-muted)]">
-                      {new Date(order.createdAt).toLocaleString(locale === "ru" ? "ru-RU" : "uz-UZ")} · {trackingLabel(trackingStatus(order), order.type, locale)}
+                      <time dateTime={order.createdAt}>{formatStorefrontTimestamp(order.createdAt, locale)}</time> · {trackingLabel(trackingStatus(order), order.type, locale)}
                       {order.branch ? ` · ${order.branch.name}` : ""}
                     </p>
                     <p className="mt-2 break-words text-sm font-semibold leading-5 text-[color:var(--mf-muted)]">{orderSummary(order, locale)}</p>

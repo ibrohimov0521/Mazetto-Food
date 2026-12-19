@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../components/auth/auth-provider";
 import { getPrimaryRedirect } from "../../lib/auth";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { isStaffEmail, normalizeStaffEmail, StaffSessionTakeoverRequired } from "../../lib/staff-password-login.mjs";
 import { DesktopEnrollmentBadge } from "../../components/auth/desktop-enrollment";
 
@@ -22,6 +22,7 @@ export default function LoginPage() {
   }, [isReady, router, session]);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [hasDesktopCredentialStore, setHasDesktopCredentialStore] =
     useState(false);
   const [savedIdentifiers, setSavedIdentifiers] = useState<string[]>([]);
@@ -58,6 +59,7 @@ export default function LoginPage() {
   function selectSavedAccount(identifier: string) {
     setSelectedSavedIdentifier(identifier);
     setError(null);
+    setShowPassword(false);
     setPassword("");
     if (identifier) setIdentifier(identifier);
   }
@@ -69,6 +71,7 @@ export default function LoginPage() {
       const nextIdentifiers = await credentials.remove(selectedSavedIdentifier);
       setSavedIdentifiers(nextIdentifiers.filter(isStaffEmail));
       setSelectedSavedIdentifier("");
+      setShowPassword(false);
       setPassword("");
     } catch {
       setError("Saqlangan loginni o'chirib bo'lmadi.");
@@ -77,6 +80,7 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setShowPassword(false);
     if (!takeover) await attemptLogin();
   }
 
@@ -131,7 +135,7 @@ export default function LoginPage() {
               Xodim sifatida kirish
             </h1>
             <p className="mt-2 text-sm text-neutral-500">
-              Ish emailingiz va parolingizni kiriting. Parolni tiklash uchun restoran administratoriga murojaat qiling.
+              Ish emailingiz va parolingizni kiriting.
             </p>
           </div>
 
@@ -194,24 +198,44 @@ export default function LoginPage() {
             />
           </label>
 
-          <label className="grid gap-2 text-sm font-medium text-neutral-700">
-            Parol
-            <input
-              className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-base text-neutral-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                if (event.target.value) setSelectedSavedIdentifier("");
-              }}
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              placeholder={
-                selectedSavedIdentifier ? "Saqlangan parol" : undefined
-              }
-              required={!selectedSavedIdentifier}
-            />
-          </label>
+          <div className="grid min-w-0 gap-2 text-sm font-medium text-neutral-700">
+            <label htmlFor="staff-login-password">Parol</label>
+            <div className="relative min-w-0">
+              <input
+                aria-describedby="staff-login-password-help"
+                className="w-full rounded-2xl border border-neutral-200 bg-white py-3 pl-4 pr-14 text-base text-neutral-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                id="staff-login-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (event.target.value) setSelectedSavedIdentifier("");
+                  else setShowPassword(false);
+                }}
+                type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={selectedSavedIdentifier ? "Saqlangan parol" : undefined}
+                required={!selectedSavedIdentifier}
+              />
+              <button
+                aria-controls="staff-login-password"
+                aria-label="Parol ko‘rinishi"
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-1 my-auto grid size-11 place-items-center rounded-mz-control text-neutral-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-600 disabled:text-neutral-400"
+                disabled={!password || isSubmitting}
+                onClick={() => setShowPassword((visible) => !visible)}
+                title={showPassword ? "Parolni yashirish" : "Parolni ko‘rsatish"}
+                type="button"
+              >
+                {showPassword ? <EyeOff aria-hidden="true" size={19} /> : <Eye aria-hidden="true" size={19} />}
+              </button>
+            </div>
+            <p className="font-normal text-neutral-600" id="staff-login-password-help">
+              Parol esdan chiqdimi? Restoran administratoriga murojaat qiling. U yangi parol o‘rnatib beradi.
+            </p>
+          </div>
 
           {error ? (
             <div
