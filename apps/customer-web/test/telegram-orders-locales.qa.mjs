@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 const origin = new URL(process.env.QA_TELEGRAM || "http://127.0.0.1:39997").origin;
 assert.match(origin, /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/, "Use an isolated preview");
 const createdAt = "2026-12-31T19:02:00Z";
+const statusUpdatedAt = "2026-12-31T19:12:00Z";
 const orders = [
   { id: "delivery-active", number: "QA-53", status: "old label", statusCode: "SERVED", type: "DELIVERY", createdAt, total: "96000" },
   { id: "pickup-1", number: "QA-51", status: "old label", statusCode: "READY", type: "PICKUP", createdAt, total: "90000" },
@@ -55,7 +56,7 @@ try {
           const order = orders.find(({ id }) => payload.orderId === id);
           if (order?.id === "pickup-1") await receiptGate;
           assert.ok(order, "Receipt request stays with the selected mocked order");
-          return route.fulfill({ json: { success: true, data: { ...order, address: "QA", paymentMethod: "CASH", subtotal: "90000", deliveryFee: "6000",
+          return route.fulfill({ json: { success: true, data: { ...order, statusUpdatedAt, address: "QA", paymentMethod: "CASH", subtotal: "90000", deliveryFee: "6000",
             items: [1, 2, 5].map((quantity) => ({ quantity, name: "QA fixture " + quantity, lineTotal: "90000" })),
           } } });
         }
@@ -92,6 +93,9 @@ try {
       assert.equal(trackingRequests, 0, "No GPS request before customer expands the selected order");
       releaseReceipt();
       await active.getByText(fixture.payment, { exact: true }).waitFor();
+      const recorded = active.locator('time[datetime="' + statusUpdatedAt + '"]');
+      await recorded.waitFor();
+      assert.match(await recorded.textContent(), /00:12$/);
       for (const count of fixture.counts) await active.getByText(count, { exact: true }).waitFor();
       await heading.press("Escape");
       const reopen = active.getByRole("button", { name: fixture.open, exact: true });
