@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { FloatingFormActions } from "../admin-ui/floating-form-actions";
+import { productImage } from "../../lib/media";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { Button } from "../admin-ui/button";
 import { Select } from "../admin-ui/form";
@@ -37,11 +38,12 @@ export function AdminHomepageSections({
   >({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"phone" | "desktop" | null>(null);
   const stored = data.sections[section] ?? null;
   const draft = drafts[section];
   const ids = draft === undefined ? stored : draft;
   const catalog = section === "categories" ? data.categories : data.products;
-  const byId = new Map(catalog.map((item) => [item.id, item.name]));
+  const byId = new Map(catalog.map((item) => [item.id, item]));
   const options = catalog.filter((item) => !ids?.includes(item.id));
   const dirty = JSON.stringify(ids) !== JSON.stringify(stored);
 
@@ -159,7 +161,7 @@ export function AdminHomepageSections({
           {ids.length ? (
             <ol className="divide-y divide-mz-border rounded-mz-control border border-mz-border">
               {ids.map((id, index) => {
-                const label = byId.get(id) ?? "Katalogda mavjud emas";
+                const label = byId.get(id)?.name ?? "Katalogda mavjud emas";
                 return (
                   <li
                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"
@@ -210,6 +212,34 @@ export function AdminHomepageSections({
           )}
         </>
       )}
+      {ids && ids.length > 0 ? (
+        <section aria-labelledby="homepage-order-preview-title" className="grid min-w-0 gap-2 border-t border-mz-border pt-3">
+          <h3 className="text-sm font-semibold text-mz-text" id="homepage-order-preview-title">Saytdagi tartibni oldindan ko‘rish</h3>
+          <div aria-label="Qurilma" className="flex flex-wrap gap-2" role="group">
+            <Button aria-pressed={previewMode === "phone"} onClick={() => setPreviewMode(previewMode === "phone" ? null : "phone")} variant={previewMode === "phone" ? "secondary" : "ghost"}>Telefon</Button>
+            <Button aria-pressed={previewMode === "desktop"} onClick={() => setPreviewMode(previewMode === "desktop" ? null : "desktop")} variant={previewMode === "desktop" ? "secondary" : "ghost"}>Kompyuter</Button>
+          </div>
+          {previewMode ? (
+            <>
+              <ol aria-label={previewMode === "phone" ? "Telefondagi tartib" : "Kompyuterdagi tartib"}
+                className={"grid min-w-0 gap-2 rounded-mz-card bg-mz-surface-sunken p-2 " + (previewMode === "phone" ? "max-w-xs grid-cols-2" : "grid-cols-3")}>
+                {ids.slice(0, 6).map((id, index) => {
+                  const item = byId.get(id);
+                  return (
+                    <li className="min-w-0 overflow-hidden rounded-mz-control border border-mz-border bg-mz-surface" key={id}>
+                      {item?.imageUrl ? (
+                        <img alt="" className="aspect-video w-full object-cover" loading="lazy" src={productImage(item.imageUrl)} />
+                      ) : null}
+                      <p className="break-words px-2 py-1.5 text-xs font-semibold text-mz-text">{index + 1}. {item?.name ?? "Katalogda mavjud emas"}</p>
+                    </li>
+                  );
+                })}
+              </ol>
+              {ids.length > 6 ? <p className="text-xs text-mz-text-muted">Ko‘rinishda birinchi 6 ta ko‘rsatilgan.</p> : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
       {dirty ? (
         <FloatingFormActions busy={saving}>
           <Button

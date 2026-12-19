@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { FormEvent, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
@@ -20,7 +22,6 @@ import { Modal } from "../admin-ui/modal";
 import { Tabs, type TabItem } from "../admin-ui/tabs";
 import { useToast } from "../admin-ui/toast";
 
-import { AdminTelegramCampaign } from "./admin-telegram-campaign";
 import { CatalogPickerField } from "./catalog-picker";
 import { AdminHomepageSections, type HomepageSectionsData } from "./admin-homepage-sections";
 
@@ -91,9 +92,9 @@ const endpoints: Record<EntityKind, string> = {
 };
 
 const tabs: TabItem[] = [
-  { key: "hero", label: "Asosiy slaydlar", icon: "monitor" },
-  { key: "promotion", label: "Aksiyalar", icon: "megaphone" },
-  { key: "sections", label: "Kategoriyalar va mahsulotlar", icon: "menu" },
+  { key: "hero", label: "Slaydlar" },
+  { key: "promotion", label: "Aksiyalar" },
+  { key: "sections", label: "Tartib" },
 ];
 
 /**
@@ -508,6 +509,7 @@ export function AdminHomepagePage() {
         <div className="border-b border-mz-border bg-mz-surface-sunken px-4 py-3">
           <Tabs
             active={tab}
+            className="grid w-full grid-cols-3 [&>button]:min-w-0 [&>button]:justify-center [&>button]:px-1.5"
             items={tabs}
             label="Bosh sahifa bo'limlari"
             onChange={(key) => {
@@ -562,7 +564,7 @@ export function AdminHomepagePage() {
         </div>
       </Card>
 
-      {tab === "promotion" ? <AdminTelegramCampaign /> : null}
+      {tab === "promotion" ? <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-mz-text underline underline-offset-4" href="/admin/telegram/campaigns">Telegram reklama natijalari</Link> : null}
 
       {/* --- Tahrirlash formasi -------------------------------------------- */}
       <Modal
@@ -646,8 +648,8 @@ export function AdminHomepagePage() {
 
           <section aria-labelledby="homepage-preview-heading" className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-mz-text" id="homepage-preview-heading">Saytdagi ko‘rinish</h3>
-              <div aria-label="Qurilma" className="flex gap-1" role="group">
+              <h3 className="font-semibold text-mz-text" id="homepage-preview-heading">Saqlashdan oldingi ko‘rinish</h3>
+              <div aria-label="Qurilma" className="grid w-full grid-cols-2 gap-1 sm:w-auto" role="group">
                 {artworkSlots.map(({ field, label }) => (
                   <Button
                     aria-pressed={previewSlot === field}
@@ -662,6 +664,7 @@ export function AdminHomepagePage() {
                 ))}
               </div>
             </div>
+            <p className="text-sm text-mz-text-muted">Rasm va matndagi o‘zgarishlar shu yerda darhol ko‘rinadi; mijoz saytiga hali yuborilmaydi.</p>
             <HomepagePreview
               device={previewSlot === "imageUrl" ? "desktop" : "mobile"}
               form={form}
@@ -929,17 +932,19 @@ function HomepagePreview({ device, form, item, kind, productImageUrl }: {
   const other = (mobile ? form.imageUrl : form.mobileImageUrl).trim();
   const source = selected || other || productImageUrl || (kind === "promotion" ? item?.category?.imageUrl : undefined);
   const deviceLabel = mobile ? "Telefon ko‘rinishi" : "Kompyuter ko‘rinishi";
-  const fallbackNote = !selected && other
-    ? <p className="mt-1 text-xs text-mz-text-muted">Bu qurilmada ikkinchi rasm ko‘rsatiladi.</p>
+  const fallbackNote = !selected && source
+    ? <p className="mt-1 text-xs text-mz-text-muted">{other ? "Bu qurilmada ikkinchi rasm ko‘rsatiladi." : "Alohida rasm yo‘q. Sayt bog‘langan rasmni ishlatadi."}</p>
     : null;
 
   if (kind === "hero") {
     return (
-      <div>
+      <div className="grid min-w-0 justify-items-start gap-1">
+        <p className="text-xs font-semibold text-mz-text-muted">{deviceLabel} · galereya eskizi</p>
         <div
           aria-label={deviceLabel}
           className={"aspect-[4/5] w-full overflow-hidden rounded-[18px] border border-mz-border bg-mz-surface-sunken " + (mobile ? "max-w-[168px]" : "max-w-[212px]")}
           data-homepage-preview={device}
+          role="img"
         >
           {source ? (
             <img alt={form.title.trim() || "Slayd rasmi"} className="h-full w-full object-cover" src={productImage(source)} />
@@ -958,11 +963,12 @@ function HomepagePreview({ device, form, item, kind, productImageUrl }: {
 
   return (
     <div className={mobile ? "mx-auto w-full max-w-[18rem]" : "min-w-0"}>
+      <p className="mb-1 text-xs font-semibold text-mz-text-muted">{deviceLabel} · aksiya kartasi</p>
       <div
         aria-label={deviceLabel}
         className={
           "grid overflow-hidden rounded-xl border border-mz-border bg-mz-surface text-mz-text " +
-          (mobile ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center")
+          (mobile ? "grid-cols-1" : source ? "grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] items-center" : "grid-cols-1")
         }
         data-homepage-preview={device}
       >
