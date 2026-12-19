@@ -84,8 +84,6 @@ type OrderDetails = TrackedOrder & {
   subtotal?: string;
   items?: OrderLine[];
 };
-const money = (value: string) =>
-  new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(Number(value)) + " so‘m";
 function trackStatus(order: TrackedOrder) {
   return order.statusCode
     ? trackingStatus({ status: order.statusCode, type: order.type ?? "PICKUP" })
