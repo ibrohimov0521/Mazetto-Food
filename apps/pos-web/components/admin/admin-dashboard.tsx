@@ -473,14 +473,14 @@ function DashboardMetric({ label, value, hint, href, tone }: {
   href?: string | undefined;
   tone?: "brand" | "warning" | undefined;
 }) {
-  const color = tone === "brand" ? "border-mz-accent-strong bg-mz-accent-strong text-mz-white"
+  const color = tone === "brand" ? "border-mz-border bg-mz-surface text-mz-text"
     : tone === "warning" ? "border-mz-border bg-mz-warning-bg text-mz-warning"
       : "border-mz-border bg-mz-surface text-mz-text";
   const className = `min-h-11 min-w-0 rounded-mz-card border px-3 py-2 text-start ${color}`;
   const content = (
     <>
       <p className="text-[13px] font-semibold leading-tight">{label}</p>
-      <p className="mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl">{value}</p>
+      <p className={"mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl" + (tone === "brand" ? " text-end text-mz-text" : "")}>{value}</p>
       <p className="mt-1 text-[13px] leading-tight">{hint}</p>
     </>
   );

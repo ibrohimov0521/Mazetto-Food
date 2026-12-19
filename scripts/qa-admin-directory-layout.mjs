@@ -78,8 +78,16 @@ for (const width of widths) {
       let data = mockRows[endpoint] ?? [];
       if (endpoint === "customers/statistics") {
         data = { customers: 101, onlineOrders: 12, bonusLiability: "9000" };
-      } else if (endpoint === "customers" && url.searchParams.get("offset") === "50") {
-        data = [{ ...mockRows.customers[0], id: "page2", name: "Ikkinchi sahifadagi mijoz" }];
+      } else if (endpoint === "customers/directory") {
+        const page2 = { ...mockRows.customers[0], id: "page2", phone: "+998901234567", name: "Ikkinchi sahifadagi mijoz", telegramUserId: "qa" };
+        const search = url.searchParams.get("search")?.toLowerCase();
+        const channel = url.searchParams.get("channel");
+        const matches = [...mockRows.customers, page2].filter((row) =>
+          (!search || [row.name, row.phone].some((value) => value.toLowerCase().includes(search)))
+          && (!channel || (channel === "TELEGRAM") === Boolean(row.telegramUserId)),
+        );
+        const offset = Number(url.searchParams.get("offset"));
+        data = { items: matches.slice(offset, offset + 50), hasMore: matches.length > offset + 50 };
       }
       return route.fulfill({ status: 200, json: { success: true, data } });
     });
@@ -110,9 +118,27 @@ for (const width of widths) {
         await page.getByRole("dialog").getByText("+998900001234", { exact: true }).waitFor();
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
+        const search = page.getByRole("searchbox", { name: "Mijozlar bazasidan qidirish" });
+        const match = page.getByText("Ikkinchi sahifadagi mijoz", { exact: true }).and(page.locator(":visible")).first();
+        assert.equal(await match.count(), 0);
+        await search.fill("Ikkinchi");
+        await match.waitFor();
+        assert.equal(await page.getByRole("button", { name: /Keyingi/ }).isEnabled(), false);
+        await search.fill("+998901234567");
+        await page.waitForResponse((response) => new URL(response.url()).searchParams.get("search") === "+998901234567");
+        await match.waitFor();
+        await page.getByText("Kanal filtri", { exact: true }).click();
+        await page.getByRole("combobox", { name: "Kanal", exact: true }).click();
+        await page.getByRole("option", { name: "Sayt", exact: true }).click();
+        await page.getByText("Mijoz topilmadi", { exact: true }).waitFor();
+        await page.getByRole("combobox", { name: "Kanal", exact: true }).click();
+        await page.getByRole("option", { name: "Telegram", exact: true }).click();
+        await match.waitFor();
+        await page.getByRole("button", { name: "Tozalash", exact: true }).click();
+        await name.waitFor();
         const next = page.getByRole("button", { name: /Keyingi/ });
         await next.click();
-        await page.getByText("Ikkinchi sahifadagi mijoz", { exact: true }).and(page.locator(":visible")).first().waitFor();
+        await match.waitFor();
       } else if (route === "roles") {
         await page.locator("summary").filter({ hasText: "Sinov roli" }).click();
         await page.getByRole("button", { name: "Tahrirlash", exact: true }).click();

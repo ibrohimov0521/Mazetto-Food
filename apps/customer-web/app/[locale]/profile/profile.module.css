@@ -12,3 +12,26 @@
   .identity > h1 { font-size: 22px; }
   .section > h2 { font-size: 17px; }
 }
+
+.addressAction {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  background: var(--mf-card);
+  color: var(--mf-danger);
+}
+.addressAction:hover { background: var(--mf-raised); }
+.addressDialog {
+  width: min(26rem, calc(100% - 2rem));
+  max-width: 100%;
+  margin: auto;
+  border: 1px solid var(--mf-border);
+  border-radius: 16px;
+  padding: 1rem;
+  background: var(--mf-card);
+  color: var(--mf-text);
+}
+.addressDialog::backdrop { background: rgb(0 0 0 / 55%); }

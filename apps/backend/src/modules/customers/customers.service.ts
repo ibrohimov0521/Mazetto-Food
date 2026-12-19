@@ -18,6 +18,7 @@ import { CustomerOrderEngineService } from "./customer-order-engine.service";
 import {
   ListCustomerOrdersDto,
   ListCustomersDto,
+  ListCustomerDirectoryDto,
   ListOnlineOrdersDto,
 } from "./dto/list-customers.dto";
 import {
@@ -396,6 +397,36 @@ export class CustomersService {
     });
   }
 
+  async getCustomerDirectory(query: ListCustomerDirectoryDto, user: AuthenticatedUser) {
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const search = query.search?.trim();
+    const literal = search?.replace(/[\\%_]/g, "\\$&");
+    const phone = search && /^[+\d(). -]+$/.test(search) ? search.replace(/\D/g, "") : "";
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        tenantId,
+        ...(branchId ? { customerOrders: { some: { branchId } } } : {}),
+        ...(query.channel === "TELEGRAM" ? { telegramUserId: { not: null } } : {}),
+        ...(query.channel === "WEB" ? { telegramUserId: null } : {}),
+        ...(literal ? { OR: [
+          { name: { contains: literal, mode: "insensitive" } },
+          { email: { contains: literal, mode: "insensitive" } },
+          ...(phone ? [{ phone: { contains: phone } }] : []),
+        ] } : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: query.offset,
+      take: query.limit + 1,
+      // Never send password hashes/session secrets to the directory client.
+      select: {
+        id: true, name: true, phone: true, email: true, telegramUserId: true,
+        telegramLinkedAt: true, bonusBalance: true, createdAt: true,
+        _count: { select: { customerOrders: true, favorites: true } },
+      },
+    });
+    return { items: rows.slice(0, query.limit), hasMore: rows.length > query.limit };
+  }
+
   async deleteCustomersBulk(ids: string[], user: AuthenticatedUser) {
     const uniqueIds = [...new Set((ids ?? []).filter((id) => typeof id === "string" && id.trim()))];
     if (!uniqueIds.length) throw new BadRequestException("Kamida bitta mijoz tanlanishi kerak");
@@ -541,7 +572,7 @@ export class CustomersService {
       this.prisma.order.count({ where: telegramOrderWhere }),
       this.prisma.order.count({ where: recentOrderWhere }),
       this.prisma.order.groupBy({
-        by: ["status"],
+        by: ["type", "status"],
         where: recentOrderWhere,
         _count: { _all: true },
       }),
@@ -559,6 +590,12 @@ export class CustomersService {
       botUserMetrics,
     ]);
 
+    // Keep legacy aggregate intact for separately deployed older POS clients.
+    const byStatus = new Map<OrderStatus, number>();
+    for (const row of recentStatuses) {
+      byStatus.set(row.status, (byStatus.get(row.status) ?? 0) + row._count._all);
+    }
+
     return {
       linkedCustomers,
       totalBotUsers: botUserCounts?.[0] ?? null,
@@ -571,7 +608,9 @@ export class CustomersService {
       recentPaidAmount: (
         recentPayments._sum.amount ?? new Prisma.Decimal(0)
       ).toString(),
-      recentStatuses: recentStatuses.map((entry) => ({
+      recentStatuses: Array.from(byStatus, ([status, count]) => ({ status, count })),
+      recentStatusesByType: recentStatuses.map((entry) => ({
+        type: entry.type,
         status: entry.status,
         count: entry._count._all,
       })),

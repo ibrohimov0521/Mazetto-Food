@@ -20,6 +20,7 @@ import { PERMISSIONS } from "../../common/auth/permissions";
 import {
   ListCustomerOrdersDto,
   ListCustomersDto,
+  ListCustomerDirectoryDto,
   ListCourierOrdersDto,
   ListOnlineOrdersDto,
   AssignCourierDto,
@@ -290,6 +291,12 @@ export class CustomersAdminController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.customersService.listCustomers(query, user);
+  }
+
+  @Get("customers/directory")
+  @Permissions(PERMISSIONS.CUSTOMER_VIEW)
+  getCustomerDirectory(@Query() query: ListCustomerDirectoryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.customersService.getCustomerDirectory(query, user);
   }
 
   @Get("customers/statistics")

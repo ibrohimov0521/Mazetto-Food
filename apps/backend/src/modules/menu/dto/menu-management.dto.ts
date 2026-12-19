@@ -235,6 +235,10 @@ export class CreateProductDto {
   variants?: ProductVariantDto[];
 
   @IsOptional()
+  @IsBoolean()
+  confirmFreePrice?: boolean;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ProductModifierDto)

@@ -5,14 +5,22 @@
 }
 
 .sectionNav {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 0.375rem;
   min-width: 0;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  scroll-padding-inline: 3px;
+}
+
+.sectionNav > a {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 @media (min-width: 640px) {
-  .sectionNav { display: flex; flex-wrap: wrap; }
+  .sectionNav { flex-wrap: wrap; }
 }
 
 .mainFields,
