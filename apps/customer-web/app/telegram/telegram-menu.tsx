@@ -284,7 +284,6 @@ export function TelegramMenu() {
   const loadMenu = useCallback(async (keepProduct = false) => {
     if (loading.current) return;
     loading.current = true;
-    const ui = telegramMenuTextAtEvent();
     setError("");
     try {
       await loadTelegramBridge(window, document);
@@ -293,7 +292,7 @@ export function TelegramMenu() {
         setBotEntry(
           ["mazettofood.uz", "www.mazettofood.uz"].includes(window.location.hostname),
         );
-        setError(ui.botOnly);
+        setError(telegramMenuTextAtEvent().botOnly);
         return;
       }
       setBotEntry(false);
@@ -305,13 +304,14 @@ export function TelegramMenu() {
       setCart(response.cart);
       if (response.linked) setContactMessage("");
       else if (keepProduct)
-        setContactMessage(ui.phonePending);
+        setContactMessage(telegramMenuTextAtEvent().phonePending);
       if (keepProduct)
         setSelected(
           (current) =>
             response.products.find(({ id }) => id === current?.id) ?? null,
         );
     } catch (cause) {
+      const ui = telegramMenuTextAtEvent();
       const message = cause instanceof Error ? cause.message : ui.menuFailed;
       setError(message === telegramMenuCopy.uz.bridgeError ? ui.bridgeError : message);
     } finally {
