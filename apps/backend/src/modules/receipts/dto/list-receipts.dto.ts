@@ -1,5 +1,5 @@
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsInt, IsISO8601, IsOptional, IsString, Max, Min } from "class-validator";
+import { IsBoolean, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 
 export class ListReceiptsDto {
   @IsOptional()
@@ -9,6 +9,12 @@ export class ListReceiptsDto {
   @IsOptional()
   @IsString()
   orderId?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MaxLength(80)
+  search?: string;
 
   @IsOptional()
   @IsISO8601()

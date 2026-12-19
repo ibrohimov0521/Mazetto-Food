@@ -173,6 +173,11 @@ export const routeAccessRules: RouteAccessRule[] = [
     permission: "CUSTOMER_VIEW",
   },
   {
+    pattern: "/admin/telegram/campaigns",
+    roles: [SUPER, ADMIN, MANAGER],
+    permission: "HOMEPAGE_MANAGE",
+  },
+  {
     pattern: "/admin/roles",
     roles: [SUPER, ADMIN, MANAGER],
     permission: "ROLE_VIEW",

@@ -37,6 +37,12 @@ export class ReceiptsController {
   listPrintJobs(@Query() query: ListPrintJobsDto, @CurrentUser() user: AuthenticatedUser) {
     return this.receiptsService.listPrintJobs(query, user);
   }
+  @Get("print-jobs/error-count")
+  @Permissions(PERMISSIONS.RECEIPT_VIEW)
+  getPrintJobErrorCount(@Query() query: ListPrintJobsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.receiptsService.getPrintJobErrorCount(query.branchId, user);
+  }
+
   @Post("print-jobs/cancel")
   @Permissions(PERMISSIONS.RECEIPT_PRINT)
   cancelPrintJobs(@Body() body: CancelPrintJobsDto, @CurrentUser() user: AuthenticatedUser) {

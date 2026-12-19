@@ -17,7 +17,7 @@ import { EmptyState, ErrorState, SkeletonRows } from "../admin-ui/feedback";
 import { FormField, Select, TextInput } from "../admin-ui/form";
 import { InfoBox, StatBox, StatGrid } from "../admin-ui/stat-box";
 import { Icon } from "../admin-ui/icon";
-import { ChipGroup, Tabs, type TabItem } from "../admin-ui/tabs";
+import { Tabs, type TabItem } from "../admin-ui/tabs";
 import {
   EmployeeReportView,
   ExpenseReportView,
@@ -326,101 +326,6 @@ export function AdminReportsPage() {
 
   return (
     <div className="grid gap-5">
-      <Card>
-        <CardHeader
-          title="Davr va filial"
-        />
-        <CardBody className="grid gap-3">
-          <ChipGroup
-            active={preset}
-            items={reportPresets}
-            label="Sana oralig'i"
-            onChange={setPreset}
-          />
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {preset === "custom" ? (
-              <>
-                <FormField
-                  error={rangeError}
-                  label="Boshlanish sanasi"
-                  required
-                >
-                  {(props) => (
-                    <TextInput
-                      {...props}
-                      onChange={(event) => setFrom(event.target.value)}
-                      type="date"
-                      value={from}
-                    />
-                  )}
-                </FormField>
-                <FormField label="Tugash sanasi" required>
-                  {(props) => (
-                    <TextInput
-                      {...props}
-                      onChange={(event) => setTo(event.target.value)}
-                      type="date"
-                      value={to}
-                    />
-                  )}
-                </FormField>
-              </>
-            ) : null}
-
-            {preset === "year" ? (
-              <FormField label="Yil">
-                {(props) => (
-                  <Select
-                    {...props}
-                    onChange={(event) => setYear(event.target.value)}
-                    value={year}
-                  >
-                    {yearOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </FormField>
-            ) : null}
-
-            <FormField label="Filial">
-              {(props) => (
-                <Select
-                  {...props}
-                  onChange={(event) => setBranchId(event.target.value)}
-                  value={branchId}
-                >
-                  <option value="">Barcha ruxsat berilgan filiallar</option>
-                  {branchOptions.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
-
-            <FormField label="Kanal">
-              {(props) => (
-                <Select
-                  {...props}
-                  onChange={(event) => setSource(event.target.value)}
-                  value={source}
-                >
-                  <option value="">Barcha kanallar</option>
-                  <option value="WEB">Web</option>
-                  <option value="TELEGRAM">Telegram</option>
-                  <option value="POS">Kassa</option>
-                </Select>
-              )}
-            </FormField>
-          </div>
-        </CardBody>
-      </Card>
-
       {visibleTabs.length > 1 ? (
         <Tabs
           active={activeTab}
@@ -430,6 +335,106 @@ export function AdminReportsPage() {
           panelId="report-panel"
         />
       ) : null}
+
+      {visibleTabs.length > 0 && (
+        <Card>
+          <CardBody className="grid gap-2">
+            <div className="grid items-end gap-2 sm:grid-cols-2">
+              <FormField label="Hisobot davri">
+                {(props) => (
+                  <Select {...props} value={preset} onChange={(event) => setPreset(event.target.value)}>
+                    {reportPresets.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                  </Select>
+                )}
+              </FormField>
+              <details className="rounded-mz-control border border-mz-border">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Filtrlar · {Number(Boolean(branchId)) + Number(Boolean(source))}</summary>
+                <div className="grid gap-2 px-3 pb-3">
+                  <FormField label="Filial">
+                    {(props) => (
+                      <Select
+                        {...props}
+                        onChange={(event) => setBranchId(event.target.value)}
+                        value={branchId}
+                      >
+                        <option value="">Barcha ruxsat berilgan filiallar</option>
+                        {branchOptions.map((branch) => (
+                          <option key={branch.id} value={branch.id}>
+                            {branch.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </FormField>
+
+                  <FormField label="Kanal">
+                    {(props) => (
+                      <Select
+                        {...props}
+                        onChange={(event) => setSource(event.target.value)}
+                        value={source}
+                      >
+                        <option value="">Barcha kanallar</option>
+                        <option value="WEB">Web</option>
+                        <option value="TELEGRAM">Telegram</option>
+                        <option value="POS">Kassa</option>
+                      </Select>
+                    )}
+                  </FormField>
+                </div>
+              </details>
+            </div>
+            {(preset === "custom" || preset === "year") && <div className="grid gap-2 sm:grid-cols-2">
+              {preset === "custom" ? (
+                <>
+                  <FormField
+                    error={rangeError}
+                    label="Boshlanish sanasi"
+                    required
+                  >
+                    {(props) => (
+                      <TextInput
+                        {...props}
+                        onChange={(event) => setFrom(event.target.value)}
+                        type="date"
+                        value={from}
+                      />
+                    )}
+                  </FormField>
+                  <FormField label="Tugash sanasi" required>
+                    {(props) => (
+                      <TextInput
+                        {...props}
+                        onChange={(event) => setTo(event.target.value)}
+                        type="date"
+                        value={to}
+                      />
+                    )}
+                  </FormField>
+                </>
+              ) : null}
+
+              {preset === "year" ? (
+                <FormField label="Yil">
+                  {(props) => (
+                    <Select
+                      {...props}
+                      onChange={(event) => setYear(event.target.value)}
+                      value={year}
+                    >
+                      {yearOptions.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </FormField>
+              ) : null}
+            </div>}
+          </CardBody>
+        </Card>
+      )}
 
       {/* `role="tab"` bog'liq panelni talab qiladi — Tabs unga `aria-controls` bilan ishora qiladi. */}
       <div className="grid gap-5" id="report-panel" role="tabpanel">
@@ -779,9 +784,10 @@ function SalesReportBody({
 
   return (
     <>
-      <nav aria-label="Savdo hisoboti bo‘limlari" className="flex flex-wrap gap-2">
+      <nav aria-label="Hisobot ichida" className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-mz-text-muted">Hisobot ichida:</span>
         {[
-          ["report-sales", "Savdo"],
+          ["report-sales", "Jami va grafik"],
           ["report-payments", "To‘lovlar"],
           ["report-channels", "Kanallar"],
           ["report-branches", "Filiallar"],

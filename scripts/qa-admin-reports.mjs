@@ -97,9 +97,9 @@ const browser = await chromium.launch({
 });
 try {
   for (const viewport of [
-    { width: 1600, height: 900 },
+    { width: 1440, height: 900 },
     { width: 768, height: 900 },
-    { width: 360, height: 780 },
+    { width: 390, height: 844 },
     { width: 320, height: 700 },
   ]) {
     const page = await browser.newPage({
@@ -154,6 +154,17 @@ try {
       throw error;
     }
     assert.ok(await page.getByRole("button", { name: "CSV" }).isVisible());
+    assert.equal(await page.getByRole("tab", { name: "Savdo", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("navigation", { name: "Hisobot ichida" }).getByRole("link", { name: "Jami va grafik" }).count(), 1);
+    await page.getByText("Filtrlar · 0", { exact: true }).click();
+    await page.getByLabel("Kanal", { exact: true }).click();
+    const filterRequest = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return url.pathname.endsWith("/reports/sales") && url.searchParams.get("source") === "WEB";
+    });
+    await page.getByRole("option", { name: "Web", exact: true }).click();
+    await filterRequest;
+    await page.getByText("Filtrlar · 1", { exact: true }).click();
     assert.ok(await page.getByText("Kassa to‘lovini qabul qilgan xodim bo‘yicha", { exact: true }).isVisible());
     assert.match(
       await page.getByText("Qabul qiluvchi aniqlanmagan:", { exact: false }).innerText(),

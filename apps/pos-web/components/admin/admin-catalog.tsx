@@ -185,7 +185,7 @@ export function AdminProductsPage() {
    * tasdiqlash oynasidan o'tadi.
    */
   async function confirmPending(): Promise<void> {
-    if (!pending) {
+    if (!pending || !canArchive || isMutating) {
       return;
     }
 
@@ -317,11 +317,9 @@ export function AdminProductsPage() {
               {catalogVisibilityLabel(product.catalogVisibility)}
             </UiBadge>
             {product.isCombo ? <UiBadge tone="info">SET</UiBadge> : null}
-            {!product.isAvailable ? (
-              <UiBadge tone="neutral" withDot>
-                Arxivda
-              </UiBadge>
-            ) : null}
+            <UiBadge tone={product.isAvailable ? "success" : "neutral"} withDot>
+              {product.isAvailable ? "Menyuda" : "Arxivda"}
+            </UiBadge>
             {product.isRecommended ? (
               <UiBadge tone="warning">Tavsiya</UiBadge>
             ) : null}
@@ -482,17 +480,25 @@ export function AdminProductsPage() {
                 <Select aria-label="Tanlangan mahsulotlar uchun ommaviy amal" className="min-w-0 max-w-full"
                   onChange={(event) => {
                     const value = event.target.value;
-                    setBulkMode(value === "archive" || value === "restore" || value === "delete" ? value : "");
+                    setBulkMode(value === "archive" || value === "restore" ? value : "");
                   }} value={bulkMode}>
                   <option value="">Amalni tanlang</option>
                   <option value="archive" disabled={!selectedProducts.some((product) => product.isAvailable)}>Menyudan olish</option>
                   <option value="restore" disabled={!selectedProducts.some((product) => !product.isAvailable)}>Menyuga qaytarish</option>
-                  <option value="delete">Butunlay o‘chirish</option>
                 </Select>
                 <Button size="sm" variant="secondary" disabled={!bulkMode || !bulkEligible.length || isMutating}
                   onClick={() => { if (bulkMode) setBulkPending({ mode: bulkMode, ids: bulkEligible.map((product) => product.id) }); }}>
                   Qo‘llash
                 </Button>
+                <details className="min-w-0">
+                  <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-mz-control border border-mz-border px-2 text-sm font-semibold text-mz-text md:min-h-9">
+                    Boshqa tanlov amallari
+                  </summary>
+                  <Button className="mt-1" disabled={isMutating} size="sm" variant="ghost"
+                    onClick={() => setBulkPending({ mode: "delete", ids: selectedProducts.map((product) => product.id) })}>
+                    {selectedIds.length} ta mahsulotni butunlay o‘chirish
+                  </Button>
+                </details>
               </div>
             ) : null}
           </div>
@@ -604,12 +610,9 @@ export function AdminProductsPage() {
                 )
               ) : null}
               {canArchive ? (
-                <RowAction
-                  icon="trash"
-                  label={`${product.name} — butunlay o'chirish`}
-                  onClick={() => setPending({ product, mode: "delete" })}
-                  tone="danger"
-                />
+                <Button aria-label={product.name + " — boshqa amallar"} onClick={() => setProductActions(product)} size="sm" variant="ghost">
+                  <Ellipsis aria-hidden="true" className="size-4" />
+                </Button>
               ) : null}
             </>
           )}
@@ -618,21 +621,30 @@ export function AdminProductsPage() {
       </Card>
 
       <Modal
-        isOpen={productActions !== null}
+        isOpen={canArchive && productActions !== null}
         onClose={() => setProductActions(null)}
         title={productActions?.name ?? "Mahsulot amallari"}
       >
         {productActions ? (
-          <div className="grid gap-2">
+          <div className="grid gap-3">
             <p className="break-words text-sm text-mz-text-muted">{catalogVisibilityLabel(productActions.catalogVisibility)} · {productActions.code}</p>
-            <Button variant="secondary" onClick={() => {
-              setPending({ product: productActions, mode: productActions.isAvailable ? "archive" : "restore" });
-              setProductActions(null);
-            }}>{productActions.isAvailable ? "Menyudan olish" : "Menyuga qaytarish"}</Button>
-            <Button variant="ghost" className="text-mz-danger" onClick={() => {
-              setPending({ product: productActions, mode: "delete" });
-              setProductActions(null);
-            }}>Butunlay o‘chirish</Button>
+            <section aria-label="Menyudagi holat" className="grid gap-2 rounded-mz-card border border-mz-border p-3">
+              <p className="text-sm text-mz-text">
+                <span className="font-semibold">{productActions.isAvailable ? "Menyuda" : "Arxivda"}</span>
+                <span className="ml-2 text-mz-text-muted">Keyin qaytarish mumkin.</span>
+              </p>
+              <Button variant="secondary" onClick={() => {
+                setPending({ product: productActions, mode: productActions.isAvailable ? "archive" : "restore" });
+                setProductActions(null);
+              }}>{productActions.isAvailable ? "Menyudan olish" : "Menyuga qaytarish"}</Button>
+            </section>
+            <section aria-label="Qaytarib bo‘lmaydigan amal" className="grid gap-2 border-t border-mz-border pt-3">
+              <p className="text-sm text-mz-text-muted">Mahsulotni o‘chirish menyudan vaqtincha olishdan farq qiladi.</p>
+              <Button variant="ghost" className="text-mz-danger" onClick={() => {
+                setPending({ product: productActions, mode: "delete" });
+                setProductActions(null);
+              }}>Butunlay o‘chirish</Button>
+            </section>
           </div>
         ) : null}
       </Modal>
@@ -665,16 +677,14 @@ export function AdminProductsPage() {
         }
         footer={
           <>
-            <Button onClick={() => setPending(null)} variant="ghost">
+            <Button disabled={isMutating} onClick={() => setPending(null)} variant="ghost">
               Bekor qilish
             </Button>
             <Button
               isLoading={isMutating}
               data-form-error-trigger onClick={() => void confirmPending()}
               variant={
-                pending?.mode === "archive" || pending?.mode === "delete"
-                  ? "danger"
-                  : "primary"
+                pending?.mode === "delete" ? "danger" : "primary"
               }
             >
               {pending?.mode === "archive"
@@ -685,8 +695,9 @@ export function AdminProductsPage() {
             </Button>
           </>
         }
-        isOpen={pending !== null}
-        onClose={() => setPending(null)}
+        isOpen={canArchive && pending !== null}
+        dismissOnBackdrop={!isMutating}
+        onClose={() => { if (!isMutating) setPending(null); }}
         title={
           pending
             ? pending.mode === "archive"

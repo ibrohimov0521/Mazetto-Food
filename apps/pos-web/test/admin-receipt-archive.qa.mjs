@@ -45,6 +45,8 @@ try {
           writes.push(patch);
           for (const receipt of receipts) if (patch.ids.includes(receipt.id)) receipt.archived = patch.archived;
           data = { updatedCount: patch.ids.length };
+        } else if (url.pathname.endsWith("/receipts/print-jobs/error-count") && req.method() === "GET") {
+          data = { count: 0 };
         } else if (url.pathname.endsWith("/receipts/print-jobs") && req.method() === "GET") {
           queueReads.push(url.searchParams.get("archived"));
         } else if (url.pathname.includes("/receipts")) {
@@ -82,6 +84,7 @@ try {
       await listed("sale").waitFor({ state: "hidden" });
       assert.deepEqual(writes, [{ ids: ["sale", "kitchen", "refund"], archived: true }]);
 
+      await list.getByText("Filtrlar", { exact: true }).click();
       await list.getByLabel("Arxiv holati", { exact: true }).click();
       await page.getByRole("option", { name: "Arxivlangan", exact: true }).click();
       await listed("sale").waitFor();
@@ -95,6 +98,11 @@ try {
         { ids: ["sale", "kitchen", "refund"], archived: true },
         { ids: ["sale", "kitchen", "refund"], archived: false },
       ]);
+      assert.deepEqual(queueReads, []);
+      const queueRequest = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/receipts/print-jobs"));
+      await page.getByRole("tab", { name: "Chop navbati", exact: true }).click();
+      const pendingQueue = await queueRequest;
+      await pendingQueue.response();
       assert.ok(queueReads.length > 0);
       assert.equal(queueReads.every((query) => query === null), true);
       console.log("Receipt selection, archive, and restore verified at " + width + "px.");

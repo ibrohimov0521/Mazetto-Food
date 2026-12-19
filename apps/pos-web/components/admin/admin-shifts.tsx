@@ -30,7 +30,6 @@ import {
 } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
-import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import { ChipGroup } from "../admin-ui/tabs";
 import { ShiftArchiveDialog } from "./shift-archive-dialog";
 import { useToast } from "../admin-ui/toast";
@@ -541,59 +540,19 @@ export function AdminShiftsPage() {
     },
   ];
 
+  const activeFilterCount = Number(Boolean(status)) + Number(Boolean(branchId)) + Number(Boolean(from || to));
+
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       {error ? <ErrorState message={error} onRetry={() => load()} /> : null}
 
-      {canForceHandover && hasPermission(user, "SHIFT_VIEW_BRANCH") && (
-        <HandoverVariancePanel key={showBranchFilter ? branchId : user?.branchId}
-          branchId={(showBranchFilter ? branchId : user?.branchId) ?? ""} />
-      )}
-
-      <StatGrid>
-        <InfoBox
-          icon="clipboard"
-          label="Ko'rsatilgan smena"
-          value={`${stats.total} ta`}
-        />
-        <InfoBox
-          icon="clock"
-          label="Ochiq smena"
-          tone={stats.open > 0 ? "warning" : "neutral"}
-          value={`${stats.open} ta`}
-        />
-        <InfoBox
-          description="Sahifadagi smenalar bo'yicha"
-          icon="wallet"
-          label="Savdo"
-          tone="brand"
-          value={formatMoney(stats.sales)}
-        />
-        <InfoBox
-          description={
-            stats.shortage > 0
-              ? `Jami kamomad ${formatMoney(stats.shortage)}`
-              : "Kamomad yo'q"
-          }
-          icon="alert"
-          label="Kassa farqi bor"
-          tone={stats.mismatched > 0 ? "danger" : "success"}
-          value={`${stats.mismatched} ta`}
-        />
-      </StatGrid>
-
       <Card>
-        <CardHeader
-          description="Kutilgan, topshirilgan va farq alohida ko'rsatiladi"
-          title="Smenalar"
-        />
-
         {canViewTimeline && (
           <div className="px-4 pb-3">
             <ChipGroup
               active={archivedView ? "archive" : "current"}
               items={[
-                { key: "current", label: "Joriy ro‘yxat" },
+                { key: "current", label: "Joriy" },
                 { key: "archive", label: "Arxiv" },
               ]}
               label="Smenalar ro‘yxati"
@@ -606,7 +565,16 @@ export function AdminShiftsPage() {
           </div>
         )}
 
-        <FilterBar>
+        <p aria-live="polite" className="mx-4 mb-2 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-mz-text-muted">
+          <span>{stats.total} ta smena</span>
+          {!archivedView && <span>{stats.open} ta ochiq</span>}
+          <span>Sahifa savdosi: <strong className="text-mz-text">{formatMoney(stats.sales)}</strong></span>
+          {stats.mismatched > 0 && <span className="font-semibold text-mz-danger">{stats.mismatched} ta kassa farqi{stats.shortage > 0 ? ' · Kamomad: ' + formatMoney(stats.shortage) : ''}</span>}
+        </p>
+
+        <details className="mx-4 mb-2 rounded-mz-control border border-mz-border">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Filtr{activeFilterCount > 0 ? " · " + activeFilterCount : ""}</summary>
+          <FilterBar>
           <div className="w-44">
             <FormField label="Holat">
               {(props) => (
@@ -681,7 +649,9 @@ export function AdminShiftsPage() {
               )}
             </FormField>
           </div>
-        </FilterBar>
+          </FilterBar>
+        </details>
+        {rangeError && <p className="mx-4 mb-2 text-sm text-mz-danger" role="alert">{rangeError}</p>}
 
         <DataTable
           caption="Xodim smenalari"
@@ -742,6 +712,11 @@ export function AdminShiftsPage() {
           pageSize={pageSize}
         />
       </Card>
+
+      {!archivedView && canForceHandover && hasPermission(user, "SHIFT_VIEW_BRANCH") && (
+        <HandoverVariancePanel key={showBranchFilter ? branchId : user?.branchId}
+          branchId={(showBranchFilter ? branchId : user?.branchId) ?? ""} />
+      )}
 
       {archiveShift && (
         <ShiftArchiveDialog

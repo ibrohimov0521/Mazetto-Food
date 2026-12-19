@@ -36,6 +36,8 @@ import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
 import { useToast } from "../admin-ui/toast";
+import { Tabs } from "../admin-ui/tabs";
+import { SearchInput } from "../ui/search-input";
 import { moneyCell, numberCell } from "./admin-report-views";
 import {
   receiptPrintState as getReceiptPrintState,
@@ -168,6 +170,10 @@ export function AdminReceiptsPage() {
   const showBranchFilter = canSwitchBranch(user);
 
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [receiptTab, setReceiptTab] = useState("receipts");
+  const [receiptSearch, setReceiptSearch] = useState("");
+  const [receiptSearchQuery, setReceiptSearchQuery] = useState("");
+  const receiptSearchPending = receiptSearch.trim() !== receiptSearchQuery;
   const [printed, setPrinted] = useSavedListState<string>("receipts.printed", "");
   const [branchId, setBranchId] = useSavedListState<string>("receipts.branchId", "");
   const [from, setFrom] = useSavedListState<string>("receipts.from", "");
@@ -197,6 +203,26 @@ export function AdminReceiptsPage() {
         // Filial ro'yxati ixtiyoriy.
       });
   }, [showBranchFilter]);
+
+  useEffect(() => {
+    const readHash = () => {
+      if (window.location.hash === "#admin-print-queue") setReceiptTab("queue");
+      if (window.location.hash === "#admin-receipt-list") setReceiptTab("receipts");
+    };
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => window.removeEventListener("hashchange", readHash);
+  }, []);
+
+  useEffect(() => {
+    if (!receiptSearchPending) return;
+    const timer = window.setTimeout(() => {
+      setSelectedReceiptIds([]);
+      setOffset(0);
+      setReceiptSearchQuery(receiptSearch.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [receiptSearch, receiptSearchPending, setOffset]);
 
   const openDetail = useCallback(
     async (receiptId: string) => {
@@ -246,26 +272,33 @@ export function AdminReceiptsPage() {
       });
       if (branchId) params.set("branchId", branchId);
       /* Serverdagi filtr — sahifalash bilan mos keladi. */
+      if (receiptSearchQuery) params.set("search", receiptSearchQuery);
       if (printed) params.set("printed", printed === "PRINTED" ? "true" : "false");
       if (from) params.set("from", tashkentDateStartUtc(from));
       if (to) params.set("to", tashkentDateEndUtc(to));
       return apiFetch<Receipt[]>(`/receipts?${params.toString()}`);
     },
-    [branchId, offset, printed, from, to, rangeError, archived],
+    [branchId, offset, printed, from, to, rangeError, archived, receiptSearchQuery],
     "Cheklarni yuklab bo'lmadi.",
   );
   const receipts = data ?? [];
   const visibleReceiptIds = new Set(receipts.map(({ id }) => id));
   const selectedVisibleReceiptIds = selectedReceiptIds.filter((id) => visibleReceiptIds.has(id));
+  const { data: printErrors, reload: reloadPrintErrors } = useApiResource(
+    () => apiFetch<{ count: number }>("/receipts/print-jobs/error-count" + (branchId ? "?" + new URLSearchParams({ branchId }).toString() : "")),
+    [branchId],
+    "Chop xatolari sonini yuklab bo‘lmadi.",
+  );
   const { data: printJobData, isLoading: isPrintJobsLoading, error: printJobsError, reload: reloadPrintJobs } = useApiResource(
     () => {
+      if (receiptTab !== "queue") return Promise.resolve<PrintJob[]>([]);
       const params = new URLSearchParams({ limit: "25" });
       if (branchId) params.set("branchId", branchId);
       if (printJobStatus) params.set("status", printJobStatus);
       else params.set("excludeCancelled", "1");
       return apiFetch<PrintJob[]>(`/receipts/print-jobs?${params.toString()}`);
     },
-    [branchId, printJobStatus],
+    [branchId, printJobStatus, receiptTab],
     "Chop navbatini yuklab bo'lmadi.",
   );
   const printJobs = printJobData ?? [];
@@ -288,7 +321,7 @@ export function AdminReceiptsPage() {
     try {
       await apiFetch(`/receipts/print-jobs/${job.id}/retry`, { method: "POST" });
       showToast("Chop ishi qayta navbatga qo'yildi.", "success");
-      await reloadPrintJobs();
+      await Promise.all([reloadPrintJobs(), reloadPrintErrors()]);
     } catch (caught) {
       if (caught instanceof SessionExpiredError) return;
       showToast(caught instanceof Error ? caught.message : "Chop ishini qayta yuborib bo'lmadi.", "danger");
@@ -312,11 +345,11 @@ export function AdminReceiptsPage() {
       });
       setPrintSelection([]);
       showToast(result.count + " ta ish chop navbatidan olib tashlandi.", "success");
-      await Promise.all([reloadPrintJobs(), load()]);
+      await Promise.all([reloadPrintJobs(), reloadPrintErrors(), load()]);
     } catch (caught) {
       if (caught instanceof SessionExpiredError) return;
       showToast(caught instanceof Error ? caught.message : "Chop ishlarini navbatdan olib tashlab bo‘lmadi.", "danger");
-      await reloadPrintJobs();
+      await Promise.all([reloadPrintJobs(), reloadPrintErrors()]);
     } finally {
       setConfirmRemovePrintIds([]);
       setIsRemovingPrintJobs(false);
@@ -465,42 +498,25 @@ export function AdminReceiptsPage() {
 
   return (
     <div className="grid gap-5">
-      {error ? (
-        <ErrorState message={error} onRetry={() => void load()} />
-      ) : null}
-
-      <StatGrid>
-        <InfoBox
-          icon="scroll"
-          label="Ko'rsatilgan chek"
-          value={`${stats.total} ta`}
-        />
-        <InfoBox
-          description="Shu sahifada"
-          icon="printer"
-        label="Qo'lda belgilangan"
-          tone="success"
-          value={`${stats.printedCount} ta`}
-        />
-        <InfoBox
-          description="Shu sahifada"
-          icon="alert"
-          label="Qog'oz tasdig'i yo'q"
-          tone={stats.total - stats.printedCount > 0 ? "warning" : "neutral"}
-          value={`${stats.total - stats.printedCount} ta`}
-        />
-        <InfoBox
-          icon="banknote"
-          label="Summa (sahifada)"
-          tone="brand"
-          value={formatMoney(stats.amount)}
-        />
-      </StatGrid>
-
+      <Tabs
+        active={receiptTab}
+        items={[
+          { key: "receipts", label: "Cheklar" },
+          { key: "queue", label: "Chop navbati" + (printErrors?.count ? " · " + printErrors.count + " xato" : "") },
+        ]}
+        label="Chek va chop navbati"
+        onChange={(next) => {
+          setReceiptTab(next);
+          window.history.replaceState(null, "", next === "queue" ? "#admin-print-queue" : "#admin-receipt-list");
+        }}
+        panelId="admin-receipts-view"
+      />
+      <div role="tabpanel" id="admin-receipts-view" className="grid gap-4">
+      {receiptTab === "queue" && <>
       <Card id="admin-print-queue">
         <CardHeader
-          actions={<Button disabled={printQueueBusy || isPrintJobsLoading} onClick={() => void reloadPrintJobs()} size="sm" variant="secondary">Yangilash</Button>}
-          description="Drayver qabul qilgani qog'oz chiqqanini bildirmaydi; natijani printerdan tekshiring."
+          actions={<Button disabled={printQueueBusy || isPrintJobsLoading} onClick={() => void Promise.all([reloadPrintJobs(), reloadPrintErrors()])} size="sm" variant="secondary">Yangilash</Button>}
+          description={(branchId ? (branches.find((branch) => branch.id === branchId)?.name ?? "Tanlangan filial") : showBranchFilter ? "Barcha ruxsat berilgan filiallar" : "Biriktirilgan filial") + " · Drayver tasdig‘i qog‘oz chiqqanini bildirmaydi."}
           title="Chop navbati"
         />
         <FilterBar>
@@ -588,6 +604,9 @@ export function AdminReceiptsPage() {
           {" "}Bekor qilingan ishlar tarixda qoladi. Bu amal printerga allaqachon yuborilgan ishni to‘xtatmaydi.
         </p>
       </Modal>
+      </>}
+      {receiptTab === "receipts" && <>
+      {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       <Card id="admin-receipt-list">
         <CardHeader
           actions={canArchiveReceipts && selectedVisibleReceiptIds.length > 0 && !error ? (
@@ -600,10 +619,21 @@ export function AdminReceiptsPage() {
               {archived ? "Arxivdan qaytarish" : "Tanlanganlarni arxivlash"} ({selectedVisibleReceiptIds.length})
             </Button>
           ) : undefined}
-          description="Cheklar, brauzer chop etishi va ishonchli printer navbati"
-          title="Cheklar"
+          title="Cheklar ro‘yxati"
         />
 
+        <div className="px-4 pb-3">
+          <SearchInput
+            aria-label="Chek raqami"
+            placeholder="Chek raqami bo‘yicha qidirish"
+            value={receiptSearch}
+            maxLength={80}
+            disabled={isArchivingReceipts}
+            onChange={(event) => { setSelectedReceiptIds([]); setReceiptSearch(event.target.value); }}
+          />
+        </div>
+        <details className="mx-4 mb-3 rounded-mz-control border border-mz-border">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Filtrlar</summary>
         <FilterBar>
           <div className="w-48">
             <FormField label="Arxiv holati">
@@ -690,6 +720,7 @@ export function AdminReceiptsPage() {
             </FormField>
           </div>
         </FilterBar>
+        </details>
 
         <DataTable
           caption="Cheklar ro'yxati"
@@ -701,7 +732,7 @@ export function AdminReceiptsPage() {
           }
           emptyTitle={rangeError ? "Oraliq noto'g'ri" : "Chek topilmadi"}
           getRowKey={(receipt) => receipt.id}
-          isLoading={isLoading}
+          isLoading={isLoading || receiptSearchPending}
           rowActions={(receipt) => (
             <>
               <RowAction
@@ -716,7 +747,7 @@ export function AdminReceiptsPage() {
               />
             </>
           )}
-          rows={receipts}
+          rows={receiptSearchPending ? [] : receipts}
           selectable={canArchiveReceipts && receipts.length > 0 && !error}
           selectedKeys={selectedVisibleReceiptIds}
           onSelectionChange={(ids) => { if (!isLoading && !isArchivingReceipts && !error) setSelectedReceiptIds(ids); }}
@@ -726,7 +757,7 @@ export function AdminReceiptsPage() {
 
         <Pagination
           count={receipts.length}
-          isLoading={isLoading}
+          isLoading={isLoading || receiptSearchPending}
           noun="chek"
           offset={offset}
           onOffsetChange={(next) => {
@@ -737,6 +768,35 @@ export function AdminReceiptsPage() {
           pageSize={pageSize}
         />
       </Card>
+      <StatGrid>
+        <InfoBox
+          icon="scroll"
+          label="Ko'rsatilgan chek"
+          value={`${stats.total} ta`}
+        />
+        <InfoBox
+          description="Shu sahifada"
+          icon="printer"
+        label="Qo'lda belgilangan"
+          tone="success"
+          value={`${stats.printedCount} ta`}
+        />
+        <InfoBox
+          description="Shu sahifada"
+          icon="alert"
+          label="Qog'oz tasdig'i yo'q"
+          tone={stats.total - stats.printedCount > 0 ? "warning" : "neutral"}
+          value={`${stats.total - stats.printedCount} ta`}
+        />
+        <InfoBox
+          icon="banknote"
+          label="Summa (sahifada)"
+          tone="brand"
+          value={formatMoney(stats.amount)}
+        />
+      </StatGrid>
+      </>}
+      </div>
 
       <Modal
         title={archiveAction?.archived ? "Cheklarni arxivlash" : "Cheklarni arxivdan qaytarish"}

@@ -31,7 +31,7 @@ try {
       assert.equal(await active.count(), 1);
       assert.notEqual((await style(active)).fill, transparent);
       assert.equal((await style(active)).shadow, "none");
-      const idle = sidebar.getByRole("button", { name: "Menyu va marketing" });
+      const idle = sidebar.getByRole("button", { name: "Menyu va aksiyalar" });
       await page.mouse.move(width - 10, 220);
       const waitRest = () => idle.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished.catch(() => {}))));
       await waitRest();

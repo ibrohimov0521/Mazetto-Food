@@ -9,7 +9,7 @@ export default function ExpensesPage() {
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Kassa va moliya" },
+          { label: "Moliya" },
           { label: "Xarajatlar" },
         ]}
         description="Filial xarajatlari va smena kassa hisobiga bog'lash"
