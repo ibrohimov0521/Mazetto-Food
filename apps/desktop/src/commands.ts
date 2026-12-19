@@ -112,6 +112,8 @@ const registry: OfflineCommandDefinition[] = [
 ];
 
 const onlineOnlyMutationPatterns = [
+  // Read-only POST: keep private search terms out of the offline queue and replay.
+  /^\/api\/v1\/admin-search$/,
   // Pairing codes, device credentials and revocations depend on live server state.
   /^\/api\/v1\/tv-devices(?:\/|$)/,
   /^\/api\/v1\/(?:auth|customer|telegram|uploads)(?:\/|$)/,
