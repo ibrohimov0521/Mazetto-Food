@@ -102,7 +102,7 @@ function OrderLines({ items }: { items: OrderLine[] }) {
         <li key={index}>
           <div className={checkoutStyles.line}>
             <div>
-              <strong><span aria-hidden="true">{item.quantity} × </span><span className="sr-only">{orderProductCount(item.quantity, locale)}: </span>{item.name}</strong>
+              <strong><span aria-hidden="true">{item.quantity} × </span><span className={checkoutStyles.lineQuantityLabel}>{orderProductCount(item.quantity, locale)}: </span>{item.name}</strong>
               {item.variant && <span>{item.variant}</span>}
               {item.modifiers?.length ? (
                 <small>{item.modifiers.map((modifier) =>
