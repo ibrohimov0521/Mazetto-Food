@@ -25,3 +25,10 @@ The browser suite uses local Telegram SDK and API fixtures, including read-only
 profile, checkout, recent orders, manual map selection, and mocked confirmation
 requests. It does not place real orders, contact actual customers, or prove
 native handset performance.
+
+In a 390px Chromium loopback run against the same mocked catalog, both
+baseline and current Uzbek startup made one read-only menu call with the same
+script/style request counts. Decoded JS was 618,302 → 638,648 bytes (+3.3%)
+and CSS was 73,380 → 76,384 bytes (+4.1%). Opting into Russian loaded one
+additional 18,694-byte decoded translation chunk. These are asset sizes, not
+handset or network latency measurements.
