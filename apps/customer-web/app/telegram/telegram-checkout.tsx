@@ -143,7 +143,7 @@ export function TelegramCheckout({
   const [error, setError] = useState<{ kind: "branches" | "quote" | "confirm"; message?: string } | null>(null);
   const shownErrorMessage = error && (locale === "uz" && error.message ? error.message
     : error.kind === "branches" ? copy.branchesFailed
-    : error.kind === "quote" && error.message?.includes("yetkazib berish hududidan tashqarida") ? copy.outsideZone
+    : error.kind === "quote" && (error.message === copy.outsideZone || error.message?.includes("yetkazib berish hududidan tashqarida")) ? copy.outsideZone
     : error.kind === "quote" ? copy.quoteFailed : copy.submitFailed);
   const pending = useRef(false);
   const quoteHeading = useRef<HTMLHeadingElement>(null);

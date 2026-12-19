@@ -170,6 +170,10 @@ function getCustomerErrorMessage<T>(response: Response, payload: ApiEnvelope<T>)
       return customerError("Tanlangan filial hozir buyurtma qabul qilmayapti. Iltimos, boshqa filial yoki vaqtni tanlang.", "Выбранный филиал сейчас не принимает заказы. Выберите другой филиал или время.");
     }
 
+    if (backendMessage.toLowerCase().includes("yetkazib berish hududidan tashqarida")) {
+      return customerError("Manzil yetkazib berish hududidan tashqarida.", "Адрес находится за пределами зоны доставки.");
+    }
+
     if (backendMessage === "Delivery is not available for this branch") {
       return customerError("Tanlangan filialda yetkazib berish mavjud emas.", "В выбранном филиале доставка недоступна.");
     }
@@ -198,7 +202,7 @@ function getCustomerErrorMessage<T>(response: Response, payload: ApiEnvelope<T>)
   }
 
   if (response.status === 401) {
-    return "Sessiya muddati tugagan. Telefon raqamingizni qayta tasdiqlang.";
+    return customerError("Sessiya muddati tugagan. Telefon raqamingizni qayta tasdiqlang.", "Срок действия сессии истёк. Подтвердите номер телефона ещё раз.");
   }
 
   if (response.status === 404) {
