@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AuthenticatedUser } from "../src/common/types/authenticated-user";
 import { DashboardService } from "../src/modules/dashboard/dashboard.service";
+import { CustomersService } from "../src/modules/customers/customers.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 
 async function run() {
@@ -66,11 +67,38 @@ async function run() {
       assert.deepEqual(await dashboard.getOperations({ ...scoped, permissions: ["ADMIN_ACCESS", "DASHBOARD_VIEW", "ORDER_VIEW"] }), {
         counts: { openOrders: 1 },
       });
+      const category = await tx.category.create({ data: { branchId: one.id, code: "QA-PICKS-" + suffix, name: "Fixture catalog" } });
+      const rivalCategory = await tx.category.create({ data: { branchId: foreign.id, code: "QA-RIVAL-" + suffix, name: "Foreign fixture catalog" } });
+      const picked = await tx.product.create({ data: { branchId: one.id, categoryId: category.id, code: "QA-PICK-" + suffix, name: "Favorite SKU", sellingPrice: 100 } });
+      const previous = await tx.product.create({ data: { branchId: one.id, categoryId: category.id, code: "QA-PREV-" + suffix, name: "Previous SKU", sellingPrice: 200 } });
+      const unavailable = await tx.product.create({ data: { branchId: one.id, categoryId: category.id, code: "QA-HIDDEN-" + suffix, name: "Unavailable SKU", sellingPrice: 300, isAvailable: false } });
+      const foreignPick = await tx.product.create({ data: { branchId: foreign.id, categoryId: rivalCategory.id, code: "QA-X-" + suffix, name: "Foreign SKU", sellingPrice: 400 } });
+      const mine = await tx.customer.create({ data: { tenantId: tenant.id, name: "Fixture owner", phone: "+998900000071" } });
+      const teammate = await tx.customer.create({ data: { tenantId: tenant.id, name: "Other fixture", phone: "+998900000072" } });
+      const foreignCustomer = await tx.customer.create({ data: { tenantId: other.id, name: "Foreign fixture", phone: "+998900000071" } });
+      await tx.customerFavorite.createMany({ data: [
+        { customerId: mine.id, productId: picked.id },
+        { customerId: mine.id, productId: unavailable.id },
+        { customerId: mine.id, productId: foreignPick.id }, // Inconsistent legacy data still does not leave the endpoint.
+        { customerId: teammate.id, productId: previous.id },
+        { customerId: foreignCustomer.id, productId: foreignPick.id },
+      ] });
+      const complete = await tx.order.create({ data: { tenantId: tenant.id, branchId: one.id, orderNumber: "AUDIT-REPEAT-" + suffix, type: "TAKEAWAY", status: "SERVED", source: "WEB" } });
+      await tx.customerOrder.create({ data: { customerId: mine.id, branchId: one.id, orderId: complete.id, type: "PICKUP" } });
+      await tx.orderItem.createMany({ data: [
+        { orderId: complete.id, productId: previous.id, productName: "Previous SKU", quantity: 1, unitPrice: 190, totalPrice: 190 },
+        { orderId: complete.id, productId: foreignPick.id, productName: "Foreign SKU", quantity: 1, unitPrice: 400, totalPrice: 400 },
+      ] });
+      const repeat = new CustomersService(tx as unknown as PrismaService, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+      assert.deepEqual(await repeat.getRepeatProductIds(mine.id, tenant.id), { productIds: [picked.id, previous.id] });
+      assert.deepEqual(await repeat.getRepeatProductIds(teammate.id, tenant.id), { productIds: [previous.id] });
+      assert.deepEqual(await repeat.getRepeatProductIds(mine.id, other.id), { productIds: [] });
+      assert.deepEqual(await repeat.getRepeatProductIds(foreignCustomer.id, tenant.id), { productIds: [] });
       await tx.restaurantTenant.update({ where: { id: other.id }, data: { status: "ACTIVE" } });
       assert.equal((await dashboard.getOperations(scoped)).counts.lowStock, null, "Unknown, not zero, for ambiguous legacy inventory ownership");
       throw rollback;
     }, { timeout: 30000 }).catch((error: unknown) => { if (error !== rollback) throw error; });
-    console.log("Isolated PostgreSQL: actual inventory thresholds, branch-scoped counts, denied metrics and foreign tenant, rolled back.");
+    console.log("Isolated PostgreSQL: actual inventory thresholds, branch-scoped metrics, own repeat picks and foreign catalog/account denial; rolled back.");
   } finally {
     await prisma.onModuleDestroy();
   }
