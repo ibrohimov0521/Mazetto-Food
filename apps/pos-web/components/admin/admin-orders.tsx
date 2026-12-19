@@ -555,6 +555,13 @@ export function AdminOrdersPage() {
     }
   }, [selectedOrders.length]);
 
+  function clearBulkChoiceForNewSelection(): void {
+    setBulkChoice("");
+    setBulkConfirmOpen(false);
+    setBulkReason("");
+    setBulkResult(null);
+  }
+
   function toggleSelected(orderId: string, checked: boolean): void {
     setSelectedOrderIds((current) => {
       const next = new Set(current);
@@ -562,7 +569,7 @@ export function AdminOrdersPage() {
       else next.delete(orderId);
       return next;
     });
-    setBulkResult(null);
+    clearBulkChoiceForNewSelection();
   }
 
   function toggleCurrentPage(checked: boolean): void {
@@ -574,7 +581,7 @@ export function AdminOrdersPage() {
       }
       return next;
     });
-    setBulkResult(null);
+    clearBulkChoiceForNewSelection();
   }
 
   async function bulkUpdateSelected(): Promise<void> {
@@ -1115,7 +1122,10 @@ export function AdminOrdersPage() {
             selectable
             selectedKeys={[...selectedOrderIds]}
             selectionLabel="Bu sahifadagi buyurtmalarni belgilash"
-            onSelectionChange={(keys) => setSelectedOrderIds(new Set(keys))}
+            onSelectionChange={(keys) => {
+              setSelectedOrderIds(new Set(keys));
+              clearBulkChoiceForNewSelection();
+            }}
           />
         </div>
 
