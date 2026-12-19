@@ -419,6 +419,26 @@ export class CustomersAdminController {
     return this.tracking.start(id, user);
   }
 
+  @Post("courier/orders/:id/native-location/session")
+  @HttpCode(200)
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  startNativeTracking(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.start(id, user, true);
+  }
+
+  @Post("courier/orders/:id/native-location/fix")
+  @HttpCode(200)
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  updateNativeTracking(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateCourierLocationDto,
+  ) {
+    return this.tracking.update(id, user, dto, true);
+  }
+
   @Patch("courier/orders/:id/location")
   @RequiresTenantFeature("DELIVERY")
   @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)

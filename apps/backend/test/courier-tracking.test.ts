@@ -282,3 +282,44 @@ test("courier map reads only assigned active deliveries in the employee branch",
   delete unassigned.branchId;
   await assert.rejects(service.readForCourier("delivery-a", unassigned), NotFoundException);
 });
+
+test("native GPS writes require an open courier shift as well as an assigned delivery", async () => {
+  let openShift = false;
+  let writes = 0;
+  const tx = {
+    $queryRaw: async (query: TemplateStringsArray, ...values: string[]) => {
+      const sql = query.join("?");
+      if (sql.includes('FROM "shifts"')) {
+        assert.match(sql, /status = 'OPEN' AND type = 'COURIER'/);
+        assert.match(sql, /FOR SHARE/);
+        assert.deepEqual(values, ["courier-a", "branch-a"]);
+        return openShift ? [{ id: "shift-a" }] : [];
+      }
+      assert.match(sql, /o\.status = 'SERVED'/);
+      return [{ id: "order-a" }];
+    },
+    courierTracking: {
+      upsert: async () => { writes++; },
+      updateMany: async () => { writes++; return { count: 1 }; },
+    },
+  };
+  const db = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+    $transaction: async (fn: (client: typeof tx) => unknown) => fn(tx),
+  } as unknown as PrismaService;
+  const user: AuthenticatedUser = {
+    id: "user-a", tenantId: "tenant-a", membershipId: "member-a", branchId: "branch-a",
+    employeeId: "courier-a", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const tracking = new CourierTrackingService(db);
+  await assert.rejects(tracking.start("delivery-a", user, true), ConflictException);
+  assert.equal(writes, 0);
+  openShift = true;
+  const { sessionId } = await tracking.start("delivery-a", user, true);
+  await tracking.update("delivery-a", user, { sessionId, latitude: 41.31, longitude: 69.25 }, true);
+  assert.equal(writes, 2);
+  openShift = false;
+  await assert.rejects(tracking.update("delivery-a", user, { sessionId, latitude: 41.31, longitude: 69.25 }, true), ConflictException);
+  assert.equal(writes, 2);
+});

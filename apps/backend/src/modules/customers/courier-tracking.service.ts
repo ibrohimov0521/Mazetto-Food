@@ -187,8 +187,20 @@ export class CourierTrackingService {
     return { orderIds: rows.map(({ id }) => id) };
   }
 
-  start(id: string, user: AuthenticatedUser) {
+  private async requireOpenCourierShift(tx: Prisma.TransactionClient, user: AuthenticatedUser, courierId: string) {
+    if (!user.branchId) throw new NotFoundException("Active courier shift not found");
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "shifts"
+      WHERE "employeeId" = ${courierId} AND "branchId" = ${user.branchId}
+        AND status = 'OPEN' AND type = 'COURIER'
+      LIMIT 1 FOR SHARE
+    `;
+    if (!rows.length) throw new ConflictException("Active courier shift required");
+  }
+
+  start(id: string, user: AuthenticatedUser, requireShift = false) {
     return this.withAssignedDelivery(id, user, async (tx, courierId) => {
+      if (requireShift) await this.requireOpenCourierShift(tx, user, courierId);
       const sessionId = randomUUID();
       const data = {
         courierId,
@@ -208,8 +220,9 @@ export class CourierTrackingService {
     });
   }
 
-  update(id: string, user: AuthenticatedUser, dto: UpdateCourierLocationDto) {
+  update(id: string, user: AuthenticatedUser, dto: UpdateCourierLocationDto, requireShift = false) {
     return this.withAssignedDelivery(id, user, async (tx, courierId) => {
+      if (requireShift) await this.requireOpenCourierShift(tx, user, courierId);
       const now = new Date();
       const wrote = await tx.courierTracking.updateMany({
         where: {
