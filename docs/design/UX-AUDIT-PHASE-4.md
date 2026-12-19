@@ -20,3 +20,14 @@ The Telegram Mini App, tracking layout/logic, order and payment services,
 quotes, catalog records, and native apps are outside this phase. Browser QA
 uses loopback fixtures; no real purchase, phone call, account login or customer
 record change is required.
+
+For the 390px Russian product fixture, the same mocked catalog on optimized
+builds went from 14 to 9 JavaScript requests (751,085 to 616,087 decoded
+bytes) and from 6 to 2 CSS requests (110,133 to 85,031 decoded bytes).
+The previous unrestricted catalog GET and repeated detail GET were replaced
+by one category-filtered GET in that trace. These are local asset observations,
+not production latency or physical-device measurements.
+
+The exact optimized routing was tested on the Russian routes. Uzbek default
+locale used an isolated explicit-prefix preview to avoid the existing loopback
+rewrite loop; the production routing configuration was not changed.
