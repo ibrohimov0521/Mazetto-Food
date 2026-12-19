@@ -27,7 +27,7 @@ export function selectCartSuggestions(products, items) {
 
 export function readCartSuggestionPrice(product) {
   const variant = product.variants.find((option) => option.isDefault) ?? product.variants[0];
-  const price = variant?.sellingPrice ?? product.sellingPrice;
+  const price = variant ? variant.sellingPrice : product.sellingPrice;
   // Match the real selected default. No substitution with the base price on an invalid variant price.
   return typeof price === "string" && /^\d+(?:\.\d{1,2})?$/.test(price) && Number.isSafeInteger(Math.round(Number(price) * 100))
     ? price : null;
