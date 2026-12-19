@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNumber,
@@ -137,6 +138,10 @@ export class CreateOnlineOrderDto {
 }
 
 export class CustomerCheckoutQuoteDto {
+  @IsOptional()
+  @IsBoolean()
+  compareSet?: boolean;
+
   @IsString()
   branchId!: string;
 

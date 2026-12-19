@@ -270,6 +270,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const modifierCatalog = data?.modifiers ?? [];
   const productOptions = (data?.products ?? []).filter(option => option.id !== effectiveId);
   const usedBundleCodes = new Set(bundleItems.map(item => item.componentCode.trim().toUpperCase()));
+  const unlinkedBundleCount = bundleItems.filter((item) => !item.componentProductId).length;
   const bundleChoices = productOptions.filter(option =>
     !usedBundleCodes.has(option.code.trim().toUpperCase()) &&
     !bundleItems.some(item => item.componentProductId === option.id),
@@ -1124,6 +1125,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     <p className="text-[13px] text-mz-text-muted">
                       Set belgisi olib tashlansa, saqlashda tarkib ham
                       o'chiriladi.
+                    </p>
+                  ) : null}
+                  {form.isCombo && unlinkedBundleCount > 0 ? (
+                    <p className="rounded-mz-control border border-mz-border bg-mz-surface px-3 py-2 text-sm text-mz-text">
+                      Savatdagi narxni solishtirish uchun {unlinkedBundleCount} ta tarkibiy qatorni katalogdagi aniq mahsulotga bog‘lang.
+                      Hozircha bu set bo‘yicha tejamkorlik ko‘rsatilmaydi.
                     </p>
                   ) : null}
                   {errors.bundleItems ? (
