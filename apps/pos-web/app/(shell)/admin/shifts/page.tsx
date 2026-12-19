@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { AdminShiftsPage } from "../../../../components/admin/admin-shifts";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
@@ -15,7 +16,9 @@ export default function AdminShiftsPageRoute() {
         description="Xodimlarning umumiy kassasi va smena solishtiruvi"
         title="Smenalar"
       />
-      <AdminShiftsPage />
+      <Suspense fallback={<p className="px-4 text-sm text-mz-text-muted" role="status">Smenalar yuklanmoqda…</p>}>
+        <AdminShiftsPage />
+      </Suspense>
     </>
   );
 }
