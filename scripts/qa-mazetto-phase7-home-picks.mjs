@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import { chromium } from "playwright";
 
 const base = new URL(process.env.QA_WEB ?? "http://127.0.0.1:39893");
 assert.equal(base.hostname, "127.0.0.1", "Use an isolated loopback preview.");
-const apiPort = Number(process.env.QA_HOME_API_PORT ?? "39892");
 const category = { id: "fixture-category", code: "LAVASH", name: "QA category" };
 const products = [
   ["public-pick", "QA public menu", "19000"],
@@ -18,17 +16,13 @@ const products = [
   id, name, sellingPrice, category, categoryId: category.id, variants: [], modifiers: [], isRecommended: index === 0,
 }));
 const ids = ["unavailable-from-menu", "favorite", "favorite", "previous-b", "previous-a", "previous-c", "beyond-cap"];
-const fixture = createServer((req, res) => {
-  if (req.method !== "GET") { res.writeHead(405); res.end(); return; }
-  const url = new URL(req.url, base);
-  const data = url.pathname.endsWith("/customer/home") ? { heroSlides: [], promotions: [] }
-    : url.pathname.endsWith("/menu/categories") ? [category]
-      : url.pathname.endsWith("/menu/products") ? products : [];
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Content-Type", "application/json");
-  res.end(JSON.stringify({ success: true, data }));
-});
-await new Promise((resolve) => fixture.listen(apiPort, "127.0.0.1", resolve));
+function publicFixture(path) {
+  if (path.endsWith("/customer/home")) return { heroSlides: [], promotions: [] };
+  if (path.endsWith("/menu/categories")) return [category];
+  if (path.endsWith("/menu/products")) return products;
+  return [];
+}
+
 const browser = await chromium.launch();
 
 try {
@@ -63,7 +57,7 @@ try {
             return route.fulfill({ json: { success: true, data: { productIds: ids } } });
           }
           if (url.pathname.endsWith("/customer/me/dashboard")) dashboard++;
-          return route.continue();
+          return route.fulfill({ json: { success: true, data: publicFixture(url.pathname) } });
         });
         const page = await context.newPage();
         const prefix = locale === "ru" ? "/ru" : process.env.QA_UZ_PREFIX ?? "";
@@ -106,5 +100,4 @@ try {
   }
 } finally {
   await browser.close();
-  await new Promise((resolve) => fixture.close(resolve));
 }
