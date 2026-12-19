@@ -82,7 +82,7 @@ const items: NavItem[] = adminNavGroups.flatMap((group) => group.items);
 
 assert.equal(
   items.length,
-  32,
+  33,
   `nav elementlari soni kutilganidan farq qiladi: ${items.length}`,
 );
 
@@ -91,11 +91,15 @@ assert.equal(
 assert.ok(!items.some((item) => item.href === "/admin/tables"));
 assert.ok(items.some((item) => item.href === "/admin/printers"));
 
-const equipment = adminNavGroups.find((group) => group.id === "equipment");
-assert.deepEqual(equipment?.items.slice(0, 2).map((item) => item.href), [
+assert.equal(adminNavGroups.length, 9, "Admin navigatsiyasi to‘qqiz bo‘limdan iborat");
+const branches = adminNavGroups.find((group) => group.id === "branches");
+assert.deepEqual(branches?.items.slice(0, 3).map((item) => item.href), [
+  "/admin/branches",
   "/admin/devices",
   "/admin/tv-devices",
 ]);
+assert.ok(adminNavGroups.find((group) => group.id === "people")?.items.some((item) => item.href === "/admin/roles"));
+assert.equal(adminNavGroups.find((group) => group.id === "customers-channels")?.items.find((item) => item.href === "/admin/telegram/campaigns")?.permission, "HOMEPAGE_MANAGE");
 
 /*
  * Ruxsat matritsasi (`lib/route-access.ts`) — endi guardlarning yagona manbai.
@@ -248,13 +252,13 @@ assert.match(
 // Keep the selected destination visible even though idle navigation is flat.
 // The selected styling is now keyed to aria-current in the sidebar theme.
 const sidebarThemeSource = readSource("apps/pos-web/app/admin-theme.css");
-assert.match(sidebarSource, /aria-current=\{isActive \? "page" : undefined\}/);
+assert.match(sidebarSource, /aria-current=\{active \? "page" : undefined\}/);
 const currentSidebarRule = sidebarThemeSource.match(
   /#admin-sidebar \[data-mz-sidebar-action\]\[aria-current="page"\]\s*\{([^}]*)\}/,
 )?.[1] ?? "";
 assert.match(currentSidebarRule, /color:\s*var\(--color-mz-primary\)/);
 assert.match(currentSidebarRule, /background-color:\s*(?:#[0-9a-f]{6,8}|var\(--color-mz-shell-deep\))/i);
-assert.match(sidebarSource, /\{isActive \? \(\s*<span\s+aria-hidden="true"\s+className="[^"]*bg-mz-primary"/);
+assert.match(sidebarSource, /\{active \?\s*<span\s+aria-hidden="true"\s+className="[^"]*bg-mz-primary"/);
 
 console.log(`OK — ${items.length} ta nav elementi tekshirildi`);
 console.log(`  permission katalogi: ${knownPermissions.size} ta`);
