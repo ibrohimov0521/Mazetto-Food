@@ -9,7 +9,7 @@ export default function AdminPaymentsPageRoute() {
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Kassa va moliya" },
+          { label: "Moliya" },
           { label: "To'lovlar" },
         ]}
         description="Barcha kanallar bo'yicha to'lov tarixi"
