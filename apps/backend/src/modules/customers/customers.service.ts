@@ -224,13 +224,26 @@ export class CustomersService {
       },
     });
     if (!rows) return { productIds: [] };
+    // Keep both genuine signals in the first rows even when someone has
+    // many favorites. Fill from either source if the other is exhausted.
+    const favorites = rows.favorites.map(({ productId }) => productId);
+    const previous = rows.customerOrders.flatMap(({ order }) =>
+      order.items.flatMap(({ productId }) => productId ? [productId] : []),
+    );
+    const sources = [favorites.values(), previous.values()];
     const picks = new Set<string>();
-    for (const { productId } of rows.favorites) picks.add(productId);
-    for (const { order } of rows.customerOrders) {
-      for (const { productId } of order.items) {
-        if (productId) picks.add(productId);
-        if (picks.size === 24) return { productIds: [...picks] };
+    while (picks.size < 24) {
+      let added = false;
+      for (const source of sources) {
+        for (const id of source) {
+          if (picks.has(id)) continue;
+          picks.add(id);
+          added = true;
+          break;
+        }
+        if (picks.size === 24) break;
       }
+      if (!added) break;
     }
     return { productIds: [...picks] };
   }

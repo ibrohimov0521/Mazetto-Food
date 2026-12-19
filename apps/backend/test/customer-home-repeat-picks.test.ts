@@ -10,7 +10,7 @@ test("home repeat candidates are bounded, tenant-and-account scoped, and project
         seen.push(input);
         if (input.where.id !== "mine" || input.where.tenantId !== "restaurant-a") return null;
         return {
-          favorites: [{ productId: "favorite" }, { productId: "duplicate" }],
+          favorites: [{ productId: "favorite" }, { productId: "duplicate" }, { productId: "favorite-2" }, { productId: "favorite-3" }, { productId: "favorite-4" }],
           customerOrders: Array.from({ length: 12 }, (_, i) => ({
             order: { items: [{ productId: "duplicate" }, ...Array.from({ length: 11 }, (_, j) => ({ productId: i + "-" + j }))] },
           })),
@@ -22,7 +22,7 @@ test("home repeat candidates are bounded, tenant-and-account scoped, and project
   const { productIds } = await service.getRepeatProductIds("mine", "restaurant-a");
   assert.equal(productIds.length, 24);
   assert.equal(new Set(productIds).size, productIds.length);
-  assert.deepEqual(productIds.slice(0, 4), ["favorite", "duplicate", "0-0", "0-1"]);
+  assert.deepEqual(productIds.slice(0, 4), ["favorite", "duplicate", "favorite-2", "0-0"]);
   assert.deepEqual(seen[0], {
     where: { id: "mine", tenantId: "restaurant-a" },
     select: {
