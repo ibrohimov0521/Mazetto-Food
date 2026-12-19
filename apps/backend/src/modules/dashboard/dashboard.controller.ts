@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, Get, Header, Query } from "@nestjs/common";
 import { IsOptional, IsString, MaxLength } from "class-validator";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -18,6 +18,7 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get("operations")
+  @Header("Cache-Control", "private, no-store")
   @Permissions(PERMISSIONS.DASHBOARD_VIEW, PERMISSIONS.ADMIN_ACCESS)
   getOperations(@CurrentUser() user: AuthenticatedUser, @Query() query: DashboardOperationsQuery) {
     return this.dashboardService.getOperations(user, query.branchId);

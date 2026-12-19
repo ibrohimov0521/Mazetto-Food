@@ -73,7 +73,7 @@ export class DashboardService {
         where: {
           branch, status: "ACTIVE",
           user: { roles: { some: { role: { code: "COURIER" } } } },
-          servedOrders: { some: { branch, type: "DELIVERY", status: { notIn: ["COMPLETED", "CANCELLED"] } } },
+          servedOrders: { some: { branch, type: "DELIVERY", status: "SERVED" } },
         },
       });
     });

@@ -42,7 +42,7 @@ test("dashboard returns only scoped aggregates, including an accurate zero and >
     assert.deepEqual((calls.get(name) as { branch: object }).branch, { tenantId: "tenant-a", id: "branch-a" });
   }
   const employees = calls.get("employees") as { servedOrders: { some: object } };
-  assert.deepEqual(employees.servedOrders.some, { branch: { tenantId: "tenant-a", id: "branch-a" }, type: "DELIVERY", status: { notIn: ["COMPLETED", "CANCELLED"] } });
+  assert.deepEqual(employees.servedOrders.some, { branch: { tenantId: "tenant-a", id: "branch-a" }, type: "DELIVERY", status: "SERVED" });
   const inventory = calls.get("inventory") as { strings: string; tenantId: string; branchCondition: Prisma.Sql };
   assert.match(inventory.strings, /SELECT COUNT\(\*\)/);
   assert.equal(inventory.tenantId, "tenant-a");

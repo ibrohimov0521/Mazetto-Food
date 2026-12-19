@@ -121,7 +121,7 @@ const operationTiles = [
   { key: "failedPrints", label: "Chop xatolari", hint: "Tekshiruv talab qiladigan chop ishlari", path: "/admin/receipts" },
   { key: "lowStock", label: "Kam qolgan zaxira", hint: "Kam qolgan yoki tugagan zaxira qatorlari", path: "/admin/inventory" },
   { key: "cashDifferences", label: "Kassa tafovutlari", hint: "Bugun yopilgan smenalarda", path: "/admin/shifts" },
-  { key: "activeCouriers", label: "Faol kuryerlar", hint: "Yakunlanmagan yetkazishi bor kuryerlar", path: "/admin/couriers" },
+  { key: "activeCouriers", label: "Faol kuryerlar", hint: "Jo‘natmani olib, yo‘lda bo‘lgan kuryerlar", path: "/admin/couriers" },
 ] as const;
 
 type OperationalCounts = Partial<Record<(typeof operationTiles)[number]["key"], number | null>>;
@@ -375,6 +375,33 @@ export function AdminDashboard({
         </Card>
       ) : null}
 
+      {isLoading ? (
+        <>
+          <DashboardSkeleton />
+          {failures.map((failure) => (
+            <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
+          ))}
+        </>
+      ) : (
+        <>
+      {!hasAnyData && failures.length === 0 ? (
+        <Card>
+          <EmptyState
+            description="Sizning rolingizga dashboardda ko'rsatiladigan ko'rsatkichlar biriktirilmagan. Yon menyudan o'z bo'limingizni tanlang."
+            icon="gauge"
+            title="Ko'rsatiladigan ma'lumot yo'q"
+          />
+        </Card>
+      ) : null}
+
+      <KpiRow
+        links={canViewOrders ? orderLinks : undefined}
+        openOrders={openOrders}
+        presetLabel={presetLabel}
+        report={report}
+        summary={summary}
+      />
+
       {canLoadOperations && (
         <section aria-labelledby="dashboard-operations-heading" className="min-w-0 rounded-mz-card border border-mz-border bg-mz-surface p-3 sm:p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -405,33 +432,6 @@ export function AdminDashboard({
           )}
         </section>
       )}
-
-      {isLoading ? (
-        <>
-          <DashboardSkeleton />
-          {failures.map((failure) => (
-            <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
-          ))}
-        </>
-      ) : (
-        <>
-      {!hasAnyData && failures.length === 0 ? (
-        <Card>
-          <EmptyState
-            description="Sizning rolingizga dashboardda ko'rsatiladigan ko'rsatkichlar biriktirilmagan. Yon menyudan o'z bo'limingizni tanlang."
-            icon="gauge"
-            title="Ko'rsatiladigan ma'lumot yo'q"
-          />
-        </Card>
-      ) : null}
-
-      <KpiRow
-        links={canViewOrders ? orderLinks : undefined}
-        openOrders={openOrders}
-        presetLabel={presetLabel}
-        report={report}
-        summary={summary}
-      />
 
       {failures.map((failure) => (
         <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
