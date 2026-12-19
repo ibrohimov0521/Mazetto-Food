@@ -7,6 +7,7 @@ import { DirectoryDisclosure } from "./directory-disclosure";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import {
   formatDateTime,
@@ -67,6 +68,7 @@ type CustomerStats = {
 export function AdminCustomersPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const result = useAdminResultId("customerId");
   const canDelete = hasPermission(user, "CUSTOMER_DELETE");
   const [query, setQuery] = useState("");
   const [channel, setChannel] = useState("");
@@ -89,9 +91,11 @@ export function AdminCustomersPage() {
     return () => window.clearTimeout(timeout);
   }, [normalizedQuery, waitingForSearch]);
 
-  const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
-  if (search) params.set("search", search);
-  if (channel) params.set("channel", channel);
+  const params = result.id ? new URLSearchParams({ customerId: result.id, limit: "1" }) : new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+  if (!result.id) {
+    if (search) params.set("search", search);
+    if (channel) params.set("channel", channel);
+  }
   const listUrl = "/customers/directory?" + params;
   const { data, isLoading, error, reload: load } = useApiResource(
     async () => ({
@@ -109,7 +113,7 @@ export function AdminCustomersPage() {
   const pending = isLoading || waitingForSearch || Boolean(data && !error && data.url !== listUrl);
   const customers = pending || error ? [] : (data?.items ?? []);
   const visibleSelection = customers.filter((item) => selectedIds.includes(item.id)).map((item) => item.id);
-  const hasFilters = Boolean(normalizedQuery || channel);
+  const hasFilters = Boolean(normalizedQuery || channel || result.id);
 
   function togglePhone(id: string): void {
     setRevealedIds((current) => {
@@ -303,6 +307,7 @@ export function AdminCustomersPage() {
           {hasFilters ? (
             <Button
               onClick={() => {
+                result.clear();
                 setSelectedIds([]);
                 setOffset(0);
                 setQuery("");

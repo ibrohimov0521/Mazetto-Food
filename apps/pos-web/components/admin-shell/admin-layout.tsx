@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../auth/auth-provider";
 import { ToastProvider } from "../admin-ui/toast";
+import { AdminGlobalSearch, canUseAdminGlobalSearch } from "./admin-global-search";
 import { AdminNavbar } from "./admin-navbar";
 import { useMobileDrawer } from "../../lib/use-mobile-drawer";
 import { KitchenOrderAlert } from "../kitchen/kitchen-order-alert";
@@ -86,6 +87,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           ].join(" ")}
         >
           <AdminNavbar
+            adminTools={isAdminWorkspace && user && canUseAdminGlobalSearch(user) ? (
+              <AdminGlobalSearch key={JSON.stringify([user.id, user.tenantId, user.branchId, user.membershipId, user.credentialVersion, user.roles, user.permissions, user.tenantFeatures])} user={user} />
+            ) : null}
             isCollapsed={isCollapsed}
             isMobileOpen={isMobileOpen}
             onLogout={() => void logout()}

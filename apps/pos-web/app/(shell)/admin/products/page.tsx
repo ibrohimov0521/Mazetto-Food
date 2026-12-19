@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { AdminProductsPage } from "../../../../components/admin/admin-catalog";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 import { ButtonLink } from "../../../../components/admin-ui/button";
@@ -33,7 +35,7 @@ export default function ProductsPage() {
             }
           : {})}
       />
-      <AdminProductsPage />
+      <Suspense fallback={null}><AdminProductsPage /></Suspense>
     </>
   );
 }
