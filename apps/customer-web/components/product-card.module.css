@@ -1,15 +1,27 @@
+/* A default action and its price always share a row, even in a 320px grid.
+   Only the expanded three-control stepper may use the next line. */
 .card div.actions {
   margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
   min-height: var(--mf-control-height);
 }
-.card div.actions > span {
-  flex: 1 1 auto;
+.card div.actions > .price {
+  min-width: 0;
   margin: 0;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.card div.actions:has(.stepper) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.card div.actions:has(.stepper) > .price {
+  flex: 1 0 5rem;
 }
 .card .action {
   display: inline-flex;

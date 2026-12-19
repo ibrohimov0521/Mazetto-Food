@@ -145,8 +145,8 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
         </div>
         {description ? <p className={styles.description + " mf-product-description line-clamp-2"}>{description}</p> : null}
         <div className={styles.actions + " min-w-0"}>
-          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00]`}>
-            {formatStorefrontMoney(price, locale)}
+          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00] ${styles.price}`}>
+            {formatStorefrontMoney(price, locale).replace(/\u00a0(?=[^\s]+$)/u, " ")}
           </span>
           {actionControl}
         </div>
