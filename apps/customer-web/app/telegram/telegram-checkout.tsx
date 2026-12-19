@@ -595,10 +595,12 @@ export function TelegramOrders({
   request,
   newest,
   onBrowse,
+  onActiveOrderChange,
 }: {
   request: CheckoutRequest;
   newest: TrackedOrder | null;
   onBrowse?: () => void;
+  onActiveOrderChange?: (order: TrackedOrder | null) => void;
 }) {
   const locale = useOrderLocale();
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
@@ -651,6 +653,10 @@ export function TelegramOrders({
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (orders) onActiveOrderChange?.(orders.find((order) => !isHistoryOrder(order)) ?? null);
+  }, [orders, onActiveOrderChange]);
 
   const listed = orders ?? [];
   const allOrders = newest && !listed.some((order) => order.id && newest.id ? order.id === newest.id : order.number === newest.number)
