@@ -77,8 +77,13 @@ try {
       const heading = details.getByRole("heading");
       await heading.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === "telegram-order-details-title");
-      const top = await heading.evaluate((element) => element.getBoundingClientRect().top);
-      assert.ok(top >= 0 && top < 360, "Details scroll into view before receipt returns");
+      const positioned = await heading.evaluate((element) => {
+        const { top, bottom, left, width } = element.getBoundingClientRect();
+        const target = document.elementFromPoint(left + width / 2, (top + bottom) / 2);
+        return { top, bottom, visible: element.contains(target) };
+      });
+      assert.ok(positioned.top >= 0 && positioned.bottom <= 844 && positioned.visible,
+        "Details scroll into view before receipt returns: " + JSON.stringify(positioned));
       const timeline = details.getByRole("list", { name: /Buyurtma bosqichlari|Этапы заказа/ });
       const timelinePositions = await timeline.getByRole("listitem").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
       assert.equal(timelinePositions.length, 4);
