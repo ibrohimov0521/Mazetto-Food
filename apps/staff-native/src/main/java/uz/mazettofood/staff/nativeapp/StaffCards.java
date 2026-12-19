@@ -27,9 +27,11 @@ final class StaffCards {
         }
     }
     static final class Row {
-        final String title, status, detail;
-        Row(String title, String status, String detail) {
+        final String title, status, detail, activeDeliveryId, courierId;
+        Row(String title, String status, String detail) { this(title, status, detail, "", ""); }
+        Row(String title, String status, String detail, String activeDeliveryId, String courierId) {
             this.title=title; this.status=status; this.detail=detail;
+            this.activeDeliveryId=activeDeliveryId; this.courierId=courierId;
         }
     }
 
@@ -73,8 +75,10 @@ final class StaffCards {
             String state = status(screen == Screen.KITCHEN ? first(label(o, "status"), label(order, "status")) : first(label(order, "status"), label(o, "status")));
             if (screen == Screen.COURIER) {
                 String due = amount(label(order, "outstandingAmount"));
+                boolean enRoute = "SERVED".equals(label(order, "status"));
                 rows.add(new Row(number(orderNo), state,
-                        join(label(o, "deliveryAddress"), due.isEmpty() ? "" : "Qolgan to‘lov: " + due)));
+                        join(label(o, "deliveryAddress"), due.isEmpty() ? "" : "Qolgan to‘lov: " + due),
+                        enRoute ? label(o, "id") : "", enRoute ? label(order, "servedById") : ""));
             } else {
                 JSONArray products = o.optJSONArray("items");
                 if (products == null) products = order.optJSONArray("items");

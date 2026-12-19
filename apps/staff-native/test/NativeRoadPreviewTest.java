@@ -1,0 +1,27 @@
+package uz.mazettofood.staff.nativeapp;
+
+import java.time.Instant;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class NativeRoadPreviewTest {
+    public static void main(String[] args) throws Exception {
+        long now = Instant.parse("2026-12-20T08:00:00Z").toEpochMilli();
+        JSONObject road = new JSONObject().put("distanceMeters", 920).put("durationSeconds", 121)
+                .put("geometry", new JSONArray("[[41.31,69.25],[41.305,69.245],[41.3,69.24]]"));
+        JSONObject scope = new JSONObject().put("status", "active").put("route", road)
+                .put("location", new JSONObject().put("updatedAt", Instant.ofEpochMilli(now - 5000).toString()));
+        NativeRoadPreview.Preview value = NativeRoadPreview.read(scope, now);
+        if (value == null || value.minutes != 3 || value.expiresAt != now + 25_000 || value.points.length != 3)
+            throw new AssertionError("Real fresh route only");
+        if (NativeRoadPreview.read(scope, now + 25_000) != null) throw new AssertionError("Stale route displayed");
+        scope.put("status", "ended");
+        if (NativeRoadPreview.read(scope, now) != null) throw new AssertionError("Ended route displayed");
+        scope.put("status", "active");
+        road.put("geometry", new JSONArray("[[41.31,69.25],[999,69.245]]"));
+        if (NativeRoadPreview.read(scope, now) != null) throw new AssertionError("Invalid coordinates accepted");
+        scope.remove("route");
+        if (NativeRoadPreview.read(scope, now) != null) throw new AssertionError("Guessed ETA");
+        System.out.println("Native route: approved shape, rounded time, expiry and fail-closed cases passed.");
+    }
+}

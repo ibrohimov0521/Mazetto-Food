@@ -19,7 +19,7 @@ courier shift and an active assignment on the server. A visible notification
 offers a Stop action. Permissions are owned by Android and can be revoked.
 Coordinates and the eligible order list are held in RAM only; no offline
 position queue. The service is not restarted from boot or after force stop.
-There is not yet an embedded native map, printing, native cash collection,
+The native courier screen can draw the verified road outline and ETA but does not yet have a basemap. No printing, native cash collection,
 order mutation, attachment handling, or full admin replacement in this pilot. Continue real work in
 the existing panels until those parts are implemented and individually verified.
 

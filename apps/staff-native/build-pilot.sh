@@ -15,7 +15,7 @@ sources="$root/src/main/java/uz/mazettofood/staff/nativeapp"
 javac -encoding UTF-8 --release 17 -classpath "$ANDROID_PLATFORM_JAR" -d "$work/classes" "$sources"/*.java
 if [[ -n "${MAZETTO_JSON_TEST_JAR:-}" ]]; then
   javac -encoding UTF-8 --release 17 -classpath "$work/classes:$MAZETTO_JSON_TEST_JAR:$ANDROID_PLATFORM_JAR" -d "$work/unit" "$root"/test/*.java
-  for test in NativeStaffApiPolicyTest StaffCardsTest; do
+  for test in NativeStaffApiPolicyTest StaffCardsTest NativeRoadPreviewTest; do
     java -cp "$work/classes:$work/unit:$MAZETTO_JSON_TEST_JAR:$ANDROID_PLATFORM_JAR" "uz.mazettofood.staff.nativeapp.$test"
   done
 fi

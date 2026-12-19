@@ -46,9 +46,17 @@ public final class StaffNativeActivity extends Activity {
     private static final int GPS_PERMISSION = 3201, NOTIFICATION_PERMISSION = 3202;
     private final Handler gpsUi = new Handler(Looper.getMainLooper());
     private Button gpsButton;
+    private LinearLayout routeCard;
+    private TextView routeTitle, routeEta;
+    private NativeRoadPreview routeOutline;
+    private String routeOrderId = "";
+    private NativeRoadPreview.Preview routeData;
+    private boolean foreground, routeReading;
+    private long nextRouteRead;
     private final Runnable gpsStatusTick = new Runnable() {
         @Override public void run() {
             if (gpsButton != null) gpsButton.setText(CourierGpsService.status());
+            updateRoadPreview();
             gpsUi.postDelayed(this, 1500);
         }
     };
@@ -99,6 +107,7 @@ public final class StaffNativeActivity extends Activity {
 
     private void showLogin(String message) {
         CourierGpsService.stop(this);
+        clearRoadPreview();
         gpsButton = null;
         user = null; selected = null; screens = new ArrayList<>(); rows = null;
         base();
@@ -167,6 +176,7 @@ public final class StaffNativeActivity extends Activity {
         if (selected != null) refresh(false);
     }
     private void buildHome() {
+        clearRoadPreview();
         base();
         LinearLayout top = horizontal();
         TextView h = text("MAZETTO STAFF", 21, GREEN);
@@ -204,6 +214,18 @@ public final class StaffNativeActivity extends Activity {
             gpsButton.setContentDescription("GPS holati va boshqaruvi");
             gpsRow.addView(gpsButton);
             root.addView(gpsRow, spaceAbove(8));
+            routeCard = vertical();
+            routeCard.setPadding(dp(12), dp(6), dp(12), dp(8));
+            routeCard.setBackground(shape(WHITE, EDGE, 15));
+            routeTitle = text("", 16, GREEN);
+            routeTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            routeEta = text("", 14, MUTED);
+            routeOutline = new NativeRoadPreview(this);
+            routeCard.addView(routeTitle, spaceAbove(4));
+            routeCard.addView(routeEta, spaceAbove(4));
+            routeCard.addView(routeOutline, new LinearLayout.LayoutParams(-1, dp(128)));
+            routeCard.setVisibility(View.GONE);
+            root.addView(routeCard, spaceAbove(8));
         }
         LinearLayout controls = horizontal();
         refresh = button("Yangilash", false, v -> refresh(false));
@@ -242,6 +264,7 @@ public final class StaffNativeActivity extends Activity {
                 List<StaffCards.Row> data = StaffCards.parse(screen, api.get(endpoint));
                 finishOnUi(() -> {
                     rows.replace(data);
+                    selectRoadPreview(data);
                     notice.setText(data.isEmpty() ? "Buyurtma yoki smena topilmadi."
                             : "Yangilandi · " + StaffCards.TIME.format(Instant.now()));
                     setControls(true, data.size() == 25);
@@ -255,6 +278,7 @@ public final class StaffNativeActivity extends Activity {
                     if (e instanceof NativeStaffApi.NativeApiException
                             && ((NativeStaffApi.NativeApiException) e).status == 403) {
                         rows.replace(new ArrayList<>());
+                        setRoadOrder(null);
                     }
                     String message = error(e);
                     errorText(rows.getCount() == 0 ? message : message + " Ro‘yxat yangilanmagan.");
@@ -267,6 +291,68 @@ public final class StaffNativeActivity extends Activity {
         refresh.setEnabled(enabled);
         previous.setEnabled(enabled && offset >= 25);
         next.setEnabled(enabled && canNext && offset < 975);
+    }
+
+    private void clearRoadPreview() {
+        routeOrderId = "";
+        routeData = null;
+        routeCard = null;
+        routeEta = null;
+        routeTitle = null;
+        routeOutline = null;
+        nextRouteRead = 0;
+    }
+
+    private void selectRoadPreview(List<StaffCards.Row> data) {
+        if (routeCard == null || user == null) return;
+        String courierId = user.optString("employeeId");
+        for (StaffCards.Row row : data) {
+            if (!courierId.isEmpty() && courierId.equals(row.courierId) && !row.activeDeliveryId.isEmpty()) {
+                setRoadOrder(row);
+                return;
+            }
+        }
+        setRoadOrder(null);
+    }
+
+    private void setRoadOrder(StaffCards.Row row) {
+        if (routeCard == null) return;
+        String next = row == null ? "" : row.activeDeliveryId;
+        if (!routeOrderId.equals(next)) {
+            routeData = null;
+            routeOrderId = next;
+            nextRouteRead = 0;
+        }
+        routeCard.setVisibility(row == null ? View.GONE : View.VISIBLE);
+        if (row != null) routeTitle.setText("Yo‘ldagi buyurtma · " + row.title);
+        updateRoadPreview();
+    }
+
+    private void updateRoadPreview() {
+        if (!foreground || routeCard == null || routeOrderId.isEmpty()) return;
+        if (routeData != null && routeData.expiresAt <= System.currentTimeMillis()) routeData = null;
+        routeOutline.show(routeData);
+        routeEta.setText(routeData == null ? "Marshrut ma’lumoti kutilmoqda" : "Taxminan " + routeData.minutes + " daqiqa");
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (busy || routeReading || now < nextRouteRead) return;
+        final String id = routeOrderId;
+        final LinearLayout identity = routeCard;
+        routeReading = true;
+        nextRouteRead = now + 8000;
+        worker.execute(() -> {
+            NativeRoadPreview.Preview result = null;
+            try {
+                Object data = api.get(NativeStaffApi.locationPath(id) + "/location");
+                result = NativeRoadPreview.read(data, System.currentTimeMillis());
+            } catch (Exception unavailable) { /* Do not present a stale route as current. */ }
+            final NativeRoadPreview.Preview estimate = result;
+            runOnUiThread(() -> {
+                routeReading = false;
+                if (destroyed || !foreground || routeCard != identity || !routeOrderId.equals(id)) return;
+                routeData = estimate;
+                updateRoadPreview();
+            });
+        });
     }
 
     private boolean canShareGps() {
@@ -315,10 +401,15 @@ public final class StaffNativeActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        foreground = true;
+        nextRouteRead = 0;
         gpsUi.removeCallbacks(gpsStatusTick);
         gpsUi.post(gpsStatusTick);
     }
     @Override protected void onPause() {
+        foreground = false;
+        routeData = null;
+        if (routeOutline != null) routeOutline.show(null);
         gpsUi.removeCallbacks(gpsStatusTick);
         super.onPause();
     }
