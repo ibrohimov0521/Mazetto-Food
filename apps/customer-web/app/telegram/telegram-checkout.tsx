@@ -28,6 +28,8 @@ import {
 } from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 import checkoutStyles from "./telegram-checkout.module.css";
+import { useTelegramCheckoutCopy } from "./telegram-checkout-copy";
+import { formatStorefrontMoney as checkoutMoney } from "@/lib/storefront-format.mjs";
 
 type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
@@ -129,6 +131,7 @@ export function TelegramCheckout({
   onComplete: (order: TrackedOrder) => void;
   onBack: () => void;
 }) {
+  const { locale, copy } = useTelegramCheckoutCopy();
   const [options, setOptions] = useState<Options | null>(null);
   const [type, setType] = useState<OrderType>("pickup");
   const [chosenBranch, setChosenBranch] = useState("");
@@ -139,7 +142,11 @@ export function TelegramCheckout({
   const [apartment, setApartment] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ kind: "branches" | "quote" | "confirm"; message?: string } | null>(null);
+  const shownErrorMessage = error && (locale === "uz" && error.message ? error.message
+    : error.kind === "branches" ? copy.branchesFailed
+    : error.kind === "quote" && error.message?.includes("yetkazib berish hududidan tashqarida") ? copy.outsideZone
+    : error.kind === "quote" ? copy.quoteFailed : copy.submitFailed);
   const pending = useRef(false);
   const quoteHeading = useRef<HTMLHeadingElement>(null);
   const [invalidField, setInvalidField] = useState<CheckoutField | null>(null);
@@ -159,12 +166,9 @@ export function TelegramCheckout({
 
   function fieldError(field: CheckoutField) {
     if (shownError !== field) return null;
-    const message =
-      field === "branch"
-        ? branches.length
-          ? "Filialni tanlang."
-          : "Bu usul uchun hozir ochiq filial yo‘q."
-        : deliveryFieldErrors[field];
+    const message = field === "branch"
+      ? branches.length ? copy.branchRequired : copy.noBranch
+      : field === "point" ? copy.pointRequired : field === "address" ? copy.streetRequired : copy.houseRequired;
     return (
       <span id={field + "-error"} className={styles.fieldError} role="alert">
         {message}
@@ -173,7 +177,7 @@ export function TelegramCheckout({
   }
 
   const load = useCallback(async () => {
-    setError("");
+    setError(null);
     try {
       const next = await request<Options>("options");
       setOptions(next);
@@ -181,9 +185,7 @@ export function TelegramCheckout({
         ? current
         : next.branches.some((entry) => entry.delivery) ? "delivery" : "pickup");
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Filiallar yuklanmadi.",
-      );
+      setError({ kind: "branches", message: cause instanceof Error ? cause.message : "" });
     }
   }, [request]);
   useEffect(() => {
@@ -196,7 +198,7 @@ export function TelegramCheckout({
 
   const goBack = useCallback(() => {
     if (pending.current) return;
-    setError("");
+    setError(null);
     if (quote) setQuote(null);
     else onBack();
   }, [onBack, quote]);
@@ -217,7 +219,7 @@ export function TelegramCheckout({
     setType(next);
     setChosenBranch(options?.branches.some((entry) => entry.id === branch && entry[next]) ? branch : "");
     setInvalidField(null);
-    setError("");
+    setError(null);
   }
 
   const addressEdited = useRef(false);
@@ -230,7 +232,7 @@ export function TelegramCheckout({
       const query = new URLSearchParams({
         lat: String(point.latitude),
         lng: String(point.longitude),
-        lang: "uz",
+        lang: locale,
       });
       void apiFetch<{ label: string; inCity: boolean; houseNumber?: string }>(
         "/geocoding/reverse?" + query,
@@ -257,7 +259,7 @@ export function TelegramCheckout({
       clearTimeout(timer);
       requestController.abort();
     };
-  }, [point, type, saved, quote]);
+  }, [point, type, saved, quote, locale]);
 
   function choosePoint(next: DeliveryPoint) {
     if (
@@ -272,7 +274,7 @@ export function TelegramCheckout({
 
   async function submit() {
     if (pending.current) return;
-    setError("");
+    setError(null);
     if (!quote && missing) {
       setInvalidField(missing);
       return;
@@ -300,11 +302,7 @@ export function TelegramCheckout({
         );
       }
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Buyurtmani tekshirib, qayta urinib ko‘ring.",
-      );
+      setError({ kind: quote ? "confirm" : "quote", message: cause instanceof Error ? cause.message : "" });
     } finally {
       pending.current = false;
       setBusy(false);
@@ -318,7 +316,7 @@ export function TelegramCheckout({
           className={styles.secondary}
           type="button"
           disabled={busy}
-          aria-label="Orqaga"
+          aria-label={copy.back}
           onClick={goBack}
         >
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -326,43 +324,43 @@ export function TelegramCheckout({
             <path d="m14 6-6 6 6 6" />
           </svg>
         </button>
-        <h1 ref={quoteHeading} tabIndex={-1}>{quote ? "Yakuniy hisob" : "Buyurtma berish"}</h1>
+        <h1 ref={quoteHeading} tabIndex={-1}>{quote ? copy.review : copy.details}</h1>
       </div>
-      {error && <p role="alert" className={checkoutStyles.error}>{error}</p>}
+      {shownErrorMessage && <p role="alert" className={checkoutStyles.error}>{shownErrorMessage}</p>}
       {!options &&
         (error ? (
           <button className={styles.secondary} type="button" onClick={load}>
-            Yangilash
+            {copy.refresh}
           </button>
         ) : (
-          <p>Filiallar yuklanmoqda…</p>
+          <p role="status">{copy.loadingBranches}</p>
         ))}
       {options && (
         <fieldset className={styles.checkoutFields} disabled={busy}>
           {quote ? (
             <>
               <div className={checkoutStyles.summary}>
-                <p><strong>{type === "pickup" ? "Olib ketish" : "Yetkazib berish"}</strong>
+                <p><strong>{type === "pickup" ? copy.pickup : copy.delivery}</strong>
                   {" · "}{selectedBranch?.name}</p>
                 {type === "delivery" && quote.address && <p>{quote.address}</p>}
                 {quote.items && quote.items.length > 0 ? <OrderLines items={quote.items} /> : null}
                 <dl className={checkoutStyles.amounts}>
-                  {quote.subtotal !== undefined && <div><dt>Taomlar</dt><dd>{money(quote.subtotal)}</dd></div>}
-                  {type === "delivery" && <div><dt>Yetkazish</dt><dd>{money(quote.deliveryFee)}</dd></div>}
-                  <div><dt>To‘lov turi</dt><dd>Naqd</dd></div>
-                  <div className={checkoutStyles.grandTotal}><dt>Jami</dt><dd>{money(quote.total)}</dd></div>
+                  {quote.subtotal !== undefined && <div><dt>{copy.meals}</dt><dd>{checkoutMoney(quote.subtotal, locale)}</dd></div>}
+                  {type === "delivery" && <div><dt>{copy.shipping}</dt><dd>{checkoutMoney(quote.deliveryFee, locale)}</dd></div>}
+                  <div><dt>{copy.paymentMethod}</dt><dd>{copy.cash}</dd></div>
+                  <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{checkoutMoney(quote.total, locale)}</dd></div>
                 </dl>
               </div>
             </>
           ) : (
             <>
-              <div className={`${styles.options} ${checkoutStyles.typeOptions}`} aria-label="Buyurtma turi">
+              <div className={`${styles.options} ${checkoutStyles.typeOptions}`} role="group" aria-label={copy.orderType}>
                 <button
                   type="button"
                   aria-pressed={type === "pickup"}
                   onClick={() => selectType("pickup")}
                 >
-                  Olib ketish
+                  {copy.pickup}
                 </button>
                 {options.delivery && (
                   <button
@@ -370,25 +368,25 @@ export function TelegramCheckout({
                     aria-pressed={type === "delivery"}
                     onClick={() => selectType("delivery")}
                   >
-                    Yetkazib berish
+                    {copy.delivery}
                   </button>
                 )}
               </div>
               {branches.length === 1 ? (
                 <p className={checkoutStyles.singleBranch}>
-                  <span>Filial</span><strong>{selectedBranch?.name}</strong>
+                  <span>{copy.branch}</span><strong>{selectedBranch?.name}</strong>
                 </p>
               ) : branches.length > 1 ? (
                 <label>
-                  Filial
+                  {copy.branch}
                   <select
-                    aria-label="Filial"
+                    aria-label={copy.branch}
                     aria-invalid={shownError === "branch"}
                     aria-describedby={shownError === "branch" ? "branch-error" : undefined}
                     value={branch}
                     onChange={(event) => setChosenBranch(event.target.value)}
                   >
-                    <option value="">Filialni tanlang</option>
+                    <option value="">{copy.chooseBranch}</option>
                     {branches.map((item) => (
                       <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
@@ -396,22 +394,22 @@ export function TelegramCheckout({
                   {fieldError("branch")}
                 </label>
               ) : (
-                <p className={checkoutStyles.error} role="status">Bu usul uchun hozir ochiq filial yo‘q.</p>
+                <p className={checkoutStyles.error} role="status">{copy.noBranch}</p>
               )}
               <p className={checkoutStyles.paymentNote}>
-                <strong>To‘lov: naqd</strong>
-                <span>{type === "pickup" ? "Filialda to‘laysiz." : "Buyurtmani olganda to‘laysiz."}</span>
+                <strong>{copy.cashPayment}</strong>
+                <span>{type === "pickup" ? copy.payAtBranch : copy.payOnDelivery}</span>
               </p>
               {type === "delivery" && (
                 <>
                   <label>
-                    Yetkazish manzili
+                    {copy.deliveryAddress}
                     <select
-                      aria-label="Yetkazish manzili"
+                      aria-label={copy.deliveryAddress}
                       value={saved}
                       onChange={(event) => setSaved(event.target.value)}
                     >
-                      <option value="">Yangi manzil</option>
+                      <option value="">{copy.newAddress}</option>
                       {options.addresses.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.label}
@@ -421,7 +419,7 @@ export function TelegramCheckout({
                   </label>
                   {!saved && (
                     <>
-                      <p className={checkoutStyles.hint}>Xaritada yetkazish nuqtasini belgilang. Joylashuvga ruxsat bermasangiz, xaritada qo‘lda belgilashingiz mumkin.</p>
+                      <p className={checkoutStyles.hint}>{copy.mapHint}</p>
                       <div
                         tabIndex={-1}
                         aria-describedby={
@@ -439,10 +437,10 @@ export function TelegramCheckout({
                         {fieldError("point")}
                       </div>
                       <label>
-                        Ko‘cha
+                        {copy.street}
                         <input
                           autoComplete="address-line1"
-                          aria-label="Ko‘cha"
+                          aria-label={copy.street}
                           aria-invalid={shownError === "address"}
                           aria-describedby={
                             shownError === "address"
@@ -461,9 +459,9 @@ export function TelegramCheckout({
                         {fieldError("address")}
                       </label>
                       <label>
-                        Uy
+                        {copy.house}
                         <input
-                          aria-label="Uy"
+                          aria-label={copy.house}
                           aria-invalid={shownError === "house"}
                           aria-describedby={
                             shownError === "house" ? "house-error" : undefined
@@ -480,7 +478,7 @@ export function TelegramCheckout({
                         {fieldError("house")}
                       </label>
                       <label>
-                        Xonadon (ixtiyoriy)
+                        {copy.apartment}
                         <input
                           value={apartment}
                           maxLength={20}
@@ -498,10 +496,11 @@ export function TelegramCheckout({
               className={styles.primary}
               type="button"
               disabled={busy || branches.length === 0}
+              aria-busy={busy || undefined}
               data-form-error-trigger
               onClick={submit}
             >
-              {busy ? "Yuklanmoqda…" : quote ? "Buyurtmani tasdiqlash" : "Jami hisobni ko‘rish"}
+              {busy ? (quote ? copy.sending : copy.loading) : quote ? copy.placeOrder + " · " + checkoutMoney(quote.total, locale) : copy.showQuote}
             </button>
           </div>
         </fieldset>

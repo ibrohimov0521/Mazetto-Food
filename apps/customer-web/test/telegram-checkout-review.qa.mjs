@@ -1,4 +1,4 @@
-/* global document, window */
+/* global document, localStorage, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -26,170 +26,188 @@ const quote = {
 };
 
 try {
-  for (const width of [320, 390, 430]) {
-    const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
-    const requests = [];
-    const pageErrors = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
-    let confirmed = false;
-    let rejectNextQuote = true;
-    await page.route("**/*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.hostname === "telegram.org" && url.pathname === "/js/telegram-web-app.js")
-        return route.fulfill({
-          contentType: "application/javascript",
-          body: 'window.Telegram={WebApp:{initData:"checkout-fixture",ready(){},expand(){},BackButton:{show(){},hide(){},onClick(cb){window.qaNativeBack=cb},offClick(){window.qaNativeBack=null}}}};',
-        });
-      if (url.hostname === "tile.openstreetmap.org") return route.fulfill({
-        contentType: "image/png",
-        body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64"),
-      });
-      if (url.origin !== origin) return route.abort();
-      const key = url.pathname.split("/mini-app/")[1];
-      if (url.pathname === "/products/lavash-fixture.webp" || url.pathname === "/_next/image" &&
-          url.searchParams.get("url") === "/products/lavash-fixture.webp")
-        return route.fulfill({
+  for (const width of [320, 390, 430, 768, 1440]) {
+    for (const locale of process.env.QA_TELEGRAM_LOCALE ? [process.env.QA_TELEGRAM_LOCALE] : ["uz", "ru"]) {
+      const ru = locale === "ru";
+      const labels = ru ? {
+        details: "Оформление заказа", review: "Итоговый расчёт", back: "Назад", pickup: "Самовывоз", delivery: "Доставка",
+        cash: "Оплата: наличными", branch: "Филиал", showQuote: "Посмотреть расчёт", street: "Улица",
+        deliveryAddress: "Адрес доставки", quoteError: "Адрес находится за пределами зоны доставки.",
+        total: /^120[\s.,]000\sсум$/, place: /^Оформить заказ · 120[\s.,]000\sсум$/,
+      } : {
+        details: "Buyurtma berish", review: "Yakuniy hisob", back: "Orqaga", pickup: "Olib ketish", delivery: "Yetkazib berish",
+        cash: "To‘lov: naqd", branch: "Filial", showQuote: "Hisobni ko‘rish", street: "Ko‘cha",
+        deliveryAddress: "Yetkazish manzili", quoteError: "Manzil yetkazib berish hududidan tashqarida.",
+        total: /^120[\s.,]000\sso‘m$/, place: /^Buyurtma berish · 120[\s.,]000\sso‘m$/,
+      };
+
+      const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: width < 768, hasTouch: width < 768, serviceWorkers: "block" });
+      await page.addInitScript((language) => localStorage.setItem("mazetto.telegram.locale", language), locale);
+      const requests = [];
+      const pageErrors = [];
+      page.on("pageerror", (error) => pageErrors.push(error.message));
+      let confirmed = false;
+      let rejectNextQuote = true;
+      await page.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.hostname === "telegram.org" && url.pathname === "/js/telegram-web-app.js")
+          return route.fulfill({
+            contentType: "application/javascript",
+            body: 'window.Telegram={WebApp:{initData:"checkout-fixture",ready(){},expand(){},BackButton:{show(){},hide(){},onClick(cb){window.qaNativeBack=cb},offClick(){window.qaNativeBack=null}}}};',
+          });
+        if (url.hostname === "tile.openstreetmap.org") return route.fulfill({
           contentType: "image/png",
           body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64"),
         });
-      if (!key) return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
-      const payload = route.request().postDataJSON();
-      assert.equal(payload.initData, "checkout-fixture");
-      requests.push(key);
-      const reply = (data) => route.fulfill({ json: { success: true, data } });
-      if (key === "menu") return reply({ linked: true, cart, botLink: null, products: [{
-        id: "product-1", name: "Sinov Lavash", price: 50000, revision: "preview",
-        imageUrl: "/products/lavash-fixture.webp", category: { id: "cat", name: "Lavashlar" },
-        variants: [], modifiers: [],
-      }] });
-      if (key === "cart/view") return reply(cart);
-      if (key === "checkout/options") return reply({
-        delivery: true,
-        branches: [
-          { id: "both", name: "Ikkala usul", pickup: true, delivery: true,
-            coordinates: { latitude: 41.1970731, longitude: 69.2038921 },
-            deliveryTiers: [{ maxKm: 1, fee: 0 }, { maxKm: 4, fee: 10000 }], deliveryMaxKm: 4 },
-          { id: "pickup", name: "Faqat olib ketish", pickup: true, delivery: false },
-        ],
-        addresses: [{ id: "saved", label: "Sinov manzil" }],
-      });
-      if (key === "checkout/quote") {
-        assert.deepEqual(payload, { initData: "checkout-fixture", branchId: "both", addressId: "saved" });
-        if (rejectNextQuote) {
-          rejectNextQuote = false;
-          return route.fulfill({ status: 422, json: { success: false, error: { message: "Manzil yetkazib berish hududidan tashqarida." } } });
-        }
-        return reply(quote);
-      }
-      if (key === "checkout/confirm") {
-        assert.equal(payload.ref, quote.ref);
-        confirmed = true;
-        return reply(order);
-      }
-      if (key === "checkout/orders") return reply(confirmed ? [order, history] : [history]);
-      if (key === "checkout/order") {
-        assert.equal(payload.orderId, order.id);
-        return reply({
-          ...order, subtotal: cart.total, deliveryFee: quote.deliveryFee,
-          items: cart.items, address: quote.address, branchName: "Sinov filial", paymentMethod: "CASH", supportPhone: "+998900000000",
+        if (url.origin !== origin) return route.abort();
+        const key = url.pathname.split("/mini-app/")[1];
+        if (url.pathname === "/products/lavash-fixture.webp" || url.pathname === "/_next/image" &&
+            url.searchParams.get("url") === "/products/lavash-fixture.webp")
+          return route.fulfill({
+            contentType: "image/png",
+            body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64"),
+          });
+        if (!key) return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
+        const payload = route.request().postDataJSON();
+        assert.equal(payload.initData, "checkout-fixture");
+        requests.push(key);
+        const reply = (data) => route.fulfill({ json: { success: true, data } });
+        if (key === "menu") return reply({ linked: true, cart, botLink: null, products: [{
+          id: "product-1", name: "Sinov Lavash", price: 50000, revision: "preview",
+          imageUrl: "/products/lavash-fixture.webp", category: { id: "cat", name: "Lavashlar" },
+          variants: [], modifiers: [],
+        }] });
+        if (key === "cart/view") return reply(cart);
+        if (key === "checkout/options") return reply({
+          delivery: true,
+          branches: [
+            { id: "both", name: "Ikkala usul", pickup: true, delivery: true,
+              coordinates: { latitude: 41.1970731, longitude: 69.2038921 },
+              deliveryTiers: [{ maxKm: 1, fee: 0 }, { maxKm: 4, fee: 10000 }], deliveryMaxKm: 4 },
+            { id: "pickup", name: "Faqat olib ketish", pickup: true, delivery: false },
+          ],
+          addresses: [{ id: "saved", label: "Sinov manzil" }],
         });
-      }
-      throw new Error("Unexpected fixture request: " + key);
-    });
+        if (key === "checkout/quote") {
+          assert.deepEqual(payload, { initData: "checkout-fixture", branchId: "both", addressId: "saved" });
+          if (rejectNextQuote) {
+            rejectNextQuote = false;
+            return route.fulfill({ status: 422, json: { success: false, error: { message: "Manzil yetkazib berish hududidan tashqarida." } } });
+          }
+          return reply(quote);
+        }
+        if (key === "checkout/confirm") {
+          assert.equal(payload.ref, quote.ref);
+          confirmed = true;
+          return reply(order);
+        }
+        if (key === "checkout/orders") return reply(confirmed ? [order, history] : [history]);
+        if (key === "checkout/order") {
+          assert.equal(payload.orderId, order.id);
+          return reply({
+            ...order, subtotal: cart.total, deliveryFee: quote.deliveryFee,
+            items: cart.items, address: quote.address, branchName: "Sinov filial", paymentMethod: "CASH", supportPhone: "+998900000000",
+          });
+        }
+        throw new Error("Unexpected fixture request: " + key);
+      });
 
-    const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
-    const heading = (name) => page.getByRole("heading", { name, exact: true });
-    await page.goto(origin + "/telegram");
-    const assertDock = async (control) => {
-      await control.waitFor();
-      const geometry = await control.evaluate((element) => ({
-        position: window.getComputedStyle(element.parentElement).position,
-        height: element.getBoundingClientRect().height,
-        bottom: element.getBoundingClientRect().bottom,
-        viewport: window.innerHeight,
-      }));
-      assert.equal(geometry.position, "fixed");
-      assert.ok(geometry.height >= 44);
-      assert.ok(geometry.bottom <= geometry.viewport);
-    };
-    await assertDock(button(/Savatni ochish.*2/));
-    await button(/Savat.*2/).first().click();
-    await assertDock(button("Buyurtma berish"));
-    const thumb = heading("Savat").locator("..").locator("li").first().locator("img");
-    await thumb.waitFor();
-    assert.equal(await thumb.getAttribute("loading"), "lazy");
-    assert.equal(await thumb.getAttribute("fetchpriority"), "low");
-    assert.equal(await thumb.getAttribute("width"), "56");
-    assert.equal(await thumb.getAttribute("height"), "56");
-    await thumb.evaluate((img) => img.decode());
-    assert.equal(await heading("Savat").locator("..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-    await button("Buyurtma berish").click();
-    const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
-      button("Orqaga").boundingBox(), heading("Buyurtma berish").boundingBox(),
-      button("Olib ketish").boundingBox(), button("Yetkazib berish").boundingBox(),
-    ]);
-    assert.ok(backRect.x < headingRect.x);
-    assert.ok(Math.abs(backRect.y + backRect.height / 2 - headingRect.y - headingRect.height / 2) < 2);
-    assert.ok(Math.abs(pickupRect.width - deliveryRect.width) < 1);
-    assert.equal(pickupRect.y, deliveryRect.y);
-    await page.getByText(/^To‘lov: naqd/).waitFor();
-    const branch = page.getByRole("combobox", { name: "Filial" });
-    assert.equal(await branch.inputValue(), "");
-    await branch.selectOption("pickup");
-    await button("Yetkazib berish").click();
-    assert.equal(await branch.count(), 0);
-    await page.getByText("Ikkala usul", { exact: true }).waitFor();
-    assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
-    await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
-    assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
-    await button("Olib ketish").click();
-    assert.equal(await branch.inputValue(), "both");
-    await button("Yetkazib berish").click();
-    assert.equal(await branch.count(), 0);
-    await assertDock(button("Jami hisobni ko‘rish"));
-    const street = page.getByRole("textbox", { name: "Ko‘cha" });
-    await street.focus();
-    await page.setViewportSize({ width, height: 470 });
-    await page.locator("main[data-keyboard-open]").waitFor({ timeout: 5000 });
-    assert.equal(await button("Jami hisobni ko‘rish").evaluate(
-      (element) => window.getComputedStyle(element.parentElement).position,
-    ), "static");
-    await street.blur();
-    await page.setViewportSize({ width, height: 740 });
-    await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
-    await page.getByRole("combobox", { name: "Yetkazish manzili" }).selectOption("saved");
-    await button("Jami hisobni ko‘rish").click();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const quoteError = page.getByRole("alert").filter({ hasText: "Manzil yetkazib berish hududidan tashqarida." });
-    await quoteError.waitFor();
-    await page.waitForFunction(() => document.activeElement?.textContent?.includes("Manzil yetkazib berish hududidan tashqarida."));
-    assert.ok(await quoteError.evaluate((node) => node.getBoundingClientRect().top >= 0));
-    await button("Jami hisobni ko‘rish").click();
-    await heading("Yakuniy hisob").waitFor();
-    assert.equal(await heading("Yakuniy hisob").evaluate((el) => el === el.ownerDocument.activeElement), true);
-    await page.getByText("Qo‘shimcha go‘sht").waitFor();
-    await page.getByText(/^120[\s.,]000 so‘m$/).waitFor();
-    assert.equal(requests.includes("checkout/confirm"), false);
-    await assertDock(button("Buyurtmani tasdiqlash"));
-    await page.evaluate(() => { window.qaNativeBack?.(); });
-    await heading("Buyurtma berish").waitFor();
-    assert.equal(await branch.count(), 0);
-    await page.getByText("Ikkala usul", { exact: true }).waitFor();
-    await button("Jami hisobni ko‘rish").click();
-    await button("Buyurtmani tasdiqlash").click();
-    await heading("Buyurtmalar").waitFor();
-    await page.getByText("Buyurtma yuborildi", { exact: true }).waitFor();
-    await page.getByText("Sinov filial", { exact: false }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "Filialga qo‘ng‘iroq" }).getAttribute("href"), "tel:+998900000000");
-    assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
-    await button("Tarix").click();
-    await page.getByText("#41", { exact: true }).waitFor();
-    assert.equal(await page.getByText("#42", { exact: true }).count(), 0);
-    assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-    assert.equal(requests.filter((key) => key === "checkout/confirm").length, 1);
-    assert.deepEqual(pageErrors, []);
-    console.log("Checkout review and order receipt passed at " + width + " px");
-    await page.close();
+      const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
+      const heading = (name) => page.getByRole("heading", { name, exact: true });
+      await page.goto(origin + "/telegram");
+      await page.waitForFunction((language) => document.documentElement.lang === language, locale);
+      const assertDock = async (control) => {
+        await control.waitFor();
+        const geometry = await control.evaluate((element) => ({
+          position: window.getComputedStyle(element.parentElement).position,
+          height: element.getBoundingClientRect().height,
+          bottom: element.getBoundingClientRect().bottom,
+          viewport: window.innerHeight,
+        }));
+        assert.equal(geometry.position, "fixed");
+        assert.ok(geometry.height >= 44);
+        assert.ok(geometry.bottom <= geometry.viewport);
+      };
+      await assertDock(button(/(?:Savatni ochish|Открыть корзину).*2/i));
+      await page.locator("header nav").getByRole("button", {name: /(?:Savat|Корзина).*2/i}).click();
+      await assertDock(button(/^(?:Davom etish|Продолжить)$/));
+      const thumb = heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("..").locator("li").first().locator("img");
+      await thumb.waitFor();
+      assert.equal(await thumb.getAttribute("loading"), "lazy");
+      assert.equal(await thumb.getAttribute("fetchpriority"), "low");
+      assert.equal(await thumb.getAttribute("width"), "56");
+      assert.equal(await thumb.getAttribute("height"), "56");
+      await thumb.evaluate((img) => img.decode());
+      assert.equal(await heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      await button(/^(?:Davom etish|Продолжить)$/).click();
+      const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
+        button(labels.back).boundingBox(), heading(labels.details).boundingBox(),
+        button(labels.pickup).boundingBox(), button(labels.delivery).boundingBox(),
+      ]);
+      assert.ok(backRect.x < headingRect.x);
+      assert.ok(Math.abs(backRect.y + backRect.height / 2 - headingRect.y - headingRect.height / 2) < 2);
+      assert.ok(Math.abs(pickupRect.width - deliveryRect.width) < 1);
+      assert.equal(pickupRect.y, deliveryRect.y);
+      await page.getByText(labels.cash, { exact: true }).waitFor();
+      const branch = page.getByRole("combobox", { name: labels.branch, exact: true });
+      assert.equal(await branch.inputValue(), "");
+      await branch.selectOption("pickup");
+      await button(labels.delivery).click();
+      assert.equal(await branch.count(), 0);
+      await page.getByText("Ikkala usul", { exact: true }).waitFor();
+      assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
+      await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
+      assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
+      await button(labels.pickup).click();
+      assert.equal(await branch.inputValue(), "both");
+      await button(labels.delivery).click();
+      assert.equal(await branch.count(), 0);
+      await assertDock(button(labels.showQuote));
+      const street = page.getByRole("textbox", { name: labels.street });
+      await street.focus();
+      await page.setViewportSize({ width, height: 470 });
+      await page.locator("main[data-keyboard-open]").waitFor({ timeout: 5000 });
+      assert.equal(await button(labels.showQuote).evaluate(
+        (element) => window.getComputedStyle(element.parentElement).position,
+      ), "static");
+      await street.blur();
+      await page.setViewportSize({ width, height: 740 });
+      await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
+      await page.getByRole("combobox", { name: labels.deliveryAddress, exact: true }).selectOption("saved");
+      await button(labels.showQuote).click();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const quoteError = page.getByRole("alert").filter({ hasText: labels.quoteError });
+      await quoteError.waitFor();
+      await page.waitForFunction((message) => document.activeElement?.textContent?.includes(message), labels.quoteError);
+      assert.ok(await quoteError.evaluate((node) => node.getBoundingClientRect().top >= 0));
+      await button(labels.showQuote).focus();
+      await page.keyboard.press("Enter");
+      await heading(labels.review).waitFor();
+      assert.equal(await heading(labels.review).evaluate((el) => el === el.ownerDocument.activeElement), true);
+      await page.getByText("Qo‘shimcha go‘sht").waitFor();
+      await page.getByText(labels.total).waitFor();
+      assert.equal(requests.includes("checkout/confirm"), false);
+      await assertDock(button(labels.place));
+      await page.evaluate(() => { window.qaNativeBack?.(); });
+      await heading(labels.details).waitFor();
+      assert.equal(await branch.count(), 0);
+      await page.getByText("Ikkala usul", { exact: true }).waitFor();
+      await button(labels.showQuote).click();
+      await button(labels.place).evaluate((control) => { control.click(); control.click(); });
+      await heading(/^(?:Buyurtmalar|Заказы)$/).waitFor();
+      await page.getByText(/^(?:Buyurtma yuborildi|Заказ отправлен)$/).waitFor();
+      await page.getByText("Sinov filial", { exact: false }).waitFor();
+      assert.equal(await page.getByRole("link", { name: /^(?:Filialga qo‘ng‘iroq|Позвонить в филиал)$/ }).getAttribute("href"), "tel:+998900000000");
+      assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
+      await button(/^(?:Tarix|История)$/).click();
+      await page.getByText("#41", { exact: true }).waitFor();
+      assert.equal(await page.getByText("#42", { exact: true }).count(), 0);
+      assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+      assert.equal(requests.filter((key) => key === "checkout/confirm").length, 1);
+      assert.deepEqual(pageErrors, []);
+      console.log("Checkout review and order receipt passed at " + width + " px (" + locale + ")");
+      await page.close();
+    }
   }
 } finally {
   await browser.close();
