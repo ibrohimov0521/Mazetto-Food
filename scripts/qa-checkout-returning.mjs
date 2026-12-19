@@ -301,7 +301,7 @@ try {
         .click();
       await d.waitFor({ state: "hidden" });
       await page
-        .getByRole("button", { name: "Tasdiqlash", exact: true })
+        .getByRole("button", { name: /^Buyurtma berish · / })
         .click();
       await page.waitForURL("**/order-success/qa-created");
       assert.equal(test.orders.length, 1);
