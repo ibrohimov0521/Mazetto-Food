@@ -1,3 +1,4 @@
+/* global localStorage */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
@@ -72,6 +73,10 @@ try {
           const second = campaign.getByRole("link", { name: /QA second offer/ });
           assert.match(await second.getAttribute("href"), /\/product\/product$/);
           assert.deepEqual(await campaign.locator(".mf-offer h3").allTextContents(), ["QA campaign", "QA second offer"]);
+          assert.equal(await promo.locator("img").getAttribute("loading"), "eager");
+          assert.equal(await promo.locator("img").getAttribute("fetchpriority"), "high");
+          assert.equal(await second.locator("img").getAttribute("loading"), "lazy");
+          assert.equal(await campaign.locator(".mf-story-track img").first().getAttribute("loading"), "lazy");
           const y = async (selector) => (await page.locator(selector).first().boundingBox()).y;
           assert.ok(await y("form[role=search]") < await y("[data-home-campaign]"));
           assert.ok(await y("[data-home-campaign]") < await y(".mf-home-category-card"));
@@ -117,16 +122,19 @@ try {
       }
     }
   }
-  for (const variant of process.env.QA_LOCALE === "ru" ? [] : ["photos", "none"]) {
-    const { page, context } = await open(390, "uz", "light", variant);
+  for (const variant of ["photos", "none"]) {
+    const { page, context } = await open(390, process.env.QA_LOCALE || "uz", "light", variant);
     try {
       if (variant === "photos") {
-        await page.locator("[data-home-campaign] .mf-story-track").waitFor();
+        const campaignStory = page.locator("[data-home-campaign] .mf-story-track");
         await page.locator(".mf-offer").first().waitFor({ state: "hidden" });
+        await campaignStory.waitFor();
+        assert.equal(await campaignStory.locator("img").first().getAttribute("fetchpriority"), "high");
       } else {
         await page.locator("[data-home-campaign]").waitFor({ state: "hidden" });
         const regular = page.locator(".mf-story-track");
         await regular.waitFor();
+        assert.equal(await regular.locator("img").first().getAttribute("loading"), "lazy");
         assert.ok((await page.locator(".mf-home-products").first().boundingBox()).y < (await regular.boundingBox()).y);
       }
     } finally { await context.close(); }
