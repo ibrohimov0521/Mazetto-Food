@@ -254,6 +254,7 @@ test("Widget location keeps the detected street when house and floor include a c
 test("Mini App active/history summaries and details scope the customer and tenant", async () => {
   const decimal = (value: string) => new Prisma.Decimal(value);
   const date = new Date("2026-12-13T11:00:00Z");
+  const servedAt = new Date("2026-12-13T11:30:00Z");
   const row = {
     id: "order-visible",
     type: "DELIVERY",
@@ -265,6 +266,7 @@ test("Mini App active/history summaries and details scope the customer and tenan
       orderNumber: "TG-42",
       displayOrderNumber: "42",
       status: "SERVED",
+      statusHistory: [{ toStatus: "SERVED", createdAt: servedAt }],
       subtotal: decimal("56000"),
       total: decimal("61000"),
       deliveryFeeTotal: decimal("5000"),
@@ -288,10 +290,11 @@ test("Mini App active/history summaries and details scope the customer and tenan
       },
       findFirst: async (query: {
         where: Record<string, unknown>;
-        select: { order: { select: { items: { where: unknown } } } };
+        select: { order: { select: { items: { where: unknown }; statusHistory: { take: number } } } };
       }) => {
         reads.push(query.where);
         assert.deepEqual(query.select.order.select.items.where, { status: "ACTIVE" });
+        assert.equal(query.select.order.select.statusHistory.take, 1);
         return query.where.id === row.id ? row : null;
       },
     },
@@ -301,6 +304,7 @@ test("Mini App active/history summaries and details scope the customer and tenan
   assert.equal(summaries[0]?.total, "61000.00");
   assert.equal(summaries[0]?.createdAt, date);
   assert(!("items" in summaries[0]!));
+  assert(!("statusUpdatedAt" in summaries[0]!));
   for (const query of reads) {
     assert.equal(query.customerId, customer.id);
     assert.deepEqual(query.order, { tenantId: "tenant-1" });
@@ -310,6 +314,7 @@ test("Mini App active/history summaries and details scope the customer and tenan
   const detail = await service.orderDetails("tenant-1", customer, row.id);
   assert.deepEqual(reads[2], { id: row.id, customerId: customer.id, order: { tenantId: "tenant-1" } });
   assert.equal(detail.number, "42");
+  assert.equal(detail.statusUpdatedAt, servedAt);
   assert.equal(detail.deliveryFee, "5000.00");
   assert.equal(detail.address, "Mijoz manzili");
   assert.equal(detail.branchName, "Sergeli");
@@ -317,6 +322,8 @@ test("Mini App active/history summaries and details scope the customer and tenan
     name: "Lavash", variant: "Katta", quantity: 2, unitPrice: "23000.00", lineTotal: "56000.00",
     modifiers: [{ name: "Go‘sht", quantity: 1, price: "5000" }],
   }]);
+  row.order.statusHistory[0]!.toStatus = "READY";
+  assert(!("statusUpdatedAt" in await service.orderDetails("tenant-1", customer, row.id)));
   await assert.rejects(service.orderDetails("tenant-1", customer, "other-order"), /Buyurtma topilmadi/);
 });
 
