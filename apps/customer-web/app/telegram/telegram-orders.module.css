@@ -73,3 +73,5 @@
 
 .help { display: grid; justify-items: start; gap: 4px; margin-block-start: 8px; }
 .help p { margin: 0; font-size: .85rem; }
+
+.statusTime { margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }

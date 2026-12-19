@@ -77,6 +77,7 @@ export type TrackedOrder = {
   total?: string;
 };
 type OrderDetails = TrackedOrder & {
+  statusUpdatedAt?: string;
   branchName?: string;
   address?: string | null;
   paymentMethod?: string | null;
@@ -188,41 +189,7 @@ export function TelegramCheckout({
     }
   }, [request]);
   useEffect(() => {
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let generation = 0;
-    const visible = () => !disposed && document.visibilityState === "visible" && navigator.onLine;
-    async function refresh() {
-      if (!visible()) return;
-      const current = ++generation;
-      clearTimeout(timer);
-      await load();
-      if (current === generation && visible()) timer = setTimeout(() => void refresh(), cadence.current);
-    }
-    function availability() {
-      generation++;
-      clearTimeout(timer);
-      if (visible()) void refresh();
-      else {
-        inFlight.current?.abort();
-        inFlight.current = null;
-        setRefreshing(false);
-        if (!navigator.onLine) setError(null);
-      }
-    }
-    availability();
-    document.addEventListener("visibilitychange", availability);
-    window.addEventListener("online", availability);
-    window.addEventListener("offline", availability);
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-      inFlight.current?.abort();
-      inFlight.current = null;
-      document.removeEventListener("visibilitychange", availability);
-      window.removeEventListener("online", availability);
-      window.removeEventListener("offline", availability);
-    };
+    void load();
   }, [load]);
 
   useEffect(() => {
@@ -569,6 +536,7 @@ const orderCopy = {
     retry: "Qayta urinish",
     refresh: "Holatini yangilash",
     timeline: "Buyurtma bosqichlari",
+    statusUpdated: "Holat o‘zgargan vaqt:",
     branch: "Filial:",
     address: "Manzil:",
     food: "Taomlar",
@@ -603,6 +571,7 @@ const orderCopy = {
     retry: "Попробовать снова",
     refresh: "Обновить статус",
     timeline: "Этапы заказа",
+    statusUpdated: "Время изменения статуса:",
     branch: "Филиал:",
     address: "Адрес:",
     food: "Блюда",
@@ -686,15 +655,40 @@ export function TelegramOrders({
     }
   }, [request]);
   useEffect(() => {
-    void load();
-    const refresh = () => { if (document.visibilityState === "visible") void load(); };
-    const timer = window.setInterval(refresh, 5000);
-    document.addEventListener("visibilitychange", refresh);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const visible = () => !disposed && document.visibilityState === "visible" && navigator.onLine;
+    async function refresh() {
+      if (!visible()) return;
+      const current = ++generation;
+      clearTimeout(timer);
+      await load();
+      if (current === generation && visible()) timer = setTimeout(() => void refresh(), cadence.current);
+    }
+    function availability() {
+      generation++;
+      clearTimeout(timer);
+      if (visible()) void refresh();
+      else {
+        inFlight.current?.abort();
+        inFlight.current = null;
+        setRefreshing(false);
+        if (!navigator.onLine) setError(null);
+      }
+    }
+    availability();
+    document.addEventListener("visibilitychange", availability);
+    window.addEventListener("online", availability);
+    window.addEventListener("offline", availability);
     return () => {
+      disposed = true;
+      clearTimeout(timer);
       inFlight.current?.abort();
       inFlight.current = null;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", availability);
+      window.removeEventListener("online", availability);
+      window.removeEventListener("offline", availability);
     };
   }, [load]);
 
@@ -787,6 +781,8 @@ export function TelegramOrders({
           const Icon = order.statusCode ? orderStatusIcon(order.statusCode, type) : null;
           const selected = order.id !== undefined && order.id === detailOrderId;
           const receipt = selected && details?.id === order.id ? details : null;
+          const changeTime = receipt?.result?.statusCode === order.statusCode ? receipt?.result?.statusUpdatedAt : undefined;
+          const validChangeTime = changeTime && Number.isFinite(Date.parse(changeTime)) ? changeTime : undefined;
           const date = order.createdAt ? formatStorefrontTimestamp(order.createdAt, locale) : null;
           return (
             <li key={order.id ?? order.number} className={checkoutStyles.orderCard}>
@@ -849,6 +845,9 @@ export function TelegramOrders({
                     }
                   }}>
                   <h2 ref={detailsHeading} id="telegram-order-details-title" tabIndex={-1}>{copy.detailsHeading} · {order.number}</h2>
+                  {validChangeTime && <p className={orderStyles.statusTime}>{copy.statusUpdated}{" "}
+                    <time dateTime={validChangeTime}>{formatStorefrontTimestamp(validChangeTime, locale)}</time>
+                  </p>}
                   <OrderTimeline order={order} />
                   {!receipt ? <p role="status">{copy.loadDetails}</p>
                     : receipt.result ? <CustomerOrderReceipt order={{ ...receipt.result, ...order }} />
