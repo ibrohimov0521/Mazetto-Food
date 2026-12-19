@@ -1059,3 +1059,14 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Customer web only: Telegram has its own fixed review/payment controls. */
+.mf-shell .mf-checkout-mobile-bar {
+  background-color: var(--mf-card);
+  background-color: color-mix(in srgb, var(--mf-card) 96%, transparent);
+  box-shadow: var(--mz-design-glass-sheen);
+}
+.mf-shell .mf-checkout-submit {
+  min-block-size: var(--mz-design-primary-size);
+  border-radius: var(--mz-design-control-radius);
+}

@@ -82,7 +82,8 @@ try {
       await visible(search);
       const profile = button("Profil");
       const profileBox = await profile.boundingBox();
-      assert.ok(profileBox && profileBox.width <= 36 && profileBox.height <= 36, "Profile icon should stay compact");
+      assert.ok(profileBox && profileBox.width === 44 && profileBox.height === 44, "Profile retains a 44px touch target");
+      assert.equal(await profile.evaluate((node) => getComputedStyle(node, "::before").top), "4px", "Profile circle stays visually compact");
       await profile.tap();
       const profileDialog = page.getByRole("dialog", { name: "Profil" });
       await visible(profileDialog.getByText(/Buyurtma holati/));
@@ -90,7 +91,7 @@ try {
       await profileDialog.getByRole("button", { name: "Profilni yopish" }).tap();
       await profileDialog.waitFor({ state: "hidden" });
       const sb = await search.boundingBox();
-      assert.ok(sb?.height >= 32 && sb.height <= 36, "Search should stay slim");
+      assert.ok(sb?.height === 44, "Search remains smaller than the primary action but touch-friendly");
       await page.locator("main img").evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
       await shot("02-Ingichka-qidiruv");
       const groupForBurger = page.getByRole("group",{name:"Chizburger miqdori"});
@@ -160,11 +161,11 @@ try {
       const group=page.getByRole("group",{name:"Taom turi"});
       const [sm, lg] = await Promise.all([group.getByRole("button",{name:/Kichik/}).boundingBox(),group.getByRole("button",{name:/Katta/}).boundingBox()]);
       assert.ok(sm && lg && Math.abs(sm.y-lg.y)<1 && Math.abs(sm.height-lg.height)<1 && Math.abs(sm.width-lg.width)<1,"Variants should be evenly aligned");
-      const [minus,plus] = await Promise.all([button("Miqdor kamaytirish").boundingBox(),button("Miqdor oshirish").boundingBox()]);
-      assert.ok(minus && plus && minus.height===plus.height && minus.width===plus.width && plus.width===36, "Quantity buttons should match");
+      const [minus,plus] = await Promise.all([button("Taom miqdori kamaytirish").boundingBox(),button("Taom miqdori oshirish").boundingBox()]);
+      assert.ok(minus && plus && minus.height===plus.height && minus.width===plus.width && plus.width===44 && plus.height===44, "Quantity buttons should match");
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
-      await button("Miqdor oshirish").click();
+      await button("Taom miqdori oshirish").click();
       const add = button(/Savatga qo‘shish.*60\D?000/);
       await visible(add);
       await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
@@ -177,7 +178,7 @@ try {
       await page.getByText("Tovuqli lavash",{exact:true}).click();
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
-      await button("Miqdor oshirish").click();
+      await button("Taom miqdori oshirish").click();
       await button(/Savatga qo‘shish/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);

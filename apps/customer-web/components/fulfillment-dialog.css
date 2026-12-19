@@ -289,3 +289,11 @@
     padding-block: 5px;
   }
 }
+
+.mf-fulfillment-dialog.mf-checkout-page { border-radius: var(--mz-design-card-radius); }
+.mf-fulfillment-dialog .mf-fulfillment-footer {
+  background-color: var(--mf-card);
+  background-color: color-mix(in srgb, var(--mf-card) 96%, transparent);
+  box-shadow: var(--mz-design-glass-sheen);
+}
+.mf-fulfillment-dialog .mf-address-bottom .is-primary { min-block-size: var(--mz-design-primary-size); }

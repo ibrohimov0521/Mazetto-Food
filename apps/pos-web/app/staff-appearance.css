@@ -3,11 +3,11 @@
 html { color-scheme: only light; }
 html[data-mz-theme="dark"] {
   color-scheme: dark;
-  --color-mz-canvas: #101819;
-  --color-mz-surface: #182223;
-  --color-mz-surface-sunken: #223031;
-  --color-mz-text: #eff6f3;
-  --color-mz-text-muted: #b8cac6;
+  --color-mz-canvas: var(--mz-design-night);
+  --color-mz-surface: var(--mz-design-night-panel);
+  --color-mz-surface-sunken: var(--mz-design-night-raised);
+  --color-mz-text: var(--mz-design-night-ink);
+  --color-mz-text-muted: var(--mz-design-night-muted);
   --color-mz-text-faint: #a6bab6;
   --color-mz-ink-700: #c9dad6;
   --color-mz-ink-600: #b8cac6;

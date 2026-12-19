@@ -140,6 +140,7 @@ export function Modal({
         className="mz-thin-scrollbar max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay outline-none"
         ref={panelRef}
         role="dialog"
+        data-mz-modal-surface=""
         tabIndex={-1}
       >
         <div className="flex items-start justify-between gap-3 border-b border-mz-border px-4 py-3">
