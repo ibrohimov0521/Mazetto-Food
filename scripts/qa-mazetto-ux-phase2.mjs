@@ -1,4 +1,3 @@
-/* global document, getComputedStyle, localStorage, performance, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
