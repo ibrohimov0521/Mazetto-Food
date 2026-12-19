@@ -75,12 +75,13 @@ export class ReceiptsService {
           }
         : undefined;
 
+    const receiptNumberSearch = query.search?.trim().replace(/[\\%_]/g, "\\$&");
     return this.prisma.receipt.findMany({
       where: {
         branch: { tenantId },
         ...(branchId ? { branchId } : {}),
         ...(query.orderId ? { orderId: query.orderId } : {}),
-        ...(query.search ? { receiptNumber: { contains: query.search, mode: "insensitive" } } : {}),
+        ...(receiptNumberSearch ? { receiptNumber: { contains: receiptNumberSearch, mode: "insensitive" } } : {}),
         ...(typeof query.printed === "boolean" ? { printed: query.printed } : {}),
         ...(query.printed === false ? excludePaidReceiptAfterOrderSlip : {}),
         ...(typeof query.archived === "boolean"

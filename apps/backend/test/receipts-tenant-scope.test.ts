@@ -295,11 +295,11 @@ test("receipt number search precedes pagination and queue count cannot cross ten
     printJob: { count: async ({ where }: { where: Record<string, unknown> }) => { queueFilter = where; return 27; } },
   } as never);
 
-  await service.listReceipts({ branchId: "branch-a", search: "RCPT-201", archived: false, limit: 10, offset: 0 }, owner);
+  await service.listReceipts({ branchId: "branch-a", search: "RCPT-201%_", archived: false, limit: 10, offset: 0 }, owner);
   assert.deepEqual(receiptList.where, {
     branch: { tenantId: "tenant-a" },
     branchId: "branch-a",
-    receiptNumber: { contains: "RCPT-201", mode: "insensitive" },
+    receiptNumber: { contains: "RCPT-201\\%\\_", mode: "insensitive" },
     adminArchive: { is: null },
   });
   assert.equal(receiptList.take, 10);
