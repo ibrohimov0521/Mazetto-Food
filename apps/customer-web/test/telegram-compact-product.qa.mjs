@@ -100,9 +100,15 @@ try {
       const decrease = groupForBurger.getByRole("button",{name:/kamaytirish/});
       const increase = groupForBurger.getByRole("button",{name:/oshirish/});
       const [overlay, image] = await Promise.all([groupForBurger.boundingBox(), page.locator("#telegram-product-burger img").boundingBox()]);
-      assert.ok(overlay && image && overlay.x+overlay.width < image.x+image.width &&
-        overlay.x > image.x+image.width/4 && overlay.y+overlay.height < image.y+image.height &&
-        overlay.y > image.y+image.height/2, "Quick quantity sits at the photo's bottom right");
+      assert.ok(overlay && image &&
+        overlay.x >= image.x && overlay.y >= image.y &&
+        image.x + image.width - (overlay.x + overlay.width) > 0 &&
+        image.x + image.width - (overlay.x + overlay.width) <= 12 &&
+        image.y + image.height - (overlay.y + overlay.height) > 0 &&
+        image.y + image.height - (overlay.y + overlay.height) <= 12 &&
+        overlay.x + overlay.width / 2 > image.x + image.width / 2 &&
+        overlay.y + overlay.height / 2 > image.y + image.height / 2,
+        "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
       await shot("03-Mahsulot-rasmidagi-miqdor");
       assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {

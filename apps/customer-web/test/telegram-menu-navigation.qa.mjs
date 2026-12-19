@@ -229,7 +229,7 @@ try {
       .getByText("Bodiringsiz")
       .waitFor();
     await page
-      .getByText(/26.000 so‘m/)
+      .getByText(/26[\s,]000\s+so‘m/)
       .first()
       .waitFor();
     assert.equal(
