@@ -4,9 +4,10 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { OrderProgress } from "@/components/order-progress";
+import { ActiveOrderCard } from "@/components/order-progress";
 import {
-  orderTypeLabel,
+  isFinishedOrder,
+  type OrderStatusEvent,
   trackingLabel,
   trackingStatus,
 } from "@/lib/order-tracking";
@@ -42,6 +43,7 @@ type CustomerOrder = {
     displayOrderNumber?: string | null;
     total: string;
     status?: string;
+    statusHistory?: OrderStatusEvent[];
     items: {
       id: string;
       productName: string;
@@ -164,11 +166,10 @@ function OrdersDashboard() {
     void load();
   }, [load]);
 
-  const activeOrder = useMemo(
-    () => orders.find((order) => !["COMPLETED", "CANCELLED"].includes(trackingStatus(order))) ?? null,
-    [orders],
-  );
-  const history = orders.filter((order) => order.id !== activeOrder?.id);
+  const { activeOrders, history } = useMemo(() => ({
+    activeOrders: orders.filter((order) => !isFinishedOrder(order)),
+    history: orders.filter(isFinishedOrder),
+  }), [orders]);
 
   useOrderUpdates(customer?.accessToken, refreshOrder);
 
@@ -191,44 +192,9 @@ function OrdersDashboard() {
         <div className="mf-checkout-card min-w-0 p-4 sm:p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtmani_kuzatish_909196a4")}</p>
           <h1 className="mt-1 text-[1.65rem] font-black leading-tight text-[color:var(--mf-text)] sm:text-3xl">{t("buyurtmalarim_44dff903")}</h1>
-          {activeOrder ? (
-            <div className="mf-active-order-card mt-4 min-w-0 pt-4">
-              <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-                <div className="min-w-0">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#0A7168]/10 px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-[color:var(--mf-ink-accent)]">{t("faol_buyurtma_2f3192b0")}</span>
-                  </div>
-                  <Link className="mt-3 block break-words text-2xl font-black leading-tight text-[color:var(--mf-text)] transition hover:text-[color:var(--mf-ink-accent)] sm:text-3xl" href={`/orders/${activeOrder.id}`}>
-                    {customerOrderNumber(activeOrder.order)}
-                  </Link>
-                  <div className="mt-3 flex min-w-0 flex-wrap gap-2">
-                    <InfoChip label={orderTypeLabel(activeOrder.type, locale)} />
-                    {activeOrder.branch ? <InfoChip label={activeOrder.branch.name} /> : null}
-                  </div>
-                </div>
-                <div className="mf-active-order-total flex min-w-0 items-center justify-between gap-3 py-2 lg:block lg:text-right">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[color:var(--mf-text)]">{t("jami_52cea6a5")}</p>
-                  <p className="whitespace-nowrap text-xl font-black text-[color:var(--mf-text)]">{formatMoney(activeOrder.order.total, locale)}</p>
-                </div>
-              </div>
-              <OrderProgress value={activeOrder} />
-              <div className="mt-5 grid min-w-0 gap-2.5">
-                {activeOrder.order.items.map((item) => (
-                  <div className="mf-active-order-item grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3 text-sm text-[color:var(--mf-text)]" key={item.id}>
-                    <div className="min-w-0">
-                      <p className="break-words font-black leading-snug">
-                        <span className="text-[color:var(--mf-ink-accent)]">{Number(item.quantity)}{t("x_11f6ad8e")}</span> {localizeMenuName(item.productName, locale)}
-                      </p>
-                      {item.variantName || item.modifierSnapshot?.length ? (
-                        <p className="mt-1 break-words text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
-                          {[item.variantName, ...(item.modifierSnapshot?.map((modifier) => modifier.name) ?? [])].filter(Boolean).join(" · ")}
-                        </p>
-                      ) : null}
-                    </div>
-                    <span className="shrink-0 whitespace-nowrap text-right font-black text-[color:var(--mf-ink-accent)]">{formatMoney(item.totalPrice, locale)}</span>
-                  </div>
-                ))}
-              </div>
+          {activeOrders.length ? (
+            <div className="mt-4 grid min-w-0 gap-3">
+              {activeOrders.map((order) => <ActiveOrderCard key={order.id} value={order} />)}
             </div>
           ) : loading ? <div className="skeleton mt-4 h-28 rounded-xl" /> : !error ? (
             <div className="mf-cart-row mt-5 p-6 text-sm font-semibold text-[color:var(--mf-muted)]">{t("hozir_faol_buyurtma_yo_q_fc800e1f")}</div>
@@ -263,8 +229,8 @@ function OrdersDashboard() {
               </Link>
             )) : (
               <div className="mf-card-soft p-8 text-center">
-                <h3 className="text-2xl font-black text-[color:var(--mf-text)]">{t("hali_buyurtmalaringiz_yo_q_6a76c94d")}</h3>
-                <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">{t("birinchi_buyurtmangiz_shu_yerda_tarixi_cb2f456d")}</p>
+                <h3 className="text-2xl font-black text-[color:var(--mf-text)]">{t("webOrderHistoryEmpty")}</h3>
+                <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">{t("webOrderHistoryDescription")}</p>
                 <Link className="pressable ripple mf-button-primary mt-5 inline-flex px-5 py-3 font-black" href="/menu">
                   {t("menyuni_ko_rish_cdf1cbe5")}</Link>
               </div>
@@ -308,14 +274,6 @@ function orderSummary(order: CustomerOrder, locale: string): string {
     .slice(0, 3)
     .map((item) => `${Number(item.quantity)}x ${localizeMenuName(item.productName, locale)}`)
     .join(", ");
-}
-
-function InfoChip({ label }: { label: string }) {
-  return (
-    <span className="min-w-0 rounded-full border border-[#0A7168]/12 bg-white/64 px-3 py-1.5 text-xs font-black text-[#0A4F55] shadow-[0_8px_18px_rgba(0,79,85,0.07)]">
-      {label}
-    </span>
-  );
 }
 
 function customerOrderNumber(order: { displayOrderNumber?: string | null; orderNumber: string }): string {

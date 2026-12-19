@@ -16,8 +16,8 @@ test("customer only gets fresh coordinates on their own active assigned delivery
     order: { status: "SERVED", servedById: "courier-a" },
     courierTracking: {
       courierId: "courier-a",
-      latitude: 41.3,
-      longitude: 69.2,
+      latitude: 41.3 as number | null,
+      longitude: 69.2 as number | null,
       accuracyMeters: 20,
       updatedAt: new Date(now.getTime() - 10_000),
     },
@@ -70,8 +70,13 @@ test("customer only gets fresh coordinates on their own active assigned delivery
   assert.deepEqual(await current(), {
     status: "stale",
     location: null,
+    lastFixAt: row.courierTracking.updatedAt.toISOString(),
     destination,
   });
+  const previousTracking = row.courierTracking;
+  row = { ...row, courierTracking: { ...previousTracking, latitude: null, longitude: null } };
+  assert.deepEqual(await current(), { status: "waiting", location: null, destination });
+  row = { ...row, courierTracking: previousTracking };
   row = { ...row, order: { ...row.order, servedById: "courier-b" } };
   assert.deepEqual(await current(), {
     status: "waiting",

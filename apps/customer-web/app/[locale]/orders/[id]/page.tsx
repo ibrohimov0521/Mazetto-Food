@@ -1,37 +1,34 @@
 "use client";
-import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
+import { formatStorefrontProductCount, formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Clock3,
+  MapPin,
   MessageCircle,
   Phone,
-  RotateCcw,
   XCircle,
-  UserRound,
 } from "lucide-react";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
-import { OrderProgress } from "@/components/order-progress";
+import { OrderProgress, OrderTimeline } from "@/components/order-progress";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import {
   orderTypeLabel,
   paymentMethodLabel,
   paymentStatusLabel,
-  normalizeTrackingStatus,
-  trackingLabel,
+  isFinishedOrder,
+  type OrderStatusEvent,
   trackingStatus,
 } from "@/lib/order-tracking";
-import { orderStatusIcon } from "@/components/order-status-icon";
 import { useOrderUpdates } from "@/lib/use-order-updates";
 import { localizeMenuName } from "@/lib/customer-display";
 import { formatMoney, useCart } from "@/lib/cart";
-import { buildReorderItems, reorderMessage } from "@/lib/reorder";
+import { OrderReorderAction } from "@/components/order-reorder-action";
 import {
   isSupportPhoneValid,
   supportLinks,
@@ -81,15 +78,7 @@ type CustomerOrderDetail = {
       notes?: string | null;
     }[];
     payments?: Payment[];
-    statusHistory?: {
-      id: string;
-      fromStatus?: string | null;
-      toStatus: string;
-      reason?: string | null;
-      createdAt: string;
-      changedByEmployee?: { id: string; firstName: string; lastName: string } | null;
-      changedByUser?: { id: string; displayName?: string | null } | null;
-    }[];
+    statusHistory?: OrderStatusEvent[];
   };
 };
 
@@ -106,8 +95,7 @@ function OrderDetail() {
   const meta = useTranslations("CustomerMeta");
   const t = useTranslations("Customer");
   const params = useParams<{ id: string }>();
-  const { addItem, customer, refreshCustomer, showToast } = useCart();
-  const [reordering, setReordering] = useState(false);
+  const { customer, refreshCustomer } = useCart();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -175,6 +163,7 @@ function OrderDetail() {
    * qabul qiladi va rad etsa, xatosi ekranda ko'rsatiladi.
    */
   const trackedStatus = order ? trackingStatus(order) : null;
+  const enRoute = order?.id === params.id && order?.type === "DELIVERY" && trackedStatus === "SERVED";
   const canCancel =
     trackedStatus === "NEW" || trackedStatus === "CONFIRMED";
   const showCallToCancel =
@@ -201,22 +190,6 @@ function OrderDetail() {
       );
     } finally {
       setCancelling(false);
-    }
-  }
-
-  async function reorder() {
-    if (reordering || !order) return;
-    setReordering(true);
-    try {
-      const result = await buildReorderItems(order.order.items, {
-        accessToken: customer?.accessToken,
-      });
-      for (const item of result.restored) addItem(item);
-      showToast(reorderMessage(result));
-    } catch {
-      showToast("Menyu yuklanmadi. Qayta urinib ko'ring.");
-    } finally {
-      setReordering(false);
     }
   }
 
@@ -271,35 +244,16 @@ function OrderDetail() {
           <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">
             <time dateTime={order.createdAt}>{formatStorefrontTimestamp(order.createdAt, locale)}</time> · {orderTypeLabel(order.type, locale)}
           </p>
-          <div className="mf-order-metrics mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Metric label={meta("product")} value={`${itemCount} ${meta("itemUnit")}`} />
-            <Metric label={meta("total")} value={formatMoney(order.order.total, locale)} />
-          </div>
-          <OrderProgress value={order} />
-          {/*
-            QAYTA BUYURTMA va ALOQA. Ilgari buyurtma sahifasida ikkisi
-            ham yo'q edi: doimiy mijoz savatni qaytadan yigardi, muammo
-            chiqsa esa sahifadan chiqib ketishdan boshqa yo'l yo'q edi
-            (`ContactFooter` faqat bosh sahifa, menyu va profilda).
-          */}
-          {/*
-            O'lcham va joylashuv Tailwind klasslaridan keladi — `mf-button-*`
-            faqat rang va chegarani beradi. Uchtasi ham bir xil balandlik
-            (44px) va bir xil ichki bo'shliq oladi, shunda qator tekis
-            ko'rinadi.
-          */}
+          <OrderProgress value={order} events={order.order.statusHistory ?? []} />
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <button
-              className="pressable ripple mf-button-primary inline-flex min-h-11 items-center gap-2 px-5 py-3 text-sm font-black"
-              disabled={reordering}
-              onClick={() => void reorder()}
-              type="button"
-            >
-              <RotateCcw aria-hidden="true" size={17} />
-              {reordering ? t("qo_shilmoqda_5abdc1bc") : t("qayta_buyurtma_3180ac19")}
-            </button>
+            {enRoute ? (
+              <a className="pressable mf-button-primary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold" href="#courier-tracking">
+                <MapPin aria-hidden="true" size={17} />
+                {t("buyurtmani_kuzatish_909196a4")}
+              </a>
+            ) : null}
             <a
-              className="pressable mf-button-secondary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold"
+              className={["pressable inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold", !enRoute && !isFinishedOrder(order) ? "mf-button-primary" : "mf-button-secondary"].join(" ")}
               href={supportLinks.telegram}
               target="_blank"
               rel="noopener noreferrer"
@@ -358,13 +312,23 @@ function OrderDetail() {
           ) : null}
         </section>
 
-        {customer?.accessToken && order.id === params.id && order.type === "DELIVERY" && trackingStatus(order) === "SERVED" ? (
-          <LiveCourierTracking key={`${customer.id}:${order.id}`} scope={`${customer.id}:${order.id}`} locale={locale} load={loadCourierTracking} />
+        {isFinishedOrder(order) ? (
+          <OrderReorderAction key={order.id} items={order.order.items} />
         ) : null}
-        <StatusHistory entries={order.order.statusHistory ?? []} type={order.type} />
+
+        {enRoute ? (
+          <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
+            <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id} locale={locale} load={loadCourierTracking} />
+          </div>
+        ) : null}
+        <OrderTimeline value={order} events={order.order.statusHistory ?? []} />
 
         <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">
           <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
+          <div className="mf-order-metrics mt-4 grid grid-cols-2 gap-3">
+            <Metric label={meta("product")} value={formatStorefrontProductCount(itemCount, locale)} />
+            <Metric label={meta("total")} value={formatMoney(order.order.total, locale)} />
+          </div>
           <div className="mt-4 grid gap-3">
             {order.order.items.map((item) => (
               <article className="mf-cart-row min-w-0 p-4" key={item.id}>
@@ -507,77 +471,6 @@ function CancelDialog({
         </button>
       </div>
     </dialog>
-  );
-}
-
-function StatusHistory({
-  entries,
-  type,
-}: {
-  entries: NonNullable<CustomerOrderDetail["order"]["statusHistory"]>;
-  type: string;
-}) {
-  const locale = useLocale();
-  const t = useTranslations("Customer");
-  const visibleEntries = entries.filter((entry, index) => index === 0 ||
-    normalizeTrackingStatus(entry.toStatus, type) !== normalizeTrackingStatus(entries[index - 1]!.toStatus, type));
-  return (
-    <section className="mf-checkout-card p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-[color:var(--mf-ink-accent)]">
-            {t("buyurtma_jurnali_878230f7")}</p>
-          <h2 className="mt-1 text-2xl font-black text-[color:var(--mf-text)]">
-            {t("holatlar_tarixi_3ccda5b8")}</h2>
-        </div>
-        <Clock3 className="mt-1 text-[color:var(--mf-ink-accent)]" size={22} aria-hidden="true" />
-      </div>
-      {visibleEntries.length ? (
-        <ol className="mt-5 grid gap-0">
-          {visibleEntries.map((entry, index) => {
-            const Icon = orderStatusIcon(entry.toStatus, type);
-            const employee = entry.changedByEmployee;
-            const actor =
-              employee
-                ? [employee.firstName, employee.lastName].filter(Boolean).join(" ")
-                : entry.changedByUser?.displayName || "Tizim";
-            return (
-              <li className="relative flex gap-3 pb-5 last:pb-0" key={entry.id}>
-                {index < visibleEntries.length - 1 ? (
-                  <span className="absolute left-[13px] top-7 h-[calc(100%-18px)] w-px bg-[#0A7168]/18" />
-                ) : null}
-                <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0A7168]/10 text-[color:var(--mf-ink-accent)]">
-                  <Icon size={17} aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="font-black text-[color:var(--mf-text)]">
-                      {trackingLabel(entry.toStatus, type, locale)}
-                    </p>
-                    <time
-                      className="text-xs font-semibold text-[color:var(--mf-muted)]"
-                      dateTime={entry.createdAt}
-                    >
-                      <time dateTime={entry.createdAt}>{formatStorefrontTimestamp(entry.createdAt, locale)}</time>
-                    </time>
-                  </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[color:var(--mf-muted)]">
-                    <UserRound size={13} aria-hidden="true" />
-                    {actor}
-                  </p>
-                  {entry.reason ? (
-                    <p className="mt-1 text-xs text-[color:var(--mf-muted)]">{entry.reason}</p>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <p className="mt-4 text-sm font-semibold text-[color:var(--mf-muted)]">
-          {t("holatlar_tarixi_hali_shakllanmagan_c408df23")}</p>
-      )}
-    </section>
   );
 }
 

@@ -15,9 +15,12 @@ export function useOrderUpdates(
     let stopped = false;
     let running = false;
     let pending = false;
+    let lastStart = -Infinity;
+    const canRefresh = () => !stopped && document.visibilityState === "visible" && navigator.onLine;
     const refresh = async (orderId?: string) => {
-      if (stopped || document.visibilityState === "hidden") return;
+      if (!canRefresh()) return;
       if (running) { pending = true; return; }
+      lastStart = Date.now();
       running = true;
       try { await reload(true, orderId); }
       finally {
@@ -33,31 +36,37 @@ export function useOrderUpdates(
       if (!matchesOrderUpdate(payload, orderIdFilter)) return;
       void refresh(orderUpdateId(payload) ?? undefined);
     };
-    const refreshOnResume = () => { void refresh(); };
     for (const event of ["order.created", "order.confirmed", "order.sent_to_kitchen", "order.status_changed"]) {
       socket.on(event, onOrderUpdate);
     }
     let pollTimer: number | undefined;
     const schedulePoll = () => {
       window.clearTimeout(pollTimer);
+      if (!canRefresh()) return;
       pollTimer = window.setTimeout(() => {
         void refresh();
         schedulePoll();
       }, socket.connected ? 120_000 : 15_000);
     };
-    socket.on("connect", () => {
-      void refresh();
+    function refreshOnResume() {
+      // Mobile browsers often dispatch focus and visibilitychange together.
+      if (canRefresh() && !running && Date.now() - lastStart > 1000) void refresh();
       schedulePoll();
-    });
+    }
+    socket.on("connect", refreshOnResume);
     socket.on("disconnect", schedulePoll);
     schedulePoll();
     window.addEventListener("focus", refreshOnResume);
+    window.addEventListener("online", refreshOnResume);
+    window.addEventListener("offline", schedulePoll);
     document.addEventListener("visibilitychange", refreshOnResume);
     return () => {
       stopped = true;
       window.clearTimeout(pollTimer);
       socket.disconnect();
       window.removeEventListener("focus", refreshOnResume);
+      window.removeEventListener("online", refreshOnResume);
+      window.removeEventListener("offline", schedulePoll);
       document.removeEventListener("visibilitychange", refreshOnResume);
     };
   }, [token, reload, orderIdFilter]);

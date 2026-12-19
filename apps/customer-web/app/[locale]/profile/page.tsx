@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
 import { ContactFooter } from "@/components/contact-footer";
+import { ActiveOrderCard } from "@/components/order-progress";
 import styles from "./profile.module.css";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { MediaImage } from "@/components/media-image";
@@ -14,6 +15,8 @@ import { localizeMenuName } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { formatMoney, useCart } from "@/lib/cart";
 import {
+  isFinishedOrder,
+  type OrderStatusEvent,
   orderTypeLabel,
   trackingLabel,
   trackingStatus,
@@ -49,6 +52,7 @@ type Dashboard = {
       displayOrderNumber?: string | null;
       total: string;
       status?: string;
+      statusHistory?: OrderStatusEvent[];
     };
   }[];
   favorites: { product: { id: string; name: string; imageUrl?: string | null; sellingPrice: string } }[];
@@ -192,6 +196,9 @@ function Profile() {
     );
   }
 
+  const activeOrder = dashboard?.customerOrders.find((order) => !isFinishedOrder(order));
+  const recentOrders = dashboard?.customerOrders.filter((order) => order.id !== activeOrder?.id);
+
   return (
     <MotionDiv {...pageMotion} className="mf-page-gutter py-5">
       {loadError ? (
@@ -200,6 +207,7 @@ function Profile() {
           <button className="pressable mf-button-primary mt-3 px-4 py-2 text-sm font-black" onClick={() => void load()} type="button">{t("qayta_urinish_422d2790")}</button>
         </div>
       ) : null}
+      {activeOrder ? <div className="mb-4"><ActiveOrderCard value={activeOrder} /></div> : null}
       <div className="grid w-full gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,320px)]">
         <div className={`${styles.identity} min-w-0 p-4 sm:p-5`}>
           <p className="text-xs font-black uppercase text-[color:var(--mf-ink-accent)]">{t("telefon_orqali_profil_eadc1cfb")}</p>
@@ -313,8 +321,8 @@ function Profile() {
       <MotionDiv {...sectionMotion} className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel title={t("so_nggi_buyurtmalar_d8239dae")}>
           <div className="grid gap-3">
-            {dashboard?.customerOrders.length ? (
-              dashboard.customerOrders.slice(0, 5).map((order) => (
+            {recentOrders?.length ? (
+              recentOrders.slice(0, 5).map((order) => (
                 <Link className="pressable mf-cart-row block p-4 transition hover:border-[#22C55E]/36" href={`/orders/${order.id}`} key={order.id}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -326,7 +334,7 @@ function Profile() {
                 </Link>
               ))
             ) : (
-              <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
+              <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t(activeOrder ? "webOrderHistoryEmpty" : "buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
             )}
           </div>
         </Panel>

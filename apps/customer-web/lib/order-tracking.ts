@@ -74,3 +74,62 @@ export function trackingTone(status: string): TrackingTone {
   if (status === "NEW") return "pending";
   return "progress";
 }
+
+export type OrderStatusEvent = {
+  id: string;
+  toStatus: string;
+  createdAt: string;
+  reason?: string | null;
+  changedByEmployee?: { firstName: string; lastName: string } | null;
+  changedByUser?: { displayName?: string | null } | null;
+};
+
+export type OrderTimelineRow = {
+  key: string;
+  status: string;
+  state: "recorded" | "current" | "upcoming";
+  event?: OrderStatusEvent;
+};
+
+export function isFinishedOrder(value: TrackedOrder): boolean {
+  const status = trackingStatus(value);
+  return status === "COMPLETED" || status === "CANCELLED";
+}
+
+function datedEvents(events: readonly OrderStatusEvent[]): OrderStatusEvent[] {
+  return events
+    .filter((event) => typeof event.createdAt === "string" && Number.isFinite(Date.parse(event.createdAt)))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
+
+/** Only show a time recorded for the actual current status, never the fetch time. */
+export function lastStatusUpdate(value: TrackedOrder, events: readonly OrderStatusEvent[]): string | null {
+  const current = trackingStatus(value);
+  const latest = datedEvents(events).at(-1);
+  return latest && normalizeTrackingStatus(latest.toStatus, value.type) === current
+    ? latest.createdAt
+    : null;
+}
+
+export function orderTimeline(value: TrackedOrder, events: readonly OrderStatusEvent[]): OrderTimelineRow[] {
+  const current = trackingStatus(value);
+  const rows: OrderTimelineRow[] = [];
+  for (const event of datedEvents(events)) {
+    const status = normalizeTrackingStatus(event.toStatus, value.type);
+    if (rows.at(-1)?.status === status) continue;
+    rows.push({ key: "event-" + event.id, status, state: "recorded", event });
+  }
+
+  const latest = rows.at(-1);
+  if (latest?.status === current) latest.state = "current";
+  else rows.push({ key: "current-" + current, status: current, state: "current" });
+
+  const planned: readonly string[] = trackingSteps(value.type);
+  const currentIndex = planned.indexOf(current);
+  if (!isFinishedOrder(value) && currentIndex >= 0) {
+    for (const step of planned.slice(currentIndex + 1)) {
+      rows.push({ key: "planned-" + step, status: step, state: "upcoming" });
+    }
+  }
+  return rows;
+}

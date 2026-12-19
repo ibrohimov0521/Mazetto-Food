@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeTrackingDestination, sanitizeTrackingRoute, sanitizeCourierTracking, TRACKING_FRESH_MS } from "../lib/courier-tracking.mjs";
+import { sanitizeTrackingDestination, sanitizeTrackingRoute, sanitizeCourierTracking, staleCourierFixTimestamp, TRACKING_FRESH_MS } from "../lib/courier-tracking.mjs";
 const now = Date.parse("2026-12-07T12:00:00Z");
 const destination = { latitude: 41.24, longitude: 69.22 };
 test("waiting or stale keeps only the verified destination, never a courier marker", () => {
@@ -41,4 +41,19 @@ test("ETA and route require a finite, active, complete provider response", () =>
     { status: "active", route: { ...route, geometry: [[91, 69], [41.26, 69.24]] } },
     { status: "active", route: { ...route, geometry: [[41.26, 69.24]] } },
   ]) assert.equal(sanitizeTrackingRoute(bad), null);
+});
+
+test("only a timestamp from a confirmed prior GPS fix can survive expiration", () => {
+  const stale = new Date(now - TRACKING_FRESH_MS).toISOString();
+  const fresh = new Date(now - 2000).toISOString();
+  assert.equal(staleCourierFixTimestamp({ status: "stale", lastFixAt: stale }, now), stale);
+  assert.equal(staleCourierFixTimestamp({ status: "active", location: { ...destination, updatedAt: stale } }, now), stale);
+  for (const response of [
+    { status: "stale", lastFixAt: fresh },
+    { status: "stale", lastFixAt: "yesterday" },
+    { status: "stale", lastFixAt: new Date(now + 60000).toISOString() },
+    { status: "waiting", lastFixAt: stale },
+    { status: "ended", lastFixAt: stale },
+    { status: "stale", location: { ...destination, updatedAt: stale } },
+  ]) assert.equal(staleCourierFixTimestamp(response, now), null);
 });

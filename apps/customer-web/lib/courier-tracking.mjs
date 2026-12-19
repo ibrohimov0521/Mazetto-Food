@@ -1,6 +1,20 @@
 export const TRACKING_FRESH_MS = 30_000;
 export const TRACKING_ACTIVE_POLL_MS = 8_000;
 export const TRACKING_WAIT_POLL_MS = 15_000;
+export const TRACKING_REQUEST_TIMEOUT_MS = 12_000;
+
+/** Read timestamp, not position, from an authorized response confirming a prior fix.
+ * @param {unknown} value @param {number} now
+ */
+export function staleCourierFixTimestamp(value, now) {
+  if (!value || typeof value !== "object" || !("status" in value)) return null;
+  const fix = value.status === "stale" && "lastFixAt" in value ? value.lastFixAt
+    : value.status === "active" && "location" in value && value.location &&
+      typeof value.location === "object" && "updatedAt" in value.location ? value.location.updatedAt : null;
+  if (typeof fix !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(fix)) return null;
+  const time = Date.parse(fix);
+  return Number.isFinite(time) && now - time >= TRACKING_FRESH_MS ? fix : null;
+}
 
 /** @param {unknown} value @param {number} now */
 export function sanitizeCourierTracking(value, now) {

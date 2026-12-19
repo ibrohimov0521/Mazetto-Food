@@ -28,6 +28,7 @@ import {
 } from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 import checkoutStyles from "./telegram-checkout.module.css";
+import orderStyles from "./telegram-orders.module.css";
 import { useTelegramCheckoutCopy } from "./telegram-checkout-copy";
 import { formatStorefrontMoney as checkoutMoney } from "@/lib/storefront-format.mjs";
 
@@ -76,6 +77,7 @@ export type TrackedOrder = {
   total?: string;
 };
 type OrderDetails = TrackedOrder & {
+  statusUpdatedAt?: string;
   branchName?: string;
   address?: string | null;
   paymentMethod?: string | null;
@@ -521,7 +523,11 @@ const orderCopy = {
     activeHint: "Yangi buyurtma bersangiz, holati shu yerda ko‘rinadi.",
     historyHint: "Yakunlangan va bekor qilingan buyurtmalar shu yerda ko‘rinadi.",
     openMenu: "Menyuni ochish",
-    trackedOrder: "Yetkazilayotgan buyurtma:",
+    updated: "Oxirgi tekshiruv:",
+    updating: "Tekshirilmoqda…",
+    detailsHeading: "Buyurtma tafsilotlari",
+    orderHelp: "Buyurtma bo‘yicha yordam",
+    helpUnavailable: "Filialning telefon raqami ko‘rsatilmagan.",
     closeDetails: "Tafsilotlarni yopish",
     details: "Tafsilotlar",
     closeMap: "Xaritani yopish",
@@ -530,6 +536,7 @@ const orderCopy = {
     retry: "Qayta urinish",
     refresh: "Holatini yangilash",
     timeline: "Buyurtma bosqichlari",
+    statusUpdated: "Holat o‘zgargan vaqt:",
     branch: "Filial:",
     address: "Manzil:",
     food: "Taomlar",
@@ -551,7 +558,11 @@ const orderCopy = {
     activeHint: "Здесь появится статус нового заказа.",
     historyHint: "Здесь будут завершённые и отменённые заказы.",
     openMenu: "Открыть меню",
-    trackedOrder: "Заказ в доставке:",
+    updated: "Последняя проверка:",
+    updating: "Проверяем…",
+    detailsHeading: "Детали заказа",
+    orderHelp: "Помощь с заказом",
+    helpUnavailable: "Номер телефона филиала не указан.",
     closeDetails: "Скрыть детали",
     details: "Детали",
     closeMap: "Скрыть карту",
@@ -560,6 +571,7 @@ const orderCopy = {
     retry: "Попробовать снова",
     refresh: "Обновить статус",
     timeline: "Этапы заказа",
+    statusUpdated: "Время изменения статуса:",
     branch: "Филиал:",
     address: "Адрес:",
     food: "Блюда",
@@ -570,14 +582,28 @@ const orderCopy = {
   },
 };
 
+function activeOrderPriority(order: TrackedOrder) {
+  const status = trackStatus(order);
+  if (status === "READY") return 0;
+  if (status === "SERVED") return 1;
+  return 2;
+}
+
+function revealOrderPanel(heading: HTMLElement | null) {
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
 export function TelegramOrders({
   request,
   newest,
   onBrowse,
+  onActiveOrderChange,
 }: {
   request: CheckoutRequest;
   newest: TrackedOrder | null;
   onBrowse?: () => void;
+  onActiveOrderChange?: (order: TrackedOrder | null) => void;
 }) {
   const locale = useOrderLocale();
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
@@ -588,40 +614,92 @@ export function TelegramOrders({
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>("");
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const detailsHeading = useRef<HTMLHeadingElement>(null);
+  const mapHeading = useRef<HTMLHeadingElement>(null);
+  const revealDetails = useRef(false);
+  const detailsTrigger = useRef<HTMLButtonElement>(null);
+  const revealMap = useRef(false);
+  const mapTrigger = useRef<HTMLButtonElement>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const cadence = useRef(5000);
   const load = useCallback(async () => {
     if (inFlight.current) return;
+    if (document.visibilityState !== "visible" || !navigator.onLine) {
+      setRefreshing(false);
+      if (!navigator.onLine) setError(null);
+      return;
+    }
     const controller = new AbortController();
     inFlight.current = controller;
     try {
       const result = await request<TrackedOrder[]>("orders", undefined, controller.signal);
       if (!controller.signal.aborted) {
+        cadence.current = result.some((order) => !isHistoryOrder(order)) ? 5000 : 30_000;
         setOrders(result);
+        setUpdatedAt(new Date().toISOString());
         setError("");
       }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : null);
+      if (!controller.signal.aborted) {
+        cadence.current = 15_000;
+        setError(cause instanceof Error ? cause.message : null);
+      }
     } finally {
-      if (inFlight.current === controller) inFlight.current = null;
+      if (inFlight.current === controller) {
+        inFlight.current = null;
+        setRefreshing(false);
+      }
     }
   }, [request]);
   useEffect(() => {
-    void load();
-    const refresh = () => { if (document.visibilityState === "visible") void load(); };
-    const timer = window.setInterval(refresh, 5000);
-    document.addEventListener("visibilitychange", refresh);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const visible = () => !disposed && document.visibilityState === "visible" && navigator.onLine;
+    async function refresh() {
+      if (!visible()) return;
+      const current = ++generation;
+      clearTimeout(timer);
+      await load();
+      if (current === generation && visible()) timer = setTimeout(() => void refresh(), cadence.current);
+    }
+    function availability() {
+      generation++;
+      clearTimeout(timer);
+      if (visible()) void refresh();
+      else {
+        inFlight.current?.abort();
+        inFlight.current = null;
+        setRefreshing(false);
+        if (!navigator.onLine) setError(null);
+      }
+    }
+    availability();
+    document.addEventListener("visibilitychange", availability);
+    window.addEventListener("online", availability);
+    window.addEventListener("offline", availability);
     return () => {
+      disposed = true;
+      clearTimeout(timer);
       inFlight.current?.abort();
       inFlight.current = null;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", availability);
+      window.removeEventListener("online", availability);
+      window.removeEventListener("offline", availability);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (orders) onActiveOrderChange?.(orders.find((order) => !isHistoryOrder(order)) ?? null);
+  }, [orders, onActiveOrderChange]);
 
   const listed = orders ?? [];
   const allOrders = newest && !listed.some((order) => order.id && newest.id ? order.id === newest.id : order.number === newest.number)
     ? [newest, ...listed] : listed;
-  const active = allOrders.filter((order) => !isHistoryOrder(order));
+  const active = allOrders.filter((order) => !isHistoryOrder(order)).sort((a, b) => activeOrderPriority(a) - activeOrderPriority(b));
   const history = allOrders.filter(isHistoryOrder);
   const visible = view === "active" ? active : history;
   const detailOrder = visible.find((order) => order.id === detailsId);
@@ -646,13 +724,25 @@ export function TelegramOrders({
   }, [detailOrderId, detailAttempt, statusInDetail, request]);
 
   const trackable = active.filter((order) => order.id && order.type === "DELIVERY" && trackStatus(order) === "SERVED");
-  const current = view !== "active" || trackingOrderId === null ? undefined
-    : trackable.find((order) => order.id === trackingOrderId) ?? trackable[0];
+  const current = view === "active" ? trackable.find((order) => order.id === trackingOrderId) : undefined;
   const currentOrderId = current?.id;
   const loadCourierTracking = useCallback(
     (signal: AbortSignal) => request("tracking", { orderId: currentOrderId }, signal),
     [request, currentOrderId],
   );
+
+  useEffect(() => {
+    if (detailOrderId && revealDetails.current) {
+      revealDetails.current = false;
+      revealOrderPanel(detailsHeading.current);
+    }
+  }, [detailOrderId]);
+  useEffect(() => {
+    if (currentOrderId && revealMap.current) {
+      revealMap.current = false;
+      revealOrderPanel(mapHeading.current);
+    }
+  }, [currentOrderId]);
 
   return (
     <section className={styles.panel}>
@@ -665,6 +755,17 @@ export function TelegramOrders({
         <button type="button" aria-pressed={view === "active"} onClick={() => setView("active")}>{copy.active}</button>
         <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>{copy.history}</button>
       </div>
+      <div className={orderStyles.refreshRow}>
+        <p>{copy.updated} {updatedAt
+          ? <time dateTime={updatedAt}>{formatStorefrontTimestamp(updatedAt, locale)}</time>
+          : "—"}</p>
+        <button className={styles.secondary} type="button" aria-disabled={refreshing} onClick={() => {
+          if (refreshing) return;
+          setRefreshing(true);
+          setRefreshSignal((value) => value + 1);
+          void load();
+        }}>{refreshing ? copy.updating : copy.refresh}</button>
+      </div>
       {error !== "" && <p className={checkoutStyles.error} role="alert">{error ?? (locale === "ru" ? "Не удалось загрузить заказы." : "Buyurtmalar yuklanmadi.")}</p>}
       {!orders && error === "" && <p role="status">{copy.loadOrders}</p>}
       {orders && visible.length === 0 && (
@@ -674,18 +775,14 @@ export function TelegramOrders({
           {view === "active" && onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse}>{copy.openMenu}</button>}
         </div>
       )}
-      {currentOrderId && (
-        <div className={styles.deliveryTracking}>
-          <p className={styles.trackingOrderNumber}>{copy.trackedOrder} <strong>{current?.number}</strong></p>
-          <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking} />
-        </div>
-      )}
       {visible.length > 0 && <ul className={checkoutStyles.orderCards}>
         {visible.map((order) => {
           const type = order.type ?? "PICKUP";
           const Icon = order.statusCode ? orderStatusIcon(order.statusCode, type) : null;
           const selected = order.id !== undefined && order.id === detailOrderId;
           const receipt = selected && details?.id === order.id ? details : null;
+          const changeTime = receipt?.result?.statusCode === order.statusCode ? receipt?.result?.statusUpdatedAt : undefined;
+          const validChangeTime = changeTime && Number.isFinite(Date.parse(changeTime)) ? changeTime : undefined;
           const date = order.createdAt ? formatStorefrontTimestamp(order.createdAt, locale) : null;
           return (
             <li key={order.id ?? order.number} className={checkoutStyles.orderCard}>
@@ -705,35 +802,83 @@ export function TelegramOrders({
               </div>
               {(order.id || trackable.includes(order)) && <div className={checkoutStyles.actions}>
                 {order.id && (
-                  <button className={styles.secondary} type="button" aria-expanded={selected} onClick={() => {
-                    setDetails(null);
-                    setDetailsId(selected ? null : order.id ?? null);
-                  }}>
+                  <button ref={selected ? detailsTrigger : undefined} className={styles.secondary} type="button"
+                    aria-controls={selected ? "telegram-order-details" : undefined} aria-expanded={selected} onClick={() => {
+                      if (!selected) revealDetails.current = true;
+                      setDetails(null);
+                      setDetailsId(selected ? null : order.id ?? null);
+                    }}>
                     {selected ? copy.closeDetails : copy.details}
                   </button>
                 )}
                 {trackable.includes(order) && order.id && (
-                  <button className={styles.secondary} type="button" aria-expanded={currentOrderId === order.id}
-                    onClick={() => setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null)}>
+                  <button ref={currentOrderId === order.id ? mapTrigger : undefined} className={styles.secondary} type="button"
+                    aria-controls={currentOrderId === order.id ? "telegram-order-map" : undefined}
+                    aria-expanded={currentOrderId === order.id}
+                    onClick={() => {
+                      if (currentOrderId !== order.id) revealMap.current = true;
+                      setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null);
+                    }}>
                     {currentOrderId === order.id ? copy.closeMap : copy.trackCourier}
                   </button>
                 )}
               </div>}
-              {selected && (!receipt ? <p role="status">{copy.loadDetails}</p>
-                : receipt.result ? <CustomerOrderReceipt order={{ ...receipt.result, ...order }} />
-                : <div role="alert" className={checkoutStyles.error}>
-                    <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
-                    <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>
-                  </div>)}
+              {currentOrderId && currentOrderId === order.id && (
+                <section className={orderStyles.expanded} id="telegram-order-map" aria-labelledby="telegram-order-map-title"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && !event.defaultPrevented) {
+                      setTrackingOrderId(null);
+                      mapTrigger.current?.focus();
+                    }
+                  }}>
+                  <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {order.number}</h2>
+                  <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
+                    compact hideRefresh refreshSignal={refreshSignal} />
+                </section>
+              )}
+              {selected && (
+                <section className={orderStyles.expanded} id="telegram-order-details" aria-labelledby="telegram-order-details-title"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && !event.defaultPrevented) {
+                      setDetailsId(null);
+                      detailsTrigger.current?.focus();
+                    }
+                  }}>
+                  <h2 ref={detailsHeading} id="telegram-order-details-title" tabIndex={-1}>{copy.detailsHeading} · {order.number}</h2>
+                  {validChangeTime && <p className={orderStyles.statusTime}>{copy.statusUpdated}{" "}
+                    <time dateTime={validChangeTime}>{formatStorefrontTimestamp(validChangeTime, locale)}</time>
+                  </p>}
+                  <OrderTimeline order={order} />
+                  {!receipt ? <p role="status">{copy.loadDetails}</p>
+                    : receipt.result ? <CustomerOrderReceipt order={{ ...receipt.result, ...order }} />
+                    : <div role="alert" className={checkoutStyles.error}>
+                        <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
+                        <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>
+                      </div>}
+                </section>
+              )}
             </li>
           );
         })}
       </ul>}
-      <button className={styles.secondary} type="button" onClick={load}>
-        {copy.refresh}
-      </button>
     </section>
   );
+}
+
+function OrderTimeline({ order }: { order: TrackedOrder }) {
+  const locale = useOrderLocale();
+  const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
+  const type = order.type ?? "PICKUP";
+  const step = trackStatus(order);
+  const steps: readonly string[] = step === "CANCELLED" ? ["CANCELLED"] : trackingSteps(type);
+  const currentStep = steps.indexOf(step);
+  if (currentStep < 0) return null;
+  return <ol aria-label={copy.timeline} className={orderStyles.timeline}>
+    {steps.map((value, index) => <li key={value} data-done={index < currentStep} aria-current={index === currentStep ? "step" : undefined}>
+      <span aria-hidden="true">{index < currentStep ? "✓" : index + 1}</span>
+      {trackingLabel(value, type, locale)}
+    </li>)}
+  </ol>;
 }
 
 function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
@@ -741,15 +886,7 @@ function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
   const phone = order.supportPhone?.replace(/[\s()-]/g, "");
   const callable = phone && /^\+?[0-9]{7,15}$/.test(phone) ? phone : null;
-  const step = trackStatus(order);
-  const steps = trackingSteps(order.type ?? "PICKUP");
-  const currentStep = steps.findIndex((value) => value === step);
   return <div className={checkoutStyles.orderReceipt}>
-    {currentStep >= 0 && <ol aria-label={copy.timeline} className={checkoutStyles.timeline}>
-      {steps.map((value, index) => <li key={value} data-done={index < currentStep} aria-current={index === currentStep ? "step" : undefined}>
-        {trackingLabel(value, order.type ?? "PICKUP", locale)}
-      </li>)}
-    </ol>}
     {order.branchName && <p><b>{copy.branch}</b> {order.branchName}</p>}
     {order.address && <p><b>{copy.address}</b> {order.address}</p>}
     {order.items && order.items.length > 0 ? <OrderLines items={order.items} /> : null}
@@ -759,6 +896,9 @@ function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
       {order.paymentMethod && <div><dt>{copy.payment}</dt><dd>{paymentMethodLabel(order.paymentMethod, locale)}</dd></div>}
       {order.total !== undefined && <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{orderMoney(order.total, locale)}</dd></div>}
     </dl>
-    {callable && <a className={styles.secondary} href={"tel:" + callable}>{copy.callBranch}</a>}
+    <div className={orderStyles.help}>
+      <strong>{copy.orderHelp}</strong>
+      {callable ? <a className={styles.secondary} href={"tel:" + callable}>{copy.callBranch}</a> : <p>{copy.helpUnavailable}</p>}
+    </div>
   </div>;
 }
