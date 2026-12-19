@@ -110,6 +110,8 @@ export function Button({
     <button
       aria-busy={isLoading || undefined}
       className={buttonClass(variant, size, className)}
+      data-mz-action={variant}
+      data-mz-action-size={size}
       disabled={disabled || isLoading}
       type={type}
       {...props}
@@ -143,6 +145,8 @@ export function ButtonLink({
   const linkProps = {
     ...props,
     className: buttonClass(variant, size, className),
+    "data-mz-action": variant,
+    "data-mz-action-size": size,
     href,
     children,
   };

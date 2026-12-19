@@ -329,7 +329,7 @@ export function AdminOrdersPage() {
     new Set(),
   );
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [bulkStatus, setBulkStatus] = useState<OrderStatus>("CANCELLED");
+  const [bulkChoice, setBulkChoice] = useState<OrderStatus | "archive" | "restore" | "">("");
   const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkOrderStatusResult | null>(
@@ -532,11 +532,35 @@ export function AdminOrdersPage() {
     return Object.keys(orderStatusLabels) as OrderStatus[];
   }, [selectedOrders]);
 
+  const bulkStatus = bulkChoice && bulkChoice !== "archive" && bulkChoice !== "restore" ? bulkChoice : null;
+  const archiveChoice = bulkChoice === "archive" || bulkChoice === "restore";
+  const archiveAllowed = canArchive && archiveEligibleOrders.length > 0 &&
+    (archivedView ? bulkChoice === "restore" : bulkChoice === "archive");
+  const statusAllowed = !archivedView && bulkStatus !== null && bulkStatusOptions.includes(bulkStatus);
+  const bulkActionLabel = archiveChoice
+    ? bulkChoice === "archive"
+      ? archiveEligibleOrders.length + " ta buyurtmani arxivlash"
+      : archiveEligibleOrders.length + " ta buyurtmani arxivdan qaytarish"
+    : bulkStatus === "CANCELLED"
+      ? selectedOrders.length + " ta buyurtmani bekor qilish"
+      : bulkStatus
+        ? selectedOrders.length + " ta buyurtma: " + orderStatusLabels[bulkStatus]
+        : "Amalni tanlang";
+
   useEffect(() => {
-    if (bulkStatusOptions.length && !bulkStatusOptions.includes(bulkStatus)) {
-      setBulkStatus(bulkStatusOptions[0]!);
+    if (!selectedOrders.length) {
+      setBulkChoice("");
+      setBulkConfirmOpen(false);
+      setBulkReason("");
     }
-  }, [bulkStatus, bulkStatusOptions]);
+  }, [selectedOrders.length]);
+
+  function clearBulkChoiceForNewSelection(): void {
+    setBulkChoice("");
+    setBulkConfirmOpen(false);
+    setBulkReason("");
+    setBulkResult(null);
+  }
 
   function toggleSelected(orderId: string, checked: boolean): void {
     setSelectedOrderIds((current) => {
@@ -545,7 +569,7 @@ export function AdminOrdersPage() {
       else next.delete(orderId);
       return next;
     });
-    setBulkResult(null);
+    clearBulkChoiceForNewSelection();
   }
 
   function toggleCurrentPage(checked: boolean): void {
@@ -557,10 +581,11 @@ export function AdminOrdersPage() {
       }
       return next;
     });
-    setBulkResult(null);
+    clearBulkChoiceForNewSelection();
   }
 
   async function bulkUpdateSelected(): Promise<void> {
+    if (!bulkStatus || !statusAllowed || !selectedOrders.length || !bulkConfirmOpen || bulkBusy || archiveBusy) return;
     const reason = bulkReason.trim();
 
     setBulkBusy(true);
@@ -573,7 +598,7 @@ export function AdminOrdersPage() {
         {
           method: "PATCH",
           body: JSON.stringify({
-            orderIds: [...selectedOrderIds],
+            orderIds: selectedOrders.map(({ id }) => id),
             status: bulkStatus,
             reason:
               reason ||
@@ -587,6 +612,7 @@ export function AdminOrdersPage() {
       );
       setBulkResult(result);
       setBulkConfirmOpen(false);
+      setBulkChoice("");
       setBulkReason("");
       setSelectedOrderIds(new Set(result.failed.map(({ id }) => id)));
       await load();
@@ -600,7 +626,7 @@ export function AdminOrdersPage() {
   }
 
   async function applyArchiveAction() {
-    if (!archiveAction || archiveBusy) return;
+    if (!archiveAction || !canArchive || archiveBusy || bulkBusy) return;
     setArchiveBusy(true);
     setArchiveError("");
     try {
@@ -612,6 +638,7 @@ export function AdminOrdersPage() {
       setBulkResult(null);
       setSaveError("");
       setArchiveAction(null);
+      setBulkChoice("");
       showToast(
         archiveAction.archived
           ? `${result.updatedCount} ta buyurtma arxivlandi.`
@@ -832,6 +859,7 @@ export function AdminOrdersPage() {
                       if (archivedView !== archive) {
                         setArchiveFilter(archive);
                         setSelectedOrderIds(new Set());
+                        setBulkChoice("");
                         setBulkResult(null);
                         setSaveError("");
                       }
@@ -978,46 +1006,46 @@ export function AdminOrdersPage() {
             <p className="text-[13px] font-semibold text-mz-text">
               {selectedOrders.length} ta buyurtma tanlandi
             </p>
-            <div className="flex flex-wrap items-end gap-2">
-              {canArchive ? (
+            <div className="flex min-w-0 flex-wrap items-end gap-2">
+              <Select
+                aria-label="Tanlangan buyurtmalar uchun ommaviy amal"
+                className="w-full max-w-full sm:w-56"
+                disabled={isLoading || archiveBusy || bulkBusy}
+                value={bulkChoice}
+                onChange={(event) => {
+                  const choice = event.target.value;
+                  if (choice === "archive" || choice === "restore") setBulkChoice(choice);
+                  else setBulkChoice(bulkStatusOptions.find((option) => option === choice) ?? "");
+                }}
+              >
+                <option value="">Amalni tanlang</option>
+                {canArchive ? (
+                  <option disabled={!archiveEligibleOrders.length} value={archivedView ? "restore" : "archive"}>
+                    {archivedView ? "Arxivdan qaytarish" : "Arxivlash"}
+                  </option>
+                ) : null}
+                {!archivedView ? bulkStatusOptions.map((value) => (
+                  <option key={value} value={value}>
+                    {value === "CANCELLED" ? "Bekor qilish" : "Holat: " + orderStatusLabels[value]}
+                  </option>
+                )) : null}
+              </Select>
+              {archiveAllowed || statusAllowed ? (
                 <Button
-                  disabled={isLoading || archiveBusy || bulkBusy || !archiveEligibleOrders.length}
+                  disabled={isLoading || archiveBusy || bulkBusy}
                   onClick={() => {
-                    setArchiveError("");
-                    setArchiveAction({ ids: archiveEligibleOrders.map(({ id }) => id), archived: !archivedView });
+                    if (archiveAllowed) {
+                      setArchiveError("");
+                      setArchiveAction({ ids: archiveEligibleOrders.map(({ id }) => id), archived: !archivedView });
+                    } else if (statusAllowed) {
+                      setBulkConfirmOpen(true);
+                    }
                   }}
-                  variant="secondary"
+                  variant={bulkStatus === "CANCELLED" ? "danger" : "primary"}
                 >
-                  {archivedView ? "Arxivdan qaytarish" : "Tanlanganlarni arxivlash"}
+                  {bulkActionLabel}
                 </Button>
               ) : null}
-              {!archivedView ? <>
-              <div className="w-52">
-                <Select
-                  aria-label="Tanlangan buyurtmalar uchun ommaviy amal"
-                  disabled={bulkBusy || !bulkStatusOptions.length}
-                  value={bulkStatus}
-                  onChange={(event) =>
-                    setBulkStatus(event.target.value as OrderStatus)
-                  }
-                >
-                  {bulkStatusOptions.map((value) => (
-                    <option key={value} value={value}>
-                      {orderStatusLabels[value]}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button
-                disabled={bulkBusy || !bulkStatusOptions.length}
-                onClick={() => {
-                  setBulkConfirmOpen(true);
-                }}
-                variant={bulkStatus === "CANCELLED" ? "danger" : "primary"}
-              >
-                Tanlanganlarga qo&apos;llash
-              </Button>
-              </> : null}
             </div>
             {canArchive && unarchivableCount > 0 ? (
               <p className="w-full text-[13px] text-mz-text-muted">
@@ -1026,12 +1054,7 @@ export function AdminOrdersPage() {
                   : `${unarchivableCount} ta faol yoki to‘lovi yakunlanmagan buyurtma arxivlanmaydi.`}
               </p>
             ) : null}
-            {!archivedView && !bulkStatusOptions.length ? (
-              <p className="w-full text-[13px] text-mz-text-muted">
-                Tanlangan buyurtmalar turli holatlarda — ularning hammasiga
-                birdek qo&apos;llanadigan amal yo&apos;q. Tanlovni toraytiring.
-              </p>
-            ) : null}
+
           </div>
         ) : null}
 
@@ -1099,7 +1122,10 @@ export function AdminOrdersPage() {
             selectable
             selectedKeys={[...selectedOrderIds]}
             selectionLabel="Bu sahifadagi buyurtmalarni belgilash"
-            onSelectionChange={(keys) => setSelectedOrderIds(new Set(keys))}
+            onSelectionChange={(keys) => {
+              setSelectedOrderIds(new Set(keys));
+              clearBulkChoiceForNewSelection();
+            }}
           />
         </div>
 
@@ -1128,7 +1154,7 @@ export function AdminOrdersPage() {
           <>
             <Button disabled={archiveBusy} onClick={() => setArchiveAction(null)} variant="ghost">Bekor qilish</Button>
             <Button isLoading={archiveBusy} data-form-error-trigger onClick={() => void applyArchiveAction()}>
-              {archiveAction?.archived ? "Arxivlash" : "Qaytarish"}
+              {archiveAction ? archiveAction.ids.length + (archiveAction.archived ? " ta buyurtmani arxivlash" : " ta buyurtmani arxivdan qaytarish") : "Tasdiqlash"}
             </Button>
           </>
         }
@@ -1140,7 +1166,7 @@ export function AdminOrdersPage() {
       </Modal>
 
       <Modal
-        description={`Bu amal tanlangan buyurtmalarni "${orderStatusLabels[bulkStatus]}" holatiga o'tkazadi. Davom etish uchun ikkinchi marta tasdiqlang.`}
+        {...(bulkStatus ? { description: "Bu amal tanlangan buyurtmalarni “" + orderStatusLabels[bulkStatus] + "” holatiga o‘tkazadi. Davom etish uchun tasdiqlang." } : {})}
         dismissOnBackdrop={false}
         footer={
           <>
@@ -1156,13 +1182,13 @@ export function AdminOrdersPage() {
               onClick={() => void bulkUpdateSelected()}
               variant={bulkStatus === "CANCELLED" ? "danger" : "primary"}
             >
-              {`${selectedOrders.length} ta buyurtmaga qo'llash`}
+              {bulkActionLabel}
             </Button>
           </>
         }
-        isOpen={bulkConfirmOpen}
-        onClose={() => setBulkConfirmOpen(false)}
-        title={`Ommaviy amal: ${orderStatusLabels[bulkStatus]}`}
+        isOpen={bulkConfirmOpen && statusAllowed}
+        onClose={() => { if (!bulkBusy) setBulkConfirmOpen(false); }}
+        title={bulkActionLabel}
       >
         <div className="grid gap-3">
           <FormField

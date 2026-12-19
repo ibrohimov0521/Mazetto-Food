@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@mazetto/ui/design-tokens.css";
 @source "../../../packages/ui/src";
 @import "./admin-theme.css";
 @import "./admin-controls.css";

@@ -1,8 +1,8 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 
 import { useEffect, useRef, useState } from "react";
-import { formatCustomerNumber } from "@/lib/customer-display";
+import { formatStorefrontMoney, formatStorefrontNumber, storefrontCurrency } from "@/lib/storefront-format.mjs";
 
 // The section wrappers used to run a framer-motion opacity tween from 1 to 1,
 // so they are plain elements now; the visible entrance comes from CSS.
@@ -16,6 +16,7 @@ export const MotionButton = "button";
 const countDuration = 180;
 
 export function AnimatedNumber({ value }: { value: number }) {
+  const locale = useLocale();
   const [display, setDisplay] = useState(value);
   const fromRef = useRef(value);
   const frameRef = useRef(0);
@@ -31,7 +32,7 @@ export function AnimatedNumber({ value }: { value: number }) {
       const progress = Math.min(1, (now - start) / countDuration);
       // Matches the easeOut curve the previous framer-motion tween used.
       const eased = 1 - (1 - progress) * (1 - progress);
-      const next = from + (value - from) * eased;
+      const next = progress === 1 ? value : from + (value - from) * eased;
       setDisplay(next);
       if (progress < 1) {
         frameRef.current = requestAnimationFrame(step);
@@ -47,16 +48,17 @@ export function AnimatedNumber({ value }: { value: number }) {
 
   return (
     <span>
-      {formatCustomerNumber(Math.round(display))}
+      {formatStorefrontNumber(Number.isInteger(value) ? Math.round(display) : display, locale)}
     </span>
   );
 }
 
 export function AnimatedMoney({ value }: { value: number }) {
-  const t = useTranslations("Customer");
+  const locale = useLocale();
   return (
     <>
-      <AnimatedNumber value={value} /> {t("so_m_ea86286f")}
+      <span className="sr-only">{formatStorefrontMoney(value, locale)}</span>
+      <span aria-hidden="true"><AnimatedNumber value={value} />{"\u00a0"}{storefrontCurrency(locale)}</span>
     </>
   );
 }

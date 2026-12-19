@@ -346,3 +346,58 @@ test("Mini App profile only reads and updates the signed user's existing bot pre
   assert.deepEqual(await service.marketingPreference({ ...args, enabled: false, expected: true }, "tenant-main"), { available: true, enabled: false });
   assert.equal(writes, 2);
 });
+
+test("Mini App profile scopes a minimal, bounded read to the verified account and tenant", async (t) => {
+  const values = {
+    TELEGRAM_MINI_APP_URL: "https://menu.example.com/telegram",
+    TELEGRAM_MENU_WIDGET_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: "sample-bot-token",
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  let reads = 0;
+  let linked = true;
+  const forbidden = new Proxy({}, { get() { assert.fail("Profile touched checkout, cart or bot APIs"); } });
+  const service = new TelegramMiniAppService({
+    restaurantTenant: { findMany: async () => [{ id: "tenant" }] },
+    customer: {
+      findUnique: async ({ where, select }: Prisma.CustomerFindUniqueArgs) => {
+        reads++;
+        assert.deepEqual(where, { tenantId_telegramUserId: { tenantId: "tenant", telegramUserId: "42" } });
+        assert.deepEqual(Object.keys(select ?? {}), ["name", "phone", "addresses", "favorites"]);
+        assert.deepEqual(select?.addresses, {
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          take: 8,
+          select: { id: true, label: true, location: true },
+        });
+        assert.match(JSON.stringify(select?.favorites), /"tenantId":"tenant"/);
+        assert.match(JSON.stringify(select?.favorites), /"take":8/);
+        return linked ? {
+          name: "Guest",
+          phone: "+998901234567",
+          addresses: [{ id: "home", label: "Home", location: { address: "Street", latitude: 41, longitude: 69, landmark: "Note" } }],
+          favorites: [{ productId: "product", product: { name: "Lavash" } }],
+        } : null;
+      },
+    },
+  } as never, forbidden as never, forbidden as never, forbidden as never);
+  const init = initData(Date.now()).toString();
+  await assert.rejects(service.profile({ initData: init }, "foreign"));
+  await assert.rejects(service.profile({ initData: "invalid" }, "tenant"));
+  assert.equal(reads, 0);
+  assert.deepEqual(await service.profile({ initData: init, customerId: "another-customer" }, "tenant"), {
+    name: "Guest",
+    phone: "+998901234567",
+    addresses: [{ id: "home", label: "Home", address: "Street" }],
+    favorites: [{ id: "product", name: "Lavash" }],
+  });
+  linked = false;
+  assert.equal(await service.profile({ initData: init }, "tenant"), null);
+  assert.equal(reads, 2);
+});

@@ -49,6 +49,7 @@ async function setup(width, canPrint = true) {
       return route.fulfill({ json: { success: true, data: {} } });
     }
     let data = [];
+    if (url.pathname.endsWith("/receipts/print-jobs/error-count")) data = { count: jobs.filter((job) => job.status === "DEAD_LETTER").length };
     if (url.pathname.endsWith("/receipts/print-jobs")) {
       const statusFilter = url.searchParams.get("status");
       if (!statusFilter) assert.equal(url.searchParams.get("excludeCancelled"), "1");
@@ -58,6 +59,8 @@ async function setup(width, canPrint = true) {
   });
   const page = await context.newPage();
   await page.goto(new URL("/admin/receipts", base).href, { waitUntil: "domcontentloaded" });
+  assert.equal(await page.locator("#admin-print-queue").count(), 0);
+  await page.getByRole("tab", { name: /Chop navbati/ }).click();
   const queue = page.locator("#admin-print-queue");
   const item = (id) => queue.getByText("QA-" + id, { exact: true }).filter({ visible: true });
   await item("pending").waitFor({ timeout: 60_000 });

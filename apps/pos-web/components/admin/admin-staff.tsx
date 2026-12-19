@@ -4,9 +4,10 @@ import { SearchInput } from "../ui/search-input";
 
 import { DirectoryDisclosure } from "./directory-disclosure";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import { canSwitchBranch } from "../../lib/admin-nav";
 import {
@@ -36,6 +37,7 @@ import {
   Select,
   TextInput,
 } from "../admin-ui/form";
+import { Pagination } from "../admin-ui/pagination";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
 import { FloatingFormActions } from "../admin-ui/floating-form-actions";
@@ -84,6 +86,7 @@ type Staff = {
     branch?: Branch | null;
   } | null;
   roles: Role[];
+  directoryBranch?: Branch | null;
 };
 
 /*
@@ -146,93 +149,63 @@ const formatter = new Intl.DateTimeFormat("uz-UZ", {
 export function AdminStaffPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const result = useAdminResultId("staffId");
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [branchFilter, setBranchFilter] = useState("ALL");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [offset, setOffset] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const canDeleteStaff = hasPermission(user, "STAFF_DELETE");
+  const canFilterByBranch = canSwitchBranch(user);
+  const pageSize = 50;
+  const normalizedQuery = query.trim();
+  const waitingForSearch = normalizedQuery !== search;
 
-  /*
-   * `useApiResource` qo'lda yozilgan `try/catch` o'rniga: u javob TARTIBI
-   * qo'riqchisini beradi. Bu yerda filtrlar brauzerda ishlayotgani uchun
-   * poyga ehtimoli kichik, lekin "Qayta urinish" va xato matni endi bitta
-   * joyda va butun panel bilan bir xil.
-   */
-  const {
-    data,
-    isLoading,
-    error,
-    reload: load,
-  } = useApiResource<Staff[]>(
-    () => apiFetch<Staff[]>("/staff"),
-    [],
+  useEffect(() => {
+    if (!waitingForSearch) return;
+    const timeout = window.setTimeout(() => {
+      setOffset(0);
+      setSelectedIds([]);
+      setSearch(normalizedQuery);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [normalizedQuery, waitingForSearch]);
+
+  const params = result.id ? new URLSearchParams({ staffId: result.id, limit: "1" }) : new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+  if (!result.id) {
+    if (search) params.set("search", search);
+    if (status !== "ALL") params.set("status", status);
+    if (roleFilter) params.set("roleCode", roleFilter);
+    if (canFilterByBranch && branchFilter !== "ALL") {
+      if (branchFilter === "GLOBAL") params.set("scope", "BRANCHLESS");
+      else params.set("branchId", branchFilter);
+    }
+  }
+  const listUrl = "/staff/directory?" + params;
+  const { data, isLoading, error, reload: load } = useApiResource(
+    async () => ({
+      url: listUrl,
+      ...(await apiFetch<{ items: Staff[]; hasMore: boolean }>(listUrl)),
+    }),
+    [listUrl],
     "Xodimlar ro'yxatini yuklab bo'lmadi.",
   );
+  const { data: options, error: optionsError, reload: retryOptions } = useApiResource(
+    () => apiFetch<{ branches: Branch[]; roles: Role[] }>("/staff/directory/options"),
+    [user?.id, user?.branchId, canFilterByBranch],
+    "Filtrlar ro‘yxatini yuklab bo‘lmadi.",
+  );
+  const pending = isLoading || waitingForSearch || Boolean(data && !error && data.url !== listUrl);
+  const staff = pending || error ? [] : (data?.items ?? []);
+  const branchOptions = options?.branches ?? [];
+  const roleOptions = options?.roles ?? [];
 
-  const staff = data ?? [];
-
-  /*
-   * Filial filtri FAQAT global rol uchun. Branch-scoped rol baribir
-   * `/staff` dan o'z filialidagi xodimlarni oladi (serverda
-   * `resolveBranchScope`), ya'ni tanlagich bitta variantdan iborat bo'lardi.
-   *
-   * DIQQAT: `/staff` da `branchId` so'rov parametri YO'Q — u eng yangi 200
-   * yozuvni qaytaradi. Shuning uchun bu filtr ham, qidiruv ham SHU 200
-   * yozuv ichida ishlaydi va yorliq buni aytadi.
-   */
-  const canFilterByBranch = canSwitchBranch(user);
-
-  const branchOptions = useMemo(() => {
-    const map = new Map<string, string>();
-
-    for (const item of staff) {
-      const branch = item.employee?.branch;
-
-      if (branch) {
-        map.set(branch.id, branch.name);
-      }
-    }
-
-    return [...map.entries()].sort((left, right) =>
-      left[1].localeCompare(right[1], "uz"),
-    );
-  }, [staff]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    return staff.filter((item) => {
-      const identity = [
-        item.displayName,
-        item.email,
-        item.phone,
-        item.telegramUserId,
-        item.employee?.telegramUserId,
-        // Kod VA o'zbekcha lavozim bo'yicha qidiriladi: admin "kassir" deb
-        // yozganda ham topilishi kerak, faqat "CASHIER" emas.
-        item.roles
-          .map((role) => `${role.code} ${roleCodeLabel(role.code)}`)
-          .join(" "),
-        item.employee?.employeeCode,
-        item.employee?.branch?.name,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      const matchesStatus =
-        status === "ALL" ||
-        (status === "ACTIVE" && item.isActive) ||
-        (status === "BLOCKED" && !item.isActive);
-      const matchesBranch =
-        branchFilter === "ALL" ||
-        (branchFilter === "GLOBAL" && !item.employee?.branchId) ||
-        item.employee?.branchId === branchFilter;
-
-      return (
-        (!needle || identity.includes(needle)) && matchesStatus && matchesBranch
-      );
-    });
-  }, [branchFilter, query, staff, status]);
+  function changePage(nextOffset: number) {
+    setSelectedIds([]);
+    setOffset(nextOffset);
+  }
 
   const columns: DataTableColumn<Staff>[] = [
     {
@@ -252,7 +225,7 @@ export function AdminStaffPage() {
             </span>
           </div>
           <p className="truncate text-xs text-mz-text-muted md:hidden">
-            {item.employee?.branch?.name ?? "Global"}
+            {(item.directoryBranch ?? item.employee?.branch)?.name ?? "Global"}
             {" · "}
             {item.roles[0] ? roleCodeLabel(item.roles[0].code) : "Rolsiz"}
             {item.roles.length > 1 ? ` +${item.roles.length - 1}` : ""}
@@ -298,7 +271,7 @@ export function AdminStaffPage() {
       render: (item) => (
         <div className="min-w-0">
           <p className="truncate text-mz-text">
-            {item.employee?.branch?.name ?? "Global (filialsiz)"}
+            {(item.directoryBranch ?? item.employee?.branch)?.name ?? "Global (filialsiz)"}
           </p>
           {item.employee ? (
             <p className="truncate text-[13px] text-mz-text-muted">
@@ -331,9 +304,9 @@ export function AdminStaffPage() {
     },
   ];
 
-  const visibleSelection = filtered.filter((item) => item.id !== user?.id && selectedIds.includes(item.id)).map((item) => item.id);
+  const visibleSelection = staff.filter((item) => item.id !== user?.id && selectedIds.includes(item.id)).map((item) => item.id);
   const hasFilters =
-    Boolean(query.trim()) || status !== "ALL" || branchFilter !== "ALL";
+    Boolean(normalizedQuery || result.id) || status !== "ALL" || branchFilter !== "ALL" || Boolean(roleFilter);
 
   async function deleteSelectedStaff(): Promise<void> {
     if (!visibleSelection.length) return;
@@ -361,6 +334,7 @@ export function AdminStaffPage() {
   return (
     <div className="grid gap-5">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
+      {optionsError ? <ErrorState message={optionsError} onRetry={retryOptions} /> : null}
 
       <Card>
         <CardHeader
@@ -377,10 +351,11 @@ export function AdminStaffPage() {
               ) : null}
             </>
           }
-          description={`${staff.length} ta yozuv · qidiruv oxirgi 200 yozuv bilan cheklangan`}
+          description="Ruxsat berilgan barcha xodimlar bo‘yicha qidiruv"
           title="Xodimlar"
         />
 
+        {result.id ? <Button variant="ghost" onClick={result.clear}>Barcha xodimlarga qaytish</Button> : null}
         <FilterBar className="mz-staff-directory-filters">
           <div className="min-w-0 flex-1">
             <SearchInput
@@ -394,7 +369,7 @@ export function AdminStaffPage() {
           </div>
           <DirectoryDisclosure
             className="rounded-mz-control border border-mz-border bg-mz-surface"
-            title={status !== "ALL" || branchFilter !== "ALL" ? "Filtrlar · faol" : "Filtrlar"}
+            title={status !== "ALL" || branchFilter !== "ALL" || roleFilter ? "Filtrlar · faol" : "Filtrlar"}
           >
             <div className="grid min-w-0 gap-2 sm:grid-cols-2">
               <div className="min-w-0">
@@ -402,12 +377,30 @@ export function AdminStaffPage() {
                   {(props) => (
                     <Select
                       {...props}
-                      onChange={(event) => setStatus(event.target.value)}
+                      onChange={(event) => { setStatus(event.target.value); changePage(0); }}
                       value={status}
                     >
                       <option value="ALL">Barcha holatlar</option>
                       <option value="ACTIVE">Faol</option>
                       <option value="BLOCKED">Bloklangan</option>
+                    </Select>
+                  )}
+                </FormField>
+              </div>
+              <div className="min-w-0">
+                <FormField label="Rol">
+                  {(props) => (
+                    <Select
+                      {...props}
+                      onChange={(event) => { setRoleFilter(event.target.value); changePage(0); }}
+                      value={roleFilter}
+                    >
+                      <option value="">Barcha rollar</option>
+                      {roleOptions.map((role) => (
+                        <option key={role.id} value={role.code}>
+                          {roleCodeLabel(role.code) === role.code ? role.name : roleCodeLabel(role.code)}
+                        </option>
+                      ))}
                     </Select>
                   )}
                 </FormField>
@@ -418,12 +411,12 @@ export function AdminStaffPage() {
                     {(props) => (
                       <Select
                         {...props}
-                        onChange={(event) => setBranchFilter(event.target.value)}
+                        onChange={(event) => { setBranchFilter(event.target.value); changePage(0); }}
                         value={branchFilter}
                       >
                         <option value="ALL">Barcha filiallar</option>
                         <option value="GLOBAL">Global (filialsiz)</option>
-                        {branchOptions.map(([id, name]) => (
+                        {branchOptions.map(({ id, name }) => (
                           <option key={id} value={id}>
                             {name}
                           </option>
@@ -437,8 +430,11 @@ export function AdminStaffPage() {
                 <Button
                   onClick={() => {
                     setQuery("");
+                    setSearch("");
                     setStatus("ALL");
                     setBranchFilter("ALL");
+                    setRoleFilter("");
+                    changePage(0);
                   }}
                   variant="ghost"
                 >
@@ -460,8 +456,8 @@ export function AdminStaffPage() {
           emptyIcon={hasFilters ? "search" : "users"}
           emptyTitle={hasFilters ? "Mos xodim topilmadi" : "Xodim yo'q"}
           getRowKey={(item) => item.id}
-          isLoading={isLoading}
-          rows={filtered}
+          isLoading={pending}
+          rows={staff}
           rowActions={(item) => (
             <RowAction href={`/admin/staff/${item.id}`} icon="eye" label={`${item.displayName ?? item.email ?? "Xodim"} yozuvini ochish`} />
           )}
@@ -469,6 +465,15 @@ export function AdminStaffPage() {
           selectedKeys={visibleSelection}
           onSelectionChange={setSelectedIds}
           selectionDisabled={(item: Staff) => item.id === user?.id}
+        />
+        <Pagination
+          count={staff.length}
+          hasMore={!pending && !error && Boolean(data?.hasMore)}
+          isLoading={pending}
+          noun="xodim"
+          offset={offset}
+          onOffsetChange={changePage}
+          pageSize={pageSize}
         />
       </Card>
 

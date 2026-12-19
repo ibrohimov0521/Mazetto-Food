@@ -91,7 +91,7 @@ test("Televizorlar alohida qurilma sahifasi va DEVICE_VIEW bilan ochiladi", () =
   const other = customUser(["ADMIN_ACCESS"]);
   assert.equal(checkRouteAccess(viewer, path), "allowed");
   assert.equal(checkRouteAccess(other, path), "denied");
-  const equipment = resolveAdminNav(viewer).find((group) => group.id === "equipment");
+  const equipment = resolveAdminNav(viewer).find((group) => group.id === "branches");
   assert.deepEqual(equipment?.items.map((item) => item.href), ["/admin/devices", path]);
   assert.ok(!resolveAdminNav(other).some((group) => group.items.some((item) => item.href === path)));
 });

@@ -4,9 +4,10 @@ import { SearchInput } from "../ui/search-input";
 
 import { DirectoryDisclosure } from "./directory-disclosure";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
+import { useAdminResultId } from "../../lib/use-admin-result-id";
 import { useApiResource } from "../../lib/use-api-resource";
 import {
   formatDateTime,
@@ -40,10 +41,8 @@ import { useToast } from "../admin-ui/toast";
  * PII. Telefon raqamlari ro'yxatda qisman yashirilgan. To'liq ko'rish uchun
  * qatordagi tugma bosiladi — ochish harakati ONGLI bo'lishi uchun.
  *
- * SAHIFALASH VA QIDIRUV. `/customers` faqat `limit`/`offset` qabul qiladi;
- * server tomonda qidiruv YO'Q. Shuning uchun qidiruv va kanal filtri
- * BRAUZERDA, faqat joriy sahifa ichida ishlaydi va yorliqlar shuni ochiq
- * aytadi — aks holda foydalanuvchi butun bazada qidiryapman deb o'ylardi.
+ * Qidiruv va kanal filtri serverda, restoran doirasida va sahifalashdan
+ * oldin qo‘llanadi. Statistika qidiruvdan mustaqil yuklanadi.
  */
 
 const pageSize = 50;
@@ -69,6 +68,7 @@ type CustomerStats = {
 export function AdminCustomersPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const result = useAdminResultId("customerId");
   const canDelete = hasPermission(user, "CUSTOMER_DELETE");
   const [query, setQuery] = useState("");
   const [channel, setChannel] = useState("");
@@ -77,42 +77,43 @@ export function AdminCustomersPage() {
   const [detail, setDetail] = useState<Customer | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const {
-    data,
-    isLoading,
-    error,
-    reload: load,
-  } = useApiResource(
-    () =>
-      Promise.all([
-        apiFetch<Customer[]>(`/customers?limit=${pageSize}&offset=${offset}`),
-        apiFetch<CustomerStats>("/customers/statistics"),
-      ]),
-    [offset],
+  const [search, setSearch] = useState("");
+  const [statsRefresh, setStatsRefresh] = useState(0);
+  const normalizedQuery = query.trim();
+  const waitingForSearch = normalizedQuery !== search;
+
+  useEffect(() => {
+    if (!waitingForSearch) return;
+    const timeout = window.setTimeout(() => {
+      setOffset(0);
+      setSearch(normalizedQuery);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [normalizedQuery, waitingForSearch]);
+
+  const params = result.id ? new URLSearchParams({ customerId: result.id, limit: "1" }) : new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+  if (!result.id) {
+    if (search) params.set("search", search);
+    if (channel) params.set("channel", channel);
+  }
+  const listUrl = "/customers/directory?" + params;
+  const { data, isLoading, error, reload: load } = useApiResource(
+    async () => ({
+      url: listUrl,
+      ...(await apiFetch<{ items: Customer[]; hasMore: boolean }>(listUrl)),
+    }),
+    [listUrl],
     "Mijozlarni yuklab bo'lmadi.",
   );
-  const customers = data?.[0] ?? [];
-  const stats = data?.[1] ?? null;
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    return customers.filter((customer) => {
-      const identity = [customer.name, customer.phone, customer.email]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      const matchesChannel =
-        !channel ||
-        (channel === "TELEGRAM" && Boolean(customer.telegramUserId)) ||
-        (channel === "WEB" && !customer.telegramUserId);
-
-      return (!needle || identity.includes(needle)) && matchesChannel;
-    });
-  }, [channel, customers, query]);
-
-  const visibleSelection = filtered.filter((item) => selectedIds.includes(item.id)).map((item) => item.id);
-  const hasFilters = Boolean(query.trim() || channel);
+  const { data: stats } = useApiResource(
+    () => apiFetch<CustomerStats>("/customers/statistics"),
+    [statsRefresh],
+    "Mijozlar statistikasini yuklab bo'lmadi.",
+  );
+  const pending = isLoading || waitingForSearch || Boolean(data && !error && data.url !== listUrl);
+  const customers = pending || error ? [] : (data?.items ?? []);
+  const visibleSelection = customers.filter((item) => selectedIds.includes(item.id)).map((item) => item.id);
+  const hasFilters = Boolean(normalizedQuery || channel || result.id);
 
   function togglePhone(id: string): void {
     setRevealedIds((current) => {
@@ -137,7 +138,8 @@ export function AdminCustomersPage() {
         body: JSON.stringify({ ids: visibleSelection }),
       });
       setSelectedIds([]);
-      await load();
+      load();
+      setStatsRefresh((current) => current + 1);
     } catch (caught) {
       showToast(
         caught instanceof Error ? caught.message : "Mijozlarni o'chirib bo'lmadi.",
@@ -268,8 +270,12 @@ export function AdminCustomersPage() {
         <FilterBar>
           <div className="min-w-0 flex-1 basis-full md:basis-auto">
             <SearchInput
-              aria-label="Shu sahifada mijozlarni qidirish"
-              onChange={(event) => setQuery(event.target.value)}
+              aria-label="Mijozlar bazasidan qidirish"
+              maxLength={120}
+              onChange={(event) => {
+                setSelectedIds([]);
+                setQuery(event.target.value);
+              }}
               placeholder="Ism, telefon yoki email"
               value={query}
             />
@@ -283,7 +289,11 @@ export function AdminCustomersPage() {
               {(props) => (
                 <Select
                   {...props}
-                  onChange={(event) => setChannel(event.target.value)}
+                  onChange={(event) => {
+                    setSelectedIds([]);
+                    setOffset(0);
+                    setChannel(event.target.value);
+                  }}
                   value={channel}
                 >
                   <option value="">Barcha kanallar</option>
@@ -297,7 +307,11 @@ export function AdminCustomersPage() {
           {hasFilters ? (
             <Button
               onClick={() => {
+                result.clear();
+                setSelectedIds([]);
+                setOffset(0);
                 setQuery("");
+                setSearch("");
                 setChannel("");
               }}
               variant="ghost"
@@ -312,13 +326,13 @@ export function AdminCustomersPage() {
           columns={columns}
           emptyDescription={
             hasFilters
-              ? "Qidiruv faqat shu sahifada ishlaydi — keyingi sahifaga o'tib ko'ring yoki filtrni tozalang."
+              ? "Qidiruvga mos mijoz topilmadi. So‘zni qisqartirib yoki filtrni tozalab ko‘ring."
               : "Bu sahifada mijoz yozuvi yo'q."
           }
           emptyIcon={hasFilters ? "search" : "users"}
           emptyTitle={hasFilters ? "Mijoz topilmadi" : "Mijoz yo'q"}
           getRowKey={(customer) => customer.id}
-          isLoading={isLoading}
+          isLoading={pending}
           selectable={canDelete}
           selectedKeys={visibleSelection}
           onSelectionChange={setSelectedIds}
@@ -332,17 +346,17 @@ export function AdminCustomersPage() {
               onClick={() => setDetail(customer)}
             />
           )}
-          rows={filtered}
+          rows={customers}
         />
 
         <Pagination
           count={customers.length}
-          isLoading={isLoading}
+          isLoading={pending}
           noun="mijoz"
           offset={offset}
           onOffsetChange={setOffset}
           pageSize={pageSize}
-          {...(stats ? { total: stats.customers } : {})}
+          hasMore={!pending && !error && Boolean(data?.hasMore)}
         />
       </Card>
 

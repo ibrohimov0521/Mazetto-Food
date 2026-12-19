@@ -231,11 +231,11 @@ try {
   assert(
     (await page.locator(".mf-selected-fulfillment").innerText()).includes("42"),
   );
-  await page.getByRole("button", { name: "Tasdiqlash", exact: true }).click();
+  await page.getByRole("button", { name: /^Buyurtma berish · / }).click();
   await page.getByText("QA order blocked", { exact: true }).first().waitFor();
   assert.equal(orderPayloads.length, 1);
   assert.equal(orderPayloads[0].deliveryLocation.house, "42");
-  await page.getByRole("button", { name: "Tasdiqlash", exact: true }).click();
+  await page.getByRole("button", { name: /^Buyurtma berish · / }).click();
   await page.waitForTimeout(250);
   assert.equal(orderPayloads.length, 2);
   assert.equal(
@@ -264,7 +264,7 @@ try {
   await page
     .getByRole("heading", { name: "Olib ketish", exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "Tasdiqlash", exact: true }).click();
+  await page.getByRole("button", { name: /^Buyurtma berish · / }).click();
   await page.waitForTimeout(250);
   assert(!("deliveryLocation" in orderPayloads.at(-1)));
   assert(!("address" in orderPayloads.at(-1)));

@@ -59,9 +59,9 @@
    * ------------------------------------------------------------- */
 
   /* Qobiq — sidebar va header (to'q teal) */
-  --color-mz-shell: #004f55;
+  --color-mz-shell: var(--mz-design-teal);
   /* Navbar qobig'i — sidebar'dan bir pog'ona to'q (ilgari CSS ichida #003e43) */
-  --color-mz-shell-header: #003e43;
+  --color-mz-shell-header: var(--mz-design-teal-deep);
   /*
    * Faol menyu elementi foni. Ilgari `--color-mz-shell-active` (#08686a)
    * ishlatilardi — qobiq foni bilan farqi atigi 4% yorug'lik edi va faol
@@ -75,10 +75,10 @@
   --color-mz-shell-border: #01646a;
 
   /* Kontent — och */
-  --color-mz-canvas: #f0f5f4;
-  --color-mz-surface: #ffffff;
-  --color-mz-surface-sunken: #eef4f3;
-  --color-mz-text: #07373a;
+  --color-mz-canvas: var(--mz-design-day);
+  --color-mz-surface: var(--mz-design-day-panel);
+  --color-mz-surface-sunken: var(--mz-design-day-raised);
+  --color-mz-text: var(--mz-design-day-ink);
   /*
    * Matn ierarxiyasi — har bir pog'ona oq, sunken VA canvas fonida >= 4.5:1.
    *
@@ -103,7 +103,7 @@
   --color-mz-border-strong: var(--color-mz-ink-200);
 
   /* Harakatlar */
-  --color-mz-primary: #ffd83d;
+  --color-mz-primary: var(--mz-design-gold);
   --color-mz-primary-hover: #f5cf00;
   --color-mz-primary-fg: #07373a;
   --color-mz-accent: #23958d;
@@ -141,8 +141,8 @@
    * ------------------------------------------------------------- */
 
   /* Radius — Lezato 12px va AdminLTE 6px orasida */
-  --radius-mz-card: 8px;
-  --radius-mz-control: 6px;
+  --radius-mz-card: var(--mz-design-card-radius);
+  --radius-mz-control: var(--mz-design-control-radius);
   --radius-mz-pill: 999px;
 
   /* Soya — AdminLTE (juda quruq) va Lezato (juda havodor) orasida */

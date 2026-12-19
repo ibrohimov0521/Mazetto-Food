@@ -21,7 +21,7 @@
     --tg-theme-destructive-text-color,
     light-dark(#a3231d, #ffb6ac)
   );
-  --mf-bg: #004f55;
+  --mf-bg: var(--mz-design-teal);
   --mf-card: var(--panel);
   --mf-raised: var(--surface);
   --mf-border: var(--line);
@@ -140,7 +140,7 @@
   overflow: hidden;
   padding: 0 0 10px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--mz-design-card-radius);
   background: var(--panel);
   text-align: start;
   color: var(--ink);
@@ -172,7 +172,7 @@
 .notice {
   margin-top: 14px;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--mz-design-card-radius);
   background: var(--panel);
 }
 .panel fieldset {
@@ -261,9 +261,9 @@
 .cartActions .cartRemove {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: var(--mz-design-touch);
+  height: var(--mz-design-touch);
+  min-height: var(--mz-design-touch);
   padding: 0;
   border-radius: 9px;
 }
@@ -331,17 +331,17 @@
 /* Telegram browsing keeps a bright Mazetto palette even when the host chrome is dark. */
 .body {
   color-scheme: light;
-  background: #f1f9f5;
+  background: var(--mz-design-day);
 }
 .app {
-  --surface: #f1f9f5;
-  --panel: #fff;
-  --ink: #113e36;
-  --brand: #ffda3b;
+  --surface: var(--mz-design-day);
+  --panel: var(--mz-design-day-panel);
+  --ink: var(--mz-design-day-ink);
+  --brand: var(--mz-design-gold);
   --danger: #aa241b;
-  --line: #cfdfd8;
+  --line: var(--mz-design-day-border);
   --mf-text: var(--ink);
-  --mf-muted: #47655e;
+  --mf-muted: var(--mz-design-day-muted);
 }
 .header {
   position: sticky;
@@ -350,8 +350,7 @@
   gap: 6px;
   margin: -12px -14px 10px;
   padding: max(6px, env(safe-area-inset-top)) 14px 8px;
-  background: #fff;
-  border-bottom-color: #d9e8df;
+  border-bottom-color: var(--line);
 }
 .header img {
   width: 105px;
@@ -378,7 +377,7 @@
   padding: 14px 16px 15px;
   background: #fff2aa;
   border: 1px solid #efd66b;
-  border-radius: 16px;
+  border-radius: var(--mz-design-card-radius);
 }
 .menuIntro p {
   margin: 0;
@@ -403,7 +402,7 @@
 }
 .app button:focus-visible,
 .app a:focus-visible {
-  outline: 2px solid #026458;
+  outline: 2px solid var(--mz-design-day-focus);
   outline-offset: 2px;
 }
 .deliveryTracking { margin: 10px 0 14px; }
@@ -473,7 +472,7 @@
 }
 
 .searchBox input:focus-visible {
-  outline: 2px solid #026458;
+  outline: 2px solid var(--mz-design-day-focus);
   outline-offset: 2px;
 }
 
@@ -697,14 +696,14 @@
 
 .productPanel .stepper {
   display: grid;
-  grid-template-columns: 36px 27px 36px;
+  grid-template-columns: var(--mz-design-touch) 27px var(--mz-design-touch);
   gap: 3px;
 }
 
 .app .productPanel .stepper button {
-  min-height: 36px;
-  width: 36px;
-  height: 36px;
+  min-height: var(--mz-design-touch);
+  width: var(--mz-design-touch);
+  height: var(--mz-design-touch);
   font-size: 1rem;
 }
 
@@ -768,10 +767,9 @@
 .cardStepper {
   position: absolute;
   inset: auto 6px 6px auto;
-  display: grid;
-  grid-template-columns: 32px minmax(19px, auto) 32px;
+  display: flex;
+  max-inline-size: calc(100% - 12px);
   align-items: center;
-  justify-items: center;
   gap: 1px;
   padding: 2px;
   border: 1px solid #fff9;
@@ -783,8 +781,10 @@
 }
 .cardStepper button {
   display: grid;
-  width: 32px;
-  height: 32px;
+  inline-size: var(--mz-design-touch);
+  min-inline-size: var(--mz-design-touch);
+  block-size: var(--mz-design-touch);
+  flex-shrink: 0;
   place-items: center;
   border: 0;
   border-radius: 8px;
@@ -795,8 +795,9 @@
 }
 .cardStepper button:disabled { opacity: .42; cursor: default; }
 .cardMinus { background: #edf4ef; }
-.cardPlus { background: #ffda35; }
-.cardStepper output { font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cardPlus, .cardChoose { background: var(--brand); }
+.cardStepper .cardChoose { inline-size: auto; padding-inline: 5px; font-size: .75rem; white-space: nowrap; }
+.cardStepper output { min-inline-size: 16px; text-align: center; font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 /* Reserve room so the last modifier remains reachable above the floating action. */
 .productPanel[data-floating-add="true"] {
@@ -985,3 +986,81 @@
 @media (prefers-reduced-motion: reduce) {
   .app .actionDock { transition: none !important; }
 }
+
+/* Keep Telegram's intentional bright menu, independent of the host chrome. */
+.app :is(.primary, .menuCartBar button),
+.app .actionDock .primary,
+.productPanel[data-floating-add="true"] .productAdd {
+  min-block-size: var(--mz-design-primary-size);
+  border-radius: var(--mz-design-control-radius);
+}
+.app :is(.tabs button, .categories button, .searchBox button, .searchBox input, .secondary, .options button, .productBack, .stepper button) {
+  min-block-size: var(--mz-design-touch);
+}
+
+.app .profileTrigger {
+  flex-basis: var(--mz-design-touch);
+  width: var(--mz-design-touch);
+  height: var(--mz-design-touch);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+}
+.app .profileTrigger::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--mz-design-day-raised);
+  pointer-events: none;
+}
+.app :is(.tabs button, .options button, .secondary, .searchBox input) {
+  border-radius: var(--mz-design-control-radius);
+}
+.app .searchBox input {
+  border-color: var(--mz-design-day-control-border);
+  padding-inline: var(--mz-design-space-3);
+}
+.app .searchBox input::placeholder { color: var(--mz-design-day-muted); }
+.app .searchBox input:focus-visible {
+  outline: 2px solid var(--mz-design-day-focus);
+  outline-offset: 1px;
+}
+.app :is(.header, .menuCartBar, .actionDock, .profileDialog),
+.productPanel[data-floating-add="true"] > .productDock {
+  background-color: var(--panel);
+  background-color: color-mix(in srgb, var(--panel) 96%, transparent);
+  box-shadow: var(--mz-design-glass-sheen);
+}
+.profileDialog { border-radius: var(--mz-design-card-radius); }
+@media (pointer: coarse) {
+  .app .searchBox input { font-size: var(--mz-design-input-touch-text); }
+}
+
+/* The explicit clear button is the single search reset, also when no results match. */
+.app .searchBox input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.liveOrderCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: .75rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.liveOrderCard > span:first-child { display: grid; gap: .2rem; }
+.liveOrderCard small { font-size: .75rem; }
+.liveOrderCard:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

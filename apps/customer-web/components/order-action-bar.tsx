@@ -1,17 +1,19 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@/i18n/navigation";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
-import { AnimatedMoney } from "./motion-primitives";
+import { formatStorefrontMoney } from "@/lib/storefront-format.mjs";
 import "./order-action-bar.css";
 
 type Props = {
   placement?: "cart" | "checkout";
-  total: number;
+  total?: number;
+  feeLabel?: string;
+  fee?: string;
   label: string;
   href?: string;
   onConfirm?: () => void;
@@ -24,6 +26,8 @@ type Props = {
 export function OrderActionBar({
   placement = "cart",
   total,
+  feeLabel,
+  fee,
   label,
   href,
   onConfirm,
@@ -33,6 +37,7 @@ export function OrderActionBar({
   notice,
 }: Props) {
   const t = useTranslations("Customer");
+  const locale = useLocale();
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [scrolling, setScrolling] = useState(false);
   const keyboardOpen = useCheckoutKeyboard();
@@ -42,6 +47,7 @@ export function OrderActionBar({
     return () => setHost(null);
   }, []);
   useEffect(() => {
+    if (placement === "cart") return;
     let previousY = window.scrollY;
     let idle = 0;
     function onScroll() {
@@ -56,15 +62,15 @@ export function OrderActionBar({
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(idle);
     };
-  }, []);
+  }, [placement]);
   if (!host) return null;
   const content = (
     <>
       <span>{label}</span>
       {busy ? (
-        <LoaderCircle className="mf-order-spinner" size={19} />
+        <LoaderCircle aria-hidden="true" className="mf-order-spinner" size={19} />
       ) : (
-        <ArrowRight size={19} />
+        <ArrowRight aria-hidden="true" size={19} />
       )}
     </>
   );
@@ -82,13 +88,18 @@ export function OrderActionBar({
           {notice}
         </p>
       ) : null}
-      <div className="mf-order-action-row">
-        <div className="mf-order-action-total">
-          <span>{totalLabel ?? t("jami_52cea6a5")}</span>
-          <strong>
-            <AnimatedMoney value={total} />
-          </strong>
-        </div>
+      <div className="mf-order-action-row" data-with-total={total !== undefined || undefined}>
+        {total !== undefined ? (
+          <div className="mf-order-action-total" aria-live="polite" aria-atomic="true">
+            {fee && feeLabel ? (
+              <span className="mf-order-action-fee">{feeLabel}: {fee}</span>
+            ) : null}
+            <strong>
+              <span>{totalLabel ?? t("jami_52cea6a5")}: </span>
+              {formatStorefrontMoney(total, locale)}
+            </strong>
+          </div>
+        ) : null}
         {href ? (
           <Link className="mf-order-action-button" href={href}>
             {content}

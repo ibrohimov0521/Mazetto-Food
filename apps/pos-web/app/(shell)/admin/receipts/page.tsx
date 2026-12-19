@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { AdminReceiptsPage } from "../../../../components/admin/admin-receipts";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
@@ -9,13 +11,13 @@ export default function AdminReceiptsPageRoute() {
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Kassa va moliya" },
+          { label: "Moliya" },
           { label: "Cheklar" },
         ]}
         description="Chek holati va printer drayveri javobi"
         title="Cheklar"
       />
-      <AdminReceiptsPage />
+      <Suspense fallback={null}><AdminReceiptsPage /></Suspense>
     </>
   );
 }

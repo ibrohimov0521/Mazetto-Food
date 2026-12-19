@@ -73,14 +73,14 @@ export const adminNavGroups: AdminNavGroup[] = [
        * ko'rsatilmaydi.
        */
       {
-        label: "Bosh sahifa",
+        label: "Filial bosh sahifasi",
         icon: "monitor",
         href: "/manager/dashboard",
         permission: "DASHBOARD_VIEW",
         roles: ["BRANCH_MANAGER"],
       },
       {
-        label: "Bosh sahifa",
+        label: "Buxgalteriya",
         icon: "banknote",
         href: "/accounting",
         permission: "DASHBOARD_VIEW",
@@ -90,7 +90,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "operations",
-    label: "Operatsiyalar",
+    label: "Buyurtmalar",
     items: [
       {
         label: "Buyurtmalar",
@@ -127,85 +127,8 @@ export const adminNavGroups: AdminNavGroup[] = [
     ],
   },
   {
-    id: "customers-channels",
-    label: "Mijozlar va kanallar",
-    items: [
-      {
-        label: "Mijozlar",
-        icon: "user",
-        href: "/admin/customers",
-        permission: "CUSTOMER_VIEW",
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-        featureCode: "CUSTOMER_WEB",
-      },
-      {
-        label: "Telegram statistikasi",
-        icon: "chart",
-        href: "/admin/telegram",
-        permission: "CUSTOMER_VIEW",
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-        featureCode: "TELEGRAM_ORDERS",
-      },
-    ],
-  },
-  {
-    id: "cash",
-    label: "Kassa va moliya",
-    items: [
-      {
-        label: "Smenalar",
-        icon: "clock",
-        href: "/admin/shifts",
-        matchPrefix: "/admin/shifts",
-        // 4-bosqichda qo'shilgan permission — `SHIFT_VIEW_OWN` dan farqli,
-        // butun filial smenalarini ko'rish huquqini beradi.
-        permission: "SHIFT_VIEW_BRANCH",
-        roles: ["SUPER_ADMIN", "BRANCH_MANAGER"],
-      },
-      {
-        label: "To'lovlar",
-        icon: "wallet",
-        href: "/admin/payments",
-        permission: "PAYMENT_VIEW",
-        roles: ["SUPER_ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-      },
-      {
-        label: "Cheklar va chop navbati",
-        icon: "scroll",
-        href: "/admin/receipts",
-        permission: "RECEIPT_VIEW",
-        roles: ["SUPER_ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-      },
-      {
-        label: "Xarajatlar",
-        icon: "arrowDown",
-        href: "/admin/expenses",
-        permission: "REPORT_EXPENSES_VIEW",
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-      },
-      /*
-       * Savdo hisoboti SHU guruhda: u pul oqimining bir qismi va
-       * o'zi uchun alohida guruh ochishga arzimaydi. Ilgari u yakka
-       * elementli "Hisobotlar" guruhi edi, ya'ni yon panelda bitta
-       * havola uchun butun sarlavha band qilinardi.
-       */
-      {
-        label: "Hisobotlar",
-        icon: "chart",
-        href: "/admin/reports",
-        permission: "REPORT_SALES_VIEW",
-        anyPermissions: [
-          "REPORT_PRODUCTS_VIEW",
-          "REPORT_EMPLOYEES_VIEW",
-          "REPORT_EXPENSES_VIEW",
-        ],
-        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
-      },
-    ],
-  },
-  {
     id: "menu-marketing",
-    label: "Menyu va marketing",
+    label: "Menyu va aksiyalar",
     items: [
       {
         label: "Mahsulotlar",
@@ -240,8 +163,99 @@ export const adminNavGroups: AdminNavGroup[] = [
     ],
   },
   {
+    id: "customers-channels",
+    label: "Mijozlar va Telegram",
+    items: [
+      {
+        label: "Mijozlar",
+        icon: "user",
+        href: "/admin/customers",
+        permission: "CUSTOMER_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+        featureCode: "CUSTOMER_WEB",
+      },
+      {
+        label: "Telegram",
+        icon: "chart",
+        href: "/admin/telegram",
+        permission: "CUSTOMER_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+        featureCode: "TELEGRAM_ORDERS",
+      },
+      {
+        label: "Reklama natijalari",
+        icon: "megaphone",
+        href: "/admin/telegram/campaigns",
+        permission: "HOMEPAGE_MANAGE",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
+      },
+      {
+        label: "Telegram xabar xatolari",
+        icon: "bell",
+        href: "/admin/notifications",
+        permission: "NOTIFICATION_MANAGE",
+        roles: ["SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
+    id: "cash",
+    label: "Moliya",
+    items: [
+      {
+        label: "Smenalar",
+        icon: "clock",
+        href: "/admin/shifts",
+        matchPrefix: "/admin/shifts",
+        // 4-bosqichda qo'shilgan permission — `SHIFT_VIEW_OWN` dan farqli,
+        // butun filial smenalarini ko'rish huquqini beradi.
+        permission: "SHIFT_VIEW_BRANCH",
+        roles: ["SUPER_ADMIN", "BRANCH_MANAGER"],
+      },
+      {
+        label: "To'lovlar",
+        icon: "wallet",
+        href: "/admin/payments",
+        permission: "PAYMENT_VIEW",
+        roles: ["SUPER_ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+      },
+      {
+        label: "Cheklar",
+        icon: "scroll",
+        href: "/admin/receipts",
+        permission: "RECEIPT_VIEW",
+        roles: ["SUPER_ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+      },
+      {
+        label: "Xarajatlar",
+        icon: "arrowDown",
+        href: "/admin/expenses",
+        permission: "REPORT_EXPENSES_VIEW",
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+      },
+      /*
+       * Savdo hisoboti SHU guruhda: u pul oqimining bir qismi va
+       * o'zi uchun alohida guruh ochishga arzimaydi. Ilgari u yakka
+       * elementli "Hisobotlar" guruhi edi, ya'ni yon panelda bitta
+       * havola uchun butun sarlavha band qilinardi.
+       */
+      {
+        label: "Hisobotlar",
+        icon: "chart",
+        href: "/admin/reports",
+        permission: "REPORT_SALES_VIEW",
+        anyPermissions: [
+          "REPORT_PRODUCTS_VIEW",
+          "REPORT_EMPLOYEES_VIEW",
+          "REPORT_EXPENSES_VIEW",
+        ],
+        roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER", "ACCOUNTANT"],
+      },
+    ],
+  },
+  {
     id: "inventory",
-    label: "Ombor va ta'minot",
+    label: "Ombor",
     items: [
       {
         label: "Zaxira",
@@ -271,7 +285,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   },
   {
     id: "branches",
-    label: "Filiallar",
+    label: "Filiallar va qurilmalar",
     items: [
       {
         label: "Filiallar",
@@ -281,12 +295,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
         matchPrefix: "/admin/branches",
       },
-    ],
-  },
-  {
-    id: "equipment",
-    label: "Qurilmalar va chop etish",
-    items: [
       {
         label: "Desktop qurilmalar",
         icon: "monitor",
@@ -329,12 +337,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
         matchPrefix: "/admin/staff",
       },
-    ],
-  },
-  {
-    id: "system",
-    label: "Tizim",
-    items: [
       {
         label: "Rollar va ruxsatlar",
         icon: "shield",
@@ -342,6 +344,12 @@ export const adminNavGroups: AdminNavGroup[] = [
         permission: "ROLE_VIEW",
         roles: ["SUPER_ADMIN", "ADMIN", "BRANCH_MANAGER"],
       },
+    ],
+  },
+  {
+    id: "system",
+    label: "Tizim",
+    items: [
       {
         // Kill switch va cheklovlar — faqat SUPER_ADMIN.
         label: "Restoran sozlamalari",
@@ -356,13 +364,6 @@ export const adminNavGroups: AdminNavGroup[] = [
         icon: "clipboard",
         href: "/admin/audit",
         permission: "AUDIT_VIEW",
-        roles: ["SUPER_ADMIN"],
-      },
-      {
-        label: "Telegram xabarlari",
-        icon: "bell",
-        href: "/admin/notifications",
-        permission: "NOTIFICATION_MANAGE",
         roles: ["SUPER_ADMIN"],
       },
       {

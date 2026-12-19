@@ -21,41 +21,21 @@
   border-radius: 12px;
   background: #e8f2ef;
 }
-.map,
-.placeholder {
+.map {
+  isolation: isolate;
   width: 100%;
-  height: clamp(204px, 34svh, 320px);
-  min-height: 204px;
+  height: clamp(160px, 30svh, 300px);
   background: #e8f2ef;
 }
-.map { isolation: isolate; }
-.placeholder {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 6px;
-  padding: 40px 12px 12px;
-  color: #225650;
-  font-size: .82rem;
-  text-align: center;
-}
+.panel[data-compact="true"] .map { height: clamp(144px, 26svh, 240px); }
 .status {
-  position: absolute;
-  z-index: 2;
-  top: 8px;
-  left: 8px;
-  max-width: calc(100% - 16px);
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 0;
-  padding: 7px 9px;
-  color: #134744;
-  background: #fff;
-  border-radius: 14px;
-  box-shadow: 0 2px 6px #10312b24;
-  font-size: .75rem;
-  font-weight: 800;
+  margin: 0 2px;
+  color: inherit;
+  font-size: .82rem;
+  font-weight: 700;
 }
 .status > span,
 .legend i {
@@ -113,5 +93,3 @@
   border-radius: 8px;
   font-size: .82rem;
 }
-
-.eta { margin: 0 2px; font-size: .83rem; font-weight: 800; }

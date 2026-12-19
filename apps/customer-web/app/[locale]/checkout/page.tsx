@@ -25,11 +25,13 @@ import "./checkout.css";
 import "@/components/fulfillment-dialog.css";
 
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
-import { AnimatedMoney, hapticTap } from "@/components/motion-primitives";
+import { hapticTap } from "@/components/motion-primitives";
 import { MediaImage } from "@/components/media-image";
 import { SiteShell } from "@/components/site-shell";
 import { OrderActionBar } from "@/components/order-action-bar";
 import { useCheckoutRuntime } from "@/lib/checkout-runtime";
+import { formatStorefrontMoney } from "@/lib/storefront-format.mjs";
+import { CheckoutAddress } from "@/components/checkout-address";
 import { cartItemTotal } from "@/lib/cart-item-total.mjs";
 import { localizeMenuName } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
@@ -568,19 +570,16 @@ function CheckoutFlow() {
               <div className="mf-selected-fulfillment">
                 <MapPin size={21} />
                 <div>
-                  <strong>
-                    {type === "PICKUP"
-                      ? fulfillment.branchName
-                      : fulfillment.location?.address}
-                  </strong>
-                  <p>
-                    {type === "PICKUP"
-                      ? fulfillment.branchAddress
-                      : fulfillment.location
-                        ? deliveryAddressText(fulfillment.location)
-                        : ""}
-                  </p>
-                  {type === "DELIVERY" ? <p>{fulfillment.branchName}</p> : null}
+                  {type === "PICKUP" ? (
+                    <>
+                      <strong>{fulfillment.branchName}</strong>
+                      {fulfillment.branchAddress && fulfillment.branchAddress !== fulfillment.branchName ? (
+                        <p>{fulfillment.branchAddress}</p>
+                      ) : null}
+                    </>
+                  ) : fulfillment.location ? (
+                    <CheckoutAddress location={fulfillment.location} />
+                  ) : null}
                   {fulfillmentConfirmed ? (
                     <small>
                       <Check size={14} />
@@ -774,7 +773,7 @@ function CheckoutFlow() {
                   ) : null}
                 </div>
                 <span>
-                  <AnimatedMoney value={cartItemTotal(item)} />
+                  {formatStorefrontMoney(cartItemTotal(item), locale)}
                 </span>
               </div>
             ))}
@@ -783,9 +782,7 @@ function CheckoutFlow() {
             <div>
               <dt>{t("mahsulotlar_66e73a67")}</dt>
               <dd>
-                <AnimatedMoney
-                  value={quote ? Number(quote.subtotal) : subtotal}
-                />
+                {formatStorefrontMoney(quote ? Number(quote.subtotal) : subtotal, locale)}
               </dd>
             </div>
             <div>
@@ -800,27 +797,19 @@ function CheckoutFlow() {
                 ) : !quote ? (
                   t("hisoblanmagan_de975acb")
                 ) : deliveryFee ? (
-                  <AnimatedMoney value={deliveryFee} />
+                  formatStorefrontMoney(deliveryFee, locale)
                 ) : (
                   t("bepul_e462cc49")
                 )}
               </dd>
             </div>
-            <div className="mf-checkout-grand-total">
-              <dt>{t("jami_52cea6a5")}</dt>
-              <dd>
-                <AnimatedMoney value={total} />
-              </dd>
-            </div>
+            {quote ? (
+              <div className="mf-checkout-grand-total">
+                <dt>{t("jami_52cea6a5")}</dt>
+                <dd>{formatStorefrontMoney(total, locale)}</dd>
+              </div>
+            ) : null}
           </dl>
-          {type === "DELIVERY" && deliveryLocation ? (
-            <p className="mf-summary-destination">
-              <MapPin size={17} />
-              <span>
-                {deliveryLocation.address}, {deliveryLocation.house}
-              </span>
-            </p>
-          ) : null}
           {submitError ? (
             <p role="alert" className="mf-checkout-error">
               {localizeCustomerCopy(submitError, locale)}
@@ -853,11 +842,15 @@ function CheckoutFlow() {
       </div>
       <OrderActionBar
         placement="checkout"
-        total={total}
-        totalLabel={
-          loadingQuote ? "Hisoblanmoqda..." : quote ? "Jami" : "Mahsulotlar"
+        label={
+          submitting
+            ? t("yuborilmoqda_4b39854a")
+            : loadingQuote
+              ? t("hisoblanmoqda_82915ab1")
+              : quote && !fulfillmentMissing && Number.isFinite(total)
+                ? t("buyurtma_berish_35f24ff1") + " · " + formatStorefrontMoney(total, locale)
+                : t("buyurtma_berish_35f24ff1")
         }
-        label={submitting ? "Yuborilmoqda..." : "Tasdiqlash"}
         disabled={locked}
         busy={submitting || loadingQuote}
         notice={

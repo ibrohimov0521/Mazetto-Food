@@ -1,0 +1,33 @@
+// Use existing catalog facts only. A description remains complete on the detail page.
+const defaultNames = /^(?:стандарт(?:ный)?|стандартный вариант|standart|standard|asosiy|default)$/iu;
+
+/** @param {string} name @param {string | null | undefined} description @param {{name: string}[]} variants */
+export function conciseProductDetail(name, description, variants = []) {
+  const normalized = (description ?? "").trim().replace(/\s+/gu, " ");
+  let detail = normalized;
+  if (normalized.toLocaleLowerCase().startsWith(name.toLocaleLowerCase())) {
+    const rest = normalized.slice(name.length);
+    if (!rest || /^[\s:.,–—-]/u.test(rest)) {
+      detail = rest.replace(/^[\s:.,–—-]+/u, "");
+    }
+  }
+  if (!detail) return variants.length === 1 && !defaultNames.test(variants[0].name.trim()) ? variants[0].name.trim() : "";
+  if (detail.length <= 44) return detail;
+  const prefix = detail.slice(0, 43);
+  const boundary = prefix.lastIndexOf(" ");
+  // Keep a whole word when possible; preserve the existing first meaningful phrase.
+  return (boundary >= 28 ? prefix.slice(0, boundary) : prefix).trimEnd().replace(/[.,;:–—-]+$/u, "") + "…";
+}
+
+/** @template {{id: string, categoryId: string, miniCategoryId?: string | null, isRecommended?: boolean}} T @param {{id: string, categoryId: string, miniCategoryId?: string | null}} product @param {T[]} items */
+export function relatedProductChoices(product, items) {
+  const seen = new Set([product.id]);
+  return items.filter((item) => {
+    if (item.categoryId !== product.categoryId || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  }).sort((a, b) => {
+    const rank = (item) => (product.miniCategoryId && item.miniCategoryId === product.miniCategoryId ? 2 : 0) + (item.isRecommended ? 1 : 0);
+    return rank(b) - rank(a);
+  }).slice(0, 4);
+}

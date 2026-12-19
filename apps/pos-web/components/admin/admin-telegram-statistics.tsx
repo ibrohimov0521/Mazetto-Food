@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "../../lib/api";
+import { telegramStatusSummary, telegramStatusPresentation } from "../../lib/telegram-status-summary";
 import { useApiResource } from "../../lib/use-api-resource";
 import { formatMoney } from "../../lib/order-display";
 import { Badge } from "../admin-ui/badge";
@@ -19,28 +20,8 @@ type TelegramStatistics = {
   recentOrders: number;
   recentPaidAmount: string;
   recentStatuses: { status: string; count: number }[];
+  recentStatusesByType?: { type: string; status: string; count: number }[];
 };
-
-const statusLabels: Record<string, string> = {
-  NEW: "Yangi",
-  CONFIRMED: "Tasdiqlangan",
-  PREPARING: "Tayyorlanmoqda",
-  READY: "Tayyor",
-  SERVED: "Yetkazildi",
-  COMPLETED: "Yakunlangan",
-  CANCELLED: "Bekor qilingan",
-};
-
-const statusTone: Record<string, "success" | "warning" | "danger" | "neutral"> =
-  {
-    NEW: "warning",
-    CONFIRMED: "warning",
-    PREPARING: "warning",
-    READY: "success",
-    SERVED: "success",
-    COMPLETED: "success",
-    CANCELLED: "danger",
-  };
 
 const numberFormatter = new Intl.NumberFormat("uz-UZ");
 
@@ -60,17 +41,7 @@ export function AdminTelegramStatisticsPage() {
     return <ErrorState message={error} onRetry={() => void reload()} />;
   if (!data) return null;
 
-  const statuses = Object.keys(statusLabels).map((status) => ({
-    status,
-    count:
-      data.recentStatuses.find((entry) => entry.status === status)?.count ?? 0,
-  }));
-  const totalStatusCount = statuses.reduce(
-    (sum, entry) => sum + entry.count,
-    0,
-  );
-  const recentCompletedOrders =
-    statuses.find((entry) => entry.status === "COMPLETED")?.count ?? 0;
+  const { statuses, totalStatusCount, recentCompletedOrders } = telegramStatusSummary(data.recentStatusesByType ?? data.recentStatuses);
 
   return (
     <div className="space-y-5">
@@ -138,8 +109,8 @@ export function AdminTelegramStatisticsPage() {
                   className="flex min-h-14 items-center justify-between gap-3 rounded-mz-control border border-mz-border bg-mz-surface px-3 py-2"
                   key={status}
                 >
-                  <Badge tone={statusTone[status] ?? "neutral"}>
-                    {statusLabels[status] ?? status}
+                  <Badge tone={telegramStatusPresentation[status].tone}>
+                    {telegramStatusPresentation[status].label}
                   </Badge>
                   <span className="text-sm font-semibold text-mz-text">
                     {countLabel(count)}

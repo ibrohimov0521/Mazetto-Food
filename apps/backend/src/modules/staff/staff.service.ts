@@ -17,6 +17,7 @@ import { randomInt } from "node:crypto";
 import { assertSeparatedStaffRoles, staffRoleCapabilities } from "../../common/auth/staff-role-separation";
 import { isPlatformRoleCode, restaurantUserWhere, resolveBranchScope } from "../../common/auth/access-scope";
 import {
+  resolveRestaurantScope,
   resolveRestaurantTenantId,
   resolveSoleActiveTenantId,
 } from "../../common/auth/tenant-scope";
@@ -28,6 +29,7 @@ import { KitchenGateway } from "../kitchen/kitchen.gateway";
 import type {
   ChangeOwnPasswordDto,
   CreateStaffDto,
+  ListStaffDirectoryDto,
   ResetStaffPasswordDto,
   RehireStaffDto,
   UpdateStaffDto,
@@ -128,6 +130,128 @@ export class StaffService {
     });
 
     return staff.map((record) => this.toStaffDto(record));
+  }
+
+
+  async getDirectory(query: ListStaffDirectoryDto, user: AuthenticatedUser) {
+    if (query.branchId && query.scope === "BRANCHLESS") {
+      throw new BadRequestException("Filial va filialsiz filtrlar birga ishlatilmaydi");
+    }
+    const { tenantId, branchId } = await resolveRestaurantScope(
+      this.prisma, user, query.branchId,
+    );
+    if (branchId && query.scope === "BRANCHLESS") {
+      throw new ForbiddenException("Filialsiz xodimlarni ko‘rish huquqi yo‘q");
+    }
+
+    // A legacy User can have roles and memberships at several restaurants.
+    // Match and return only this tenant's staff membership and assigned roles.
+    const scope = {
+      tenantId,
+      ...(branchId ? { branchId } : query.scope === "BRANCHLESS" ? { branchId: null } : {}),
+      AND: [{ OR: [{ branchId: null }, { branch: { tenantId } }] }],
+    } satisfies Prisma.TenantMembershipWhereInput;
+    const restaurantRole = { NOT: { code: { startsWith: "PLATFORM_" } } } satisfies Prisma.RoleWhereInput;
+    const roleMatch = query.roleCode
+      ? { roles: { some: { role: { AND: [restaurantRole, { code: query.roleCode }] } } } }
+      : {};
+    const search = query.search?.trim();
+    const literal = search?.replace(/[\\%_]/g, "\\$&");
+    const digits = search && /^[+\d(). -]+$/.test(search) ? search.replace(/\D/g, "") : "";
+    const contains = (value: string): Prisma.StringFilter => ({ contains: value, mode: "insensitive" });
+
+    const rows = await this.prisma.user.findMany({
+      where: {
+        ...(query.staffId ? { id: query.staffId } : {}),
+        AND: [
+          restaurantUserWhere,
+          { tenantMemberships: { some: { ...scope, ...roleMatch } } },
+          ...(query.status ? [{ isActive: query.status === "ACTIVE" }] : []),
+          ...(literal ? [{ OR: [
+            { displayName: contains(literal) },
+            { email: contains(literal) },
+            { telegramUserId: contains(literal) },
+            ...(digits ? [{ phone: { contains: digits } }] : []),
+            ...(query.scope !== "BRANCHLESS" ? [{ employee: {
+              branch: { tenantId, ...(branchId ? { id: branchId } : {}) },
+              OR: [
+                { firstName: contains(literal) }, { lastName: contains(literal) },
+                { employeeCode: contains(literal) }, { telegramUserId: contains(literal) },
+              ],
+            } }] : []),
+            { tenantMemberships: { some: { ...scope, OR: [
+              { branch: { tenantId, name: contains(literal) } },
+              { roles: { some: { role: { AND: [restaurantRole, { OR: [
+                { name: contains(literal) }, { code: contains(literal) },
+              ] }] } } } },
+            ] } } },
+          ] }] : []),
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: query.offset,
+      take: query.limit + 1,
+      select: {
+        id: true, email: true, phone: true, displayName: true, isActive: true,
+        lastLoginAt: true, createdAt: true,
+        employee: { select: { id: true, branchId: true, employeeCode: true, status: true } },
+        tenantMemberships: {
+          where: scope,
+          select: {
+            branch: { select: { id: true, tenantId: true, name: true, code: true } },
+            roles: {
+              where: { role: restaurantRole },
+              select: { role: { select: { id: true, code: true, name: true } } },
+              orderBy: { role: { name: "asc" } },
+            },
+          },
+        },
+      },
+    });
+
+    return {
+      items: rows.slice(0, query.limit).flatMap(({ tenantMemberships, employee, ...staff }) => {
+        const membership = tenantMemberships[0];
+        if (!membership || (membership.branch && membership.branch.tenantId !== tenantId)) return [];
+        const directoryBranch = membership.branch
+          ? { id: membership.branch.id, code: membership.branch.code, name: membership.branch.name }
+          : null;
+        return [{
+          ...staff,
+          directoryBranch,
+          employee: employee && directoryBranch?.id === employee.branchId
+            ? { ...employee, branch: directoryBranch }
+            : null,
+          roles: membership.roles.map(({ role }) => role),
+        }];
+      }),
+      hasMore: rows.length > query.limit,
+    };
+  }
+
+  async getDirectoryOptions(user: AuthenticatedUser) {
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const [branches, roles] = await Promise.all([
+      branchId ? Promise.resolve([]) : this.prisma.branch.findMany({
+        where: { tenantId },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, code: true, name: true },
+      }),
+      this.prisma.role.findMany({
+        where: {
+          NOT: { code: { startsWith: "PLATFORM_" } },
+          tenantMemberships: { some: { membership: {
+            tenantId,
+            ...(branchId ? { branchId } : {}),
+            OR: [{ branchId: null }, { branch: { tenantId } }],
+            user: restaurantUserWhere,
+          } } },
+        },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
+    return { branches, roles };
   }
 
   async getStaff(id: string, user: AuthenticatedUser) {

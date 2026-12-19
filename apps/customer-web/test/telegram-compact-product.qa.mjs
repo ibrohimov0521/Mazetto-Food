@@ -42,6 +42,7 @@ try {
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
         if (action === "menu") return reply({ products: [product, burger, set, noImage], linked: true, cart });
+        if (action === "profile") return reply({ name: "Sinov", phone: "", addresses: [], favorites: [] });
         if (action === "cart" && input.productId === burger.id) {
           assert.equal(input.variantId, null);
           assert.equal(input.quantity, 1);
@@ -82,7 +83,8 @@ try {
       await visible(search);
       const profile = button("Profil");
       const profileBox = await profile.boundingBox();
-      assert.ok(profileBox && profileBox.width <= 36 && profileBox.height <= 36, "Profile icon should stay compact");
+      assert.ok(profileBox && profileBox.width === 44 && profileBox.height === 44, "Profile retains a 44px touch target");
+      assert.equal(await profile.evaluate((node) => getComputedStyle(node, "::before").top), "4px", "Profile circle stays visually compact");
       await profile.tap();
       const profileDialog = page.getByRole("dialog", { name: "Profil" });
       await visible(profileDialog.getByText(/Buyurtma holati/));
@@ -90,7 +92,7 @@ try {
       await profileDialog.getByRole("button", { name: "Profilni yopish" }).tap();
       await profileDialog.waitFor({ state: "hidden" });
       const sb = await search.boundingBox();
-      assert.ok(sb?.height >= 32 && sb.height <= 36, "Search should stay slim");
+      assert.ok(sb?.height === 44, "Search remains smaller than the primary action but touch-friendly");
       await page.locator("main img").evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
       await shot("02-Ingichka-qidiruv");
       const groupForBurger = page.getByRole("group",{name:"Chizburger miqdori"});
@@ -98,21 +100,28 @@ try {
       const decrease = groupForBurger.getByRole("button",{name:/kamaytirish/});
       const increase = groupForBurger.getByRole("button",{name:/oshirish/});
       const [overlay, image] = await Promise.all([groupForBurger.boundingBox(), page.locator("#telegram-product-burger img").boundingBox()]);
-      assert.ok(overlay && image && overlay.x+overlay.width < image.x+image.width &&
-        overlay.x > image.x+image.width/4 && overlay.y+overlay.height < image.y+image.height &&
-        overlay.y > image.y+image.height/2, "Quick quantity sits at the photo's bottom right");
+      assert.ok(overlay && image &&
+        overlay.x >= image.x && overlay.y >= image.y &&
+        image.x + image.width - (overlay.x + overlay.width) > 0 &&
+        image.x + image.width - (overlay.x + overlay.width) <= 12 &&
+        image.y + image.height - (overlay.y + overlay.height) > 0 &&
+        image.y + image.height - (overlay.y + overlay.height) <= 12 &&
+        overlay.x + overlay.width / 2 > image.x + image.width / 2 &&
+        overlay.y + overlay.height / 2 > image.y + image.height / 2,
+        "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
       await shot("03-Mahsulot-rasmidagi-miqdor");
-      assert.ok(await decrease.isDisabled());
+      assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
         await control.tap();
-        await page.waitForFunction((wanted) => document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent === String(wanted), count);
-        assert.equal(await step.textContent(), String(count));
+        await page.waitForFunction((wanted) => (document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent ?? "0") === String(wanted), count);
+        if (count) assert.equal(await step.textContent(), String(count));
+        else assert.equal(await step.count(), 0);
         assert.ok(await search.isVisible(), "Editing a simple product stays on the menu");
       }
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
-      await button("Tovuqli lavash miqdorini oshirish").tap();
+      await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));
       const media = page.locator('[data-has-photo="true"]');
@@ -160,11 +169,11 @@ try {
       const group=page.getByRole("group",{name:"Taom turi"});
       const [sm, lg] = await Promise.all([group.getByRole("button",{name:/Kichik/}).boundingBox(),group.getByRole("button",{name:/Katta/}).boundingBox()]);
       assert.ok(sm && lg && Math.abs(sm.y-lg.y)<1 && Math.abs(sm.height-lg.height)<1 && Math.abs(sm.width-lg.width)<1,"Variants should be evenly aligned");
-      const [minus,plus] = await Promise.all([button("Miqdor kamaytirish").boundingBox(),button("Miqdor oshirish").boundingBox()]);
-      assert.ok(minus && plus && minus.height===plus.height && minus.width===plus.width && plus.width===36, "Quantity buttons should match");
+      const [minus,plus] = await Promise.all([button("Taom miqdori kamaytirish").boundingBox(),button("Taom miqdori oshirish").boundingBox()]);
+      assert.ok(minus && plus && minus.height===plus.height && minus.width===plus.width && plus.width===44 && plus.height===44, "Quantity buttons should match");
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
-      await button("Miqdor oshirish").click();
+      await button("Taom miqdori oshirish").click();
       const add = button(/Savatga qo‘shish.*60\D?000/);
       await visible(add);
       await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
@@ -177,7 +186,7 @@ try {
       await page.getByText("Tovuqli lavash",{exact:true}).click();
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
-      await button("Miqdor oshirish").click();
+      await button("Taom miqdori oshirish").click();
       await button(/Savatga qo‘shish/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);

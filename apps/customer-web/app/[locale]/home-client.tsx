@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
+import { HomeRepeatPicks } from "@/components/home-repeat-picks";
 import { HomepagePhotoRail, PromotionSlider } from "@/components/homepage-sliders";
 import { MediaImage } from "@/components/media-image";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
@@ -81,6 +82,12 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
     () => home.sections?.categories ? orderHomeItems(categories, home.sections.categories) : categories,
     [categories, home.sections?.categories],
   );
+  // The public endpoint excludes inactive promotions/slides. Generated menu
+  // fallback slides use the API's product-{id} identity and are not campaigns.
+  const hasCampaign = home.promotions.length > 0 || home.heroSlides.some(
+    (slide) => (slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl)
+      && (!slide.product || slide.id !== "product-" + slide.product.id),
+  );
   const primaryHero = home.heroSlides[0];
   const heroProduct = products.find((product) => product.id === primaryHero?.product?.id) ?? recommended[0] ?? popular[0] ?? products[0];
 
@@ -106,6 +113,13 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
             <Search aria-hidden="true" size={20} />
           </button>
         </form>
+
+        {hasCampaign ? (
+          <section aria-label={t("homepageCampaign")} className="mf-catalog-inset" data-home-campaign>
+            <PromotionSlider compact promotions={home.promotions} />
+            <HomepagePhotoRail compact fallbackProduct={heroProduct} loading={false} slides={home.heroSlides} />
+          </section>
+        ) : null}
 
         {loading || orderedCategories.length ? (
           <MotionDiv {...sectionMotion} className="pb-4 md:pb-6">
@@ -134,12 +148,15 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           )
         ) : null}
 
+        <HomeRepeatPicks />
+
         {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
 
-        <MotionDiv {...pageMotion} className="pb-4">
-          <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
-        </MotionDiv>
-        <PromotionSlider promotions={home.promotions} />
+        {!hasCampaign ? (
+          <MotionDiv {...pageMotion} className="pb-4">
+            <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
+          </MotionDiv>
+        ) : null}
 
         {loading ? (
           <>

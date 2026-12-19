@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@mazetto/ui/design-tokens.css";
 
 :root {
   color-scheme: light;
@@ -21,7 +22,7 @@
    */
   --mf-text-soft: rgba(7, 55, 58, 0.72);
   --mf-orange: #f5cf00;
-  --mf-gold: #ffd83d;
+  --mf-gold: var(--mz-design-gold);
   --mf-green: #3f9f68;
   --mf-blue: #23958d;
   --mf-aqua: #23958d;
@@ -33,11 +34,11 @@
   --mf-control-hover: rgba(255, 255, 248, 0.92);
   --mf-input-bg: rgba(255, 255, 248, 0.9);
   --mf-divider: rgba(0, 79, 85, 0.12);
-  --mf-radius: 16px;
-  --mf-radius-control: 12px;
+  --mf-radius: var(--mz-design-card-radius);
+  --mf-radius-control: var(--mz-design-control-radius);
   --mf-radius-pill: 999px;
   --mf-radius-surface: 24px;
-  --mf-control-height: 44px;
+  --mf-control-height: var(--mz-design-touch);
   --mf-header-height: 58px;
   --mf-page-gutter: clamp(0.75rem, 2.4vw, 3rem);
   --mf-glass-light: linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 56%, rgb(0 40 44 / 5%));
@@ -174,8 +175,8 @@ img {
   background-color: var(--mf-page);
   background-color: color-mix(in srgb, var(--mf-page) 94%, transparent);
   background-image: linear-gradient(180deg, rgb(255 255 255 / 16%), transparent 68%);
-  backdrop-filter: blur(14px) saturate(1.12);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 2px 6px rgb(0 36 40 / 9%);
+  backdrop-filter: none;
+  box-shadow: var(--mz-design-glass-sheen);
   color: var(--mf-text);
   isolation: isolate;
 }
@@ -2102,19 +2103,19 @@ img {
 /* Mazetto storefront. The photograph and ticket typography carry the brand. */
 :root {
   color-scheme: light dark;
-  --mf-page: #f6f6ef;
-  --mf-ivory: #f6f6ef;
+  --mf-page: var(--mz-design-day);
+  --mf-ivory: var(--mf-page);
   --mf-card: #fff;
   --mf-raised: #e8f0ec;
-  --mf-ink-accent: #005f61;
+  --mf-ink-accent: var(--mz-design-teal);
   --mf-card-soft: var(--mf-raised);
   --mf-glass: var(--mf-card);
   --mf-control-bg: var(--mf-card);
   --mf-control-hover: var(--mf-raised);
   --mf-input-bg: var(--mf-card);
-  --mf-focus: #087b73;
+  --mf-focus: var(--mz-design-day-focus);
   --mf-danger: #a3231d;
-  --mf-muted: #4d6867;
+  --mf-muted: var(--mz-design-day-muted);
   --mf-text-soft: var(--mf-muted);
   --mf-ink-muted: var(--mf-muted);
   --mf-shadow: 0 1px 2px rgb(0 36 36 / 7%);
@@ -2124,17 +2125,17 @@ img {
 :root[data-maze-theme="dark"] { color-scheme: dark; }
 @supports (color: light-dark(white, black)) {
   :root {
-    --mf-page: light-dark(#f6f6ef, #101f20);
+    --mf-page: light-dark(var(--mz-design-day), var(--mz-design-night));
     --mf-ivory: var(--mf-page);
-    --mf-card: light-dark(#fff, #192b2c);
-    --mf-raised: light-dark(#e8f0ec, #253e3e);
-    --mf-text: light-dark(#07373a, #f4f8f1);
-    --mf-muted: light-dark(#4d6867, #b3c9c4);
-    --mf-ink-accent: light-dark(#005f61, #89d7c8);
-    --mf-border: light-dark(#d1dfda, #405957);
+    --mf-card: light-dark(var(--mz-design-day-panel), var(--mz-design-night-panel));
+    --mf-raised: light-dark(var(--mz-design-day-raised), var(--mz-design-night-raised));
+    --mf-text: light-dark(var(--mz-design-day-ink), var(--mz-design-night-ink));
+    --mf-muted: light-dark(var(--mz-design-day-muted), var(--mz-design-night-muted));
+    --mf-ink-accent: light-dark(var(--mz-design-teal), var(--mz-design-night-accent));
+    --mf-border: light-dark(var(--mz-design-day-border), var(--mz-design-night-border));
     --mf-divider: var(--mf-border);
     --mf-glass-border: var(--mf-border);
-    --mf-focus: light-dark(#087b73, #95e4ce);
+    --mf-focus: light-dark(var(--mz-design-day-focus), var(--mz-design-night-focus));
     --mf-danger: light-dark(#a3231d, #ffb6ac);
   }
 }
@@ -2147,12 +2148,12 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
 .mf-theme-toggle { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; }
 .mf-topbar :is(a, button):focus-visible { outline: 2px solid var(--mf-focus); outline-offset: 2px; }
 .mf-bottom-nav a:focus-visible { outline: 2px solid #ffe15c; outline-offset: -2px; }
-.mf-bottom-nav.mazetto-glass-nav { background: #004f55; box-shadow: 0 2px 8px rgb(0 32 35 / 20%); backdrop-filter: none; }
+.mf-bottom-nav.mazetto-glass-nav { background: var(--mz-design-teal-deep); background: color-mix(in srgb, var(--mz-design-teal-deep) 97%, transparent); box-shadow: var(--mz-design-glass-sheen); backdrop-filter: none; }
 .mf-bottom-nav .mazetto-liquid-active { background: #12686a; box-shadow: none; }
 .mf-bottom-nav a { min-height: 44px; }
 .mf-app-shell[data-checkout="true"] { padding-bottom: 0; --mf-bottom-nav-space: 0px; }
 .mf-app-shell[data-checkout="true"] .mf-shell-toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
-.mf-button-primary, .mf-home-order-cta.mf-button-primary { border-radius: 10px; background: #ffd83d; color: #07373a; box-shadow: none; }
+.mf-button-primary, .mf-home-order-cta.mf-button-primary { border-radius: var(--mf-radius-control); min-block-size: var(--mz-design-primary-size); background: var(--mz-design-gold); color: var(--mz-design-day-ink); box-shadow: none; }
 .mf-button-primary:hover { background: #ffdf58; }
 .mf-button-primary:focus-visible, .mf-button-secondary:focus-visible, .mf-favorite-button:focus-visible, .mf-section-link:focus-visible { outline: 2px solid var(--mf-focus); outline-offset: 2px; }
 .mf-button-primary:disabled { box-shadow: none; }
@@ -2202,7 +2203,7 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
 .mf-category-tab { border-radius: 999px; background: var(--mf-card); border-color: var(--mf-border); color: var(--mf-text); }
 .mf-category-tab[aria-current="true"], .mf-category-tab[aria-pressed="true"] { background: var(--mf-ink-accent); color: var(--mf-page); }
 .mf-product-card-locked, .mf-home-products .mf-product-card {
-  height: 100%; min-height: 0; background: var(--mf-card); border-color: var(--mf-border); border-radius: 14px; box-shadow: var(--mf-shadow);
+  height: 100%; min-height: 0; background: var(--mf-card); border-color: var(--mf-border); border-radius: var(--mf-radius); box-shadow: var(--mf-shadow);
 }
 .mf-product-card .mf-product-copy, .mf-product-card-locked.is-compact > div:last-child, .mf-product-card-locked:not(.is-compact) > div:last-child {
   padding: 10px; gap: 6px; display: flex; flex-direction: column; min-width: 0;
@@ -2238,9 +2239,9 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
 }
 
 @supports not (color: light-dark(white, black)) {
-  :root[data-maze-theme="dark"] { --mf-page:#101f20;--mf-card:#192b2c;--mf-raised:#253e3e;--mf-text:#f4f8f1;--mf-muted:#b3c9c4;--mf-ink-accent:#89d7c8;--mf-border:#405957;--mf-divider:var(--mf-border);--mf-glass-border:var(--mf-border);--mf-focus:#95e4ce;--mf-danger:#ffb6ac }
+  :root[data-maze-theme="dark"] { --mf-page:var(--mz-design-night);--mf-card:var(--mz-design-night-panel);--mf-raised:var(--mz-design-night-raised);--mf-text:var(--mz-design-night-ink);--mf-muted:var(--mz-design-night-muted);--mf-ink-accent:var(--mz-design-night-accent);--mf-border:var(--mz-design-night-border);--mf-divider:var(--mf-border);--mf-glass-border:var(--mf-border);--mf-focus:var(--mz-design-night-focus);--mf-danger:#ffb6ac }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-maze-theme="light"]) { --mf-page:#101f20;--mf-card:#192b2c;--mf-raised:#253e3e;--mf-text:#f4f8f1;--mf-muted:#b3c9c4;--mf-ink-accent:#89d7c8;--mf-border:#405957;--mf-divider:var(--mf-border);--mf-glass-border:var(--mf-border);--mf-focus:#95e4ce;--mf-danger:#ffb6ac }
+    :root:not([data-maze-theme="light"]) { --mf-page:var(--mz-design-night);--mf-card:var(--mz-design-night-panel);--mf-raised:var(--mz-design-night-raised);--mf-text:var(--mz-design-night-ink);--mf-muted:var(--mz-design-night-muted);--mf-ink-accent:var(--mz-design-night-accent);--mf-border:var(--mz-design-night-border);--mf-divider:var(--mf-border);--mf-glass-border:var(--mf-border);--mf-focus:var(--mz-design-night-focus);--mf-danger:#ffb6ac }
   }
 }
 
@@ -2342,4 +2343,24 @@ body, .mf-shell { background: var(--mf-page); color: var(--mf-text); }
   background-image: var(--mf-glass-light);
   backdrop-filter: blur(10px);
   box-shadow: var(--mf-glass-raised);
+}
+
+.mf-shell :is(.mf-input, .mf-theme-toggle, .mf-button-secondary) {
+  min-block-size: var(--mz-design-touch);
+  border-radius: var(--mz-design-control-radius);
+}
+.mf-shell .mf-input { border-color: var(--mz-design-day-control-border); }
+html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design-night-control-border); }
+@media (prefers-color-scheme: dark) {
+  html:not([data-maze-theme="light"]) .mf-shell .mf-input { border-color: var(--mz-design-night-control-border); }
+}
+
+/* Custom purchase docks reserve their own content space. Shell chrome must not
+   leave a second bottom-navigation gutter or place notices over their CTA. */
+.mf-app-shell[data-bottom-dock] {
+  --mf-bottom-nav-space: 0px;
+  padding-bottom: 0;
+}
+.mf-app-shell[data-bottom-dock] .mf-shell-toast {
+  bottom: calc(var(--mf-route-dock-height, 4.5rem) + env(safe-area-inset-bottom) + .5rem);
 }

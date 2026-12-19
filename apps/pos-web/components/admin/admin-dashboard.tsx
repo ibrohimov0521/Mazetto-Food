@@ -6,7 +6,7 @@ import { apiFetch } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { hasPermission } from "../../lib/auth";
 import { useAuth } from "../auth/auth-provider";
-import { canSwitchBranch } from "../../lib/admin-nav";
+import { canSwitchBranch, resolveAdminNav } from "../../lib/admin-nav";
 import { Badge } from "../admin-ui/badge";
 import { ButtonLink } from "../admin-ui/button";
 import { Card, CardBody, CardHeader } from "../admin-ui/card";
@@ -116,6 +116,16 @@ type DashboardContext = {
   catalog: { products: number; canonical: number; categories: number } | null;
 };
 
+const operationTiles = [
+  { key: "openOrders", label: "Ochiq buyurtmalar", hint: "Qabul, tayyorlash yoki topshirish kutilmoqda", path: "/admin/orders" },
+  { key: "failedPrints", label: "Chop xatolari", hint: "Tekshiruv talab qiladigan chop ishlari", path: "/admin/receipts" },
+  { key: "lowStock", label: "Kam qolgan zaxira", hint: "Kam qolgan yoki tugagan zaxira qatorlari", path: "/admin/inventory" },
+  { key: "cashDifferences", label: "Kassa tafovutlari", hint: "Bugun yopilgan smenalarda", path: "/admin/shifts" },
+  { key: "activeCouriers", label: "Faol kuryerlar", hint: "Jo‘natmani olib, yo‘lda bo‘lgan kuryerlar", path: "/admin/couriers" },
+] as const;
+
+type OperationalCounts = Partial<Record<(typeof operationTiles)[number]["key"], number | null>>;
+
 type OpenOrderCount = { count: number; isCapped: boolean };
 
 /*
@@ -177,12 +187,30 @@ export function AdminDashboard({
     "Katalog ko‘rsatkichlari yuklanmadi.",
   );
   const openOrdersContext = useApiResource<{ branchId: string; value: OpenOrderCount } | null>(
-    async () => canViewOrders
+    async () => canViewOrders && variant === "manager"
       ? { branchId: effectiveBranchId, value: await loadOpenOrders(effectiveBranchId) }
       : null,
-    [canViewOrders, effectiveBranchId],
+    [canViewOrders, effectiveBranchId, variant],
     "Ochiq buyurtmalar yuklanmadi.",
   );
+
+  const enabledOperationPaths = useMemo(() => {
+    const available = new Set(resolveAdminNav(user).flatMap((group) => group.items.map((item) => item.href)));
+    return operationTiles.filter((tile) => available.has(tile.path));
+  }, [user]);
+  const canLoadOperations = variant === "admin" && canViewSummary && enabledOperationPaths.length > 0;
+  const scopeKey = JSON.stringify([user?.id, user?.tenantId, user?.membershipId, user?.branchId, effectiveBranchId]);
+  const operations = useApiResource<{ scopeKey: string; counts: OperationalCounts } | null>(
+    async () => {
+      if (!canLoadOperations) return null;
+      const query = effectiveBranchId ? "?" + new URLSearchParams({ branchId: effectiveBranchId }).toString() : "";
+      const data = await apiFetch<{ counts: OperationalCounts }>("/dashboard/operations" + query);
+      return { scopeKey, counts: data.counts };
+    },
+    [canLoadOperations, scopeKey],
+    "Jonli ko‘rsatkichlarni yuklab bo‘lmadi.",
+  );
+  const operationCounts = operations.data?.scopeKey === scopeKey ? operations.data.counts : null;
 
   // --- Bugungi operatsion holat (davrga bog'liq EMAS)
   const today = useApiResource<DashboardSummary | null>(
@@ -374,6 +402,37 @@ export function AdminDashboard({
         summary={summary}
       />
 
+      {canLoadOperations && (
+        <section aria-labelledby="dashboard-operations-heading" className="min-w-0 rounded-mz-card border border-mz-border bg-mz-surface p-3 sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="dashboard-operations-heading" className="font-semibold text-mz-text">Tezkor nazorat</h2>
+            <span className="text-sm text-mz-text-muted">{branchName ?? "Ruxsat berilgan filiallar"}</span>
+          </div>
+          {operations.error ? <ErrorState message={operations.error} onRetry={operations.reload} /> : (
+            <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5" aria-busy={operations.isLoading}>
+              {enabledOperationPaths.map((tile) => {
+                const count = operationCounts?.[tile.key];
+                const href = tile.key === "openOrders"
+                  ? ordersHref({ branchId: effectiveBranchId, statusGroup: "open" })
+                  : tile.key === "failedPrints" ? "/admin/receipts#admin-print-queue"
+                  : tile.key === "lowStock" ? "/admin/inventory#inventory-stock"
+                  : tile.path;
+                return (
+                  <DashboardMetric
+                    key={tile.key}
+                    href={href}
+                    label={tile.label}
+                    hint={count == null ? (operations.isLoading ? "Yuklanmoqda…" : "Ma’lumot mavjud emas") : tile.hint}
+                    tone={typeof count === "number" && count > 0 && tile.key !== "activeCouriers" ? "warning" : undefined}
+                    value={typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? numberFormat.format(count) + " ta" : "—"}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {failures.map((failure) => (
         <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
       ))}
@@ -473,14 +532,14 @@ function DashboardMetric({ label, value, hint, href, tone }: {
   href?: string | undefined;
   tone?: "brand" | "warning" | undefined;
 }) {
-  const color = tone === "brand" ? "border-mz-accent-strong bg-mz-accent-strong text-mz-white"
+  const color = tone === "brand" ? "border-mz-border bg-mz-surface text-mz-text"
     : tone === "warning" ? "border-mz-border bg-mz-warning-bg text-mz-warning"
       : "border-mz-border bg-mz-surface text-mz-text";
   const className = `min-h-11 min-w-0 rounded-mz-card border px-3 py-2 text-start ${color}`;
   const content = (
     <>
       <p className="text-[13px] font-semibold leading-tight">{label}</p>
-      <p className="mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl">{value}</p>
+      <p className={"mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl" + (tone === "brand" ? " text-end text-mz-text" : "")}>{value}</p>
       <p className="mt-1 text-[13px] leading-tight">{hint}</p>
     </>
   );

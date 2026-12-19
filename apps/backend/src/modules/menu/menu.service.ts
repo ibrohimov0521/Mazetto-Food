@@ -567,16 +567,22 @@ export class MenuService {
   }
 
   async createProduct(dto: CreateProductDto) {
+    if (!dto.variants?.length || dto.variants.some(({ price }) => !Number.isFinite(price) || price < 0)) {
+      throw new BadRequestException("Mahsulot narxi kiritilishi shart");
+    }
+    if (dto.confirmFreePrice !== true && dto.variants.some(({ price }) => price === 0)) {
+      throw new BadRequestException("0 so‘m narxli variantlar bepul berilishini tasdiqlang");
+    }
     await this.assertSingleTenantCatalog();
     assertUniqueProductModifiers(dto.modifiers);
     validateProductBundleItems(dto.bundleItems ?? [], dto.isCombo ?? false);
     const defaultVariant =
-      dto.variants?.find((variant) => variant.isDefault) ?? dto.variants?.[0];
+      dto.variants.find((variant) => variant.isDefault) ?? dto.variants[0]!;
     const defaultVariantIndex = Math.max(
       dto.variants?.findIndex((variant) => variant === defaultVariant) ?? -1,
       0,
     );
-    const sellingPrice = new Prisma.Decimal(defaultVariant?.price ?? 0);
+    const sellingPrice = new Prisma.Decimal(defaultVariant.price);
 
     const product = await this.prisma.$transaction(async (tx) => {
       if (dto.miniCategoryId) {

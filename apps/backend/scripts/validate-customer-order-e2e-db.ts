@@ -720,10 +720,11 @@ async function proveCourierTracking(
     assert.equal(active.status, "active");
     assert.equal(active.location?.latitude, point.latitude);
     await assert.rejects(tracker.read(customerOrderId, fixture.telegramCustomer.id, tenantId));
+    const lastFixAt = new Date(Date.now() - 61_000);
     await prisma.courierTracking.update({
-      where: { customerOrderId }, data: { updatedAt: new Date(Date.now() - 61_000) },
+      where: { customerOrderId }, data: { updatedAt: lastFixAt },
     });
-    assert.deepEqual(await read(), { status: "stale", location: null });
+    assert.deepEqual(await read(), { status: "stale", location: null, lastFixAt: lastFixAt.toISOString() });
     await tracker.discardExpiredTracking();
     const scrubbed = await prisma.courierTracking.findUniqueOrThrow({ where: { customerOrderId } });
     assert.equal(scrubbed.latitude, null);

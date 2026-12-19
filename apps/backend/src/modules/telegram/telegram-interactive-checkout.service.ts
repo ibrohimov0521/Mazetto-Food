@@ -222,6 +222,7 @@ export class TelegramInteractiveCheckout {
           ...webOrderSelect.order.select,
           subtotal: true,
           deliveryFeeTotal: true,
+          statusHistory: { take: 1, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { toStatus: true, createdAt: true } },
           items: {
             where: { status: OrderItemStatus.ACTIVE },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -231,8 +232,10 @@ export class TelegramInteractiveCheckout {
       },
     });
     if (!row) throw new NotFoundException("Buyurtma topilmadi.");
+    const latestEvent = row.order.statusHistory?.[0];
     return {
       ...webOrderSummary(row),
+      ...(latestEvent?.toStatus === row.order.status ? { statusUpdatedAt: latestEvent.createdAt } : {}),
       address: row.type === CustomerOrderType.DELIVERY ? row.deliveryAddress : row.branch.address,
       branchName: row.branch.name,
       supportPhone: row.branch.phone,

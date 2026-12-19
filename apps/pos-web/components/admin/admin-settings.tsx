@@ -20,29 +20,6 @@ import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { paymentMethodLabel } from "./people-branch-labels";
 
-/*
- * Biznes sozlamalari ekrani.
- *
- * Boshqaruv elementi QOIDADAN chiziladi, kalit nomidan emas. Backend har
- * sozlama bilan birga uning turini qaytaradi (`rule`), shuning uchun bu ekran
- * qaysi kalitlar borligini BILMAYDI — reestrga yangi sozlama qo'shilsa u
- * shu yerda o'z-o'zidan paydo bo'ladi.
- *
- * ENG MUHIM TUZATISH: MIJOZGA OCHIQ SOZLAMA TASDIQLASHDAN O'TADI.
- *
- * Ilgari mantiqiy sozlama BITTA TEGISHDA saqlanardi. Ular orasida
- * `customer_delivery_enabled` bor — yetkazib berishning kill switch'i. Ya'ni
- * sichqonchani beparvo bosish butun mijoz oqimini o'sha zahoti o'chirib
- * qo'yishi mumkin edi, hech qanday "rostdanmi?" savolisiz va orqaga qaytarish
- * imkoniyati faqat yana bir tegish bo'lardi (bu vaqtda mijozlar checkout'da
- * yetkazishni yo'q deb ko'rardi).
- *
- * Endi qoida: `isPublic` sozlama — mijoz oqimiga darhol ta'sir qiladi, demak
- * u TASDIQLASH oynasidan o'tadi va oyna aynan nima o'zgarayotganini eski va
- * yangi qiymat bilan ko'rsatadi. Ichki cheklovlar (kod muddati, login
- * chegarasi) avvalgidek darhol saqlanadi — ular mijozga ko'rinmaydi.
- */
-
 type SettingRule =
   | { kind: "int"; min: number; max: number; fallback: number }
   | { kind: "bool"; fallback: boolean }
@@ -60,15 +37,6 @@ type SettingRow = {
   fallback: string;
 };
 
-/*
- * Kalit nomlari — texnik. Ular admin uchun o'zbekcha tavsif bilan
- * ko'rsatiladi; tavsifi yo'q kalit kalitning o'zi bilan chiqadi, ya'ni
- * reestrga qo'shilgan yangi sozlama bu ro'yxat yangilanmaguncha ham
- * ishlayveradi.
- *
- * `impact` — mijozga ochiq sozlamada tasdiqlash oynasida ko'rsatiladigan
- * oqibat. Faqat `isPublic` kalitlar uchun kerak.
- */
 const SETTING_LABELS: Record<
   string,
   {
@@ -80,47 +48,47 @@ const SETTING_LABELS: Record<
 > = {
   customer_code_ttl_minutes: {
     title: "Tasdiqlash kodi muddati",
-    hint: "SMS/Telegram kodi necha daqiqa amal qiladi",
+    hint: "SMS yoki Telegram orqali yuborilgan kod necha daqiqa ishlaydi.",
   },
   customer_code_attempt_limit: {
-    title: "Kod urinishlari chegarasi",
-    hint: "Bitta kod uchun noto'g'ri urinishlar soni",
+    title: "Kodni necha marta kiritish mumkin",
+    hint: "Shuncha xato urinishdan keyin yangi kod so‘rash kerak.",
   },
   customer_code_request_limit: {
-    title: "Kod so'rovlari chegarasi",
-    hint: "Bir oynada nechta kod so'ralishi mumkin",
+    title: "Nechta kod so‘rash mumkin",
+    hint: "Quyidagi vaqt ichida shuncha kod so‘rash mumkin.",
   },
   customer_code_request_window_seconds: {
-    title: "Kod so'rovi oynasi",
-    hint: "Yuqoridagi chegara qaysi oraliqda hisoblanadi (soniya)",
+    title: "Kod so‘rovlari hisoblanadigan vaqt (soniya)",
+    hint: "Kod so‘rash soni shu vaqt oralig‘ida hisoblanadi.",
   },
   login_throttle_address_failures: {
-    title: "Manzil bo'yicha login chegarasi",
-    hint: "Bitta manzil va login uchun nechta xato urinishga ruxsat beriladi",
+    title: "Bir internet manzilidan kirishga urinish",
+    hint: "Bir internet manzilidan ayni hisobga nechta xato parol kiritish mumkin.",
   },
   login_throttle_identifier_failures: {
-    title: "Akkaunt bo'yicha login chegarasi",
-    hint: "Bitta akkaunt uchun nechta muvaffaqiyatsiz urinish",
+    title: "Bir hisobga kirishga urinish",
+    hint: "Bir hisobga nechta xato parol bilan kirish mumkin.",
   },
   login_throttle_window_minutes: {
-    title: "Login cheklovi oynasi",
-    hint: "Urinishlar qaysi oraliqda hisoblanadi (daqiqa)",
+    title: "Kirish urinishlari hisoblanadigan vaqt (daqiqa)",
+    hint: "Xato parol kiritish soni shu vaqt oralig‘ida hisoblanadi.",
   },
   customer_order_attempt_ttl_hours: {
-    title: "Checkout urinishi muddati",
-    hint: "Tugallanmagan checkout qancha vaqt saqlanadi (soat)",
+    title: "Yakunlanmagan buyurtmani saqlash vaqti (soat)",
+    hint: "Boshlangan, lekin yuborilmagan buyurtma shu muddatdan keyin eskiradi.",
   },
   telegram_checkout_session_ttl_minutes: {
-    title: "Telegram checkout muddati",
-    hint: "Telegram'dagi savat sessiyasi qancha yashaydi (daqiqa)",
+    title: "Telegram buyurtmasini yakunlash vaqti (daqiqa)",
+    hint: "Telegram’da buyurtmani rasmiylashtirish uchun beriladigan vaqt.",
   },
   telegram_menu_page_size: {
-    title: "Telegram menyu sahifasi",
-    hint: "Bitta ekranda nechta mahsulot ko'rsatiladi",
+    title: "Telegram menyusida bir sahifadagi mahsulotlar soni",
+    hint: "Telegram bot menyusida bir sahifada nechta mahsulot chiqadi.",
   },
   customer_payment_methods: {
-    title: "Mijoz checkout to'lovi",
-    hint: "Mijoz buyurtmalarida faqat naqd pul qabul qilinadi",
+    title: "Onlayn buyurtmalar uchun to‘lov",
+    hint: "Sayt va Telegram orqali buyurtma bergan mijoz naqd to‘laydi.",
     impact:
       "Mijoz sayti va Telegram buyurtmalarida faqat naqd to'lov mavjud.",
   },
@@ -141,12 +109,12 @@ const SETTING_LABELS: Record<
   },
   customer_delivery_enabled: {
     title: "Yetkazib berish",
-    hint: "Mijoz checkout'da yetkazishni tanlay oladimi",
+    hint: "Mijoz buyurtma berayotganda yetkazib berishni tanlashi mumkin.",
     impact:
-      "O'chirilsa hech bir mijoz yetkazib berishni tanlay olmaydi — faqat olib ketish qoladi. Yoqilsa yetkazish barcha filiallarda darhol ochiladi.",
+      "O‘chirsangiz, mijozlarga faqat olib ketish qoladi. Yoqsangiz, yetkazib berish imkoniyati filial va xizmat hududi sozlamalariga ko‘ra ko‘rinadi.",
   },
   customer_delivery_tiers: {
-    title: "Onlayn yetkazib berish zonalari",
+    title: "Onlayn yetkazib berish hududlari",
     hint: "Har qatorning radiusigacha narx qo‘llanadi. 0 so‘m — tekin. Oxirgi radius xizmat chegarasi.",
     impact: "Tarif va maksimal radius keyingi onlayn buyurtmalarga qo‘llanadi. Kassir kiritadigan narxga ta’sir qilmaydi.",
   },
@@ -196,6 +164,24 @@ function describeValue(rule: SettingRule, value: string): string {
       : "Bo'sh";
   }
 
+  if (rule.kind === "delivery-tiers") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed) && parsed.every(
+        (row) => row && typeof row.maxKm === "number" && typeof row.fee === "number",
+      )) {
+        return parsed.length
+          ? parsed.map(({ maxKm, fee }) =>
+              typeof fee === "number" && fee === 0
+                ? maxKm + " km gacha: bepul"
+                : maxKm + " km gacha: " + Number(fee).toLocaleString("uz-UZ") + " so‘m",
+            ).join("; ")
+          : "Hududlar belgilanmagan";
+      }
+    } catch { /* Technical input is not useful in the confirmation. */ }
+    return "Hudud qiymati o‘qilmadi";
+  }
+
   return value;
 }
 
@@ -206,6 +192,7 @@ type PendingChange = {
   before: string;
   after: string;
   impact: string;
+  detail?: string;
 };
 
 export function AdminSettings() {
@@ -271,7 +258,7 @@ export function AdminSettings() {
   );
 
   /**
-   * Mijozga ochiq sozlamalar va kassa usulini o'chirish tasdiqlanadi.
+   * Mijozga ko‘rinadi sozlamalar va kassa usulini o'chirish tasdiqlanadi.
    */
   const requestSave = useCallback(
     (row: SettingRow, value: string) => {
@@ -307,10 +294,14 @@ export function AdminSettings() {
         title: settingTitle(row.key),
         before: describeValue(row.rule, row.value),
         after: describeValue(row.rule, value),
-        impact: disablesOfflinePaymentMethod
-          ? `O'chiriladigan usullar: ${disabledCashierMethods.map(paymentMethodLabel).join(", ")}. Oflayn Desktop kassa faqat oxirgi sinxronlangan katalogda naqd yoqilgan bo'lsa naqd savdoni navbatga oladi. Boshqa qurilmadan o'zgartirilgan sozlama offline terminalga internet qaytgach yetib boradi. Saqlashdan oldin kutayotgan Desktop amallarini internet orqali sinxronlang. Oldin yaratilgan navbatdagi amal o'chirilgan usulga bog'liq bo'lsa, usulni qayta yoqib, navbatni sinxronlash kerak bo'ladi.`
-          : (SETTING_LABELS[row.key]?.impact ??
-            "Bu sozlama mijoz saytida darhol qo'llanadi."),
+        ...(disablesOfflinePaymentMethod ? {
+          impact: "O‘chiriladigan usullar: " + disabledCashierMethods.map(paymentMethodLabel).join(", ") +
+            ". Saqlashdan oldin Windows kassasida kutayotgan amallarni internet orqali yuboring.",
+          detail: "Internet uzilganda Windows kassasi naqd savdoni faqat oxirgi olingan sozlamada naqd to‘lov yoqilgan bo‘lsa qabul qiladi. Boshqa qurilmada qilingan o‘zgarish internet qaytgach olinadi. Kutayotgan savdo o‘chirilgan usulga bog‘liq bo‘lsa, usulni qayta yoqib, savdoni qayta yuboring.",
+        } : {
+          impact: SETTING_LABELS[row.key]?.impact ??
+            "Saqlashingiz bilan o‘zgarish mijozlarga ko‘rinadi.",
+        }),
       });
     },
     [save],
@@ -361,19 +352,13 @@ export function AdminSettings() {
       <Card>
         <CardBody>
           <p className="text-[13px] text-mz-text-muted">
-            Bu qiymatlar darhol qo&apos;llanadi — deploy talab qilmaydi.
-            Noto&apos;g&apos;ri qiymat saqlanmaydi: chegara va ruxsat etilgan
-            variantlar serverda tekshiriladi.{" "}
-            <span className="font-semibold text-mz-text">
-              Mijozga ochiq sozlamalar tasdiqlashdan o&apos;tadi
-            </span>{" "}
-            — ular mijoz checkout&apos;iga o&apos;sha zahoti ta&apos;sir qiladi.
+            Saqlagan o‘zgarishingiz darhol kuchga kiradi. Mijozlarga ta’sir qiladigan o‘zgarishlarni avval tasdiqlaysiz.
           </p>
         </CardBody>
       </Card>
 
       <SettingsGroup
-        description="Mijoz checkout'ida bevosita ko'rinadi. O'zgartirish tasdiqlanadi."
+        description="Mijoz buyurtma berayotganda ko‘radigan tanlovlar. O‘zgarishni saqlashdan oldin tasdiqlaysiz."
         drafts={drafts}
         onDraftChange={(key, value) =>
           setDrafts((previous) => ({ ...previous, [key]: value }))
@@ -381,28 +366,30 @@ export function AdminSettings() {
         onSave={requestSave}
         rows={groups.customer}
         savingKey={savingKey}
-        title="Mijozga ta'sir qiladi"
+        title="Mijoz buyurtmalari"
       />
 
       <SettingsGroup
-        description="Internet bor paytda kassir yoqilgan usullardan tanlaydi; Click/Paymi va karta tushumini alohida tekshiradi, avtomatik bank tasdig'i yo'q. Tanishlarga to'lovni faqat to'langan bo'lsa qayd etadi; nasiya emas. Oflayn kassa oxirgi sinxronlangan sozlamada ruxsat etilgan naqd savdoni qo'llaydi; boshqa qurilmadagi o'zgarish internet qaytgach olinadi. To'lov usulini o'chirishdan oldin Desktop navbatidagi kutayotgan amallarni sinxronlang."
+        description="Kassir to‘lovni qabul qilganda yoqilgan usullardan birini tanlaydi."
         drafts={drafts}
         onDraftChange={(key, value) =>
           setDrafts((previous) => ({ ...previous, [key]: value }))
         }
         onSave={requestSave}
+        detail="Karta, Click va Paymi tushumini kassaga kiritishdan oldin alohida tekshiring; tizim bankdan tasdiq olmaydi. Tanishlarga to‘lovi faqat pul olingan bo‘lsa qayd etiladi. Internet uzilganda kassa oxirgi saqlangan sozlamaga ko‘ra naqd savdoni qabul qiladi. To‘lov usulini o‘chirishdan oldin Windows kassasida kutayotgan amallarni internet orqali yuboring."
         rows={groups.cashierPayments}
         savingKey={savingKey}
         title="Kassa to'lovlari"
       />
 
       <SettingsGroup
-        description="Yangi raqamlar o'zgarishdan keyin beriladi. Shu Toshkent kunida mavjud bo'lgan kattaroq raqamlar takrorlanmaydi. Desktop oflayn holatda oxirgi sinxronlangan boshlang'ich raqamdan foydalanadi."
+        description="Boshlang‘ich raqam keyingi buyurtmalarga qo‘llanadi. Bugun ishlatilgan raqamlar qayta berilmaydi."
         drafts={drafts}
         onDraftChange={(key, value) =>
           setDrafts((previous) => ({ ...previous, [key]: value }))
         }
         onSave={requestSave}
+        detail="Raqamlar buyurtma manbasi bo‘yicha, Toshkent vaqti bilan hisoblanadi. Internet uzilsa, Windows kassasi oxirgi yuklangan boshlang‘ich raqamdan foydalanadi."
         rows={groups.orderNumbers}
         savingKey={savingKey}
         title="Buyurtma raqamlari"
@@ -421,7 +408,7 @@ export function AdminSettings() {
       />
 
       <SettingsGroup
-        description="Xavfsizlik chegaralari va xizmat muddatlari — mijozga ko'rinmaydi, darhol saqlanadi."
+        description="Kirish, tasdiqlash kodlari va yakunlanmagan buyurtmalar uchun vaqt va urinish sonini belgilang."
         drafts={drafts}
         onDraftChange={(key, value) =>
           setDrafts((previous) => ({ ...previous, [key]: value }))
@@ -429,7 +416,7 @@ export function AdminSettings() {
         onSave={requestSave}
         rows={groups.internal}
         savingKey={savingKey}
-        title="Ichki cheklovlar"
+        title="Kirish va tasdiqlash kodlari"
       />
 
       <Modal
@@ -477,6 +464,7 @@ export function AdminSettings() {
               <Icon className="mt-0.5 h-4 w-4 shrink-0" name="alert" />
               {pending.impact}
             </p>
+            {pending.detail ? <SettingDetails>{pending.detail}</SettingDetails> : null}
           </div>
         ) : null}
       </Modal>
@@ -487,6 +475,7 @@ export function AdminSettings() {
 function SettingsGroup({
   title,
   description,
+  detail,
   rows,
   drafts,
   savingKey,
@@ -495,6 +484,7 @@ function SettingsGroup({
 }: {
   title: string;
   description: string;
+  detail?: string;
   rows: SettingRow[];
   drafts: Record<string, string>;
   savingKey: string | null;
@@ -509,6 +499,7 @@ function SettingsGroup({
     <Card>
       <CardHeader description={description} title={title} />
       <CardBody className="space-y-5">
+        {detail ? <SettingDetails>{detail}</SettingDetails> : null}
         {rows.map((row) => (
           <SettingControl
             draft={drafts[row.key] ?? row.value}
@@ -681,10 +672,7 @@ function SettingControl({
 
   const range =
     row.rule.kind === "int" ? `${row.rule.min}–${row.rule.max}` : undefined;
-  const hint =
-    [label?.hint, range ? `Ruxsat etilgan: ${range}` : null]
-      .filter(Boolean)
-      .join(" · ") || undefined;
+  const hint = label?.hint;
 
   return (
     <div className="border-b border-mz-border pb-4 last:border-0 last:pb-0" data-form-error-scope>
@@ -729,6 +717,7 @@ function SettingControl({
               </div>
             )}
           </FormField>
+          {range ? <SettingDetails>Ruxsat etilgan son: {range}.</SettingDetails> : null}
         </div>
         <SettingMeta row={row} />
       </div>
@@ -736,16 +725,21 @@ function SettingControl({
   );
 }
 
-/**
- * Sozlama saqlanganmi yoki hali default'dami.
- *
- * Bu farq admin uchun muhim: "default" degani qiymat kodda emas, reestrda
- * e'lon qilingan va uni o'zgartirsa baza qatoriga aylanadi.
- */
+function SettingDetails({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="mt-2 text-sm text-mz-text-muted">
+      <summary className="w-fit cursor-pointer rounded-mz-control px-2 py-2 font-semibold text-mz-text focus-visible:outline-2 focus-visible:outline-offset-2">
+        Batafsil
+      </summary>
+      <p className="px-2 pb-1">{children}</p>
+    </details>
+  );
+}
+
 function SettingMeta({ row }: { row: SettingRow }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {row.isPublic ? <Badge tone="info">Mijozga ochiq</Badge> : null}
+      {row.isPublic ? <Badge tone="info">Mijozga ko‘rinadi</Badge> : null}
       {row.isStored ? (
         <Badge tone="success">O&apos;zgartirilgan</Badge>
       ) : (
@@ -785,11 +779,11 @@ function DeliveryTierEditor({
     <section className="grid min-w-0 gap-3 border-b border-mz-border pb-4" aria-label={title} data-form-error-scope>
       <div>
         <h3 className="font-semibold">{title}</h3>
-        <p className="text-sm text-mz-text-muted">Radiuslar restoran joylashuvidan o‘lchanadi. Narx 0 bo‘lsa, zona tekin.</p>
+        <p className="text-sm text-mz-text-muted">Masofa restorandan hisoblanadi. Bepul yetkazish uchun narxni 0 so‘m deb yozing.</p>
       </div>
       {rows.map((row, i) => (
         <div className="grid min-w-0 gap-2 rounded-mz-control border border-mz-border p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" key={i}>
-          <FormField label={`Radiusgacha, km (${i + 1})`}>
+          <FormField label={`Masofagacha, km (${i + 1})`}>
             {props => <TextInput {...props} type="number" inputMode="decimal" step="0.001" min="0.001" max="100"
               value={row.maxKm} disabled={saving} onChange={e => edit(i, "maxKm", e.target.value)} />}
           </FormField>
@@ -801,13 +795,13 @@ function DeliveryTierEditor({
         </div>
       ))}
       <p className="text-sm text-mz-text-muted">
-        {rows.length ? `Maksimal radius: ${rows.at(-1)?.maxKm || "—"} km. Undan tashqariga yetkazilmaydi.`
-          : "Hududlar sozlanmagan. Radius bo‘yicha narx belgilash uchun zona qo‘shing."}
+        {rows.length ? `Eng uzoq masofa: ${rows.at(-1)?.maxKm || "—"} km. Undan tashqariga yetkazilmaydi.`
+          : "Yetkazish hududlari hali belgilanmagan. Masofaga qarab narx qo‘yish uchun hudud qo‘shing."}
       </p>
-      {dirty && !valid && <p role="alert" className="text-sm text-mz-danger">Radiuslar oshib borsin va har qatorda narx ko‘rsating.</p>}
+      {dirty && !valid && <p role="alert" className="text-sm text-mz-danger">Har bir keyingi masofa oldingisidan katta bo‘lsin va har bir hududga narx yozing.</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={saving || rows.length >= 50}
-          onClick={() => sendDraft([...rows, { maxKm: rows.length ? "" : "1", fee: rows.length ? "" : "0" }])}>Zona qo‘shish</Button>
+          onClick={() => sendDraft([...rows, { maxKm: rows.length ? "" : "1", fee: rows.length ? "" : "0" }])}>Hudud qo‘shish</Button>
         {dirty && <><Button variant="secondary" disabled={!valid} isLoading={saving}
           data-form-error-trigger onClick={() => onSave(JSON.stringify(clean))}>Saqlash</Button>
           <Button variant="ghost" disabled={saving} onClick={() => onChange(previous)}>Qaytarish</Button></>}

@@ -20,6 +20,7 @@ import { PERMISSIONS } from "../../common/auth/permissions";
 import {
   ListCustomerOrdersDto,
   ListCustomersDto,
+  ListCustomerDirectoryDto,
   ListCourierOrdersDto,
   ListOnlineOrdersDto,
   AssignCourierDto,
@@ -232,6 +233,13 @@ export class CustomerPublicController {
   }
 
   @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Get("me/repeat-picks")
+  getRepeatPicks(@CurrentCustomer() customer: AuthenticatedCustomer) {
+    return this.customersService.getRepeatProductIds(customer.id, customer.tenantId);
+  }
+
+  @CustomerAuth()
   @Get("me/orders")
   listOrders(
     @CurrentCustomer() customer: AuthenticatedCustomer,
@@ -290,6 +298,12 @@ export class CustomersAdminController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.customersService.listCustomers(query, user);
+  }
+
+  @Get("customers/directory")
+  @Permissions(PERMISSIONS.CUSTOMER_VIEW)
+  getCustomerDirectory(@Query() query: ListCustomerDirectoryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.customersService.getCustomerDirectory(query, user);
   }
 
   @Get("customers/statistics")

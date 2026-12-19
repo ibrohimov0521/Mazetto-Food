@@ -18,6 +18,7 @@ import { CustomerOrderEngineService } from "./customer-order-engine.service";
 import {
   ListCustomerOrdersDto,
   ListCustomersDto,
+  ListCustomerDirectoryDto,
   ListOnlineOrdersDto,
 } from "./dto/list-customers.dto";
 import {
@@ -183,6 +184,74 @@ export class CustomersService {
 
   quoteCheckout(customerId: string, dto: CustomerCheckoutQuoteDto) {
     return this.customerOrderEngine.quoteCheckout(customerId, dto);
+  }
+
+  async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
+    // The Home reveal needs only identifiers. Never load a full profile,
+    // order snapshot, price, staff history, contact, or delivery location.
+    const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId } }] };
+    const productScope: Prisma.ProductWhereInput = {
+      ...ownedCatalog, isAvailable: true,
+      category: { ...ownedCatalog, isActive: true },
+    };
+    const rows = await this.prisma.customer.findFirst({
+      where: { id: customerId, tenantId },
+      select: {
+        favorites: {
+          where: { product: productScope },
+          orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
+          take: 20,
+          select: { productId: true },
+        },
+        customerOrders: {
+          where: {
+            branch: { tenantId },
+            order: { tenantId },
+            OR: [
+              { order: { status: OrderStatus.COMPLETED } },
+              { type: "PICKUP", order: { status: OrderStatus.SERVED } },
+            ],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 12,
+          select: {
+            order: {
+              select: {
+                items: {
+                  where: { status: "ACTIVE", productId: { not: null }, product: productScope },
+                  orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                  take: 12,
+                  select: { productId: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!rows) return { productIds: [] };
+    // Keep both genuine signals in the first rows even when someone has
+    // many favorites. Fill from either source if the other is exhausted.
+    const favorites = rows.favorites.map(({ productId }) => productId);
+    const previous = rows.customerOrders.flatMap(({ order }) =>
+      order.items.flatMap(({ productId }) => productId ? [productId] : []),
+    );
+    const sources = [favorites.values(), previous.values()];
+    const picks = new Set<string>();
+    while (picks.size < 24) {
+      let added = false;
+      for (const source of sources) {
+        for (const id of source) {
+          if (picks.has(id)) continue;
+          picks.add(id);
+          added = true;
+          break;
+        }
+        if (picks.size === 24) break;
+      }
+      if (!added) break;
+    }
+    return { productIds: [...picks] };
   }
 
   async getCustomerDashboard(customerId: string) {
@@ -396,6 +465,37 @@ export class CustomersService {
     });
   }
 
+  async getCustomerDirectory(query: ListCustomerDirectoryDto, user: AuthenticatedUser) {
+    const { tenantId, branchId } = await resolveRestaurantScope(this.prisma, user);
+    const search = query.search?.trim();
+    const literal = search?.replace(/[\\%_]/g, "\\$&");
+    const phone = search && /^[+\d(). -]+$/.test(search) ? search.replace(/\D/g, "") : "";
+    const rows = await this.prisma.customer.findMany({
+      where: {
+        ...(query.customerId ? { id: query.customerId } : {}),
+        tenantId,
+        ...(branchId ? { customerOrders: { some: { branchId } } } : {}),
+        ...(query.channel === "TELEGRAM" ? { telegramUserId: { not: null } } : {}),
+        ...(query.channel === "WEB" ? { telegramUserId: null } : {}),
+        ...(literal ? { OR: [
+          { name: { contains: literal, mode: "insensitive" } },
+          { email: { contains: literal, mode: "insensitive" } },
+          ...(phone ? [{ phone: { contains: phone } }] : []),
+        ] } : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: query.offset,
+      take: query.limit + 1,
+      // Never send password hashes/session secrets to the directory client.
+      select: {
+        id: true, name: true, phone: true, email: true, telegramUserId: true,
+        telegramLinkedAt: true, bonusBalance: true, createdAt: true,
+        _count: { select: { customerOrders: true, favorites: true } },
+      },
+    });
+    return { items: rows.slice(0, query.limit), hasMore: rows.length > query.limit };
+  }
+
   async deleteCustomersBulk(ids: string[], user: AuthenticatedUser) {
     const uniqueIds = [...new Set((ids ?? []).filter((id) => typeof id === "string" && id.trim()))];
     if (!uniqueIds.length) throw new BadRequestException("Kamida bitta mijoz tanlanishi kerak");
@@ -541,7 +641,7 @@ export class CustomersService {
       this.prisma.order.count({ where: telegramOrderWhere }),
       this.prisma.order.count({ where: recentOrderWhere }),
       this.prisma.order.groupBy({
-        by: ["status"],
+        by: ["type", "status"],
         where: recentOrderWhere,
         _count: { _all: true },
       }),
@@ -559,6 +659,12 @@ export class CustomersService {
       botUserMetrics,
     ]);
 
+    // Keep legacy aggregate intact for separately deployed older POS clients.
+    const byStatus = new Map<OrderStatus, number>();
+    for (const row of recentStatuses) {
+      byStatus.set(row.status, (byStatus.get(row.status) ?? 0) + row._count._all);
+    }
+
     return {
       linkedCustomers,
       totalBotUsers: botUserCounts?.[0] ?? null,
@@ -571,7 +677,9 @@ export class CustomersService {
       recentPaidAmount: (
         recentPayments._sum.amount ?? new Prisma.Decimal(0)
       ).toString(),
-      recentStatuses: recentStatuses.map((entry) => ({
+      recentStatuses: Array.from(byStatus, ([status, count]) => ({ status, count })),
+      recentStatusesByType: recentStatuses.map((entry) => ({
+        type: entry.type,
         status: entry.status,
         count: entry._count._all,
       })),

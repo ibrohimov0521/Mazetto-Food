@@ -15,14 +15,10 @@
   font-size: 15px;
   font-weight: 750;
 }
-.links {
+.primaryActions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-.links [data-contact-phone] {
-  grid-column: 1 / -1;
-  grid-row: 3;
 }
 .link {
   display: inline-flex;
@@ -50,11 +46,11 @@
   flex-shrink: 0;
   color: var(--mf-ink-accent);
 }
-a.link:hover {
+a.link:hover, summary.link:hover {
   border-color: var(--mf-ink-accent);
   color: var(--mf-ink-accent);
 }
-.link:focus-visible, .credit:focus-visible {
+.link:focus-visible, .credit:focus-visible, .providers a:focus-visible, .social a:focus-visible {
   outline: 2px solid var(--mf-focus);
   outline-offset: 2px;
 }
@@ -90,10 +86,6 @@ a.link:hover {
 }
 .credit img { width: 18px; height: 18px; border-radius: 3px; }
 .credit:hover { color: var(--mf-ink-accent); }
-@media (min-width: 720px) {
-  .links { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .links [data-contact-phone] { grid-column: auto; grid-row: auto; }
-}
 @media (min-width: 1050px) {
   .row { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); }
   .row:has(> :only-child) { grid-template-columns: 1fr; }
@@ -103,3 +95,56 @@ a.link:hover {
     border-left: 1px solid var(--mf-divider);
   }
 }
+
+.primaryActions > .link,
+.location > .link { min-height: 52px; }
+.phoneNumber {
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 550;
+}
+.location { min-width: 0; }
+.location summary {
+  display: flex;
+  cursor: pointer;
+  list-style: none;
+}
+.location summary::-webkit-details-marker { display: none; }
+.location summary::after {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+.location[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.providers, .social { margin: 0; padding: 0; list-style: none; }
+.providers {
+  display: grid;
+  margin-top: 4px;
+  padding-inline: 8px;
+  border: 1px solid var(--mf-border);
+  border-radius: 9px;
+}
+.social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 3px;
+  padding-inline: 4px;
+}
+.providers a, .social a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--mf-ink-accent);
+  font-size: 13px;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.providers a { width: 100%; }
+.social a { color: var(--mf-muted); }

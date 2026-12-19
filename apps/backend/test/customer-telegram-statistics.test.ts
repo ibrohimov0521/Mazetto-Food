@@ -51,8 +51,10 @@ test("Telegram statistics are tenant and branch scoped and use linked customers"
       groupBy: async (args: unknown) => {
         seen.statuses = args;
         return [
-          { status: "COMPLETED", _count: { _all: 3 } },
-          { status: "CANCELLED", _count: { _all: 2 } },
+          { type: "DELIVERY", status: "SERVED", _count: { _all: 1 } },
+          { type: "DELIVERY", status: "COMPLETED", _count: { _all: 1 } },
+          { type: "TAKEAWAY", status: "SERVED", _count: { _all: 1 } },
+          { type: "TAKEAWAY", status: "CANCELLED", _count: { _all: 2 } },
         ];
       },
     },
@@ -106,9 +108,17 @@ test("Telegram statistics are tenant and branch scoped and use linked customers"
   assert.equal(result.telegramOrders, 23);
   assert.equal(result.recentOrders, 5);
   assert.equal(result.recentPaidAmount, "42000.00");
+  assert.deepEqual((seen.statuses as { by: string[] }).by, ["type", "status"]);
   assert.deepEqual(result.recentStatuses, [
-    { status: "COMPLETED", count: 3 },
+    { status: "SERVED", count: 2 },
+    { status: "COMPLETED", count: 1 },
     { status: "CANCELLED", count: 2 },
+  ]);
+  assert.deepEqual(result.recentStatusesByType, [
+    { type: "DELIVERY", status: "SERVED", count: 1 },
+    { type: "DELIVERY", status: "COMPLETED", count: 1 },
+    { type: "TAKEAWAY", status: "SERVED", count: 1 },
+    { type: "TAKEAWAY", status: "CANCELLED", count: 2 },
   ]);
 });
 

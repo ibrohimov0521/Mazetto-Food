@@ -12,7 +12,7 @@ export default function AdminSettingsPage() {
           { label: "Sozlamalar" },
           { label: "Biznes sozlamalari" },
         ]}
-        description="Cheklovlar va mijoz oqimini deploysiz boshqarish"
+        description="Buyurtma, to‘lov va tizimga kirish sozlamalarini boshqaring."
         title="Biznes sozlamalari"
       />
       <AdminSettings />

@@ -1,6 +1,7 @@
 import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Viewport } from "next";
 import { TelegramLocale } from "./telegram-locale";
+import "@mazetto/ui/design-tokens.css";
 import "leaflet/dist/leaflet.css";
 import "../[locale]/checkout/checkout.css";
 import styles from "./telegram-menu.module.css";

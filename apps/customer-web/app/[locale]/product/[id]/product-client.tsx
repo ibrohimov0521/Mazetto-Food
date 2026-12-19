@@ -3,9 +3,9 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Heart } from "lucide-react";
+import { ArrowLeft, Heart, ShoppingBag } from "lucide-react";
 import styles from "./product-detail.module.css";
-import { CustomerMenuSections } from "@/components/customer-menu-sections";
+import { relatedProductChoices } from "@/lib/product-discovery.mjs";
 import { ProductAddons } from "@/components/product-addons";
 import { MediaImage } from "@/components/media-image";
 import { hapticTap } from "@/components/motion-primitives";
@@ -13,7 +13,8 @@ import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
 import { displayProduct } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
-import { formatMoney, useCart } from "@/lib/cart";
+import { useCart } from "@/lib/cart";
+import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
 import type { Product } from "@/lib/types";
 import { menuLocationParams, readMenuLocation } from "@/lib/menu-discovery.mjs";
 
@@ -25,7 +26,7 @@ export default function ProductPage({
   initialProduct: Product;
 }) {
   return (
-    <SiteShell>
+    <SiteShell bottomDock="product">
       <ProductDetails id={id} key={id} initialProduct={initialProduct} />
     </SiteShell>
   );
@@ -41,7 +42,7 @@ function ProductDetails({
   const locale = useLocale();
   const t = useTranslations("Customer");
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, isFavorite, toggleFavorite, triggerCartFlight } = useCart();
+  const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
   const [product, setProduct] = useState<Product | null>(() =>
     displayProduct(initialProduct, locale),
   );
@@ -66,18 +67,20 @@ function ProductDetails({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [menuHref, setMenuHref] = useState("/menu");
+  const [menuQuery, setMenuQuery] = useState("");
+  const menuHref = menuQuery ? "/menu?" + menuQuery : "/menu";
 
   useEffect(() => {
     const location = readMenuLocation(new URLSearchParams(window.location.search));
-    const context = location.productId === id ? menuLocationParams(location).toString() : "";
-    setMenuHref(context ? `/menu?${context}` : "/menu");
+    setMenuQuery(menuLocationParams(location).toString());
   }, [id]);
 
   useEffect(() => {
     let active = true;
     setError(null);
     const branchId = window.localStorage.getItem("mazetto.customer.branchId");
+    // SSR already supplied the tenant’s default product; only a chosen branch needs a refresh.
+    if (!branchId) return;
     const query = branchId ? `?branchId=${encodeURIComponent(branchId)}` : "";
     void apiFetch<Product>(`/customer/menu/products/${id}${query}`)
       .then((data) => {
@@ -143,7 +146,7 @@ function ProductDetails({
           >
             {t("qayta_urinish_422d2790")}
           </button>
-          <Link className="mt-4 block font-bold" href={menuHref}>
+          <Link className="mt-4 block font-bold" href={menuHref} prefetch={false}>
             {t("menyuga_qaytish_1bc4a9f0")}
           </Link>
         </div>
@@ -172,6 +175,8 @@ function ProductDetails({
     );
 
   const favorite = isFavorite(product.id);
+  const cartCount = items.reduce((count, item) => count + item.quantity, 0);
+  const cartLabel = locale === "ru" ? "Корзина" : "Savat";
   return (
     <>
       <section className="mf-product-detail-stage mf-page-gutter w-full py-4">
@@ -181,6 +186,7 @@ function ProductDetails({
               aria-label={t("menyuga_qaytish_1bc4a9f0")}
               className={styles.backButton}
               href={menuHref}
+              prefetch={false}
             >
               <ArrowLeft aria-hidden="true" size={20} />
               <span>{t("menyu_e4bc6451")}</span>
@@ -227,13 +233,16 @@ function ProductDetails({
                 </p>
               ) : null}
               <h1 className="mt-2 font-black text-[color:var(--mf-text)]">{product.name}</h1>
+              {product.variants.length === 1 && product.variants[0]?.name ? (
+                <p className={styles.onlyVariant}>{product.variants[0].name}</p>
+              ) : null}
               {product.description?.trim() ? (
                 <p className="mf-product-detail-description mt-3 text-sm leading-6 text-[color:var(--mf-text)]">
                   {product.description}
                 </p>
               ) : null}
               <p className="mf-product-detail-price mt-4 font-black text-[color:var(--mf-ink-accent)]">
-                {formatMoney(unitTotal, locale)}
+                {formatStorefrontMoney(unitTotal, locale)}
               </p>
               {product.preparationTime != null ? (
                 <p className="mt-2 text-xs font-semibold text-[color:var(--mf-text)]">
@@ -243,7 +252,7 @@ function ProductDetails({
             </div>
           </div>
           <div className={styles.options}>
-            {product.variants.length ? (
+            {product.variants.length > 1 ? (
               <fieldset>
                 <legend className="text-sm font-bold">
                   {t("turini_tanlang_93395dc9")}
@@ -264,7 +273,7 @@ function ProductDetails({
                       <span className="min-w-0">
                         <span className="block font-bold">{item.name}</span>
                         <span className="mt-1 block text-xs text-[color:var(--mf-ink-accent)]">
-                          {formatMoney(item.sellingPrice, locale)}
+                          {formatStorefrontMoney(item.sellingPrice, locale)}
                         </span>
                       </span>
                     </label>
@@ -282,7 +291,7 @@ function ProductDetails({
               onChange={(modifierId, count) =>
                 setModifierQuantities((current) => ({ ...current, [modifierId]: count }))
               }
-              formatPrice={(price) => formatMoney(price, locale)}
+              formatPrice={(price) => formatStorefrontMoney(price, locale)}
             />
             <label className="grid gap-2 text-sm font-bold">
               {t("izoh_ixtiyoriy_18cf5a79")}
@@ -293,67 +302,128 @@ function ProductDetails({
                 onChange={(event) => setNotes(event.target.value)}
               />
             </label>
-            <div className="mf-product-action">
-              <div
-                aria-label={t("mahsulot_miqdori_40e73cc3")}
-                className="mf-detail-quantity"
-              >
-                <button
-                  aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
-                  className="mf-quantity-button"
-                  disabled={quantity <= 1}
-                  onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                  type="button"
-                >
-                  -
-                </button>
-                <output aria-live="polite">{quantity}</output>
-                <button
-                  aria-label={t("miqdorni_oshirish_9159d17d")}
-                  className="mf-quantity-button"
-                  onClick={() => setQuantity((value) => value + 1)}
-                  type="button"
-                >
-                  +
-                </button>
-              </div>
-              <button
-                className="mf-button-primary mf-detail-add"
-                onClick={() => {
-                  const rect = imageRef.current?.getBoundingClientRect();
-                  hapticTap([10, 24, 10]);
-                  const added = addItem({
-                    productId: product.id,
-                    productName: product.name,
-                    imageUrl: product.imageUrl,
-                    variantId: variant?.id,
-                    variantName: variant?.name,
-                    unitPrice: variant?.sellingPrice ?? product.sellingPrice,
-                    quantity,
-                    notes,
-                    modifiers: selectedModifiers.map(({ modifier }) => ({
-                      modifierId: modifier.id,
-                      name: modifier.name,
-                      price: modifier.price,
-                      quantity: modifierQuantities[modifier.id] ?? 1,
-                    })),
-                  });
-                  if (added && rect) triggerCartFlight(product.imageUrl, rect);
-                }}
-                type="button"
-              >
-                <span>{t("savatchaga_qo_shish_87a3b40d")}</span>
-                <span>{formatMoney(total, locale)}</span>
-              </button>
-            </div>
           </div>
         </div>
       </section>
-      <CustomerMenuSections
-        compactTop
-        intro={false}
-        title={t("yana_nimalar_buyurtma_qilamiz_009c8887")}
-      />
+      <div className={styles.dock} data-product-purchase-dock>
+        <div className={styles.dockContent}>
+          <div
+            aria-label={t("mahsulot_miqdori_40e73cc3")}
+            className={styles.quantity}
+            role="group"
+          >
+            <button
+              aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
+              className="mf-quantity-button"
+              disabled={quantity <= 1}
+              onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+              type="button"
+            >
+              -
+            </button>
+            <output aria-live="polite">{quantity}</output>
+            <button
+              aria-label={t("miqdorni_oshirish_9159d17d")}
+              className="mf-quantity-button"
+              onClick={() => setQuantity((value) => value + 1)}
+              type="button"
+            >
+              +
+            </button>
+          </div>
+          <button
+            className={styles.add + " mf-button-primary"}
+            onClick={() => {
+              const rect = imageRef.current?.getBoundingClientRect();
+              hapticTap([10, 24, 10]);
+              const added = addItem({
+                productId: product.id,
+                productName: product.name,
+                imageUrl: product.imageUrl,
+                variantId: variant?.id,
+                variantName: variant?.name,
+                unitPrice: variant?.sellingPrice ?? product.sellingPrice,
+                quantity,
+                notes,
+                modifiers: selectedModifiers.map(({ modifier }) => ({
+                  modifierId: modifier.id,
+                  name: modifier.name,
+                  price: modifier.price,
+                  quantity: modifierQuantities[modifier.id] ?? 1,
+                })),
+              });
+              if (added && rect && rect.bottom > 0 && rect.top < window.innerHeight) triggerCartFlight(product.imageUrl, rect);
+            }}
+            type="button"
+          >
+            <span>{t("savatchaga_qo_shish_87a3b40d")}</span>
+            <span>{formatStorefrontMoney(total, locale)}</span>
+          </button>
+          <Link aria-label={cartCount ? cartLabel + ", " + formatStorefrontProductCount(cartCount, locale) : cartLabel} href="/cart" prefetch={false} data-cart-target="true" className={styles.dockCart}>
+            <ShoppingBag aria-hidden="true" size={19} />
+            {cartCount > 0 ? <span aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span> : null}
+          </Link>
+        </div>
+      </div>
+      <RelatedProducts key={product.categoryId + ":" + product.id} product={product} menuHref={menuHref} menuQuery={menuQuery} />
     </>
+  );
+}
+
+function RelatedProducts({ product, menuHref, menuQuery }: { product: Product; menuHref: string; menuQuery: string }) {
+  const locale = useLocale();
+  const t = useTranslations("Customer");
+  const region = useRef<HTMLElement | null>(null);
+  const [items, setItems] = useState<Product[]>([]);
+  const [inRange, setInRange] = useState(false);
+  const { id, categoryId, miniCategoryId } = product;
+  const title = locale === "ru" ? "Похожие блюда" : "O‘xshash taomlar";
+
+  useEffect(() => {
+    if (!region.current || inRange) return;
+    if (typeof IntersectionObserver !== "function") { setInRange(true); return; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setInRange(true);
+    }, { rootMargin: "240px" });
+    observer.observe(region.current);
+    return () => observer.disconnect();
+  }, [inRange]);
+
+  useEffect(() => {
+    if (!inRange || !categoryId) return;
+    let active = true;
+    const params = new URLSearchParams({ categoryId });
+    const branchId = window.localStorage.getItem("mazetto.customer.branchId");
+    if (branchId) params.set("branchId", branchId);
+    void apiFetch<Product[]>("/customer/menu/products?" + params.toString())
+      .then((data) => { if (active && Array.isArray(data)) setItems(relatedProductChoices({ id, categoryId, miniCategoryId: miniCategoryId ?? null }, data)); })
+      .catch(() => { /* Suggestions are optional: product ordering remains available. */ });
+    return () => { active = false; };
+  }, [inRange, id, categoryId, miniCategoryId]);
+
+  return (
+    <section ref={region} className={styles.related + " mf-page-gutter"} aria-label={items.length ? title : undefined}>
+      {items.length > 0 ? (
+        <>
+          <h2>{title}</h2>
+          <ul className={styles.relatedGrid}>
+            {items.map((raw) => {
+              const item = displayProduct(raw, locale);
+              const price = item.variants.find((variant) => variant.isDefault)?.sellingPrice ?? item.variants[0]?.sellingPrice ?? item.sellingPrice;
+              return (
+                <li key={item.id}>
+                  <Link href={"/product/" + encodeURIComponent(item.id) + (menuQuery ? "?" + menuQuery : "")} prefetch={false}>
+                    <MediaImage alt="" src={item.imageUrl} aspectClassName="aspect-[4/3]" sizes="(max-width: 767px) 45vw, 240px" />
+                    <span>{item.name}</span>
+                    <strong>{formatStorefrontMoney(price, locale)}</strong>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+      <Link className={styles.backButton} href={menuHref} prefetch={false}>{t("menyuga_qaytish_1bc4a9f0")}</Link>
+    </section>
   );
 }

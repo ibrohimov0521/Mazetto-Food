@@ -2,9 +2,10 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
 import { ContactFooter } from "@/components/contact-footer";
+import { ActiveOrderCard } from "@/components/order-progress";
 import styles from "./profile.module.css";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { MediaImage } from "@/components/media-image";
@@ -14,6 +15,8 @@ import { localizeMenuName } from "@/lib/customer-display";
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { formatMoney, useCart } from "@/lib/cart";
 import {
+  isFinishedOrder,
+  type OrderStatusEvent,
   orderTypeLabel,
   trackingLabel,
   trackingStatus,
@@ -49,6 +52,7 @@ type Dashboard = {
       displayOrderNumber?: string | null;
       total: string;
       status?: string;
+      statusHistory?: OrderStatusEvent[];
     };
   }[];
   favorites: { product: { id: string; name: string; imageUrl?: string | null; sellingPrice: string } }[];
@@ -117,9 +121,26 @@ function Profile() {
    */
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [removingAddressId, setRemovingAddressId] = useState<string | null>(
-    null,
-  );
+  const [pendingAddress, setPendingAddress] = useState<SavedAddress | null>(null);
+  const [removingAddressId, setRemovingAddressId] = useState<string | null>(null);
+  const removeInFlight = useRef(false);
+  const addressDialog = useRef<HTMLDialogElement>(null);
+  const cancelAddressButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const dialog = addressDialog.current;
+    if (pendingAddress && dialog && !dialog.open) {
+      dialog.showModal();
+      cancelAddressButton.current?.focus();
+    }
+  }, [pendingAddress]);
+
+  function closeAddressDialog() {
+    if (!removeInFlight.current) {
+      addressDialog.current?.close();
+      setPendingAddress(null);
+    }
+  }
 
   const loadAddresses = useCallback(async () => {
     if (!customer?.accessToken) return;
@@ -139,7 +160,8 @@ function Profile() {
   }, [loadAddresses]);
 
   async function removeAddress(id: string) {
-    if (removingAddressId) return;
+    if (!customer?.accessToken || pendingAddress?.id !== id || removeInFlight.current) return;
+    removeInFlight.current = true;
     setRemovingAddressId(id);
     setAddressError(null);
     try {
@@ -150,10 +172,13 @@ function Profile() {
           : {}),
       });
       setAddresses((current) => current.filter((entry) => entry.id !== id));
-      showToast("Manzil o'chirildi");
+      addressDialog.current?.close();
+      setPendingAddress(null);
+      showToast(t("savedAddressDeleted"));
     } catch {
-      setAddressError("Manzilni o'chirib bo'lmadi.");
+      setAddressError(t("savedAddressDeleteFailed"));
     } finally {
+      removeInFlight.current = false;
       setRemovingAddressId(null);
     }
   }
@@ -171,6 +196,9 @@ function Profile() {
     );
   }
 
+  const activeOrder = dashboard?.customerOrders.find((order) => !isFinishedOrder(order));
+  const recentOrders = dashboard?.customerOrders.filter((order) => order.id !== activeOrder?.id);
+
   return (
     <MotionDiv {...pageMotion} className="mf-page-gutter py-5">
       {loadError ? (
@@ -179,6 +207,7 @@ function Profile() {
           <button className="pressable mf-button-primary mt-3 px-4 py-2 text-sm font-black" onClick={() => void load()} type="button">{t("qayta_urinish_422d2790")}</button>
         </div>
       ) : null}
+      {activeOrder ? <div className="mb-4"><ActiveOrderCard value={activeOrder} /></div> : null}
       <div className="grid w-full gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,320px)]">
         <div className={`${styles.identity} min-w-0 p-4 sm:p-5`}>
           <p className="text-xs font-black uppercase text-[color:var(--mf-ink-accent)]">{t("telefon_orqali_profil_eadc1cfb")}</p>
@@ -212,7 +241,7 @@ function Profile() {
       </div>
 
       <Panel title={t("saqlangan_manzillar_68b720a3")} errorScope>
-        {addressError ? (
+        {addressError && !pendingAddress ? (
           <p role="alert" className="mb-3 text-sm font-bold text-[color:var(--mf-danger)]">
             {addressError}
           </p>
@@ -233,11 +262,13 @@ function Profile() {
                   </p>
                 </div>
                 <button
-                  aria-label={localizeCustomerCopy((address.label || address.location.address) + " manzilini o'chirish", locale)}
-                  className="mf-icon-control shrink-0"
-                  disabled={removingAddressId === address.id}
-                  data-form-error-trigger
-                  onClick={() => void removeAddress(address.id)}
+                  aria-label={t("savedAddressDeleteLabel", { address: address.label || address.location.address })}
+                  className={styles.addressAction}
+                  disabled={removingAddressId !== null}
+                  onClick={() => {
+                    setAddressError(null);
+                    setPendingAddress(address);
+                  }}
                   type="button"
                 >
                   <Trash2 aria-hidden="true" size={17} />
@@ -258,11 +289,40 @@ function Profile() {
         </div>
       </Panel>
 
+      {pendingAddress ? (
+        <dialog
+          aria-labelledby="saved-address-delete-title"
+          aria-describedby="saved-address-delete-description"
+          className={styles.addressDialog}
+          ref={addressDialog}
+          onCancel={(event) => {
+            event.preventDefault();
+            closeAddressDialog();
+          }}
+        >
+          <h2 id="saved-address-delete-title" className="text-lg font-black">
+            {t("savedAddressDeleteTitle")}
+          </h2>
+          <p id="saved-address-delete-description" className="mt-2 break-words text-sm">
+            {t("savedAddressDeletePrompt", { address: pendingAddress.label || pendingAddress.location.address })}
+          </p>
+          {addressError ? <p role="alert" className="mt-2 text-sm text-[color:var(--mf-danger)]">{addressError}</p> : null}
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button ref={cancelAddressButton} className="mf-button-secondary min-h-11 px-3" disabled={removingAddressId !== null} onClick={closeAddressDialog} type="button">
+              {t("bekor_qilish_7e0b9a83")}
+            </button>
+            <button className="mf-button-secondary min-h-11 px-3 font-bold text-[color:var(--mf-danger)]" disabled={removingAddressId !== null} onClick={() => void removeAddress(pendingAddress.id)} type="button">
+              {t("o_chirish_85f07602")}
+            </button>
+          </div>
+        </dialog>
+      ) : null}
+
       <MotionDiv {...sectionMotion} className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel title={t("so_nggi_buyurtmalar_d8239dae")}>
           <div className="grid gap-3">
-            {dashboard?.customerOrders.length ? (
-              dashboard.customerOrders.slice(0, 5).map((order) => (
+            {recentOrders?.length ? (
+              recentOrders.slice(0, 5).map((order) => (
                 <Link className="pressable mf-cart-row block p-4 transition hover:border-[#22C55E]/36" href={`/orders/${order.id}`} key={order.id}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -274,7 +334,7 @@ function Profile() {
                 </Link>
               ))
             ) : (
-              <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t("buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
+              <p className="text-sm font-semibold text-[color:var(--mf-muted)]">{t(activeOrder ? "webOrderHistoryEmpty" : "buyurtmalar_rasmiylashtirilgandan_keyi_eda360f4")}</p>
             )}
           </div>
         </Panel>

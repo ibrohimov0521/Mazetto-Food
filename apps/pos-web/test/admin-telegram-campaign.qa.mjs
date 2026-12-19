@@ -41,8 +41,7 @@ try {
     });
     try {
       const page = await context.newPage();
-      await page.goto(origin + "/admin/homepage");
-      await page.getByRole("tab", { name: "Aksiyalar" }).click();
+      await page.goto(origin + "/admin/telegram/campaigns");
       await page.getByRole("heading", { name: "Telegram reklama statistikasi" }).waitFor();
       const queue = page.getByRole("region", { name: "Yuborish statistikasi" });
       const history = page.getByRole("region", { name: "Kampaniyalar tarixi" });

@@ -191,6 +191,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
   const formRef = useRef<HTMLFormElement>(null);
   const [variants, setVariants] = useState<Variant[]>([]);
+  const [confirmFreePrice, setConfirmFreePrice] = useState(false);
   const [bundleItems, setBundleItems] = useState<BundleItem[]>([]);
   const [bundlePickerOpen, setBundlePickerOpen] = useState(false);
   const [selectedModifierIds, setSelectedModifierIds] = useState<string[]>([]);
@@ -294,8 +295,9 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
     setErrors({});
 
     if (!nextProduct) {
+      setConfirmFreePrice(false);
       const nextVariants: Variant[] = [
-        { name: "Asosiy", sellingPrice: "0", isDefault: true },
+        { name: "Asosiy", sellingPrice: "", isDefault: true },
       ];
 
       setVariants(nextVariants);
@@ -499,7 +501,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   function addVariant(): void {
     setVariants((current) => [
       ...current,
-      { name: "", sellingPrice: "0", isDefault: current.length === 0 },
+      { name: "", sellingPrice: "", isDefault: current.length === 0 },
     ]);
   }
 
@@ -610,9 +612,10 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
 
       const price = Number(variant.sellingPrice);
 
-      if (variant.sellingPrice === "" || !Number.isFinite(price) || price < 0) {
-        next[`variant-${index}-price`] =
-          "Narx 0 yoki undan katta son bo'lishi kerak.";
+      if (!variant.sellingPrice.trim() || !Number.isFinite(price) || price < 0) {
+        next[`variant-${index}-price`] = "Narx kiritilishi shart.";
+      } else if (isNew && price === 0 && !confirmFreePrice) {
+        next[`variant-${index}-price`] = "0 so‘m narxini bepul mahsulot sifatida tasdiqlang.";
       }
 
       if (variant.costPrice != null && variant.costPrice !== "") {
@@ -719,7 +722,11 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
       description: form.description.trim() || undefined,
       image: form.image.trim() || undefined,
       preparationTime: Number(form.preparationTime) || undefined,
-      ...(isNew ? {} : { isActive: form.isActive }),
+      ...(isNew
+        ? (confirmFreePrice && cleanVariants.some((variant) => Number(variant.sellingPrice) === 0)
+            ? { confirmFreePrice: true }
+            : {})
+        : { isActive: form.isActive }),
       isRecommended: form.isRecommended,
       isCombo: form.isCombo,
       sortOrder: Number(form.sortOrder) || 0,
@@ -847,7 +854,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
           ["product-addons", "Qo‘shimchalar"],
           ["product-visibility", "Ko‘rinish"],
         ].map(([id, label]) => (
-          <a key={id} href={"#" + id} className="flex min-h-11 min-w-0 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-1 text-center text-[13px] leading-tight font-semibold text-mz-text hover:bg-mz-surface-sunken sm:px-3 sm:text-sm">{label}</a>
+          <a key={id} href={"#" + id} onClick={(event) => { event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }} className="flex min-h-11 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-center text-[13px] leading-tight font-semibold text-mz-text hover:bg-mz-surface-sunken sm:text-sm">{label}</a>
         ))}
       </nav>
       <fieldset className="contents" disabled={!canEdit || isSaving}>
@@ -1265,6 +1272,16 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                 title="Narx va variantlar"
               />
               <CardBody className="grid gap-3">
+                {isNew && variants.some((variant) => variant.sellingPrice.trim() && Number(variant.sellingPrice) === 0) ? (
+                  <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                    <input
+                      checked={confirmFreePrice}
+                      onChange={(event) => setConfirmFreePrice(event.target.checked)}
+                      type="checkbox"
+                    />
+                    0 so‘m narxli variantlar bepul berilishini tasdiqlayman
+                  </label>
+                ) : null}
                 {errors.variantDefault ? (
                   <p
                     className="rounded-mz-control bg-mz-danger-bg px-3 py-2 text-[13px] font-medium text-mz-danger"
@@ -1305,6 +1322,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                     </FormField>
                     <FormField
                       label="Narx"
+                      required
                       {...(errors[`variant-${index}-price`]
                         ? { error: errors[`variant-${index}-price`] as string }
                         : {})}

@@ -48,6 +48,7 @@ try {
         queries.push({ pathname, query: Object.fromEntries(searchParams) });
         let data = [];
         if (pathname.endsWith("/dashboard/summary")) data = summary;
+        if (pathname.endsWith("/dashboard/operations")) data = { counts: { openOrders: searchParams.has("branchId") ? 4 : 20 } };
         if (pathname.endsWith("/reports/sales")) data = report;
         if (pathname.endsWith("/branches")) data = [branch];
         if (pathname.endsWith("/orders")) {
@@ -62,8 +63,8 @@ try {
       await page.goto(new URL("/admin/dashboard", base).href, { waitUntil: "domcontentloaded" });
       const metrics = page.getByRole("region", { name: "Asosiy ko‘rsatkichlar" });
       await metrics.getByText("Tushum", { exact: true }).waitFor({ timeout: 30_000 });
-      await metrics.getByText("Ochiq buyurtmalar", { exact: true }).waitFor();
-      assert.equal(await metrics.getByText("20 ta", { exact: true }).count(), 1);
+      const operations = page.getByRole("region", { name: "Tezkor nazorat" });
+      await operations.getByRole("link", { name: /Ochiq buyurtmalar/ }).getByText("20 ta", { exact: true }).waitFor();
       const dashboardWidth = await readWidth(page);
       assert.ok(dashboardWidth.bounds <= width + 1, `dashboard overflows at ${width}: ${JSON.stringify(dashboardWidth)}`);
       if (width === 360) {
@@ -77,18 +78,19 @@ try {
       }
       await page.locator("#dashboard-branch[data-mz-aligned-select]").click();
       await page.getByRole("option", { name: branch.name, exact: true }).click();
-      await metrics.getByText("4 ta", { exact: true }).waitFor();
-      assert.equal(queries.filter(({ pathname, query }) =>
-        pathname.endsWith("/orders") && query.limit === "100" && query.branchId === branch.id).length, 4);
+      await operations.getByRole("link", { name: /Ochiq buyurtmalar/ }).getByText("4 ta", { exact: true }).waitFor();
+      assert.ok(queries.some(({ pathname, query }) => pathname.endsWith("/dashboard/operations") && query.branchId === branch.id));
+      assert.equal(queries.filter(({ pathname }) => pathname.endsWith("/orders")).length, 0);
 
       await page.goto(new URL("/admin/orders", base).href, { waitUntil: "domcontentloaded" });
       const first = page.getByRole("link", { name: "#1048", exact: true });
       await first.waitFor({ timeout: 30_000 });
-      await page.getByRole("checkbox", { name: "#1048 buyurtmani tanlash", exact: true }).click();
+      const rowSelection = first.locator("xpath=ancestor::*[self::li or self::tr][1]").getByRole("checkbox");
+      await rowSelection.click();
       await page.getByText("1 ta buyurtma tanlandi", { exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: /Bazadan o.chirish/i }).count(), 0);
       assert.equal(await page.getByRole("combobox", { name: "Tanlangan buyurtmalar uchun ommaviy amal", exact: true }).isVisible(), true);
-      await page.getByRole("checkbox", { name: "#1048 buyurtmani tanlash", exact: true }).click();
+      await rowSelection.click();
       const orderWidth = await readWidth(page);
       assert.ok(orderWidth.bounds <= width + 1, `orders overflow at ${width}: ${JSON.stringify(orderWidth)}`);
       const status = page.getByLabel("Holat", { exact: true });

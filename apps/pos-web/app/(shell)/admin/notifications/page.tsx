@@ -1,20 +1,20 @@
-"use client";
-
 import { AdminNotificationsPage } from "../../../../components/admin/admin-notifications";
+import { AdminTelegramSections } from "../../../../components/admin/admin-telegram-sections";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
-export default function AdminNotificationsRoute() {
+export default function TelegramPage() {
   return (
     <>
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Tizim" },
-          { label: "Telegram xabarlari" },
+          { label: "Telegram" },
+          { label: "Yetkazish xatolari" },
         ]}
-        description="Yetkazilmagan buyurtma bildirishnomalarini tekshirish va boshqarish"
-        title="Telegram xabarlari"
+        description="Mijoz va xodimlarga yuborilmay qolgan buyurtma xabarlarini tekshiring."
+        title="Yetkazish xatolari"
       />
+      <AdminTelegramSections />
       <AdminNotificationsPage />
     </>
   );

@@ -217,6 +217,41 @@ export class TelegramMiniAppService {
     return { tenantId, customer: await this.findCustomer(tenantId, userId) };
   }
 
+  async profile(body: unknown, trustedTenantId: string) {
+    const { tenantId, userId } = await this.webIdentity(body, trustedTenantId);
+    const profile = await this.prisma.customer.findUnique({
+      where: { tenantId_telegramUserId: { tenantId, telegramUserId: userId } },
+      select: {
+        name: true,
+        phone: true,
+        addresses: {
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          take: 8,
+          select: { id: true, label: true, location: true },
+        },
+        favorites: {
+          where: { product: this.productsWhere(tenantId) },
+          orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
+          take: 8,
+          select: { productId: true, product: { select: { name: true } } },
+        },
+      },
+    });
+    if (!profile) return null;
+    return {
+      name: profile.name,
+      phone: profile.phone,
+      addresses: profile.addresses.map(({ id: addressId, label, location }) => ({
+        id: addressId,
+        label,
+        // Display only the saved street string, never coordinates or delivery notes.
+        address: location && typeof location === "object" && !Array.isArray(location)
+          && typeof location.address === "string" ? location.address : null,
+      })),
+      favorites: profile.favorites.map(({ productId, product }) => ({ id: productId, name: product.name })),
+    };
+  }
+
   async marketingPreference(body: unknown, trustedTenantId: string) {
     const { tenantId, userId } = await this.webIdentity(body, trustedTenantId);
     const parsed = z.strictObject({

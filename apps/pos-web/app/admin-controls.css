@@ -13,7 +13,7 @@
   .mz-density-row-detail-button, .mz-density-mobile-sort summary,
   button.rounded-mz-control:not([role="switch"]), a.rounded-mz-control
 ):not([data-mz-keep-size]) {
-  min-block-size: var(--mz-admin-action-size);
+  min-block-size: var(--mz-admin-primary-size, var(--mz-admin-action-size));
   block-size: auto;
   padding-block: 0.25rem;
   border-radius: var(--radius-mz-control);
@@ -93,8 +93,8 @@
 
 @media (max-width: 767px), (pointer: coarse) {
   .mz-admin-workspace[data-mz-admin-controls] {
-    --mz-admin-action-size: 2.75rem;
-    --mz-admin-control-size: 2.75rem;
+    --mz-admin-action-size: var(--mz-design-touch);
+    --mz-admin-control-size: var(--mz-design-touch);
     --mz-admin-control-font: 1rem; /* Avoid zooming the whole page on input focus. */
   }
   .mz-admin-workspace[data-mz-admin-controls] [data-mz-modal-close] {
@@ -189,5 +189,27 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
     padding-block: 0.1875rem;
     background-image: none;
     box-shadow: none;
+  }
+}
+
+/* Keep table/row actions compact; only workflow-level actions get the main CTA. */
+.mz-admin-workspace[data-mz-admin-controls] [data-mz-action="primary"]:not([data-mz-action-size="sm"], [data-mz-keep-size], .mz-density-row-action, td *) {
+  --mz-admin-primary-size: var(--mz-design-primary-size);
+  font-size: var(--mz-design-text);
+}
+.mz-admin-workspace[data-mz-admin-controls] :is(.mz-density-control, input.rounded-mz-control, select.rounded-mz-control, textarea.rounded-mz-control):not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
+  border-color: var(--mz-design-day-control-border);
+}
+html[data-mz-theme="dark"] .mz-admin-workspace[data-mz-admin-controls] :is(.mz-density-control, input.rounded-mz-control, select.rounded-mz-control, textarea.rounded-mz-control):not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
+  border-color: var(--mz-design-night-control-border);
+}
+.mz-admin-workspace[data-mz-admin-controls] :is([data-mz-modal-surface], .mz-admin-form-actions) {
+  background-color: var(--color-mz-surface);
+  background-color: color-mix(in srgb, var(--color-mz-surface) 96%, transparent);
+  box-shadow: var(--mz-design-glass-sheen);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .mz-admin-workspace[data-mz-admin-controls] [data-mz-modal-surface] button.rounded-mz-control {
+    min-inline-size: var(--mz-design-touch);
   }
 }

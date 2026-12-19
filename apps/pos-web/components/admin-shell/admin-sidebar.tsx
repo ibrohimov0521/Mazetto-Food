@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  findAdminNavGroup,
+  type AdminNavItem,
   isAdminNavItemActive,
   resolveAdminNav,
 } from "../../lib/admin-nav";
 import { Icon } from "../admin-ui/icon";
-import { hasPermission, type AuthUser } from "../../lib/auth";
+import { getPrimaryRedirect, hasPermission, type AuthUser } from "../../lib/auth";
+import { adminNavPinKey, adminNavPinLimit, resolveAdminNavPins } from "../../lib/admin-nav-pins";
 import { AdminDownloads } from "./admin-downloads";
 
 /*
@@ -23,6 +24,45 @@ import { AdminDownloads } from "./admin-downloads";
  * Menyu permission bo'yicha filtrlanadi (lib/admin-nav.ts), lekin bu FAQAT UX —
  * har bir route o'zining PermissionGuard'iga ega.
  */
+
+const pinsEvent = "mazetto:admin-nav-pins";
+function subscribePins(change: () => void) {
+  window.addEventListener("storage", change);
+  window.addEventListener(pinsEvent, change);
+  return () => {
+    window.removeEventListener("storage", change);
+    window.removeEventListener(pinsEvent, change);
+  };
+}
+const noPins = () => "";
+
+function SidebarItem({
+  item, active, collapsed, onNavigate,
+}: {
+  item: AdminNavItem;
+  active: boolean;
+  collapsed: boolean;
+  onNavigate: () => void;
+}) {
+  return (
+    <Link
+      aria-current={active ? "page" : undefined}
+      data-mz-sidebar-action
+      className={[
+        "relative flex min-h-11 items-center gap-2.5 rounded-mz-control px-2.5 py-2 text-[13px] transition",
+        collapsed ? "justify-center" : "",
+        active ? "font-semibold text-mz-white" : "font-medium text-mz-shell-fg-muted",
+      ].join(" ")}
+      href={item.href}
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+    >
+      {active ? <span aria-hidden="true" className="absolute inset-y-1.5 start-0 w-[3px] rounded-r-mz-pill bg-mz-primary" /> : null}
+      <Icon className="h-[18px] w-[18px] shrink-0" name={item.icon} />
+      <span className={collapsed ? "sr-only" : "min-w-0 break-words leading-tight"}>{item.label}</span>
+    </Link>
+  );
+}
 
 export function AdminSidebar({
   user,
@@ -55,14 +95,32 @@ export function AdminSidebar({
     };
   }, []);
   const groups = useMemo(() => resolveAdminNav(user), [user]);
-  const activeGroupId = useMemo(
-    () => findAdminNavGroup(pathname)?.id ?? null,
-    [pathname],
-  );
-  const [openGroupIds, setOpenGroupIds] = useState<string[]>(
-    () =>
-      Array.from(new Set(["home", activeGroupId].filter(Boolean))) as string[],
-  );
+  const activeGroup = groups.find((group) => group.items.some((item) => isAdminNavItemActive(item, pathname)));
+  const activeGroupId = activeGroup?.id ?? null;
+  const activeItem = activeGroup?.id === "home" ? undefined : activeGroup?.items.find((item) => isAdminNavItemActive(item, pathname));
+  const allowedItems = groups.flatMap(({ items }) => items);
+  const userStart = user ? getPrimaryRedirect(user) : null;
+  const logoHref = allowedItems.find(({ href }) => href === userStart)?.href ?? allowedItems[0]?.href ?? "/admin/dashboard";
+  const pinKey = adminNavPinKey(user);
+  const serialized = useSyncExternalStore(subscribePins, () => {
+    try { return pinKey ? localStorage.getItem(pinKey) ?? "" : ""; } catch { return ""; }
+  }, noPins);
+  const pins = useMemo(() => resolveAdminNavPins(serialized, groups), [serialized, groups]);
+  const activePinned = pins.some(({ href }) => href === activeItem?.href);
+  const [pinNotice, setPinNotice] = useState("");
+  const [openGroupIds, setOpenGroupIds] = useState<string[]>(() => activeGroupId ? [activeGroupId] : []);
+
+  function toggleActivePin() {
+    if (!pinKey || !activeItem || (!activePinned && pins.length >= adminNavPinLimit)) return;
+    const paths = pins.map(({ href }) => href);
+    try {
+      localStorage.setItem(pinKey, JSON.stringify(activePinned ? paths.filter((href) => href !== activeItem.href) : [...paths, activeItem.href]));
+      window.dispatchEvent(new Event(pinsEvent));
+      setPinNotice(activePinned ? "Bo‘lim tezkor havolalardan olindi." : "Bo‘lim tezkor havolalarga qo‘shildi.");
+    } catch {
+      setPinNotice("Bu brauzerda tezkor havolani saqlab bo‘lmadi.");
+    }
+  }
 
   // Sahifa almashtirilganda foydalanuvchi joylashgan guruh doim ko'rinadi.
   useEffect(() => {
@@ -111,7 +169,7 @@ export function AdminSidebar({
         <Link
           aria-label="Mazetto Food boshqaruv paneli"
           className={`flex min-w-0 items-center ${isCollapsed ? "justify-center" : "justify-start"}`}
-          href="/admin/dashboard"
+          href={logoHref}
           onClick={onNavigate}
         >
           <img
@@ -137,90 +195,59 @@ export function AdminSidebar({
         ) : null}
       </div>
 
-      <nav className="flex-1 px-2 py-3">
+      <nav aria-label="Boshqaruv bo‘limlari" className="flex-1 px-2 py-3">
+        {pinKey && (pins.length > 0 || activeItem) ? (
+          <section aria-label="Tezkor bo‘limlar" className="mb-2 border-b border-mz-shell-border pb-2">
+            {!isCollapsed && pins.length ? <p className="px-2.5 text-xs font-semibold text-mz-shell-fg-muted">Tezkor bo‘limlar</p> : null}
+            {pins.map((item) => <SidebarItem key={item.href} item={item} active={false} collapsed={isCollapsed} onNavigate={onNavigate} />)}
+            {activeItem ? (
+              <button
+                aria-label={activeItem.label + " — tezkor bo‘lim"}
+                aria-pressed={activePinned}
+                className={`flex min-h-11 w-full items-center gap-2 rounded-mz-control px-2.5 text-start text-xs font-medium text-mz-shell-fg-muted disabled:opacity-60 ${isCollapsed ? "justify-center" : ""}`}
+                data-mz-sidebar-action
+                disabled={!activePinned && pins.length >= adminNavPinLimit}
+                onClick={toggleActivePin}
+                type="button"
+              >
+                <Icon className="size-4 shrink-0" name={activePinned ? "check" : "plusCircle"} />
+                <span className={isCollapsed ? "sr-only" : ""}>{activePinned ? "Biriktirilgan" : pins.length >= adminNavPinLimit ? "4 ta tezkor bo‘lim biriktirilgan" : "Joriy bo‘limni biriktirish"}</span>
+              </button>
+            ) : null}
+            <p aria-live="polite" className="sr-only">{pinNotice}</p>
+          </section>
+        ) : null}
         {groups.map((group) => {
           const isOpen = openGroupIds.includes(group.id);
           const containsActiveItem = group.id === activeGroupId;
-
+          const direct = group.id === "home" || group.items.length === 1;
+          const groupTarget = "admin-nav-" + group.id;
           return (
-            <div className="mb-1.5 last:mb-0" key={group.id}>
-              {!isCollapsed ? (
+            <div className="mb-1.5 last:mb-0" key={group.id} data-mz-nav-group={group.id}>
+              {direct ? null : !isCollapsed ? (
                 <button
+                  aria-controls={groupTarget}
                   aria-expanded={isOpen}
                   data-mz-sidebar-action
                   className={[
                     "flex min-h-9 w-full items-center justify-between gap-2 rounded-mz-control px-2.5 text-left text-[13px] font-semibold transition",
-                    containsActiveItem
-                      ? "text-mz-shell-fg"
-                      : "text-mz-shell-fg-muted",
+                    containsActiveItem ? "text-mz-shell-fg" : "text-mz-shell-fg-muted",
                   ].join(" ")}
                   onClick={() => toggleGroup(group.id)}
                   type="button"
                 >
                   <span className="min-w-0 text-left leading-tight">{group.label}</span>
-                  <Icon
-                    className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                      isOpen ? "rotate-180" : ""
-                    }`}
-                    name="chevronDown"
-                  />
+                  <Icon className={`h-3.5 w-3.5 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} name="chevronDown" />
                 </button>
               ) : (
-                <div
-                  aria-hidden="true"
-                  className="mx-3 my-2 border-t border-mz-shell-border"
-                />
+                <div aria-hidden="true" className="mx-3 my-2 border-t border-mz-shell-border" />
               )}
-
-              <ul
-                className={[
-                  "space-y-0.5",
-                  !isCollapsed && !isOpen ? "hidden" : "mt-1",
-                ].join(" ")}
-              >
-                {group.items.map((item) => {
-                  const isActive = isAdminNavItemActive(item, pathname);
-
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        aria-current={isActive ? "page" : undefined}
-                        data-mz-sidebar-action
-                        className={[
-                          "relative flex min-h-11 items-center gap-2.5 rounded-mz-control px-2.5 py-2 text-[13px] transition",
-                          isCollapsed ? "justify-center" : "",
-                          isActive
-                            ? "font-semibold text-mz-white"
-                            : "font-medium text-mz-shell-fg-muted",
-                        ].join(" ")}
-                        href={item.href}
-                        onClick={onNavigate}
-                        title={isCollapsed ? item.label : undefined}
-                      >
-                        {isActive ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-y-1.5 start-0 w-[3px] rounded-r-mz-pill bg-mz-primary"
-                          />
-                        ) : null}
-                        <Icon
-                          className="h-[18px] w-[18px] shrink-0"
-                          name={item.icon}
-                        />
-                        {/*
-                        Yig'ilgan holatda ham nom DOM da QOLADI, faqat
-                        ko'rinmas bo'ladi. Ilgari u butunlay olib
-                        tashlanardi va havolaning nomi `title` ga
-                        tushib qolardi — bu esa ekran o'qish
-                        dasturlari uchun eng oxirgi manba.
-                      */}
-                        <span className={isCollapsed ? "sr-only" : "min-w-0 break-words leading-tight"}>
-                          {item.label}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+              <ul className={`space-y-0.5 ${!direct && !isCollapsed && !isOpen ? "hidden" : direct ? "" : "mt-1"}`} id={groupTarget}>
+                {group.items.map((item) => (
+                  <li key={item.href}>
+                    <SidebarItem item={item} active={isAdminNavItemActive(item, pathname)} collapsed={isCollapsed} onNavigate={onNavigate} />
+                  </li>
+                ))}
               </ul>
             </div>
           );

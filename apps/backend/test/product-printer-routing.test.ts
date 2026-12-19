@@ -46,15 +46,22 @@ test("new products default to kitchen routing unless explicitly changed", async 
             return { id: `product-${createdRoutes.length}` };
           },
         },
+        productVariant: { createMany: async () => ({ count: 1 }) },
       }),
   } as never);
   service.getProduct = async () => ({} as never);
 
-  await service.createProduct({ categoryId: "category-1", name: "Lavash" });
+  await assert.rejects(service.createProduct({ categoryId: "category-1", name: "Lavash" }), /narxi kiritilishi/);
+  const variant = { name: "Asosiy", price: 0, isDefault: true };
+  await assert.rejects(service.createProduct({ categoryId: "category-1", name: "Lavash", variants: [variant] }), /tasdiqlang/);
+  assert.deepEqual(createdRoutes, []);
+  await service.createProduct({ categoryId: "category-1", name: "Lavash", variants: [{ ...variant, price: 5000 }] });
   await service.createProduct({
     categoryId: "category-1",
     name: "Ichimlik",
     printerRouting: "RECEIPT",
+    variants: [variant],
+    confirmFreePrice: true,
   });
 
   assert.deepEqual(createdRoutes, ["KITCHEN", "RECEIPT"]);

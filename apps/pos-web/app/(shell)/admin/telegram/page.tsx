@@ -1,19 +1,20 @@
-"use client";
-
 import { AdminTelegramStatisticsPage } from "../../../../components/admin/admin-telegram-statistics";
+import { AdminTelegramSections } from "../../../../components/admin/admin-telegram-sections";
 import { AdminPageHeader } from "../../../../components/admin-shell/admin-page-header";
 
-export default function TelegramStatisticsPage() {
+export default function TelegramPage() {
   return (
     <>
       <AdminPageHeader
         breadcrumbs={[
           { label: "Admin", href: "/admin/dashboard" },
-          { label: "Telegram statistikasi" },
+          { label: "Telegram" },
+          { label: "Auditoriya" },
         ]}
-        description="Telegram bot orqali bog'langan mijozlar va kelgan buyurtmalar"
-        title="Telegram statistikasi"
+        description="Botga bog‘langan mijozlar va Telegram orqali kelgan buyurtmalar."
+        title="Auditoriya"
       />
+      <AdminTelegramSections />
       <AdminTelegramStatisticsPage />
     </>
   );

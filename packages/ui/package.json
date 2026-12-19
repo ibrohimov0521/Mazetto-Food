@@ -2,10 +2,11 @@
   "name": "@mazetto/ui",
   "version": "0.1.0",
   "private": true,
-  "sideEffects": false,
+  "sideEffects": ["**/*.css"],
   "exports": {
     ".": "./src/index.ts",
-    "./form-error-scroll": "./src/form-error-scroll.mjs"
+    "./form-error-scroll": "./src/form-error-scroll.mjs",
+    "./design-tokens.css": "./src/design-tokens.css"
   },
   "peerDependencies": {
     "react": "^19.2.0"

@@ -512,7 +512,7 @@ export function DeliveryAddressPicker({
                 </div>
                 {deleteId === entry.id ? (
                   <div className="mf-address-delete" role="alert">
-                    <span>{t("bu_manzil_o_chirilsinmi_17884afd")}</span>
+                    <span>{t("savedAddressDeletePrompt", { address: entry.label || entry.location.address })}</span>
                     <button
                       type="button"
                       className="mf-text-command"
