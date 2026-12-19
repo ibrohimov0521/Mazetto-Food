@@ -5,12 +5,13 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
+import { formatStorefrontProductCount } from "../lib/storefront-format.mjs";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import { House, Moon, ReceiptText, ShoppingBag, Sun, UserRound, UtensilsCrossed } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
-export function SiteShell({ children }: { children: React.ReactNode }) {
+export function SiteShell({ children, bottomDock }: { children: React.ReactNode; bottomDock?: "product" | "cart" | undefined }) {
   const t = useTranslations("Customer");
   const navigation = useTranslations("Navigation");
   const locale = useLocale();
@@ -30,7 +31,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined}>
+    <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined} data-bottom-dock={bottomDock}>
         <header className="mf-topbar relative top-0 z-20 border-b pt-[env(safe-area-inset-top)] md:sticky">
           <div className="mf-header-inner mf-page-gutter flex items-center justify-between gap-3">
             <Link aria-label={t("mazetto_food_bosh_sahifa_2182bd78")} className="mf-header-logo shrink-0" href="/">
@@ -52,7 +53,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <div className="mf-route-content">{children}</div>
-        {!isCheckout ? (
+        {!isCheckout && !bottomDock ? (
           <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
             <div className="mf-bottom-nav-items">
               {navItems.map((item) => {
@@ -139,10 +140,8 @@ function formatCartCount(count: number): string {
 
 function cartAriaLabel(itemCount: number, subtotal: number, locale: string): string {
   if (!itemCount) return locale === "ru" ? "Корзина" : "Savat";
-  const plural = new Intl.PluralRules("ru").select(itemCount);
-  const quantity = locale === "ru" ? plural === "one" ? "товар" : plural === "few" ? "товара" : "товаров" : "ta mahsulot";
   const total = formatMoney(subtotal, locale);
-  return (locale === "ru" ? "Корзина, итого " : "Savat, jami ") + total + ", " + formatCartCount(itemCount) + " " + quantity;
+  return (locale === "ru" ? "Корзина, итого " : "Savat, jami ") + total + ", " + formatStorefrontProductCount(itemCount, locale);
 }
 
 function isNavActive(pathname: string, href: string): boolean {
