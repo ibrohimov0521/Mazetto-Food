@@ -44,7 +44,7 @@ if (process.argv.includes("--fixture")) {
   const browser = await chromium.launch();
   try {
     for (const width of [320, 390, 768, 1440]) {
-      for (const locale of ["uz", "ru"]) {
+      for (const locale of process.env.QA_LOCALE ? [process.env.QA_LOCALE] : ["uz", "ru"]) {
         const ru = locale === "ru";
         const basePath = ru ? "/ru" : uzPrefix;
         const page = await browser.newPage({ viewport: {width, height: 820}, reducedMotion: "reduce" });

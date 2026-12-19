@@ -14,7 +14,7 @@ const browser = await chromium.launch();
 const compact = (value) => value.replace(/[\s\u00a0\u202f,']/g, "");
 try {
   for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [320, 390, 768, 1440]) {
-    for (const locale of ["uz", "ru"]) {
+    for (const locale of process.env.QA_LOCALE ? [process.env.QA_LOCALE] : ["uz", "ru"]) {
       for (const theme of ["light", "dark"]) {
         const context = await browser.newContext({ viewport: { width, height: 780 }, colorScheme: theme, reducedMotion: "reduce", hasTouch: width < 768, isMobile: width < 768, serviceWorkers: "block" });
         let orderAttempts = 0;
