@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { chromium } from "playwright";
 
+// Preview with CUSTOMER_SEO_API_URL and API_INTERNAL_URL pointed to this
+// fixture port; QA_UZ_PREFIX=/uz is only for explicit-locale loopback builds.
 const base = new URL(process.env.QA_WEB ?? "http://127.0.0.1:39883");
 assert.equal(base.hostname, "127.0.0.1", "Use an isolated loopback preview.");
 const apiPort = Number(process.env.QA_HOME_API_PORT ?? "39882");
@@ -10,8 +12,9 @@ const product = { id: "product", categoryId: category.id, category, name: "QA la
 const artwork = { imageUrl: "/menu-media/source/categories/sets.webp", mobileImageUrl: "/menu-media/source/categories/burger.webp" };
 const slide = { id: "configured-photo", title: "QA photo", sortOrder: 0, ...artwork };
 const promotion = { id: "configured-promo", title: "QA campaign", targetUrl: "/menu?category=category", sortOrder: 0, ...artwork };
+const secondPromo = { ...promotion, id: "configured-promo-two", title: "QA second offer", targetUrl: "/product/product", sortOrder: 1 };
 const caseData = {
-  active: { heroSlides: [slide], promotions: [promotion] },
+  active: { heroSlides: [slide], promotions: [promotion, secondPromo] },
   photos: { heroSlides: [slide], promotions: [] },
   none: { heroSlides: [{ ...slide, id: "product-" + product.id, product }], promotions: [] },
 };
@@ -66,6 +69,9 @@ try {
           const promo = campaign.getByRole("link", { name: /QA campaign/ });
           await promo.waitFor();
           assert.match(await promo.getAttribute("href"), /\/menu\?category=category$/);
+          const second = campaign.getByRole("link", { name: /QA second offer/ });
+          assert.match(await second.getAttribute("href"), /\/product\/product$/);
+          assert.deepEqual(await campaign.locator(".mf-offer h3").allTextContents(), ["QA campaign", "QA second offer"]);
           const y = async (selector) => (await page.locator(selector).first().boundingBox()).y;
           assert.ok(await y("form[role=search]") < await y("[data-home-campaign]"));
           assert.ok(await y("[data-home-campaign]") < await y(".mf-home-category-card"));
