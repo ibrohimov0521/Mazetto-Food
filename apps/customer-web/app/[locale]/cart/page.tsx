@@ -238,14 +238,15 @@ function CartReview() {
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
+                        className="mz-compact-control size-[44px] shrink-0"
+                        data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity - 1);
                         }}
                         type="button"
                       >
-                        -
+                        −
                       </button>
                       <span
                         className="mf-count-pop w-8 text-center font-bold text-[color:var(--mf-text)]"
@@ -255,7 +256,8 @@ function CartReview() {
                       </span>
                       <button
                         aria-label={t("cart_increase_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
+                        className="mz-compact-control size-[44px] shrink-0"
+                        data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity + 1);

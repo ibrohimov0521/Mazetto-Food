@@ -65,13 +65,14 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       quantity={cartLine.quantity}
     />
   ) : requiresConfiguration ? (
-    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className={styles.action + " " + styles.choose + " pressable ripple mf-button-primary font-bold"} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
+    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className={styles.action + " " + styles.choose + " mz-compact-control"} data-compact-control="choose" href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
       {t("tanlash_9c8e93d8")}
     </Link>
   ) : (
     <button
       aria-label={meta("addToCart", { product: displayName })}
-      className={styles.action + " pressable ripple mf-button-primary font-black"}
+      className={styles.action + " mz-compact-control"}
+      data-compact-control="add"
       ref={initialButtonRef}
       onClick={(event) => {
         if (event.detail === 0) focusAfterChange.current = "increase";
@@ -93,7 +94,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       }}
       type="button"
     >
-      <Plus aria-hidden="true" size={19} />
+      <Plus aria-hidden="true" size={16} strokeWidth={1.8} />
     </button>
   );
 
@@ -171,9 +172,9 @@ function ProductQuantityControl({
   const meta = useTranslations("CustomerMeta");
   return (
     <div className={styles.stepper}>
-      <button aria-label={meta("decreaseQuantity", { product: productName })} onClick={(event) => onDecrease(event.detail === 0)} type="button">−</button>
+      <button className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} onClick={(event) => onDecrease(event.detail === 0)} type="button">−</button>
       <output aria-live="polite">{quantity}</output>
-      <button ref={increaseRef} aria-label={meta("increaseQuantity", { product: productName })} onClick={onIncrease} type="button">+</button>
+      <button className="mz-compact-control" data-compact-control="step" ref={increaseRef} aria-label={meta("increaseQuantity", { product: productName })} onClick={onIncrease} type="button">+</button>
     </div>
   );
 }

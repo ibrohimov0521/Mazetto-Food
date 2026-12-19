@@ -97,6 +97,15 @@ try {
       await shot("02-Ingichka-qidiruv");
       const groupForBurger = page.getByRole("group",{name:"Chizburger miqdori"});
       const step = groupForBurger.locator("output");
+      async function assertCompact(control, label) {
+        const metrics = await control.evaluate((node) => {
+          const hit = node.getBoundingClientRect();
+          const face = getComputedStyle(node, "::before");
+          return { width: hit.width, height: hit.height, inset: parseFloat(face.top) + parseFloat(face.bottom) };
+        });
+        assert.ok(metrics.width >= 44 && metrics.height >= 44, label + " retains its touch target");
+        assert.equal(metrics.inset, 12, label + " paints a 32px face inside 44px");
+      }
       const decrease = groupForBurger.getByRole("button",{name:/kamaytirish/});
       const increase = groupForBurger.getByRole("button",{name:/oshirish/});
       const [overlay, image] = await Promise.all([groupForBurger.boundingBox(), page.locator("#telegram-product-burger img").boundingBox()]);
@@ -109,6 +118,7 @@ try {
         overlay.x + overlay.width / 2 > image.x + image.width / 2 &&
         overlay.y + overlay.height / 2 > image.y + image.height / 2,
         "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
+      await assertCompact(increase, "Quick add");
       await shot("03-Mahsulot-rasmidagi-miqdor");
       assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
@@ -121,6 +131,7 @@ try {
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
+      await assertCompact(button("Tanlash: Tovuqli lavash"), "Tanlash");
       await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));

@@ -964,7 +964,8 @@ export function TelegramMenu() {
                           {quantity > 0 ? <>
                             <button
                               type="button"
-                              className={styles.cardMinus}
+                              className={styles.cardMinus + " mz-compact-control"}
+                              data-compact-control="step"
                               disabled={cartBusy}
                               aria-label={telegramQuantityLabel(product.name, locale, "dec")}
                               onClick={() => {
@@ -978,7 +979,8 @@ export function TelegramMenu() {
                           </> : null}
                           <button
                             type="button"
-                            className={canQuickAdd ? styles.cardPlus : styles.cardChoose}
+                            className={(canQuickAdd ? styles.cardPlus : styles.cardChoose) + " mz-compact-control"}
+                            data-compact-control={canQuickAdd ? "add" : "choose"}
                             disabled={cartBusy || (canQuickAdd && quantity >= 99)}
                             aria-label={canQuickAdd ? telegramQuantityLabel(product.name, locale, "inc")
                               : (editInCart ? copy.openCart : copy.configure) + ": " + product.name}
@@ -1195,6 +1197,8 @@ function Stepper({
     <div className={styles.stepper}>
       <button
         type="button"
+        className="mz-compact-control"
+        data-compact-control="step"
         aria-label={locale === "ru" ? label + ": уменьшить" : label + " kamaytirish"}
         disabled={value <= min}
         onClick={() => onChange(value - 1)}
@@ -1204,6 +1208,8 @@ function Stepper({
       <output aria-label={label}>{value}</output>
       <button
         type="button"
+        className="mz-compact-control"
+        data-compact-control="step"
         aria-label={locale === "ru" ? label + ": увеличить" : label + " oshirish"}
         disabled={value >= max}
         onClick={() => onChange(value + 1)}

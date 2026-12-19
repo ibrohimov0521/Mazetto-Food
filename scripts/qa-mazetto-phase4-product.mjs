@@ -118,6 +118,11 @@ if (process.argv.includes("--fixture")) {
             const box = await action.boundingBox();
             const priceBox = await card.locator(".mf-product-price").boundingBox();
             assert(box.width >= 44 && box.height >= 44);
+            const face = await action.evaluate((node) => {
+              const style = getComputedStyle(node, "::before");
+              return parseFloat(style.top) + parseFloat(style.bottom);
+            });
+            assert.equal(face, 12, "The smaller painted face preserves the full touch target");
             assert(priceBox.y < box.y + box.height && priceBox.y + priceBox.height > box.y, "Price/action share the same initial row");
           }
           const initial = await page.evaluate(() => JSON.parse(localStorage.getItem("mazetto.customer.cart") ?? "[]").length);

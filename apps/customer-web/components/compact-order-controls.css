@@ -1,0 +1,54 @@
+/* A smaller painted face is not a smaller target; keep 44px for touch. */
+.mz-compact-control[data-compact-control]:not([hidden]):is(button, a) {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink, var(--mf-text, #103c34));
+  box-shadow: none;
+  font: 500 1rem/1 system-ui, sans-serif;
+  touch-action: manipulation;
+}
+.mz-compact-control[data-compact-control]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 6px;
+  border: 1px solid var(--line, var(--mf-border, #cbdad4));
+  border-radius: 8px;
+  background: var(--panel, var(--mf-card, #fff));
+  pointer-events: none;
+}
+.mz-compact-control[data-compact-control="choose"]:not([hidden]):is(a, button) {
+  padding-inline: 10px;
+  font-size: .75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mz-compact-control[data-compact-control="choose"]::before {
+  inset-inline: 3px;
+}
+.mz-compact-control[data-compact-control="add"]:not([hidden]):is(button, a) {
+  color: #162d28;
+}
+.mz-compact-control[data-compact-control="add"]::before {
+  border-color: transparent;
+  background: var(--brand, var(--mz-design-yellow, #ffd83d));
+}
+@media (hover: hover) {
+  .mz-compact-control[data-compact-control]:not(:disabled):hover::before {
+    border-color: currentColor;
+  }
+}
+.mz-compact-control[data-compact-control]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
+}
+.mz-compact-control[data-compact-control]:disabled::before {
+  opacity: .6;
+}
