@@ -1,4 +1,4 @@
-/* global document, window, Event */
+/* global document, window, navigator */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
