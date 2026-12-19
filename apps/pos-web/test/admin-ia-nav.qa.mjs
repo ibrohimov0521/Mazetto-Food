@@ -42,12 +42,12 @@ try {
       const active = sidebar.locator("[aria-current=page]");
       assert.equal(await active.getAttribute("href"), "/admin/orders");
       const pins = sidebar.getByRole("region", { name: "Tezkor bo‘limlar" });
-      await pins.getByRole("button", { name: /tezkor bo‘limga qo‘shish/ }).click();
+      await pins.getByRole("button", { name: "Buyurtmalar — tezkor bo‘lim", pressed: false }).click();
       assert.equal(await pins.getByRole("link", { name: "Buyurtmalar", exact: true }).getAttribute("href"), "/admin/orders");
       await page.reload();
       await openMenu(page, width);
       await pins.getByRole("link", { name: "Buyurtmalar", exact: true }).waitFor();
-      await pins.getByRole("button", { name: /tezkor bo‘limdan olish/ }).click();
+      await pins.getByRole("button", { name: "Buyurtmalar — tezkor bo‘lim", pressed: true }).click();
       await pins.getByRole("link", { name: "Buyurtmalar", exact: true }).waitFor({ state: "hidden" });
       const finance = sidebar.getByRole("button", { name: "Moliya", exact: true });
       await finance.click();

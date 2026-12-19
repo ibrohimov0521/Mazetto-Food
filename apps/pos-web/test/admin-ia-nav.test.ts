@@ -34,7 +34,7 @@ test("new grouping does not grant missing permission or cross workspace", () => 
 test("pinned routes are viewable, bounded, deduplicated and scoped to tenant and membership", () => {
   assert.notEqual(adminNavPinKey(owner), adminNavPinKey({ ...owner, tenantId: "t2" }));
   assert.notEqual(adminNavPinKey(owner), adminNavPinKey({ ...owner, membershipId: "m2" }));
-  assert.equal(adminNavPinKey({ ...owner, tenantId: undefined }), null);
+  assert.equal(adminNavPinKey({ id: owner.id, roles: owner.roles, permissions: owner.permissions }), null);
   const saved = JSON.stringify(["https://outside.invalid", "/admin/dashboard", "/admin/shifts/history?shiftId=abc", "/admin/orders", "/admin/orders", "/admin/roles", "/admin/shifts", "/admin/audit", "/admin/branches"]);
   assert.deepEqual(resolveAdminNavPins(saved, resolveAdminNav(owner)).map(({ href }) => href), ["/admin/orders", "/admin/roles", "/admin/shifts", "/admin/audit"]);
   assert.deepEqual(resolveAdminNavPins(saved, resolveAdminNav(scoped(["ADMIN_ACCESS", "ROLE_VIEW"]))).map(({ href }) => href), ["/admin/roles"]);

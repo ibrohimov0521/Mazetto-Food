@@ -202,7 +202,7 @@ export function AdminSidebar({
             {pins.map((item) => <SidebarItem key={item.href} item={item} active={false} collapsed={isCollapsed} onNavigate={onNavigate} />)}
             {activeItem ? (
               <button
-                aria-label={activePinned ? activeItem.label + " — tezkor bo‘limdan olish" : activeItem.label + " — tezkor bo‘limga qo‘shish"}
+                aria-label={activeItem.label + " — tezkor bo‘lim"}
                 aria-pressed={activePinned}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-mz-control px-2.5 text-start text-xs font-medium text-mz-shell-fg-muted disabled:opacity-60 ${isCollapsed ? "justify-center" : ""}`}
                 data-mz-sidebar-action
