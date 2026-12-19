@@ -103,17 +103,18 @@ try {
         overlay.x > image.x+image.width/4 && overlay.y+overlay.height < image.y+image.height &&
         overlay.y > image.y+image.height/2, "Quick quantity sits at the photo's bottom right");
       await shot("03-Mahsulot-rasmidagi-miqdor");
-      assert.ok(await decrease.isDisabled());
+      assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
         await control.tap();
-        await page.waitForFunction((wanted) => document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent === String(wanted), count);
-        assert.equal(await step.textContent(), String(count));
+        await page.waitForFunction((wanted) => (document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent ?? "0") === String(wanted), count);
+        if (count) assert.equal(await step.textContent(), String(count));
+        else assert.equal(await step.count(), 0);
         assert.ok(await search.isVisible(), "Editing a simple product stays on the menu");
       }
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
-      await button("Tovuqli lavash miqdorini oshirish").tap();
+      await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));
       const media = page.locator('[data-has-photo="true"]');

@@ -48,7 +48,10 @@ const catalogRequests = new Map<string, Promise<unknown>>();
 const catalogTtl = 30_000;
 
 function isRussianCustomerPage(): boolean {
-  return typeof window !== "undefined" && (window.location.pathname === "/ru" || window.location.pathname.startsWith("/ru/"));
+  if (typeof window === "undefined") return false;
+  const path = window.location.pathname;
+  return path === "/ru" || path.startsWith("/ru/") ||
+    (path === "/telegram" && document.documentElement.lang === "ru");
 }
 
 function customerError(uz: string, ru: string): string {

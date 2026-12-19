@@ -123,7 +123,7 @@ try {
     await search.fill("no matching product");
     await page.getByText("Mos taom topilmadi.").waitFor();
     await page
-      .getByRole("button", { name: "Barcha taomlarni ko‘rish" })
+      .getByRole("button", { name: "Tozalash" })
       .click();
     await page
       .getByRole("button", { name: "Ichimliklar", exact: true })
