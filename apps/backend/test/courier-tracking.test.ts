@@ -278,5 +278,7 @@ test("courier map reads only assigned active deliveries in the employee branch",
   });
   await assert.rejects(service.readForCourier("delivery-b", actor), NotFoundException);
   await assert.rejects(service.readForCourier("delivery-a", { ...actor, employeeId: "courier-b" }), NotFoundException);
-  await assert.rejects(service.readForCourier("delivery-a", { ...actor, branchId: undefined }), NotFoundException);
+  const unassigned = { ...actor };
+  delete unassigned.branchId;
+  await assert.rejects(service.readForCourier("delivery-a", unassigned), NotFoundException);
 });
