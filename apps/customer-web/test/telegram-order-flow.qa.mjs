@@ -54,7 +54,7 @@ try {
   assert.equal(await page.getByText(/Taxminiy vaqt/).count(), 0, "No unconfirmed ETA");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   trackingStatus = "stale";
-  await page.getByRole("button", { name: "Holatni yangilash", exact: true }).click();
+  await page.getByRole("button", { name: "Holatini yangilash", exact: true }).click();
   await page.getByText(/GPS signali vaqtincha/).waitFor({ timeout: 12000 });
   assert.equal(await map.count(), 0, "No stale courier or destination-only map");
   await page.locator('time[datetime="' + staleFix + '"]').waitFor();
