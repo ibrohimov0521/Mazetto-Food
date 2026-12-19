@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { useApiResource } from "../../lib/use-api-resource";
 import { canSwitchBranch } from "../../lib/admin-nav";
+import { adminShiftListHref, adminShiftPageSize as pageSize, adminShiftParams, readAdminShiftFilters } from "../../lib/admin-shift-filters";
 import { hasPermission } from "../../lib/auth";
 import { formatDateTime, formatMoney } from "../../lib/order-display";
 import {
@@ -174,7 +176,6 @@ function cashTypeTone(type: CashTransactionType): BadgeTone {
   return "success";
 }
 
-const pageSize = 25;
 const transactionPageSize = 50;
 
 function employeeName(employee: Employee | undefined): string {
@@ -224,14 +225,30 @@ export function AdminShiftsPage() {
   const canForceHandover = hasPermission(user, "CASH_HANDOVER_FORCE");
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [status, setStatus] = useState("");
-  const [branchId, setBranchId] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [showArchive, setShowArchive] = useState(false);
+  const searchParams = useSearchParams();
+  const requestedFilters = readAdminShiftFilters(searchParams);
+  const archivedView = canViewTimeline && requestedFilters.archived;
+  const filters = {
+    ...requestedFilters,
+    archived: archivedView,
+    branchId: showBranchFilter ? requestedFilters.branchId : "",
+  };
+  const { status, branchId, from, to, offset } = filters;
   const [archiveShift, setArchiveShift] = useState<Shift | null>(null);
-  const archivedView = canViewTimeline && showArchive;
+
+  function updateFilters(patch: Partial<typeof filters>) {
+    const params = adminShiftParams({ ...filters, ...patch });
+    const href = adminShiftListHref(params);
+    if (href !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, "", href);
+    }
+  }
+
+  function historyHref(id: string) {
+    const params = adminShiftParams(filters);
+    params.set("shiftId", id);
+    return `/admin/shifts/history?${params}`;
+  }
 
   const [detail, setDetail] = useState<Shift | null>(null);
   const [autoPrintShiftId, setAutoPrintShiftId] = useState<string | null>(null);
@@ -557,9 +574,7 @@ export function AdminShiftsPage() {
               ]}
               label="Smenalar ro‘yxati"
               onChange={(tab) => {
-                setShowArchive(tab === "archive");
-                setStatus("");
-                setOffset(0);
+                updateFilters({ archived: tab === "archive", status: "", offset: 0 });
               }}
             />
           </div>
@@ -581,8 +596,7 @@ export function AdminShiftsPage() {
                 <Select
                   {...props}
                   onChange={(event) => {
-                    setStatus(event.target.value);
-                    setOffset(0);
+                    updateFilters({ status: event.target.value, offset: 0 });
                   }}
                   value={status}
                 >
@@ -601,8 +615,7 @@ export function AdminShiftsPage() {
                   <Select
                     {...props}
                     onChange={(event) => {
-                      setBranchId(event.target.value);
-                      setOffset(0);
+                      updateFilters({ branchId: event.target.value, offset: 0 });
                     }}
                     value={branchId}
                   >
@@ -624,8 +637,7 @@ export function AdminShiftsPage() {
                 <TextInput
                   {...props}
                   onChange={(event) => {
-                    setFrom(event.target.value);
-                    setOffset(0);
+                    updateFilters({ from: event.target.value, offset: 0 });
                   }}
                   type="date"
                   value={from}
@@ -640,8 +652,7 @@ export function AdminShiftsPage() {
                 <TextInput
                   {...props}
                   onChange={(event) => {
-                    setTo(event.target.value);
-                    setOffset(0);
+                    updateFilters({ to: event.target.value, offset: 0 });
                   }}
                   type="date"
                   value={to}
@@ -708,7 +719,7 @@ export function AdminShiftsPage() {
           isLoading={isLoading}
           noun="smena"
           offset={offset}
-          onOffsetChange={setOffset}
+          onOffsetChange={(next) => updateFilters({ offset: next })}
           pageSize={pageSize}
         />
       </Card>
@@ -730,7 +741,7 @@ export function AdminShiftsPage() {
               "success",
             );
             setArchiveShift(null);
-            if (offset > 0 && shifts.length <= 1) setOffset(offset - pageSize);
+            if (offset > 0 && shifts.length <= 1) updateFilters({ offset: offset - pageSize });
             else load();
           }}
           shiftId={archiveShift.id}
@@ -744,6 +755,7 @@ export function AdminShiftsPage() {
         canForceHandover={canForceHandover}
         canOpenOrders={canOpenOrders}
         canViewTimeline={canViewTimeline}
+        historyHref={historyHref}
         onClose={() => {
           setDetail(null);
           setAutoPrintShiftId(null);
@@ -955,6 +967,7 @@ function ShiftDetailModal({
   canForceHandover,
   canOpenOrders,
   canViewTimeline,
+  historyHref,
   onClose,
   onRequestHandover,
   onRequestShiftClose,
@@ -965,6 +978,7 @@ function ShiftDetailModal({
   canForceHandover: boolean;
   canOpenOrders: boolean;
   canViewTimeline: boolean;
+  historyHref: (id: string) => string;
   onClose: () => void;
   onRequestHandover: (shift: Shift) => void;
   onRequestShiftClose: (shift: Shift) => void;
@@ -1114,7 +1128,7 @@ function ShiftDetailModal({
 
           <Link
             className="inline-flex min-h-10 items-center justify-center rounded-mz-control border border-mz-border bg-mz-surface px-3 text-sm font-semibold text-mz-text hover:bg-mz-surface-sunken"
-            href={`/admin/shifts/history?shiftId=${encodeURIComponent(shift.id)}`}
+            href={historyHref(shift.id)}
           >
             Smena tarkibi va buyurtmalari
           </Link>
