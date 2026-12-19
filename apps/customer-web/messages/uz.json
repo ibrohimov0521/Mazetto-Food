@@ -14,6 +14,10 @@
     "ariaLabel": "Sayt tili"
   },
   "Customer": {
+    "webOrderUpdated": "Holat oxirgi yangilangan vaqt",
+    "webOrderHistoryEmpty": "Yakunlangan buyurtmalar hozircha yo‘q.",
+    "webOrderHistoryDescription": "Yakunlangan yoki bekor qilingan buyurtmalar shu yerda ko‘rinadi.",
+    "webOrderUpcoming": "Keyingi bosqich",
     "homepageCampaign": "Amaldagi aksiyalar va suratlar",
     "contactCall": "Qo‘ng‘iroq",
     "contactLocation": "Manzil",

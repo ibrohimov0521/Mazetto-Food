@@ -14,6 +14,10 @@
     "ariaLabel": "Язык сайта"
   },
   "Customer": {
+    "webOrderUpdated": "Последнее изменение статуса",
+    "webOrderHistoryEmpty": "Завершённых заказов пока нет.",
+    "webOrderHistoryDescription": "Завершённые и отменённые заказы появятся здесь.",
+    "webOrderUpcoming": "Следующий этап",
     "homepageCampaign": "Действующие акции и фотографии",
     "contactCall": "Позвонить",
     "contactLocation": "Адрес",

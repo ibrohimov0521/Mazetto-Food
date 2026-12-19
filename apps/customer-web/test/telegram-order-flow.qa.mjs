@@ -86,11 +86,11 @@ try {
     return route.fulfill({ headers, json: { success: true, data } });
   });
   await web.goto(origin + "/ru/orders/fixture-web");
-  const progress = web.locator("section[data-order-status]");
-  await progress.locator("[aria-current=step]").getByText("Готов", { exact: true }).waitFor({ timeout: 15000 });
-  assert.deepEqual(await progress.locator("ol li").allTextContents(), ["Новый заказ", "Готовится", "Готов", "Выдан"]);
-  assert.equal(await progress.locator("ol li svg").count(), 4);
-  assert.equal(await web.getByText("Новый заказ", { exact: true }).count(), 2); // One step, one timeline row; legacy confirmation is not repeated.
+  const timeline = web.locator("section[data-order-timeline]");
+  await timeline.locator("[aria-current=step]").getByText("Готов", { exact: true }).waitFor({ timeout: 15000 });
+  assert.deepEqual(await timeline.locator("[data-order-step-label]").allTextContents(), ["Новый заказ", "Готовится", "Готов", "Выдан"]);
+  assert.equal(await timeline.locator("ol li svg").count(), 4);
+  assert.equal(await web.getByText("Новый заказ", { exact: true }).count(), 1); // The single axis suppresses legacy duplicate confirmation.
   const viewport = await web.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   assert.equal(viewport, true);
   console.log("Customer pickup webpage: 4 stages/icons, legacy duplicate suppressed, no mobile overflow.");
