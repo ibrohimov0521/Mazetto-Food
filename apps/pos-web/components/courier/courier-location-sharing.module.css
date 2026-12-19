@@ -1,6 +1,9 @@
 .share {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) auto;
+  width: max-content;
+  max-width: 100%;
+  margin-inline-start: auto;
   align-items: center;
   gap: 4px 6px;
   margin: 0 0 6px;
@@ -53,3 +56,5 @@
 }
 .details[open] > .explanation { display: grid; }
 .explanation p { margin: 0; }
+
+.share:has(details[open]) { width: 100%; }

@@ -646,7 +646,6 @@ export function TelegramOrders({
   const revealDetails = useRef(false);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const revealMap = useRef(false);
-  const mapTrigger = useRef<HTMLButtonElement>(null);
   const inFlight = useRef<AbortController | null>(null);
   const cadence = useRef(5000);
   const load = useCallback(async () => {
@@ -748,8 +747,13 @@ export function TelegramOrders({
   }, [detailOrderId, detailAttempt, statusInDetail, request]);
 
   const trackable = active.filter((order) => order.id && order.type === "DELIVERY" && trackStatus(order) === "SERVED");
-  const current = view === "active" ? trackable.find((order) => order.id === trackingOrderId) : undefined;
+  const current = view === "active" && trackingOrderId !== null
+    ? trackable.find((order) => order.id === trackingOrderId) ?? trackable[0] : undefined;
   const currentOrderId = current?.id;
+  const closeTracking = () => {
+    setTrackingOrderId(null);
+    requestAnimationFrame(() => document.getElementById("telegram-tracking-trigger-" + currentOrderId)?.focus());
+  };
   const loadCourierTracking = useCallback(
     (signal: AbortSignal) => request("tracking", { orderId: currentOrderId }, signal),
     [request, currentOrderId],
@@ -779,6 +783,28 @@ export function TelegramOrders({
         <button type="button" aria-pressed={view === "active"} onClick={() => setView("active")}>{copy.active}</button>
         <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>{copy.history}</button>
       </div>
+      {currentOrderId && current && (
+        <section className={orderStyles.expanded} id="telegram-order-map" aria-labelledby="telegram-order-map-title"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented) {
+              closeTracking();
+            }
+          }}>
+          <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {current.number}</h2>
+          <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
+            refreshSignal={refreshSignal} overlayActions={<>
+              <button type="button" onClick={() => {
+                if (detailOrderId === currentOrderId) revealOrderPanel(detailsHeading.current);
+                else {
+                  revealDetails.current = true;
+                  setDetails(null);
+                  setDetailsId(currentOrderId);
+                }
+              }}>{copy.details}</button>
+              <button type="button" onClick={closeTracking}>{copy.closeMap}</button>
+            </>} />
+        </section>
+      )}
       <div className={orderStyles.refreshRow}>
         <p>{copy.updated} {updatedAt
           ? <time dateTime={updatedAt}>{formatStorefrontTimestamp(updatedAt, locale)}</time>
@@ -825,7 +851,7 @@ export function TelegramOrders({
                 {order.total !== undefined && <strong>{orderMoney(order.total, locale)}</strong>}
               </div>
               {(order.id || trackable.includes(order)) && <div className={checkoutStyles.actions}>
-                {order.id && (
+                {order.id && (currentOrderId !== order.id || selected) && (
                   <button ref={selected ? detailsTrigger : undefined} className={styles.secondary} type="button"
                     aria-controls={selected ? "telegram-order-details" : undefined} aria-expanded={selected} onClick={() => {
                       if (!selected) revealDetails.current = true;
@@ -835,10 +861,9 @@ export function TelegramOrders({
                     {selected ? copy.closeDetails : copy.details}
                   </button>
                 )}
-                {trackable.includes(order) && order.id && (
-                  <button ref={currentOrderId === order.id ? mapTrigger : undefined} className={styles.secondary} type="button"
-                    aria-controls={currentOrderId === order.id ? "telegram-order-map" : undefined}
-                    aria-expanded={currentOrderId === order.id}
+                {trackable.includes(order) && order.id && currentOrderId !== order.id && (
+                  <button id={"telegram-tracking-trigger-" + order.id} className={styles.secondary} type="button"
+                    aria-expanded={false}
                     onClick={() => {
                       if (currentOrderId !== order.id) revealMap.current = true;
                       setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null);
@@ -847,19 +872,6 @@ export function TelegramOrders({
                   </button>
                 )}
               </div>}
-              {currentOrderId && currentOrderId === order.id && (
-                <section className={orderStyles.expanded} id="telegram-order-map" aria-labelledby="telegram-order-map-title"
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && !event.defaultPrevented) {
-                      setTrackingOrderId(null);
-                      mapTrigger.current?.focus();
-                    }
-                  }}>
-                  <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {order.number}</h2>
-                  <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
-                    compact hideRefresh refreshSignal={refreshSignal} />
-                </section>
-              )}
               {selected && (
                 <section className={orderStyles.expanded} id="telegram-order-details" aria-labelledby="telegram-order-details-title"
                   onKeyDown={(event) => {

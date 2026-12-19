@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LocateFixed, RotateCw } from "lucide-react";
 import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
@@ -9,13 +9,11 @@ import {
   sanitizeCourierTracking,
   sanitizeTrackingDestination,
   sanitizeTrackingRoute,
-  staleCourierFixTimestamp,
   TRACKING_REQUEST_TIMEOUT_MS,
   TRACKING_ACTIVE_POLL_MS,
   TRACKING_FRESH_MS,
   TRACKING_WAIT_POLL_MS,
-} from "@/lib/courier-tracking.mjs";
-import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
+} from "../lib/courier-tracking.mjs";
 
 type Point = { latitude: number; longitude: number };
 
@@ -32,13 +30,12 @@ const translations = {
   uz: {
     title: "Kuryerni kuzatish",
     map: "Yetkazish xaritasi",
-    loading: "Joylashuv tekshirilmoqda",
-    waiting: "GPS signali kutilmoqda",
-    active: "Jonli",
-    stale: "GPS signali vaqtincha yo‘q",
+    loading: "Xarita yangilanmoqda",
+    waiting: "Kuryer joylashuvi kutilmoqda",
+    active: "Yetkazilmoqda",
+    stale: "Kuryer joylashuvi yangilanmoqda",
     ended: "Bu buyurtma uchun kuzatuv tugadi.",
     unavailable: "Joylashuvni hozir tekshirib bo‘lmadi.",
-    refreshed: "Oxirgi GPS nuqtasi",
     refresh: "Qayta tekshirish",
     noMap: "Xarita yuklanmadi.",
     courier: "Kuryer",
@@ -48,13 +45,12 @@ const translations = {
   ru: {
     title: "Отследить курьера",
     map: "Карта доставки",
-    loading: "Проверяем местоположение",
-    waiting: "Ждём сигнал GPS",
-    active: "В реальном времени",
-    stale: "Сигнал GPS временно недоступен",
+    loading: "Обновляем карту",
+    waiting: "Ожидаем местоположение курьера",
+    active: "В пути",
+    stale: "Обновляем местоположение курьера",
     ended: "Отслеживание этого заказа завершено.",
     unavailable: "Не удалось проверить местоположение.",
-    refreshed: "Последняя точка GPS",
     refresh: "Проверить ещё раз",
     noMap: "Не удалось загрузить карту.",
     courier: "Курьер",
@@ -67,14 +63,16 @@ export function LiveCourierTracking({
   scope,
   locale,
   load,
-  compact = false,
+  overlayActions,
+  courierMode = false,
   hideRefresh = false,
   refreshSignal = 0,
 }: {
   scope: string;
   locale: string;
   load: (signal: AbortSignal) => Promise<unknown>;
-  compact?: boolean;
+  overlayActions?: ReactNode;
+  courierMode?: boolean;
   hideRefresh?: boolean;
   refreshSignal?: number;
 }) {
@@ -82,7 +80,7 @@ export function LiveCourierTracking({
   const copy = translations[locale === "ru" ? "ru" : "uz"];
   const refreshRef = useRef<(() => void) | null>(null);
   const lastSignal = useRef(refreshSignal);
-  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null; lastFixAt: string | null } | null>(null);
+  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null } | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -91,14 +89,13 @@ export function LiveCourierTracking({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let expires: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
-    let lastFixAt: string | null = null;
     const clear = () => {
       clearTimeout(timer);
       clearTimeout(expires);
       clearTimeout(watchdog);
     };
     function display(state: StateName, location: Location | null = null, destination: Point | null = null, route: Route | null = null) {
-      if (!disposed) setView({ scope, state, location, destination, route, lastFixAt });
+      if (!disposed) setView({ scope, state, location, destination, route });
     }
     function schedule(delay: number) {
       clearTimeout(timer);
@@ -128,26 +125,22 @@ export function LiveCourierTracking({
         const { status, location } = sanitizeCourierTracking(response, now);
         clearTimeout(expires);
         if (status === "active" && location) {
-          lastFixAt = location.updatedAt;
           const destination = sanitizeTrackingDestination(response);
           display("active", location, destination, sanitizeTrackingRoute(response));
           interval = TRACKING_ACTIVE_POLL_MS;
           expires = setTimeout(
-            () => display("stale"),
+            () => display("stale", null, destination),
             Math.max(0, Math.min(TRACKING_FRESH_MS, Date.parse(location.updatedAt) + TRACKING_FRESH_MS - now)),
           );
         } else {
           const next = status === "waiting" || status === "stale" || status === "ended" ? status : "unavailable";
-          if (next !== "stale") lastFixAt = null;
-          if (next === "stale") lastFixAt = staleCourierFixTimestamp(response, now) ?? lastFixAt;
-          display(next);
+          display(next, null, next === "waiting" || next === "stale" ? sanitizeTrackingDestination(response) : null);
           ended = next === "ended";
         }
       } catch {
         if (!disposed && !current.signal.aborted && request === current) {
           clearTimeout(expires);
           // Authorization may have been revoked: do not reuse the prior fix.
-          lastFixAt = null;
           display("unavailable");
         }
       } finally {
@@ -192,37 +185,28 @@ export function LiveCourierTracking({
   const current = view?.scope === scope ? view : null;
   const state = current?.state ?? "loading";
   const location = state === "active" ? current?.location ?? null : null;
-  const destination = location ? current?.destination ?? null : null;
+  const destination = current?.destination ?? null;
   const route = location && destination ? current?.route ?? null : null;
-  const fix = current?.lastFixAt;
+  const minutes = route ? Math.max(1, Math.ceil(route.durationSeconds / 60)) : null;
+  const estimate = minutes === null ? null : locale === "ru" ? `Примерно ${minutes} мин` : `Taxminan ${minutes} daqiqa`;
   return (
-    <section className={styles.panel} data-compact={compact} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.title}>{copy.title}</h2>
-      <p className={styles.status} role="status" data-live={state === "active"}>
-        <span aria-hidden="true" />{copy[state]}
-      </p>
-      {fix && state !== "loading" ? (
-        <p className={styles.timestamp}>
-          {copy.refreshed}:{" "}
-          <time dateTime={fix}>{formatStorefrontTimestamp(fix, locale)}</time>
-        </p>
-      ) : null}
-      {location ? (
-        <>
-          <div className={styles.mapFrame}>
-            <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} />
-          </div>
-          <p className={styles.legend}>
-            <span><i aria-hidden="true" />{copy.courier}</span>
-            {destination ? <span><i className={styles.destination} aria-hidden="true" />{copy.destination}</span> : null}
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.visuallyHidden}>{copy.title}</h2>
+      <div className={styles.mapFrame}>
+        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} />
+          : <div className={styles.placeholder} aria-hidden="true" />}
+        <div className={styles.overlay}>
+          <p className={styles.status} role="status" data-live={state === "active"}>
+            <span aria-hidden="true" />{estimate ?? (courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
           </p>
-        </>
-      ) : null}
-      {!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting") ? (
-        <button type="button" onClick={() => refreshRef.current?.()} className={styles.retry}>
-          <RotateCw size={15} aria-hidden="true" /> {copy.refresh}
-        </button>
-      ) : null}
+          {!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting") ? (
+            <button type="button" onClick={() => refreshRef.current?.()} className={styles.retry} aria-label={copy.refresh}>
+              <RotateCw size={18} aria-hidden="true" />
+            </button>
+          ) : null}
+          {overlayActions && <div className={styles.actions}>{overlayActions}</div>}
+        </div>
+      </div>
     </section>
   );
 }
@@ -274,7 +258,7 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
         const firstRoute = Boolean(points.route && !routeLine);
         if (points.route) {
           if (routeLine) routeLine.setLatLngs(points.route.line);
-          else routeLine = leaflet.polyline(points.route.line, { color: "#007b72", weight: 5, interactive: false })
+          else routeLine = leaflet.polyline(points.route.line, { color: "#007b72", weight: 5, interactive: false, className: "mz-tracking-road" })
             .addTo(view).bringToBack();
         } else {
           routeLine?.remove();
@@ -284,7 +268,7 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
           const coord = latLng(points.location);
           if (courierMarker) courierMarker.setLatLng(coord);
           else courierMarker = leaflet.circleMarker(coord, {
-            radius: 10, fillColor: "#006760", fillOpacity: 1, color: "#fff", weight: 3,
+            className: "mz-tracking-courier", radius: 10, fillColor: "#006760", fillOpacity: 1, color: "#fff", weight: 3,
           }).addTo(view);
         } else {
           courierMarker?.remove();
@@ -294,7 +278,7 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
           const coord = latLng(points.destination);
           if (destinationMarker) destinationMarker.setLatLng(coord);
           else destinationMarker = leaflet.circleMarker(coord, {
-            radius: 9, fillColor: "#ffda35", fillOpacity: 1, color: "#694f00", weight: 2,
+            className: "mz-tracking-destination", radius: 9, fillColor: "#ffda35", fillOpacity: 1, color: "#694f00", weight: 2,
           }).addTo(view);
         } else {
           destinationMarker?.remove();

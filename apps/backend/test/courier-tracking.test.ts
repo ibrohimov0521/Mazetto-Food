@@ -245,3 +245,38 @@ test("eligibility polling exposes only IDs for the active employee in their assi
   });
   assert.equal(reads, 1);
 });
+
+test("courier map reads only assigned active deliveries in the employee branch", async () => {
+  const db = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+    customerOrder: {
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        assert.equal(where.type, "DELIVERY");
+        assert.deepEqual(where.branch, { tenantId: "tenant-a", id: "branch-a" });
+        assert.deepEqual(where.customer, { tenantId: "tenant-a" });
+        const order = where.order as Record<string, unknown>;
+        assert.deepEqual(order, {
+          tenantId: "tenant-a", branchId: "branch-a", type: "DELIVERY",
+          status: "SERVED", servedById: order.servedById, servedBy: { branchId: "branch-a", status: "ACTIVE" },
+        });
+        return where.id === "delivery-a" && order.servedById === "courier-a" ? {
+          order: { status: "SERVED", servedById: "courier-a" },
+          deliveryLocation: { latitude: 41.31, longitude: 69.25 },
+          courierTracking: null,
+        } : null;
+      },
+    },
+  } as unknown as PrismaService;
+  const actor: AuthenticatedUser = {
+    id: "user-a", employeeId: "courier-a", branchId: "branch-a", tenantId: "tenant-a",
+    membershipId: "member-a", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const service = new CourierTrackingService(db);
+  assert.deepEqual(await service.readForCourier("delivery-a", actor), {
+    status: "waiting", location: null, destination: { latitude: 41.31, longitude: 69.25 },
+  });
+  await assert.rejects(service.readForCourier("delivery-b", actor), NotFoundException);
+  await assert.rejects(service.readForCourier("delivery-a", { ...actor, employeeId: "courier-b" }), NotFoundException);
+  await assert.rejects(service.readForCourier("delivery-a", { ...actor, branchId: undefined }), NotFoundException);
+});

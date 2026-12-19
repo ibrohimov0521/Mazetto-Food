@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { isRecordList } from "../../lib/staff-read-shape";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { readSession } from "../../lib/session";
 import { getIdempotencyIntent } from "../../lib/idempotency-intent.mjs";
 import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
 import { useStaffRealtime } from "../../lib/use-staff-realtime";
@@ -33,6 +34,10 @@ import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CourierLocationSharing } from "./courier-location-sharing";
+import dynamic from "next/dynamic";
+
+const CourierRouteMap = dynamic(() => import("../../../customer-web/components/live-courier-tracking")
+  .then((module) => module.LiveCourierTracking));
 
 type DeliveryPoint = {
   lat?: number;
@@ -192,6 +197,9 @@ export function CourierOrdersPage() {
     fingerprint: string;
     key: string;
   } | null>(null);
+  const [gpsAllowed, setGpsAllowed] = useState(false);
+  const [mapOrderId, setMapOrderId] = useState("");
+  const nativeGPSRequired = typeof navigator !== "undefined" && navigator.userAgent.includes("MazettoStaffAndroid/");
   const canUpdate = hasPermission(user, "COURIER_DELIVERY_UPDATE");
   const collectionOrderId = confirmation?.status === "COMPLETED" &&
     needsCollection(confirmation.order) ? confirmation.order.id : null;
@@ -393,6 +401,15 @@ export function CourierOrdersPage() {
     });
   }, [orders]);
 
+  const mapOrders = canUpdate && user?.employeeId ? visible.filter((order) =>
+    order.order?.status === "SERVED" && order.order.servedById === user.employeeId) : [];
+  const mapOrder = mapOrders.find((order) => order.id === mapOrderId) ?? mapOrders[0];
+  const routeScope = mapOrder?.id;
+  const loadRoute = useCallback((signal: AbortSignal) =>
+    apiFetch("/courier/orders/" + encodeURIComponent(routeScope ?? "") + "/location", {
+      cache: "no-store", signal,
+    }), [routeScope]);
+  const mapPoint = resolvePoint(mapOrder?.deliveryLocation);
   const historyVisible = useMemo(() => {
     const term = historySearch.trim().toLocaleLowerCase();
     return historyOrders.filter((order) => {
@@ -414,12 +431,41 @@ export function CourierOrdersPage() {
   async function updateStatus() {
     if (!confirmation || actionLock.current || !canUpdate) return;
     if (collectionOrderId && !canConfirmCollection) return;
+    if (confirmation.status === "SERVED" && nativeGPSRequired && !gpsAllowed) {
+      setError("Yo‘lga chiqishdan oldin GPS ruxsatini yoqing.");
+      return;
+    }
     actionLock.current = true;
-    version.current++;
-    request.current?.abort();
     const { order, status } = confirmation;
     setBusyOrderId(order.id);
     setError("");
+    if (status === "SERVED" && nativeGPSRequired) {
+      const validFix = await new Promise<boolean>((resolve) => {
+        if (!navigator.geolocation) return resolve(false);
+        const timer = setTimeout(() => resolve(false), 9000);
+        const finish = (valid: boolean) => { clearTimeout(timer); resolve(valid); };
+        try {
+          navigator.geolocation.getCurrentPosition(({ coords, timestamp }) => {
+            const age = Date.now() - timestamp;
+            finish(Number.isFinite(coords.latitude) && Number.isFinite(coords.longitude) &&
+              Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180 &&
+              Number.isFinite(coords.accuracy) && coords.accuracy > 0 && coords.accuracy <= 100 &&
+              age >= -1000 && age < 15_000);
+          }, () => finish(false), { enableHighAccuracy: true, maximumAge: 5000, timeout: 8000 });
+        } catch { finish(false); }
+      });
+      const actor = readSession()?.user;
+      if (!validFix || document.visibilityState !== "visible" || !actor ||
+          actor.id !== user?.id || actor.membershipId !== user?.membershipId ||
+          actor.branchId !== user?.branchId || actor.employeeId !== user?.employeeId) {
+        actionLock.current = false;
+        setBusyOrderId(null);
+        setError("Aniq GPS signali olinmadi. Joylashuvni yoqib, qayta urinib ko‘ring.");
+        return;
+      }
+    }
+    version.current++;
+    request.current?.abort();
     const body = JSON.stringify({
       status,
       ...(order.order?.version !== undefined
@@ -556,7 +602,25 @@ export function CourierOrdersPage() {
           />
         </div>
       </div>
-      <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
+      <div id="courier-gps">
+        <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} onPermission={setGpsAllowed} />
+      </div>
+      {routeScope && mapOrder && (
+        <section aria-label="Yetkazish xaritasi" style={{ minWidth: 0, marginBlockEnd: 12 }}>
+          {mapOrders.length > 1 && (
+            <StaffSelect aria-label="Xaritadagi buyurtma" value={routeScope} onChange={(event) => setMapOrderId(event.target.value)}>
+              {mapOrders.map((order) => <option key={order.id} value={order.id}>#{order.order?.displayOrderNumber ?? order.order?.orderNumber}</option>)}
+            </StaffSelect>
+          )}
+          <CourierRouteMap key={routeScope} scope={routeScope} locale="uz" load={loadRoute} courierMode overlayActions={<>
+            {mapOrder.customer?.phone && <a href={`tel:${mapOrder.customer.phone}`} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} /></a>}
+            {mapPoint && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${mapPoint.lat},${mapPoint.lng}`)}`}
+              target="_blank" rel="noreferrer" aria-label="Navigatorni ochish"><Navigation size={18} /></a>}
+            <button type="button" aria-label="Buyurtma tafsilotiga o‘tish" onClick={() =>
+              document.getElementById("delivery-" + routeScope)?.scrollIntoView({block:"start"})}>Buyurtma</button>
+          </>} />
+        </section>
+      )}
       <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
         <div className={styles.segments} aria-label="Yetkazish holati">
           {([
@@ -992,7 +1056,7 @@ function CourierOrderCard({
     ? encodeURIComponent(`${point.lat},${point.lng}`)
     : null;
   return (
-    <article className={styles.deliveryCard}>
+    <article className={styles.deliveryCard} id={"delivery-" + order.id}>
       <div className={styles.deliveryTop}>
         <div>
           <h3 className={styles.ticketNumber}>#{title}</h3>

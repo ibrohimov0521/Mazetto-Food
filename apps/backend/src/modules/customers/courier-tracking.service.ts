@@ -53,15 +53,42 @@ export class CourierTrackingService {
     customerId: string,
     tenantId: string,
   ): Promise<TrackingView> {
-    const order = await prisma.customerOrder.findFirst({
-      where: {
-        id,
-        customerId,
+    return this.readScoped(prisma, id, {
+      customerId,
+      type: "DELIVERY",
+      branch: { tenantId },
+      customer: { tenantId },
+      order: { tenantId, type: "DELIVERY" },
+    });
+  }
+
+  async readForCourier(id: string, user: AuthenticatedUser): Promise<TrackingView> {
+    const courierId = requireEmployee(user);
+    const branchId = user.branchId;
+    if (!branchId) throw new NotFoundException("Active assigned delivery not found");
+    const scope = await resolveRestaurantScope(this.prisma, user, branchId);
+    return CourierTrackingService.readScoped(this.prisma, id, {
+      type: "DELIVERY",
+      branch: { tenantId: scope.tenantId, id: branchId },
+      customer: { tenantId: scope.tenantId },
+      order: {
+        tenantId: scope.tenantId,
+        branchId,
         type: "DELIVERY",
-        branch: { tenantId },
-        customer: { tenantId },
-        order: { tenantId, type: "DELIVERY" },
+        status: OrderStatus.SERVED,
+        servedById: courierId,
+        servedBy: { branchId, status: "ACTIVE" },
       },
+    });
+  }
+
+  private static async readScoped(
+    prisma: Pick<PrismaService, "customerOrder">,
+    id: string,
+    where: Prisma.CustomerOrderWhereInput,
+  ): Promise<TrackingView> {
+    const order = await prisma.customerOrder.findFirst({
+      where: { id, ...where },
       select: {
         deliveryLocation: true,
         order: { select: { status: true, servedById: true } },

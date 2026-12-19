@@ -48,7 +48,8 @@ try {
       counts.tracking++;
       const destination = { latitude: 41.30, longitude: 69.24 };
       const location = { latitude: 41.31, longitude: 69.25, updatedAt: freshAt };
-      data = phase === "active" ? { status: "active", location, destination }
+      const road = { geometry: [[41.31, 69.25], [41.306, 69.244], [41.30, 69.24]], durationSeconds: 540, distanceMeters: 1500 };
+      data = phase === "active" ? { status: "active", location, destination, route: road }
         : phase === "corrupt" ? { status: "active", location: { ...location, longitude: null }, destination }
         : phase === "stale" ? { status: "stale", location: null, lastFixAt: freshAt, destination }
         : phase === "waiting" ? { status: "waiting", location: null, destination }
@@ -62,12 +63,12 @@ try {
   await page.goto(origin + "/telegram");
   await orders.click();
   await page.getByText("QA-620", { exact: true }).waitFor();
-  assert.equal(counts.tracking, 0);
-  await page.getByRole("button", { name: "Kuryerni kuzatish", exact: true }).click();
-  await page.getByText("GPS signali kutilmoqda", { exact: true }).waitFor();
-  assert.equal(await map.count(), 0);
-  assert.equal(counts.mapTiles, 0);
-  assert.equal(await page.getByRole("button", { name: /Qayta tekshirish/ }).count(), 0);
+  await page.getByText("Kuryer joylashuvi kutilmoqda", { exact: true }).waitFor();
+  await map.waitFor();
+  assert.ok(counts.tracking >= 1);
+  assert.ok((await map.boundingBox()).height > 300);
+  assert.equal(await page.getByRole("button", { name: /Qayta tekshirish/ }).count(), 1);
+  assert.equal(await page.getByText(/Oxirgi GPS/).count(), 0);
   phase = "corrupt";
   await refresh.click();
   await page.getByText("Joylashuvni hozir tekshirib bo‘lmadi.", { exact: true }).waitFor();
@@ -76,8 +77,9 @@ try {
   freshAt = new Date(await page.evaluate(() => Date.now())).toISOString();
   await refresh.click();
   await map.waitFor();
-  assert.ok((await map.boundingBox()).height <= 240);
-  await page.locator('time[datetime="' + freshAt + '"]').waitFor();
+  await page.getByText("Taxminan 9 daqiqa", { exact: true }).waitFor();
+  await map.locator(".mz-tracking-road").waitFor();
+  await map.locator(".mz-tracking-courier").waitFor();
   await page.evaluate(() => {
     window.qaVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -91,9 +93,11 @@ try {
     window.qaVisibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.getByText("GPS signali vaqtincha yo‘q", { exact: true }).waitFor();
-  await page.locator('time[datetime="' + freshAt + '"]').waitFor();
-  assert.equal(await map.count(), 0);
+  await page.getByText("Kuryer joylashuvi yangilanmoqda", { exact: true }).waitFor();
+  await map.waitFor();
+  await map.locator(".mz-tracking-destination").waitFor();
+  assert.equal(await map.locator(".mz-tracking-courier, .mz-tracking-road").count(), 0, "Only destination remains");
+  assert.equal(await page.getByText("Taxminan 9 daqiqa", { exact: true }).count(), 0);
   await page.evaluate(() => {
     window.qaOnline = false;
     window.dispatchEvent(new Event("offline"));
