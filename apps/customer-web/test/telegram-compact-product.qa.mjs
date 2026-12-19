@@ -21,6 +21,11 @@ const product = {
 const noImage = { ...product, id: "plain", name: "Oddiy lavash", imageUrl: null };
 const burger = { ...noImage, id: "burger", name: "Chizburger", imageUrl: "/menu-media/source/products/chizburger.webp", variants: [], modifiers: [], category: { id: "burger", name: "Burgerlar" } };
 const set = { ...burger, id: "set", name: "Lavash set", imageUrl: "/menu-media/source/products/set-lavash-canonical.webp", category: { id: "sets", name: "Setlar" } };
+const drink = { ...burger, id: "drink", name: "Sinov kola", category: {id:"drinks", name:"Ichimliklar"}, price: 7000 };
+const fixtureCategories = [
+  {...product.category, code:"LAVASH"}, {...burger.category, code:"BURGER"},
+  {...set.category, code:"SETS"}, {...drink.category, code:"DRINKS"},
+];
 const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
 try {
   for (const [width, height] of [[320, 640], [330, 660], [360, 700], [390, 740], [430, 790]]) {
@@ -29,6 +34,7 @@ try {
     let added = 0;
     let quickAdds = 0;
     let edits = 0;
+    let paired = 0;
     try {
       await page.route("**/*", async (route) => {
         const request = route.request();
@@ -41,8 +47,16 @@ try {
         const input = request.postDataJSON();
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
-        if (action === "menu") return reply({ products: [product, burger, set, noImage], linked: true, cart });
+        if (action === "menu") return reply({ products: [product, burger, set, noImage, drink], categories: fixtureCategories, linked: true, cart });
         if (action === "profile") return reply({ name: "Sinov", phone: "", addresses: [], favorites: [] });
+        if (action === "cart" && input.productId === drink.id) {
+          assert.equal(input.quantity, 1);
+          assert.equal(input.variantId, null);
+          assert.equal(cart.items[0]?.productId, product.id);
+          paired++;
+          cart = {total:"67000",items:[...cart.items,{id:"drink-line",productId:drink.id,name:drink.name,quantity:1,variant:null}]};
+          return reply(cart);
+        }
         if (action === "cart" && input.productId === burger.id) {
           assert.equal(input.variantId, null);
           assert.equal(input.quantity, 1);
@@ -201,6 +215,18 @@ try {
       await button(/Savatga qo‘shish/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);
+      await button(/Savatni ochish/).click();
+      const suggestions = page.getByRole("complementary", {name:"Taomingizga mos"});
+      await visible(suggestions);
+      const goWithMeal = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov kola"});
+      await assertCompact(goWithMeal,"Cart pairing");
+      await goWithMeal.tap();
+      await visible(page.getByRole("status").filter({hasText:"Sinov kola"}));
+      assert.equal(paired,1);
+      assert.equal(await suggestions.count(),0,"Already added drinks are never suggested again");
+      await page.getByRole("button",{name:"Menyu",exact:true}).click();
+      await visible(search);
+
       await search.fill("Oddiy");
       await page.getByText(noImage.name,{exact:true}).click();
       const fallback = page.locator('[data-has-photo="false"]');

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
+import { selectTelegramCartSuggestions, telegramSuggestionPrice } from "@/lib/cart-suggestions.mjs";
 import { useTelegramLanguage } from "./telegram-locale";
 import { telegramCategoryName, telegramMenuCopy, telegramMenuTextAtEvent, telegramQuantityLabel } from "./telegram-menu-copy";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
@@ -57,6 +58,7 @@ type Product = {
   name: string;
   description?: string | null;
   price: number;
+  isCombo?: boolean;
   imageUrl: string | null;
   category: { id: string; name: string };
   miniCategoryId?: string | null;
@@ -428,7 +430,8 @@ export function TelegramMenu() {
     setSelected(product);
   }
 
-  async function quickAdd(product: Product, item?: Cart["items"][number]) {
+  async function quickAdd(product: Product, item?: Cart["items"][number], surface: "menu" | "cart" = "menu") {
+    const setFeedback = surface === "cart" ? setCartMessage : setMenuMessage;
     if (editingCart.current) return;
     const initData = telegram()?.initData;
     if (!initData) return;
@@ -443,7 +446,7 @@ export function TelegramMenu() {
     }
     editingCart.current = true;
     setCartBusy(true);
-    setMenuMessage("");
+    setFeedback("");
     try {
       const next = await post<Cart>("cart", {
         initData,
@@ -455,9 +458,9 @@ export function TelegramMenu() {
         modifiers: [],
       });
       setCart(next);
-      setMenuMessage(added(product.name));
+      setFeedback(added(product.name));
     } catch (cause) {
-      setMenuMessage(cause instanceof Error ? cause.message : copy.addFailed);
+      setFeedback(cause instanceof Error ? cause.message : copy.addFailed);
       // Resync before another add if the response was lost after a successful write.
       try {
         setCart(await post<Cart>("cart/view", { initData }));
@@ -588,6 +591,12 @@ export function TelegramMenu() {
   const productImages = useMemo(
     () => new Map(menu?.products.map(({ id, imageUrl }) => [id, imageUrl])),
     [menu?.products],
+  );
+  const cartSuggestions = useMemo(
+    () => tab === "cart" && menu?.linked && menu.categories
+      ? selectTelegramCartSuggestions(menu.products, cart?.items ?? [], menu.categories)
+      : [],
+    [tab, menu, cart?.items],
   );
   const itemCount =
     cart?.items.reduce((total, item) => total + item.quantity, 0) ?? 0;
@@ -809,6 +818,24 @@ export function TelegramMenu() {
                       </li>
                     ))}
                   </ul>
+                  {cartSuggestions.length > 0 && (
+                    <aside className={styles.cartSuggestions} aria-labelledby="telegram-cart-suggestions">
+                      <h2 id="telegram-cart-suggestions">{copy.cartSuggestions}</h2>
+                      <ul>
+                        {cartSuggestions.map((product) => (
+                          <li key={product.id}>
+                            <div>
+                              <strong>{product.name}</strong>
+                              <small>{money(telegramSuggestionPrice(product) ?? 0)}</small>
+                            </div>
+                            <button type="button" className="mz-compact-control" data-compact-control="add"
+                              disabled={cartBusy} aria-label={copy.add + ": " + product.name}
+                              onClick={() => void quickAdd(product, undefined, "cart")}>+</button>
+                          </li>
+                        ))}
+                      </ul>
+                    </aside>
+                  )}
                   <div className={`${styles.actionDock} ${styles.actionDockWithTotal}`}>
                     <div className={styles.actionTotal}>
                       <span>{copy.total}</span>
