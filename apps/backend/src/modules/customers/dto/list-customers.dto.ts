@@ -42,6 +42,11 @@ export class ListCustomersDto {
 export class ListCustomerDirectoryDto extends ListCustomersDto {
   @IsOptional()
   @IsString()
+  @MaxLength(100)
+  customerId?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(120)
   search?: string;
 

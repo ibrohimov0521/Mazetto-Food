@@ -162,6 +162,7 @@ export class StaffService {
 
     const rows = await this.prisma.user.findMany({
       where: {
+        ...(query.staffId ? { id: query.staffId } : {}),
         AND: [
           restaurantUserWhere,
           { tenantMemberships: { some: { ...scope, ...roleMatch } } },

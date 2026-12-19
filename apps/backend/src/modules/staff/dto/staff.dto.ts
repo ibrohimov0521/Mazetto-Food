@@ -156,6 +156,11 @@ export class ChangeOwnPasswordDto {
 export class ListStaffDirectoryDto {
   @IsOptional()
   @IsString()
+  @MaxLength(100)
+  staffId?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(120)
   search?: string;
 

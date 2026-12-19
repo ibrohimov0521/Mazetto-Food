@@ -12,6 +12,7 @@ import { RolesGuard } from "./common/guards/roles.guard";
 import { CacheModule } from "./cache/cache.module";
 import { HealthController } from "./health.controller";
 import { AuditModule } from "./modules/audit/audit.module";
+import { AdminSearchModule } from "./modules/admin-search/admin-search.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BranchesModule } from "./modules/branches/branches.module";
 import { CashRegisterModule } from "./modules/cash-register/cash-register.module";
@@ -87,6 +88,7 @@ import { RedisService } from "./redis/redis.service";
     IdempotencyModule,
     AuthModule,
     AuditModule,
+    AdminSearchModule,
     UsersModule,
     RolesModule,
     EmployeesModule,

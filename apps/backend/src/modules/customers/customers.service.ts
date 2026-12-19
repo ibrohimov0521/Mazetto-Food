@@ -453,6 +453,7 @@ export class CustomersService {
     const phone = search && /^[+\d(). -]+$/.test(search) ? search.replace(/\D/g, "") : "";
     const rows = await this.prisma.customer.findMany({
       where: {
+        ...(query.customerId ? { id: query.customerId } : {}),
         tenantId,
         ...(branchId ? { customerOrders: { some: { branchId } } } : {}),
         ...(query.channel === "TELEGRAM" ? { telegramUserId: { not: null } } : {}),
