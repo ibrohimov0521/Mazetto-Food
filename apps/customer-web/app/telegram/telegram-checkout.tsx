@@ -188,7 +188,41 @@ export function TelegramCheckout({
     }
   }, [request]);
   useEffect(() => {
-    void load();
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const visible = () => !disposed && document.visibilityState === "visible" && navigator.onLine;
+    async function refresh() {
+      if (!visible()) return;
+      const current = ++generation;
+      clearTimeout(timer);
+      await load();
+      if (current === generation && visible()) timer = setTimeout(() => void refresh(), cadence.current);
+    }
+    function availability() {
+      generation++;
+      clearTimeout(timer);
+      if (visible()) void refresh();
+      else {
+        inFlight.current?.abort();
+        inFlight.current = null;
+        setRefreshing(false);
+        if (!navigator.onLine) setError(null);
+      }
+    }
+    availability();
+    document.addEventListener("visibilitychange", availability);
+    window.addEventListener("online", availability);
+    window.addEventListener("offline", availability);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      inFlight.current?.abort();
+      inFlight.current = null;
+      document.removeEventListener("visibilitychange", availability);
+      window.removeEventListener("online", availability);
+      window.removeEventListener("offline", availability);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -621,19 +655,29 @@ export function TelegramOrders({
   const revealMap = useRef(false);
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const cadence = useRef(5000);
   const load = useCallback(async () => {
     if (inFlight.current) return;
+    if (document.visibilityState !== "visible" || !navigator.onLine) {
+      setRefreshing(false);
+      if (!navigator.onLine) setError(null);
+      return;
+    }
     const controller = new AbortController();
     inFlight.current = controller;
     try {
       const result = await request<TrackedOrder[]>("orders", undefined, controller.signal);
       if (!controller.signal.aborted) {
+        cadence.current = result.some((order) => !isHistoryOrder(order)) ? 5000 : 30_000;
         setOrders(result);
         setUpdatedAt(new Date().toISOString());
         setError("");
       }
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : null);
+      if (!controller.signal.aborted) {
+        cadence.current = 15_000;
+        setError(cause instanceof Error ? cause.message : null);
+      }
     } finally {
       if (inFlight.current === controller) {
         inFlight.current = null;

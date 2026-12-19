@@ -13,6 +13,7 @@ import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
 import { loadTelegramBridge } from "@/lib/telegram-sdk.mjs";
 import type { DeliveryPoint } from "@/lib/delivery-location";
+import { trackingLabel } from "@/lib/order-tracking";
 import {
   TelegramCheckout,
   TelegramOrders,
@@ -259,6 +260,7 @@ export function TelegramMenu() {
     "menu",
   );
   const [newest, setNewest] = useState<TrackedOrder | null>(null);
+  const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(null);
   const [category, setCategory] = useState("");
   const [miniCategory, setMiniCategory] = useState("");
   const selectCategory = (id: string) => {
@@ -677,6 +679,18 @@ export function TelegramMenu() {
               </button>
             </p>
           )}
+          {menu.linked && activeOrder && ((tab === "menu" && !selected) || tab === "cart") && (
+            <button type="button" className={styles.liveOrderCard} onClick={openOrderHistory} disabled={cartBusy}>
+              <span>
+                <strong>{locale === "ru" ? "Ваш заказ" : "Buyurtmangiz"} · {activeOrder.number}</strong>
+                <small>{locale === "ru" ? "Последний известный статус" : "Oxirgi ma’lum holat"}</small>
+                <span>{activeOrder.statusCode || locale === "ru"
+                  ? trackingLabel(activeOrder.statusCode ?? activeOrder.status, activeOrder.type ?? "PICKUP", locale)
+                  : activeOrder.status}</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
           {tab === "checkout" ? (
             <TelegramCheckout
               request={request}
@@ -684,13 +698,14 @@ export function TelegramMenu() {
               onBack={openCart}
               onComplete={(order) => {
                 setNewest(order);
+                setActiveOrder(order);
                 setCart(null);
                 setTab("orders");
               }}
             />
           ) : tab === "orders" ? (
             menu.linked ? (
-              <TelegramOrders request={request} newest={newest} onBrowse={showMenu} />
+              <TelegramOrders request={request} newest={newest} onBrowse={showMenu} onActiveOrderChange={setActiveOrder} />
             ) : (
               <section className={styles.panel}>
                 <h1>{copy.orders}</h1>
