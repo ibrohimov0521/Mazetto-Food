@@ -21,6 +21,7 @@ export function Pagination({
   pageSize,
   count,
   total,
+  hasMore,
   isLoading = false,
   onOffsetChange,
   noun = "yozuv",
@@ -32,6 +33,8 @@ export function Pagination({
   count: number;
   /** Backend umumiy sonni bersa. */
   total?: number;
+  /** From a paginated query that fetches a lookahead row without counting all matches. */
+  hasMore?: boolean;
   isLoading?: boolean;
   onOffsetChange: (offset: number) => void;
   /** "21–40-buyurtma" dagi so'z. */
@@ -42,7 +45,7 @@ export function Pagination({
   const to = offset + count;
   const isFirstPage = offset === 0;
   const isLastPage =
-    total === undefined ? count < pageSize : offset + count >= total;
+    hasMore !== undefined ? !hasMore : total === undefined ? count < pageSize : offset + count >= total;
 
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 border-t border-mz-border px-4 py-3 ${className}`}>

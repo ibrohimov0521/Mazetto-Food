@@ -14,6 +14,11 @@
     "ariaLabel": "Язык сайта"
   },
   "Customer": {
+    "savedAddressDeleteTitle": "Удалить сохранённый адрес",
+    "savedAddressDeleteLabel": "Удалить адрес «{address}»",
+    "savedAddressDeletePrompt": "Удалить «{address}» из списка сохранённых адресов?",
+    "savedAddressDeleted": "Адрес удалён.",
+    "savedAddressDeleteFailed": "Не удалось удалить адрес.",
     "cart_subtotal": "Сумма товаров",
     "cart_choose_address": "Выбрать адрес",
     "cart_change_branch": "Изменить филиал",

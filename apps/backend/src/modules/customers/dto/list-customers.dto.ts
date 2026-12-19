@@ -8,6 +8,7 @@ import {
   IsPositive,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from "class-validator";
@@ -36,6 +37,17 @@ export class ListCustomersDto {
   @Min(0)
   @Max(1_000_000)
   offset = 0;
+}
+
+export class ListCustomerDirectoryDto extends ListCustomersDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsIn(["TELEGRAM", "WEB"])
+  channel?: "TELEGRAM" | "WEB";
 }
 
 export class ListOnlineOrdersDto extends ListCustomersDto {

@@ -14,6 +14,11 @@
     "ariaLabel": "Sayt tili"
   },
   "Customer": {
+    "savedAddressDeleteTitle": "Saqlangan manzilni o‘chirish",
+    "savedAddressDeleteLabel": "{address} manzilini o‘chirish",
+    "savedAddressDeletePrompt": "«{address}» saqlangan manzillar ro‘yxatidan o‘chirilsinmi?",
+    "savedAddressDeleted": "Manzil o‘chirildi.",
+    "savedAddressDeleteFailed": "Manzilni o‘chirib bo‘lmadi.",
     "cart_subtotal": "Mahsulotlar summasi",
     "cart_choose_address": "Manzilni tanlash",
     "cart_change_branch": "Filialni o‘zgartirish",

@@ -2,7 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CustomerAuthPanel } from "@/components/customer-auth-panel";
 import { ContactFooter } from "@/components/contact-footer";
 import styles from "./profile.module.css";
@@ -117,9 +117,26 @@ function Profile() {
    */
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [removingAddressId, setRemovingAddressId] = useState<string | null>(
-    null,
-  );
+  const [pendingAddress, setPendingAddress] = useState<SavedAddress | null>(null);
+  const [removingAddressId, setRemovingAddressId] = useState<string | null>(null);
+  const removeInFlight = useRef(false);
+  const addressDialog = useRef<HTMLDialogElement>(null);
+  const cancelAddressButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const dialog = addressDialog.current;
+    if (pendingAddress && dialog && !dialog.open) {
+      dialog.showModal();
+      cancelAddressButton.current?.focus();
+    }
+  }, [pendingAddress]);
+
+  function closeAddressDialog() {
+    if (!removeInFlight.current) {
+      addressDialog.current?.close();
+      setPendingAddress(null);
+    }
+  }
 
   const loadAddresses = useCallback(async () => {
     if (!customer?.accessToken) return;
@@ -139,7 +156,8 @@ function Profile() {
   }, [loadAddresses]);
 
   async function removeAddress(id: string) {
-    if (removingAddressId) return;
+    if (!customer?.accessToken || pendingAddress?.id !== id || removeInFlight.current) return;
+    removeInFlight.current = true;
     setRemovingAddressId(id);
     setAddressError(null);
     try {
@@ -150,10 +168,13 @@ function Profile() {
           : {}),
       });
       setAddresses((current) => current.filter((entry) => entry.id !== id));
-      showToast("Manzil o'chirildi");
+      addressDialog.current?.close();
+      setPendingAddress(null);
+      showToast(t("savedAddressDeleted"));
     } catch {
-      setAddressError("Manzilni o'chirib bo'lmadi.");
+      setAddressError(t("savedAddressDeleteFailed"));
     } finally {
+      removeInFlight.current = false;
       setRemovingAddressId(null);
     }
   }
@@ -212,7 +233,7 @@ function Profile() {
       </div>
 
       <Panel title={t("saqlangan_manzillar_68b720a3")} errorScope>
-        {addressError ? (
+        {addressError && !pendingAddress ? (
           <p role="alert" className="mb-3 text-sm font-bold text-[color:var(--mf-danger)]">
             {addressError}
           </p>
@@ -233,11 +254,13 @@ function Profile() {
                   </p>
                 </div>
                 <button
-                  aria-label={localizeCustomerCopy((address.label || address.location.address) + " manzilini o'chirish", locale)}
-                  className="mf-icon-control shrink-0"
-                  disabled={removingAddressId === address.id}
-                  data-form-error-trigger
-                  onClick={() => void removeAddress(address.id)}
+                  aria-label={t("savedAddressDeleteLabel", { address: address.label || address.location.address })}
+                  className={styles.addressAction}
+                  disabled={removingAddressId !== null}
+                  onClick={() => {
+                    setAddressError(null);
+                    setPendingAddress(address);
+                  }}
                   type="button"
                 >
                   <Trash2 aria-hidden="true" size={17} />
@@ -257,6 +280,35 @@ function Profile() {
             {t("manzil_qo_shish_yoki_o_zgartirish_beca1c6d")}</button>
         </div>
       </Panel>
+
+      {pendingAddress ? (
+        <dialog
+          aria-labelledby="saved-address-delete-title"
+          aria-describedby="saved-address-delete-description"
+          className={styles.addressDialog}
+          ref={addressDialog}
+          onCancel={(event) => {
+            event.preventDefault();
+            closeAddressDialog();
+          }}
+        >
+          <h2 id="saved-address-delete-title" className="text-lg font-black">
+            {t("savedAddressDeleteTitle")}
+          </h2>
+          <p id="saved-address-delete-description" className="mt-2 break-words text-sm">
+            {t("savedAddressDeletePrompt", { address: pendingAddress.label || pendingAddress.location.address })}
+          </p>
+          {addressError ? <p role="alert" className="mt-2 text-sm text-[color:var(--mf-danger)]">{addressError}</p> : null}
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button ref={cancelAddressButton} className="mf-button-secondary min-h-11 px-3" disabled={removingAddressId !== null} onClick={closeAddressDialog} type="button">
+              {t("bekor_qilish_7e0b9a83")}
+            </button>
+            <button className="mf-button-secondary min-h-11 px-3 font-bold text-[color:var(--mf-danger)]" disabled={removingAddressId !== null} onClick={() => void removeAddress(pendingAddress.id)} type="button">
+              {t("o_chirish_85f07602")}
+            </button>
+          </div>
+        </dialog>
+      ) : null}
 
       <MotionDiv {...sectionMotion} className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel title={t("so_nggi_buyurtmalar_d8239dae")}>

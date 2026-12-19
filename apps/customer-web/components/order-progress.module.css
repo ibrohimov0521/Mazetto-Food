@@ -4,6 +4,7 @@
   align-items: center;
   gap: 12px;
   padding: 13px;
+  color: #07373a; /* This status card deliberately uses light fills in either theme. */
   border: 1px solid #c7dfd8;
   border-radius: 18px;
   background: linear-gradient(135deg, #f9faf3 0%, #eef7ef 54%, #fff7c8 100%);
@@ -41,8 +42,8 @@
   font-size: 11px;
   font-weight: 900;
   line-height: 1.25;
-  color: #5c7670;
-  background: rgba(255, 255, 255, 0.52);
+  color: #355a54;
+  background: #f3f8f4;
 }
 .steps li::before { content: ""; position: absolute; height: 3px; left: -12px; width: 16px; top: 28px; border-radius: 999px; background: #d7e5df; }
 .steps li:first-child::before { display: none; }
