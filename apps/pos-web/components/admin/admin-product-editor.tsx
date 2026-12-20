@@ -80,12 +80,13 @@ type BundleItem = {
   componentCode: string;
   componentName: string;
   componentProductId?: string | null;
+  componentVariantId?: string | null;
   quantity: string;
   unitLabel?: string | null;
   sortOrder?: number;
 };
 
-type ProductOption = PickerItem & { code: string };
+type ProductOption = PickerItem & { code: string; variants?: Variant[] };
 
 type AvailabilityStatus = "AVAILABLE" | "OUT_OF_STOCK" | "UNAVAILABLE";
 type ProductPrinterRouting = "KITCHEN" | "BAR" | "RECEIPT" | "NONE";
@@ -270,7 +271,14 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const modifierCatalog = data?.modifiers ?? [];
   const productOptions = (data?.products ?? []).filter(option => option.id !== effectiveId);
   const usedBundleCodes = new Set(bundleItems.map(item => item.componentCode.trim().toUpperCase()));
-  const unlinkedBundleCount = bundleItems.filter((item) => !item.componentProductId).length;
+  const productOptionById = new Map(productOptions.map(option => [option.id, option]));
+  const unlinkedBundleCount = bundleItems.filter((item) => {
+    const option = item.componentProductId ? productOptionById.get(item.componentProductId) : undefined;
+    if (!option) return true;
+    const variants = option.variants ?? [];
+    if (item.componentVariantId) return !variants.some(variant => variant.id === item.componentVariantId && variant.isAvailable !== false);
+    return variants.length > 1 || (variants.length === 1 && (!variants[0]?.isDefault || variants[0]?.isAvailable === false));
+  }).length;
   const bundleChoices = productOptions.filter(option =>
     !usedBundleCodes.has(option.code.trim().toUpperCase()) &&
     !bundleItems.some(item => item.componentProductId === option.id),
@@ -365,6 +373,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
       componentCode: item.componentCode,
       componentName: item.componentName,
       componentProductId: item.componentProduct?.id ?? null,
+      componentVariantId: item.componentVariantId ?? null,
       quantity: String(item.quantity),
       unitLabel: item.unitLabel ?? "dona",
       ...(item.sortOrder !== undefined ? { sortOrder: item.sortOrder } : {}),
@@ -573,6 +582,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         componentCode: option?.code ?? "",
         componentName: option?.name ?? "",
         componentProductId: option?.id ?? null,
+        componentVariantId: null,
         quantity: "1",
         unitLabel: "dona",
         sortOrder: current.length + index,
@@ -757,6 +767,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
             componentCode: item.componentCode.trim(),
             componentName: item.componentName.trim(),
             componentProductId: item.componentProductId || null,
+            componentVariantId: item.componentVariantId || null,
             quantity: Number(item.quantity),
             unitLabel: item.unitLabel?.trim() || null,
             sortOrder,
@@ -1129,7 +1140,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                   ) : null}
                   {form.isCombo && unlinkedBundleCount > 0 ? (
                     <p className="rounded-mz-control border border-mz-border bg-mz-surface px-3 py-2 text-sm text-mz-text">
-                      Savatdagi narxni solishtirish uchun {unlinkedBundleCount} ta tarkibiy qatorni katalogdagi aniq mahsulotga bog‘lang.
+                      Savatdagi narxni solishtirish uchun {unlinkedBundleCount} ta tarkibiy qatorni katalogdagi aniq mahsulot yoki variantga bog‘lang.
                       Hozircha bu set bo‘yicha tejamkorlik ko‘rsatilmaydi.
                     </p>
                   ) : null}
@@ -1141,7 +1152,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                       {errors.bundleItems}
                     </p>
                   ) : null}
-                  {bundleItems.map((item, index) => (
+                  {bundleItems.map((item, index) => {
+                    const bundleProduct = item.componentProductId ? productOptionById.get(item.componentProductId) : undefined;
+                    const allVariants = bundleProduct?.variants ?? [];
+                    const availableVariants = allVariants.filter(variant => variant.isAvailable !== false);
+                    const oldChoiceUnavailable = Boolean(item.componentVariantId && !availableVariants.some(variant => variant.id === item.componentVariantId));
+                    return (
                     <div
                       className="grid min-w-0 gap-2 border-b border-mz-border pb-3 last:border-b-0 last:pb-0 md:grid-cols-2"
                       key={item.id ?? `bundle-${index}`}
@@ -1156,6 +1172,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                           const selected = productOptions.find(option => option.id === id);
                           updateBundleItem(index, {
                             componentProductId: selected?.id ?? null,
+                            componentVariantId: selected?.id === item.componentProductId ? item.componentVariantId ?? null : null,
                             ...(selected ? {
                               componentCode: selected.code,
                               componentName: selected.name,
@@ -1164,6 +1181,23 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                         }}
                         value={item.componentProductId ?? ""}
                       />
+                      {bundleProduct && (allVariants.length > 0 || oldChoiceUnavailable) ? (
+                        <FormField label="Aniq variant">
+                          {(props) => <Select {...props} value={item.componentVariantId ?? ""} disabled={isSaving}
+                            onChange={event => {
+                              const variant = availableVariants.find(row => row.id === event.target.value);
+                              const defaultCode = item.componentCode === bundleProduct.code || allVariants.some(row => item.componentCode === bundleProduct.code + ":" + row.code);
+                              updateBundleItem(index, {
+                                componentVariantId: variant?.id ?? null,
+                                ...(defaultCode ? { componentCode: variant?.code ? bundleProduct.code + ":" + variant.code : bundleProduct.code } : {}),
+                              });
+                            }}>
+                            <option value="">{allVariants.length === 1 && allVariants[0]?.isDefault && allVariants[0]?.isAvailable !== false ? "Yagona asosiy variant" : "Tanlanmagan"}</option>
+                            {oldChoiceUnavailable ? <option value={item.componentVariantId ?? ""} disabled>Avvalgi variant mavjud emas</option> : null}
+                            {availableVariants.map(variant => <option key={variant.id} value={variant.id}>{variant.name}</option>)}
+                          </Select>}
+                        </FormField>
+                      ) : null}
                       <FormField
                         label="Tarkib kodi"
                         required
@@ -1263,7 +1297,8 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </CardBody>
               </Card>
             ) : null}

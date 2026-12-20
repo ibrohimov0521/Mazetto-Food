@@ -443,6 +443,8 @@ export class CustomerOrderEngineService {
   ) {
     const lines = dto.items.map((item, index) => ({
       productId: item.productId,
+      variantId: snapshots[index]?.variantId ?? null,
+      legacyComparable: snapshots[index]?.legacySetComparable ?? false,
       quantity: item.quantity,
       comparable: Boolean(snapshots[index]?.setComparable)
         && !item.notes?.trim() && !(item.modifiers?.length),
@@ -470,7 +472,7 @@ export class CustomerOrderEngineService {
         name: true,
         sellingPrice: true,
         variants: { select: { sellingPrice: true, isDefault: true, isAvailable: true }, take: 2 },
-        bundleItems: { select: { componentProductId: true, quantity: true, unitLabel: true } },
+        bundleItems: { select: { componentProductId: true, componentVariantId: true, quantity: true, unitLabel: true } },
       },
       orderBy: [{ sellingPrice: "asc" }, { id: "asc" }],
       take: 20,
@@ -777,10 +779,10 @@ export class CustomerOrderEngineService {
       unitPrice,
       totalPrice: unitPrice.add(this.modifierTotal(modifiers)).mul(quantity),
       modifiers,
-      setComparable: !product.isCombo
-        && (product.variants.length === 0
-          || (product.variants.length === 1 && Boolean(variant?.isDefault) && Boolean(variant?.isAvailable)))
-        && modifiers.length === 0,
+      variantId: variant?.id ?? null,
+      setComparable: !product.isCombo && (Boolean(variant) || product.variants.length === 0) && modifiers.length === 0,
+      legacySetComparable: product.variants.length === 0
+        || (product.variants.length === 1 && Boolean(variant?.isDefault) && Boolean(variant?.isAvailable)),
     };
   }
 

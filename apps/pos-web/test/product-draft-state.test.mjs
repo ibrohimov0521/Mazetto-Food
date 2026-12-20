@@ -31,3 +31,10 @@ test("changing ordered modifiers and set quantities counts as a real edit", () =
   assert.notEqual(productDraftSnapshot({ ...form, isCombo: true }, variants, [], {}, [item]),
     productDraftSnapshot({ ...form, isCombo: true }, variants, [], {}, [{ ...item, quantity: "2" }]));
 });
+
+test("changing only an explicit set component variant makes the editor dirty", () => {
+  const item = { componentCode: "PEPSI", componentName: "Pepsi", componentProductId: "pepsi", quantity: "1" };
+  const combo = { ...form, isCombo: true };
+  assert.notEqual(productDraftSnapshot(combo, variants, [], {}, [{ ...item, componentVariantId: "025" }]),
+    productDraftSnapshot(combo, variants, [], {}, [{ ...item, componentVariantId: "050" }]));
+});

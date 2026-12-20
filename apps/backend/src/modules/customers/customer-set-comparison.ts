@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 
 type CartLine = {
   productId: string;
+  variantId?: string | null;
+  legacyComparable?: boolean;
   quantity: number;
   comparable: boolean;
 };
@@ -11,6 +13,7 @@ type SetCandidate = {
   price: Prisma.Decimal;
   bundleItems: readonly {
     componentProductId: string | null;
+    componentVariantId?: string | null;
     quantity: Prisma.Decimal;
     unitLabel: string | null;
   }[];
@@ -33,14 +36,20 @@ export function exactSetComparison(
   candidates: readonly SetCandidate[],
 ) {
   if (!lines.length || lines.some(({ comparable }) => !comparable)) return null;
-  const cart = quantityMap(lines.map(({ productId: id, quantity }) => ({ id, quantity })));
+  const key = (productId: string, variantId?: string | null) => JSON.stringify([productId, variantId ?? null]);
+  const legacy = new Map(lines.filter(line => line.legacyComparable ?? !line.variantId)
+    .map(line => [line.productId, key(line.productId, line.variantId)]));
+  const cart = quantityMap(lines.map(({ productId, variantId, quantity }) => ({ id: key(productId, variantId), quantity })));
   if (!cart || cart.size < 2) return null;
   let best: { productId: string; name: string; subtotal: string; savings: string } | null = null;
   let bestPrice: Prisma.Decimal | null = null;
   for (const set of candidates) {
     if (!set.price.isFinite() || set.price.lte(0) || set.price.gte(subtotal)) continue;
     if (set.bundleItems.some(({ unitLabel }) => !/^(?:dona|шт\.?)$/iu.test(unitLabel?.trim() ?? ""))) continue;
-    const components = quantityMap(set.bundleItems.map(({ componentProductId: id, quantity }) => ({ id, quantity: quantity.toNumber() })));
+    const components = quantityMap(set.bundleItems.map(({ componentProductId, componentVariantId, quantity }) => ({
+      id: !componentProductId ? null : componentVariantId ? key(componentProductId, componentVariantId) : legacy.get(componentProductId) ?? null,
+      quantity: quantity.toNumber(),
+    })));
     if (!components || components.size !== cart.size || [...cart].some(([id, count]) => components.get(id) !== count)) continue;
     if (bestPrice && set.price.gte(bestPrice)) continue;
     bestPrice = set.price;
