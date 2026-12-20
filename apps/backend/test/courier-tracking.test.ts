@@ -423,7 +423,8 @@ test("courier plan uses only the actor's assigned deliveries and rejects stale o
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
   fix = { ...fix, courierId: "courier-a", updatedAt: new Date(now.getTime() - 30_000) };
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
-  await assert.rejects(service.readCourierPlan({ ...actor, branchId: undefined }), NotFoundException);
+  const { branchId: _branchId, ...withoutBranch } = actor;
+  await assert.rejects(service.readCourierPlan(withoutBranch), NotFoundException);
 });
 
 test("a later customer sees only their ETA, not the earlier stop, path, or identifiers", async (t) => {
