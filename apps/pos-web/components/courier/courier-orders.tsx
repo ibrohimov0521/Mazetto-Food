@@ -33,6 +33,7 @@ import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CourierLocationSharing } from "./courier-location-sharing";
+import { CourierRouteMap, type RouteOrder } from "./courier-route-map";
 
 type DeliveryPoint = {
   lat?: number;
@@ -150,6 +151,39 @@ export function CourierOrdersPage() {
   const { user, session } = useAuth();
   const canOpenShift = canOpenOwnStaffShift(user);
   const [orders, setOrders] = useState<CourierOrder[]>([]);
+  const routeScope = user?.employeeId && user.branchId
+    ? [user.id,user.employeeId,user.branchId].join(":") : "";
+  const [allowedRouteScope, setAllowedRouteScope] = useState("");
+  const [routeVisible, setRouteVisible] = useState(false);
+  const navigationEnabled = routeScope !== "" && allowedRouteScope === routeScope;
+  const routeAutoOpened = useRef("");
+  useEffect(() => {
+    setAllowedRouteScope("");
+    setRouteVisible(false);
+    routeAutoOpened.current = "";
+    if (!routeScope || !hasPermission(user,"COURIER_DELIVERY_UPDATE")) return;
+    const controller = new AbortController();
+    void apiFetch<{enabled:boolean}>("/courier/navigation/access", {
+      cache:"no-store", signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]),
+    }).then((payload)=>{
+      if (payload.enabled && !controller.signal.aborted) setAllowedRouteScope(routeScope);
+    }).catch(()=>{});
+    return () => controller.abort();
+  }, [routeScope,user]);
+  const openRoute = useCallback(() => {
+    if (window.location.hash !== "#marshrut") window.history.pushState(null,"","#marshrut");
+    setRouteVisible(true);
+  }, []);
+  const closeRoute = useCallback(() => {
+    if (window.location.hash === "#marshrut")
+      window.history.replaceState(null,"",window.location.pathname+window.location.search);
+    setRouteVisible(false);
+  }, []);
+  useEffect(() => {
+    const handleBack = () => setRouteVisible(window.location.hash === "#marshrut");
+    window.addEventListener("popstate",handleBack);
+    return () => window.removeEventListener("popstate",handleBack);
+  }, []);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -393,6 +427,23 @@ export function CourierOrdersPage() {
     });
   }, [orders]);
 
+  const routeOrders = useMemo<RouteOrder[]>(()=>orders
+    .filter((order)=>(order.order?.status ?? order.status)==="SERVED" && order.order?.servedById===user?.employeeId)
+    .map((order)=>{
+      const point=resolvePoint(order.deliveryLocation);
+      return {
+        id:order.id,
+        number:order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma",
+        address:order.deliveryAddress ?? point?.label ?? point?.address ?? "",
+        point:point ? [point.lat,point.lng] : null,
+      };
+    }),[orders,user?.employeeId]);
+  useEffect(()=>{
+    if (!navigationEnabled || !routeOrders.length || routeAutoOpened.current === routeScope) return;
+    routeAutoOpened.current = routeScope;
+    openRoute();
+  },[navigationEnabled,routeOrders.length,routeScope,openRoute]);
+
   const historyVisible = useMemo(() => {
     const term = historySearch.trim().toLocaleLowerCase();
     return historyOrders.filter((order) => {
@@ -448,6 +499,10 @@ export function CourierOrdersPage() {
         setOrders((current) => current.filter((item) => item.id !== order.id));
       }
       setConfirmation(null);
+      if (status === "SERVED" && navigationEnabled) {
+        routeAutoOpened.current = routeScope;
+        openRoute();
+      }
       await load(true);
       await loadCourierShift();
     } catch (caught) {
@@ -532,9 +587,23 @@ export function CourierOrdersPage() {
     <div
       className={`${styles.content} ${styles.narrowContent} ${styles.courierContent}`}
     >
+      {navigationEnabled && routeVisible && <CourierRouteMap orders={routeOrders} close={closeRoute}
+        busy={!!busyOrderId} handover={(id)=>{
+          const order=orders.find((item)=>item.id===id);
+          if (!order || !canUpdate || (order.order?.status ?? order.status)!=="SERVED" ||
+              order.order?.servedById!==user?.employeeId) return;
+          closeRoute();
+          setError("");
+          setChosenTender("");
+          setTenderOptions(null);
+          setTenderError("");
+          setConfirmation({order,status:"COMPLETED"});
+        }}/>}
       <div className={`${styles.overview} ${styles.opsOverview} ${styles.courierOverview}`}>
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
         <div className={styles.inlineActions}>
+          {navigationEnabled && !!routeOrders.length &&
+            <button type="button" className={styles.iconButton} onClick={openRoute} aria-label="Yetkazish marshrutini ochish" title="Marshrut"><Navigation size={19}/></button>}
           <button
             className={styles.button}
             onClick={() => setHistoryOpen(true)}
@@ -621,6 +690,7 @@ export function CourierOrdersPage() {
               order={order}
               busy={!!busyOrderId}
               canUpdate={canUpdate}
+              onRoute={navigationEnabled && routeOrders.some(row=>row.id===order.id) ? openRoute : undefined}
               onStatus={(status) => {
                 setError("");
                 setChosenTender("");
@@ -974,11 +1044,13 @@ function CourierOrderCard({
   busy,
   canUpdate,
   onStatus,
+  onRoute,
 }: {
   order: CourierOrder;
   busy: boolean;
   canUpdate: boolean;
   onStatus: (status: DeliveryAction) => void;
+  onRoute?: (() => void) | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
   const point = resolvePoint(order.deliveryLocation);
@@ -1058,7 +1130,10 @@ function CourierOrderCard({
               <Phone size={16} />
             </a>
           )}
-          {destination && (
+          {onRoute ? (
+            <button type="button" className={styles.iconButton} onClick={onRoute}
+              aria-label={`#${title} marshrutini ochish`} title="Ichki xarita"><Navigation size={16}/></button>
+          ) : destination && (
             <a
               className={styles.iconButton}
               href={`https://www.google.com/maps/dir/?api=1&destination=${destination}`}

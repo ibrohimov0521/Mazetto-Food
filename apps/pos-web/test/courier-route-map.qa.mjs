@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const origin = new URL(process.env.POS_WEB_URL ?? "http://127.0.0.1:3938").origin;
+assert.match(origin,/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+const browser=await chromium.launch({executablePath:process.env.MAZETTO_QA_CHROMIUM_PATH||undefined});
+const user={id:"qa",employeeId:"qa-driver",branchId:"qa-branch",roles:["COURIER"],
+  permissions:["COURIER_DELIVERY_VIEW","COURIER_DELIVERY_UPDATE","SHIFT_VIEW_OWN"]};
+const fixtures=[
+  ["QA31","Sergeli metrosi",41.22065,69.20887],["QA32","Sergeli bozori",41.229509,69.217982],
+];
+const record=([id,address,latitude,longitude],ready=true)=>({
+  id,status:ready?"READY":"SERVED",createdAt:"2026-12-20T18:00:00Z",deliveryAddress:address,
+  deliveryLocation:{latitude,longitude},branch:{id:"qa-branch",name:"Sinov"},
+  order:{orderNumber:id,status:ready?"READY":"SERVED",version:3,
+    servedById:ready?null:user.employeeId,total:"29000",outstandingAmount:"0",items:[]},
+});
+try {
+  for(const width of [320,390]){
+    const ctx=await browser.newContext({viewport:{width,height:780},hasTouch:true,isMobile:true});
+    await ctx.addInitScript((session)=>globalThis.localStorage.setItem("mazetto.auth.session",JSON.stringify(session)),
+      {user,tokens:{accessToken:"fixture",tokenType:"Bearer"}});
+    let enabled=true;
+    let gpsReady=false;
+    let orders=fixtures.map(value=>record(value));
+    const updates=[];
+    await ctx.route("**/*",route=>{
+      const req=route.request(), url=new URL(req.url());
+      if(url.hostname==="tile.openstreetmap.org") return route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=","base64")});
+      if(url.origin!==origin) return route.abort();
+      if(!url.pathname.startsWith("/api/v1/"))return route.continue();
+      const p=url.pathname;
+      let data=[];
+      if(p.endsWith("/courier/navigation/access")) {
+        if(!enabled) return route.fulfill({status:404,json:{message:"Not enabled"}});
+        data={enabled:true};
+      }
+      if(p.endsWith("/courier/orders"))data=orders;
+      if(p.endsWith("/courier/tracking/eligible"))data=[];
+      if(p.endsWith("/cash-register/courier-shift"))data={id:"shift-test",status:"OPEN",shiftNumber:1,currentCash:"0"};
+      if(p.endsWith("/courier/navigation/plan")){
+        const active=orders.filter(value=>value.order.status==="SERVED");
+        data=!active.length?{status:"empty"}:!gpsReady?{status:"waiting-for-gps"}:{
+          status:"ready",origin:{latitude:41.2215,longitude:69.2088},totalDistanceMeters:2230,
+          geometry:[[41.2215,69.2088],[41.2255,69.2111],[41.228,69.216],[41.229509,69.217982]],
+          stops:active.map((row,index)=>({orderId:row.id,destination:row.deliveryLocation,arrivalSeconds:120+index*190})),
+        };
+      }
+      if(req.method()==="PATCH"&&/\/courier\/orders\/[^/]+\/status$/.test(p)){
+        const id=p.split("/").at(-2), body=req.postDataJSON();
+        updates.push({id,body});
+        if(body.status==="SERVED"){
+          orders=orders.map(value=>value.id===id?record(fixtures.find(f=>f[0]===id),false):value);
+        }
+        if(body.status==="COMPLETED")orders=orders.filter(value=>value.id!==id);
+        data={};
+      }
+      return route.fulfill({json:{success:true,data}});
+    });
+    const page=await ctx.newPage();
+    await page.goto(origin+"/courier",{waitUntil:"domcontentloaded"});
+    const start=(id)=>page.getByRole("article").filter({has:page.getByRole("heading",{name:"#"+id})}).getByRole("button",{name:/Yo.lga chiqish/});
+    const map=page.getByRole("dialog",{name:"Kuryer marshruti"});
+    const confirm=()=>page.getByRole("button",{name:"Tasdiqlash",exact:true}).click();
+    await start("QA31").click({timeout:45000});
+    await confirm();
+    await map.getByText(/aniq GPS signali/).waitFor();
+    assert.equal(updates[0].body.status,"SERVED");
+    assert.equal(updates[0].body.expectedVersion,3);
+    await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
+    await map.waitFor({state:"hidden"});
+    gpsReady=true;
+    await start("QA32").click();
+    await confirm();
+    await map.getByText("2 daqiqa",{exact:true}).waitFor();
+    await map.getByText("Sergeli bozori").waitFor();
+    await map.locator(".leaflet-overlay-pane path").first().waitFor();
+    assert.equal(await map.locator("li").count(),2);
+    const bounds=await map.boundingBox();
+    assert.ok(bounds.width<=width && bounds.width>=width-2);
+    await map.getByRole("button",{name:"#QA31 topshirish"}).click();
+    await confirm();
+    assert.equal(updates[2].body.status,"COMPLETED");
+    assert.equal("paymentMethodCode" in updates[2].body,false);
+    enabled=false;
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.getByRole("heading",{name:"#QA32"}).waitFor();
+    assert.equal(await map.count(),0);
+    assert.equal(await page.getByRole("button",{name:"Yetkazish marshrutini ochish"}).count(),0);
+    console.log(width+": pickup, GPS pending, two stops, in-app road, handed-over, disabled scope");
+    await ctx.close();
+  }
+}finally{await browser.close();}
