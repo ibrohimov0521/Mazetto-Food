@@ -29,3 +29,12 @@ test("waiting, stale, ended or unknown server states cannot disclose a pin", () 
       { status: status === "unknown" ? "unavailable" : status, location: null });
   }
 });
+
+test("an active customer can get an ETA without geometry or previous stops", async () => {
+  const { sanitizeTrackingEta } = await import("../lib/courier-tracking.mjs");
+  assert.equal(sanitizeTrackingEta({ status: "active", etaSeconds: 123 }), 123);
+  assert.equal(sanitizeTrackingEta({ status: "active", etaSeconds: 0 }), 0);
+  for (const etaSeconds of [Infinity, -1, "120", 50000])
+    assert.equal(sanitizeTrackingEta({ status: "active", etaSeconds }), null);
+  assert.equal(sanitizeTrackingEta({ status: "stale", etaSeconds: 120 }), null);
+});
