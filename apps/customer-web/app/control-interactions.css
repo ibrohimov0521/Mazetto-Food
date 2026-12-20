@@ -1,5 +1,6 @@
 /* One tactile interaction for the web, Mini App and both admin workspaces.
    Appearance remains local: primary, danger and icon-only are not interchangeable. */
+   Lives in the web build tree for this rollout so shared-package deployment does not restart the API.
 :root {
   --mz-control-rest: inset 0 1px rgb(255 255 255 / 34%), 0 1px 2px rgb(0 36 40 / 14%);
   --mz-control-pressed: inset 0 1px 3px rgb(0 32 36 / 24%);
@@ -7,13 +8,13 @@
 }
 
 /* Low specificity lets map, switches, dense rows and compact steppers keep their geometry. */
-:where(button, summary, a[role="button"], [data-mz-action], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select:not([multiple]), input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)) {
+:where(button, summary, a[role="button"], [data-mz-action], [data-compact-control], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select:not([multiple]), input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)) {
   --mz-control-travel: 1px;
   translate: 0 0;
   transition: translate 110ms ease-out;
 }
 
-:where(button, summary, a[role="button"], [data-mz-action], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select:not([multiple]), input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)):active {
+:where(button, summary, a[role="button"], [data-mz-action], [data-compact-control], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select:not([multiple]), input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)):active {
   translate: 0 var(--mz-control-travel, 1px);
 }
 
@@ -29,13 +30,13 @@
   outline: 2px solid var(--mz-control-focus);
   outline-offset: 1px;
 }
-:where(button, summary, a[role="button"], [data-mz-action], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select):focus-visible {
+:where(button, summary, a[role="button"], [data-mz-action], [data-compact-control], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select):focus-visible {
   outline: 2px solid var(--mz-control-focus);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(button, summary, a[role="button"], [data-mz-action], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select, input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)) {
+  :where(button, summary, a[role="button"], [data-mz-action], [data-compact-control], .mz-button, .mf-button, .nav-link, .mz-panel-nav a, select, input:is([type="button"], [type="submit"], [type="reset"])):not(:where(:disabled, [aria-disabled="true"], [aria-hidden="true"], [data-catalog-tile], .nav-backdrop)) {
     --mz-control-travel: 0px;
     transition: none;
   }

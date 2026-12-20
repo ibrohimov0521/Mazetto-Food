@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "@mazetto/ui/design-tokens.css";
-@import "@mazetto/ui/control-interactions.css";
+@import "./control-interactions.css";
 
 :root {
   color-scheme: light;

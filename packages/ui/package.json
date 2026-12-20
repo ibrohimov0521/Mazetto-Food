@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./form-error-scroll": "./src/form-error-scroll.mjs",
-    "./design-tokens.css": "./src/design-tokens.css",
-    "./control-interactions.css": "./src/control-interactions.css"
+    "./design-tokens.css": "./src/design-tokens.css"
   },
   "peerDependencies": {
     "react": "^19.2.0"
