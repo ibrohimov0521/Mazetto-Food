@@ -1109,6 +1109,7 @@
 }
 .app .searchBox .searchClear {
   display: grid; place-items: center; flex: none;
+  box-shadow: none; background-image: none;
   min-width: var(--mz-design-touch); min-height: var(--mz-design-touch);
   padding: 0; border: 0; background: transparent; color: inherit;
   border-radius: var(--mz-design-control-radius);
