@@ -15,6 +15,14 @@ try {
   await web.goto(origin + "/checkout/preview");
   await web.getByRole("button", { name: /savatga qo.shi/i }).click();
   const dialog = web.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Yetkazib berish" }).click();
+  await dialog.getByRole("button", { name: "Xaritani to‘liq ekranda ochish" }).click();
+  const full=web.locator("dialog[data-address-map][open]");
+  await full.waitFor();
+  assert.equal(await full.evaluate((node)=>node.getBoundingClientRect().width),390);
+  assert.equal(await full.locator("[data-address-sheet] input").count()>0,true);
+  await full.getByRole("button",{name:"Orqaga",exact:true}).click();
+  await full.waitFor({state:"detached"});
   await dialog.getByRole("button", { name: "Olib ketish" }).click();
   const acceptBranch = dialog.getByRole("button", { name: "Shu filialdan olaman" });
   await acceptBranch.waitFor();

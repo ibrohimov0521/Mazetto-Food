@@ -12,6 +12,7 @@ import {
   RotateCw,
   Trash2,
 } from "lucide-react";
+import { MapStage } from "./map-stage";
 import { useCheckoutRuntime } from "../lib/checkout-runtime";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 
@@ -556,6 +557,8 @@ export function DeliveryAddressPicker({
       ) : null}
       {editing ? (
         <div className="mf-address-editor">
+          <MapStage addressPicker locale={locale} title={t("manzilni_tasdiqlash_a5ab403c")}
+            map={
           <div
             className="mf-address-map-field"
             tabIndex={-1}
@@ -574,6 +577,9 @@ export function DeliveryAddressPicker({
                 setInvalidField(null);
               }}
             />
+          </div>
+            }
+            sheet={<>
             {invalidField === "point" ? (
               <p
                 id="delivery-point-error"
@@ -583,7 +589,6 @@ export function DeliveryAddressPicker({
                 {localizeCustomerCopy(formError, locale)}
               </p>
             ) : null}
-          </div>
           {locatingAddress ? (
             <p className="mf-location-notice" role="status">
               {t("manzil_aniqlanmoqda_0e9fa3cc")}</p>
@@ -790,6 +795,8 @@ export function DeliveryAddressPicker({
                 {t("saqlangan_manzillar_68b720a3")}</button>
             ) : null}
           </div>
+            </>}
+          />
         </div>
       ) : null}
       {(!editing && formError) || error ? (
