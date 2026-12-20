@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 const origin = new URL(process.argv[2] ?? "http://127.0.0.1:3931").origin;
 assert.match(origin, /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
 const browser = await chromium.launch();
+const pilot = process.env.MAZETTO_QA_PILOT_TRACKING === "1";
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block", permissions: [] });
   const page = await context.newPage();
@@ -46,9 +47,10 @@ try {
     } else if (url.pathname.endsWith("/checkout/tracking")) {
       assert.equal(payload.orderId, "own-order");
       counts.tracking++;
+      if (phase === "denied") return route.fulfill({ status: 403, json: { success: false, error: { message: "Fixture access revoked" } } });
       const destination = { latitude: 41.30, longitude: 69.24 };
       const location = { latitude: 41.31, longitude: 69.25, updatedAt: freshAt };
-      data = phase === "active" ? { status: "active", location, destination }
+      data = phase === "active" ? { status: "active", location, destination, ...(pilot ? { navigationPilot: true, etaSeconds: 185 } : {}) }
         : phase === "corrupt" ? { status: "active", location: { ...location, longitude: null }, destination }
         : phase === "stale" ? { status: "stale", location: null, lastFixAt: freshAt, destination }
         : phase === "waiting" ? { status: "waiting", location: null, destination }
@@ -64,7 +66,7 @@ try {
   await page.getByText("QA-620", { exact: true }).waitFor();
   assert.equal(counts.tracking, 0);
   await page.getByRole("button", { name: "Kuryerni kuzatish", exact: true }).click();
-  await page.getByText("GPS signali kutilmoqda", { exact: true }).waitFor();
+  await page.getByText("Kuryer joylashuvi kutilmoqda", { exact: true }).waitFor();
   assert.equal(await map.count(), 0);
   assert.equal(counts.mapTiles, 0);
   assert.equal(await page.getByRole("button", { name: /Qayta tekshirish/ }).count(), 0);
@@ -76,8 +78,13 @@ try {
   freshAt = new Date(await page.evaluate(() => Date.now())).toISOString();
   await refresh.click();
   await map.waitFor();
-  assert.ok((await map.boundingBox()).height <= 240);
-  await page.locator('time[datetime="' + freshAt + '"]').waitFor();
+  if (pilot) {
+    await page.getByText("Taxminan 4 daqiqa", { exact: true }).waitFor();
+    assert.equal(await page.locator('time[datetime="' + freshAt + '"]').count(), 0);
+  } else {
+    assert.ok((await map.boundingBox()).height <= 240);
+    await page.locator('time[datetime="' + freshAt + '"]').waitFor();
+  }
   await page.evaluate(() => {
     window.qaVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -91,8 +98,18 @@ try {
     window.qaVisibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.getByText("GPS signali vaqtincha yo‘q", { exact: true }).waitFor();
+  await page.getByText("Kuryer joylashuvi yangilanmoqda", { exact: true }).waitFor();
   await page.locator('time[datetime="' + freshAt + '"]').waitFor();
+  if (pilot) {
+    await map.waitFor();
+    await map.locator(".mz-tracking-destination").waitFor();
+    assert.equal(await map.locator(".mz-tracking-courier, .mz-tracking-road").count(), 0);
+    assert.equal(await page.getByText("Taxminan 4 daqiqa", { exact: true }).count(), 0);
+  } else assert.equal(await map.count(), 0);
+  phase = "denied";
+  await refresh.click();
+  await page.getByText(/Joylashuvni hozir tekshirib/).waitFor();
+  assert.equal(await page.locator('time[datetime="' + freshAt + '"]').count(), 0);
   assert.equal(await map.count(), 0);
   await page.evaluate(() => {
     window.qaOnline = false;

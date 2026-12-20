@@ -116,6 +116,7 @@ export function LiveCourierTracking({
     let navigationPilot = false;
     let lastFixAt: string | null = null;
     function display(state: StateName, location: Location | null = null, destination: Point | null = null, route: Route | null = null, eta: number | null = null) {
+      if (state !== "active" && state !== "stale") lastFixAt = null;
       if (!disposed) setView({ scope, state, location, destination, route, eta, navigationPilot, lastFixAt });
     }
     function schedule(delay: number) {
@@ -253,6 +254,9 @@ export function LiveCourierTracking({
           ) : null}
           {overlayActions && <div className={styles.actions}>{overlayActions}</div>}
         </div>
+        {!courierMode && state === "stale" && current?.lastFixAt && <p className={styles.info}>
+          {locale === "ru" ? "Последнее обновление" : "Oxirgi yangilanish"}:{" "}<time dateTime={current.lastFixAt}>{formatStorefrontTimestamp(current.lastFixAt, locale)}</time>
+        </p>}
         {overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
         {primaryAction && <div className={styles.primaryAction}>{primaryAction}</div>}
         </>} />
