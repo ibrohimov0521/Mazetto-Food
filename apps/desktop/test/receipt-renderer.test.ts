@@ -616,7 +616,7 @@ test("shift report renders ranked product quantities, totals, escaping and print
 
   assert.match(html, /@page\{size:90mm 80mm;margin:0\}/);
   for (const [label, amount] of [["Naqd tushum", "1"], ["Karta tushumi", "2"], ["Click tushumi", "3"],
-    ["Paymi tushumi", "4"], ["Tanishlarga tushumi", "6"], ["Boshqa to&#039;lovlar", "7"], ["Jami savdo tushumi", "23"]]) {
+    ["Pay me tushumi", "4"], ["Tanishlarga tushumi", "6"], ["Boshqa to&#039;lovlar", "7"], ["Jami savdo tushumi", "23"]]) {
     assert.match(html, new RegExp(label + "</dt><dd>" + amount + ".000"));
   }
   assert.match(html, /Burger &lt;large&gt;<\/td><td>11/);

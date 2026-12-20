@@ -116,7 +116,7 @@ export function CashierPaymentPicker<T extends string>({
           ))}
         </div>
         <p className={styles.note}>
-          Click yoki Paymi tushumini xizmatda tekshirgandan keyin kassaga kiriting.
+          Click yoki Pay me tushumini xizmatda tekshirgandan keyin kassaga kiriting.
           Tizim pul yechmaydi va tushumni o‘zi tasdiqlamaydi.
         </p>
         <p className={styles.note}>

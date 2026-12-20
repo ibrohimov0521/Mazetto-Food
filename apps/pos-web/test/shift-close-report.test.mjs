@@ -159,7 +159,7 @@ test("printed shift and Desktop payload include every method and collected total
   assert.equal(payload.shift.familiarTotal, "6000");
   assert.equal(payload.shift.salesTotal, "21000");
   assert.match(html, /Click tushumi<\/dt><dd>3.000/);
-  assert.match(html, /Paymi tushumi<\/dt><dd>4.000/);
+  assert.match(html, /Pay me tushumi<\/dt><dd>4.000/);
   assert.match(html, /Boshqa to&#39;lovlar<\/dt><dd>5.000/);
   assert.match(html, /Tanishlarga tushumi<\/dt><dd>6.000/);
   assert.match(html, /Jami savdo tushumi<\/dt><dd>21.000/);
