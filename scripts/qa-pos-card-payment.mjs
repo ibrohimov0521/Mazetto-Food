@@ -55,7 +55,7 @@ try {
       const others = page.getByRole("button", { name: "Boshqalar", exact: true });
       await others.click();
       const popup = page.getByRole("dialog", { name: "Boshqa to‘lov turlari" });
-      assert.ok(await popup.getByRole("button", { name: "Paymi" }).isDisabled());
+      assert.ok(await popup.getByRole("button", { name: "Pay me" }).isDisabled());
       assert.equal(await popup.getByRole("button", { name: "Tanishlarga" }).isEnabled(), width === 360);
       await page.keyboard.press("Escape");
       await popup.waitFor({ state: "hidden" });
@@ -98,7 +98,7 @@ try {
       await checkout.getByRole("button", { name: "Boshqalar", exact: true }).click();
       const popup = page.getByRole("dialog", { name: "Boshqa to‘lov turlari" });
       assert.ok(await popup.getByRole("button", { name: "Click" }).isDisabled());
-      await popup.getByRole("button", { name: "Paymi", exact: true }).click();
+      await popup.getByRole("button", { name: "Pay me", exact: true }).click();
       assert.equal(submitted, undefined, "method selection must not send payment");
       await Promise.all([
         page.waitForResponse((response) => response.url().endsWith("/pos/orders") && response.request().method() === "POST"),
@@ -141,7 +141,7 @@ try {
       ]);
     }
     await page.close();
-    console.log(width + "px: Card, partial cash, Click, Paymi and Tanishlarga verified across mock POS payment paths.");
+    console.log(width + "px: Card, partial cash, Click, Pay me and Tanishlarga verified across mock POS payment paths.");
   }
 } finally {
   await browser.close();

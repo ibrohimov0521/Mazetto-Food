@@ -94,7 +94,7 @@ const SETTING_LABELS: Record<
   },
   cashier_payment_methods: {
     title: "Kassada qabul qilinadigan to'lovlar",
-    hint: "Naqd, Karta, Click, Paymi va Tanishlarga alohida yoqiladi. Naqd bo‘lmagan to‘lovni tashqarida tekshirgach kassaga kiriting; u naqd qoldiqqa qo‘shilmaydi.",
+    hint: "Naqd, Karta, Click, Pay me va Tanishlarga alohida yoqiladi. Naqd bo‘lmagan to‘lovni tashqarida tekshirgach kassaga kiriting; u naqd qoldiqqa qo‘shilmaydi.",
     group: "cashier-payments",
   },
   kitchen_pos_orders_enabled: {
@@ -376,7 +376,7 @@ export function AdminSettings() {
           setDrafts((previous) => ({ ...previous, [key]: value }))
         }
         onSave={requestSave}
-        detail="Karta, Click va Paymi tushumini kassaga kiritishdan oldin alohida tekshiring; tizim bankdan tasdiq olmaydi. Tanishlarga to‘lovi faqat pul olingan bo‘lsa qayd etiladi. Internet uzilganda kassa oxirgi saqlangan sozlamaga ko‘ra naqd savdoni qabul qiladi. To‘lov usulini o‘chirishdan oldin Windows kassasida kutayotgan amallarni internet orqali yuboring."
+        detail="Karta, Click va Pay me tushumini kassaga kiritishdan oldin alohida tekshiring; tizim bankdan tasdiq olmaydi. Tanishlarga to‘lovi faqat pul olingan bo‘lsa qayd etiladi. Internet uzilganda kassa oxirgi saqlangan sozlamaga ko‘ra naqd savdoni qabul qiladi. To‘lov usulini o‘chirishdan oldin Windows kassasida kutayotgan amallarni internet orqali yuboring."
         rows={groups.cashierPayments}
         savingKey={savingKey}
         title="Kassa to'lovlari"

@@ -61,7 +61,7 @@ export function shiftReportHtml(shift, orders, compact = false, productSales) {
     ["Naqd tushum", money(shift.cashTotal)],
     ["Karta tushumi", money(shift.terminalTotal)],
     ["Click tushumi", money(shift.clickTotal)],
-    ["Paymi tushumi", money(shift.paymeTotal)],
+    ["Pay me tushumi", money(shift.paymeTotal)],
     ["Tanishlarga tushumi", money(shift.familiarTotal)],
     ["Boshqa to'lovlar", money(shift.otherPaymentTotal)],
     ["Jami savdo tushumi", money(shift.salesTotal)],
