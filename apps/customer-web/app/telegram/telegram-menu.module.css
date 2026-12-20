@@ -1115,3 +1115,25 @@
   padding: 0; border: 0; background: transparent; color: inherit;
   border-radius: var(--mz-design-control-radius);
 }
+
+.cartSuggestions {
+  margin-block-start: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.cartSuggestions h2 { margin: 0 0 4px; font-size: .875rem; }
+.cartSuggestions ul { margin: 0; padding: 0; list-style: none; }
+.cartSuggestions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.cartSuggestions li + li { border-block-start: 1px solid var(--line); }
+.cartSuggestions small {
+  display: block;
+  margin-block-start: 2px;
+  font-variant-numeric: tabular-nums;
+}

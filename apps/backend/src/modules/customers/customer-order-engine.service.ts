@@ -29,6 +29,7 @@ import { createModifierSnapshot as createOrderModifierSnapshot } from "../orders
 import { OrdersService } from "../orders/orders.service";
 import { ORDER_EVENTS, recordOrderEvent } from "../orders/order-events";
 import { customerVisibleProductWhere } from "./customer-catalog-visibility";
+import { exactSetComparison } from "./customer-set-comparison";
 import type {
   CustomerCheckoutQuoteDto,
   CreateOnlineOrderDto,
@@ -408,9 +409,15 @@ export class CustomerOrderEngineService {
       this.calculateCustomerOrderPricing(tx, dto.branchId, dto.items),
     );
     const pricing = this.composeCustomerOrderPricing(subtotal, deliveryFee);
+    // Only a requested comparison reads bundle candidates; the existing automatic quote
+    // does no extra work and neither path changes the cart or payment.
+    const setComparison = dto.compareSet
+      ? await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
+      : undefined;
 
     return {
       subtotal: pricing.subtotal.toFixed(2),
+      ...(setComparison !== undefined ? { setComparison } : {}),
       deliveryFee: pricing.deliveryFee.toFixed(2),
       total: pricing.total.toFixed(2),
       paymentMethods: this.customerPaymentMethods(),
@@ -427,6 +434,52 @@ export class CustomerOrderEngineService {
         })),
       })) } : {}),
     };
+  }
+
+  private async compareCheckoutSet(
+    dto: CustomerCheckoutQuoteDto,
+    snapshots: readonly Awaited<ReturnType<CustomerOrderEngineService["createItemSnapshot"]>>[],
+    subtotal: Prisma.Decimal,
+  ) {
+    const lines = dto.items.map((item, index) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      comparable: Boolean(snapshots[index]?.setComparable)
+        && !item.notes?.trim() && !(item.modifiers?.length),
+    }));
+    const ids = [...new Set(lines.map(({ productId }) => productId))];
+    if (ids.length < 2 || ids.length > 12 || lines.some(({ comparable }) => !comparable)) return null;
+    // Branch has already been authorized against the customer's tenant. The exact
+    // component IDs also came from the successfully quoted cart, not names/codes.
+    const candidates = await this.prisma.product.findMany({
+      where: {
+        isCombo: true,
+        isAvailable: true,
+        ...customerVisibleProductWhere(),
+        OR: [{ branchId: dto.branchId }, { branchId: null }],
+        category: { isActive: true, OR: [{ branchId: dto.branchId }, { branchId: null }] },
+        ...this.branchesService.getUnavailableProductWhere(dto.branchId),
+        modifiers: { none: {} },
+        bundleItems: {
+          some: { componentProductId: { in: ids } },
+          every: { componentProductId: { in: ids } },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        sellingPrice: true,
+        variants: { select: { sellingPrice: true, isDefault: true, isAvailable: true }, take: 2 },
+        bundleItems: { select: { componentProductId: true, quantity: true, unitLabel: true } },
+      },
+      orderBy: [{ sellingPrice: "asc" }, { id: "asc" }],
+      take: 20,
+    });
+    return exactSetComparison(lines, subtotal, candidates.flatMap((candidate) => {
+      const option = candidate.variants[0];
+      if (candidate.variants.length > 1 || (option && (!option.isDefault || !option.isAvailable))) return [];
+      return [{ ...candidate, price: option?.sellingPrice ?? candidate.sellingPrice }];
+    }));
   }
 
   private async reserveCustomerOrderAttempt(
@@ -724,6 +777,10 @@ export class CustomerOrderEngineService {
       unitPrice,
       totalPrice: unitPrice.add(this.modifierTotal(modifiers)).mul(quantity),
       modifiers,
+      setComparable: !product.isCombo
+        && (product.variants.length === 0
+          || (product.variants.length === 1 && Boolean(variant?.isDefault) && Boolean(variant?.isAvailable)))
+        && modifiers.length === 0,
     };
   }
 

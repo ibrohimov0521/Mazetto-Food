@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readCartSuggestionPrice, selectCartSuggestions } from "../lib/cart-suggestions.mjs";
+import { readCartSuggestionPrice, selectCartSuggestions, selectTelegramCartSuggestions, telegramSuggestionPrice } from "../lib/cart-suggestions.mjs";
 
 const product = (id, code, extra = {}) => ({ id, name: id, category: { code }, sellingPrice: "6000", modifiers: [], variants: [], ...extra });
 const ids = (xs) => xs.map((x) => x.id);
@@ -30,4 +30,21 @@ test("uses current default selling price; missing or invalid options never becom
   assert.deepEqual(ids(selectCartSuggestions([
     xs[0], product("bad", "DRINKS", { sellingPrice: "" }), xs[4],
   ], [{ productId: "burger" }])), ["cola"]);
+});
+
+test("Telegram suggestions use existing category IDs and never add an ambiguous item", () => {
+  const mk = (id, group, extra={}) => ({ id, category: {id:group}, price:6000, variants:[], modifiers:[], ...extra });
+  const groups = [{id:"meal",code:"CHICKEN_LAVASH"}, {id:"bev",code:"DRINKS"}, {id:"dip",code:"SAUCES"}];
+  const catalog = [mk("l","meal"), mk("combo","meal",{isCombo:true}),
+    mk("choose","bev",{variants:[{price:5000},{price:7000}]}),
+    mk("cola","bev",{variants:[{price:6500}]}), mk("dip","dip")];
+  const suggest = (...cart) => ids(selectTelegramCartSuggestions(catalog, cart.map(productId=>({productId})), groups));
+  assert.deepEqual(suggest("l"), ["cola","dip"]);
+  assert.deepEqual(suggest("l","cola"), ["dip"]);
+  assert.deepEqual(suggest("l","combo"), []);
+  assert.deepEqual(suggest("l",undefined), []);
+  assert.deepEqual(suggest("l","stale"), []);
+  assert.equal(telegramSuggestionPrice(catalog[3]),6500);
+  assert.equal(telegramSuggestionPrice(catalog[2]),null);
+  assert.equal(telegramSuggestionPrice(mk("p","dip",{modifiers:[{}]})),null);
 });

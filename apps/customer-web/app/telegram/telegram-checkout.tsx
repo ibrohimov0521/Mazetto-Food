@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale as useOrderLocale } from "next-intl";
+import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
   formatStorefrontProductCount as orderProductCount,
@@ -57,6 +57,7 @@ type Quote = {
   deliveryFee: string;
   address: string | null;
   items?: OrderLine[];
+  setComparison?: { productId: string; name: string; subtotal: string; savings: string } | null;
 };
 type CheckoutField = "branch" | keyof typeof deliveryFieldErrors;
 type OrderType = "pickup" | "delivery";
@@ -122,15 +123,19 @@ function OrderLines({ items }: { items: OrderLine[] }) {
 export function TelegramCheckout({
   request,
   locateDevice,
+  allowSetComparison = false,
   onComplete,
   onBack,
 }: {
   request: CheckoutRequest;
   locateDevice: () => Promise<DeliveryPoint | null | undefined>;
+  allowSetComparison?: boolean;
   onComplete: (order: TrackedOrder) => void;
   onBack: () => void;
 }) {
   const { locale, copy } = useTelegramCheckoutCopy();
+  const t = useTranslations("Customer");
+  const [compareSet, setCompareSet] = useState(false);
   const [options, setOptions] = useState<Options | null>(null);
   const [type, setType] = useState<OrderType>("pickup");
   const [chosenBranch, setChosenBranch] = useState("");
@@ -286,16 +291,18 @@ export function TelegramCheckout({
         onComplete(await request<TrackedOrder>("confirm", { ref: quote.ref }));
         return;
       }
+      const compare = allowSetComparison && compareSet ? { compareSet: true } : {};
       if (type === "pickup") {
-        setQuote(await request<Quote>("quote", { branchId: branch }));
+        setQuote(await request<Quote>("quote", { branchId: branch, ...compare }));
       } else if (saved) {
         setQuote(
-          await request<Quote>("quote", { branchId: branch, addressId: saved }),
+          await request<Quote>("quote", { branchId: branch, addressId: saved, ...compare }),
         );
       } else if (point) {
         setQuote(
           await request<Quote>("quote", {
             branchId: branch,
+            ...compare,
             location: { ...point, address, house, apartment },
           }),
         );
@@ -349,6 +356,16 @@ export function TelegramCheckout({
                   <div><dt>{copy.paymentMethod}</dt><dd>{copy.cash}</dd></div>
                   <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{orderMoney(quote.total, locale)}</dd></div>
                 </dl>
+                {allowSetComparison && compareSet ? (
+                  <aside className={checkoutStyles.setComparison} aria-label={t("cart_set_title")}>
+                    {quote.setComparison ? (
+                      <>
+                        <strong>{t("cart_set_savings", { name: quote.setComparison.name, amount: orderMoney(quote.setComparison.savings, locale) })}</strong>
+                        <small>{t("cart_set_shipping_note")}</small>
+                      </>
+                    ) : <span>{t(quote.setComparison === null ? "cart_set_none" : "cart_set_error")}</span>}
+                  </aside>
+                ) : null}
               </div>
             </>
           ) : (
@@ -489,6 +506,12 @@ export function TelegramCheckout({
                 </>
               )}
             </>
+          )}
+          {!quote && allowSetComparison && (
+            <label className={checkoutStyles.compareSetOption}>
+              <input type="checkbox" checked={compareSet} onChange={(event) => setCompareSet(event.target.checked)} />
+              <span>{t("cart_set_compare")}</span>
+            </label>
           )}
           <div className={styles.actionDock}>
             <button
