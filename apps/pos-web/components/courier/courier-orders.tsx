@@ -410,6 +410,13 @@ export function CourierOrdersPage() {
       cache: "no-store", signal,
     }), [routeScope]);
   const mapPoint = resolvePoint(mapOrder?.deliveryLocation);
+  function openDeliveryAction(order: CourierOrder, status: DeliveryAction) {
+    setError("");
+    setChosenTender("");
+    setTenderOptions(null);
+    setTenderError("");
+    setConfirmation({ order, status });
+  }
   const historyVisible = useMemo(() => {
     const term = historySearch.trim().toLocaleLowerCase();
     return historyOrders.filter((order) => {
@@ -613,13 +620,21 @@ export function CourierOrdersPage() {
             </StaffSelect>
           )}
           <CourierRouteMap key={routeScope} scope={routeScope} locale="uz" load={loadRoute} courierMode
-            overlayInfo={mapOrder.deliveryAddress || mapPoint?.label || mapPoint?.address || undefined}
+            overlayInfo={<>
+              <strong>#{mapOrder.order?.displayOrderNumber ?? mapOrder.order?.orderNumber}</strong>
+              {" · "}{mapOrder.deliveryAddress || mapPoint?.label || mapPoint?.address || "Manzil ko‘rsatilmagan"}
+              {needsCollection(mapOrder) ? <div>Olinadigan to‘lov: {formatMoney(paymentDue(mapOrder))}</div> : null}
+            </>}
+            primaryAction={<button type="button" data-close-map-stage disabled={!!busyOrderId}
+              onClick={() => openDeliveryAction(mapOrder, "COMPLETED")}>Topshirish</button>}
             overlayActions={<>
             {mapOrder.customer?.phone && <a href={`tel:${mapOrder.customer.phone}`} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} /></a>}
             {mapPoint && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${mapPoint.lat},${mapPoint.lng}`)}`}
               target="_blank" rel="noreferrer" aria-label="Navigatorni ochish"><Navigation size={18} /></a>}
             <button type="button" data-close-map-stage aria-label="Buyurtma tafsilotiga o‘tish" onClick={() =>
-              requestAnimationFrame(() => document.getElementById("delivery-" + routeScope)?.scrollIntoView({block:"start"}))}>Buyurtma</button>
+              requestAnimationFrame(() => document.getElementById("delivery-" + routeScope)?.scrollIntoView({block:"start"}))}>
+              <PackageCheck size={20} aria-hidden="true" />
+            </button>
           </>} />
         </section>
       )}
@@ -687,13 +702,7 @@ export function CourierOrdersPage() {
               order={order}
               busy={!!busyOrderId}
               canUpdate={canUpdate}
-              onStatus={(status) => {
-                setError("");
-                setChosenTender("");
-                setTenderOptions(null);
-                setTenderError("");
-                setConfirmation({ order, status });
-              }}
+              onStatus={(status) => openDeliveryAction(order, status)}
             />
           ))}
         </section>

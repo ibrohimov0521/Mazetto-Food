@@ -200,7 +200,14 @@ try {
     });
     assert.equal(fullViewport, true, "Map fills the active viewport with the address sheet below");
     await mapStage.getByRole("textbox", { name: labels.street }).fill("Sinov xaritasi");
-    await mapStage.getByRole("button", { name: ru ? "Готово" : "Tayyor", exact: true }).click();
+    const confirmAddress = mapStage.getByRole("button", { name: ru ? "Подтвердить адрес" : "Manzilni tasdiqlash", exact: true });
+    const houseField = mapStage.getByRole("textbox", { name: ru ? "Дом" : "Uy", exact: true });
+    await houseField.fill("");
+    await confirmAddress.click();
+    await mapStage.getByRole("alert").waitFor();
+    assert.equal(await mapStage.isVisible(), true, "Incomplete address must not close the map");
+    await houseField.fill("7");
+    await confirmAddress.click();
     await mapStage.waitFor({ state: "detached" });
     assert.equal(await page.getByRole("textbox", { name: labels.street }).inputValue(), "Sinov xaritasi");
     await assertDock(button(labels.showQuote));

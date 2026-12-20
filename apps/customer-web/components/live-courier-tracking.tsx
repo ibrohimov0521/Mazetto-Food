@@ -5,7 +5,7 @@ import { MapStage } from "./map-stage";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LocateFixed, RotateCw } from "lucide-react";
-import type { CircleMarker, Map as LeafletMap, Polyline } from "leaflet";
+import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
 import {
   sanitizeCourierTracking,
@@ -23,6 +23,8 @@ type Location = Point & {
   updatedAt: string;
   accuracyMeters?: number;
 };
+
+type Viewport = { center: [number, number]; zoom: number; scope: string };
 
 type Route = NonNullable<ReturnType<typeof sanitizeTrackingRoute>>;
 
@@ -67,6 +69,7 @@ export function LiveCourierTracking({
   load,
   overlayActions,
   overlayInfo,
+  primaryAction,
   courierMode = false,
   hideRefresh = false,
   refreshSignal = 0,
@@ -77,13 +80,16 @@ export function LiveCourierTracking({
   load: (signal: AbortSignal) => Promise<unknown>;
   overlayActions?: ReactNode;
   overlayInfo?: ReactNode;
+  primaryAction?: ReactNode;
   courierMode?: boolean;
   hideRefresh?: boolean;
   refreshSignal?: number;
   initiallyExpanded?: boolean;
 }) {
   const titleId = useId();
+  const viewport = useRef<Viewport | null>(null);
   const copy = translations[locale === "ru" ? "ru" : "uz"];
+  const stageTitle = courierMode ? (locale === "ru" ? "Маршрут доставки" : "Yetkazish marshruti") : copy.title;
   const refreshRef = useRef<(() => void) | null>(null);
   const lastSignal = useRef(refreshSignal);
   const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null } | null>(null);
@@ -197,14 +203,13 @@ export function LiveCourierTracking({
   const estimate = minutes === null ? null : locale === "ru" ? `Примерно ${minutes} мин` : `Taxminan ${minutes} daqiqa`;
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.visuallyHidden}>{copy.title}</h2>
-      <MapStage title={copy.title} locale={locale} initiallyExpanded={initiallyExpanded} map={
+      <h2 id={titleId} className={styles.visuallyHidden}>{stageTitle}</h2>
+      <MapStage title={stageTitle} locale={locale} initiallyExpanded={initiallyExpanded} map={
       <div className={styles.mapFrame}>
-        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} />
+        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} viewport={viewport} scope={scope} />
           : <div className={styles.placeholder} aria-hidden="true" />}
       </div>
       } sheet={<>
-        {overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
         <div className={styles.controls}>
           <p className={styles.status} role="status" data-live={state === "active"}>
             <span aria-hidden="true" />{estimate ?? (courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
@@ -215,7 +220,10 @@ export function LiveCourierTracking({
             </button>
           ) : null}
           {overlayActions && <div className={styles.actions}>{overlayActions}</div>}
-        </div></>} />
+        </div>
+        {overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
+        {primaryAction && <div className={styles.primaryAction}>{primaryAction}</div>}
+        </>} />
     </section>
   );
 }
@@ -232,8 +240,10 @@ function fitPoints(map: LeafletMap, points: MapPoints) {
   else if (positions.length > 1) map.fitBounds(positions, { padding: [32, 32], maxZoom: 16, animate: false });
 }
 
-function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & {
+function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scope }: MapPoints & {
   copy: (typeof translations)[keyof typeof translations];
+  viewport: { current: Viewport | null };
+  scope: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
@@ -260,9 +270,11 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
       });
       instance = view;
       map.current = view;
+      const saved = viewport.current?.scope === scope ? viewport.current : null;
+      let restoring = Boolean(saved);
       let routeLine: Polyline | null = null;
-      let courierMarker: CircleMarker | null = null;
-      let destinationMarker: CircleMarker | null = null;
+      let courierMarker: Marker | null = null;
+      let destinationMarker: Marker | null = null;
       renderPoints.current = (points) => {
         const firstRoute = Boolean(points.route && !routeLine);
         if (points.route) {
@@ -276,8 +288,10 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
         if (points.location) {
           const coord = latLng(points.location);
           if (courierMarker) courierMarker.setLatLng(coord);
-          else courierMarker = leaflet.circleMarker(coord, {
-            className: "mz-tracking-courier", radius: 10, fillColor: "#006760", fillOpacity: 1, color: "#fff", weight: 3,
+          else courierMarker = leaflet.marker(coord, {
+            interactive: false, keyboard: false,
+            icon: leaflet.divIcon({ className: "mz-tracking-courier " + styles.courierPin, iconSize: [32, 32], iconAnchor: [16, 16],
+              html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l5-8 3 8h4l-3-9h-2m1-4h3M8 9H5"/></svg>' }),
           }).addTo(view);
         } else {
           courierMarker?.remove();
@@ -286,16 +300,20 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
         if (points.destination) {
           const coord = latLng(points.destination);
           if (destinationMarker) destinationMarker.setLatLng(coord);
-          else destinationMarker = leaflet.circleMarker(coord, {
-            className: "mz-tracking-destination", radius: 9, fillColor: "#ffda35", fillOpacity: 1, color: "#694f00", weight: 2,
+          else destinationMarker = leaflet.marker(coord, {
+            interactive: false, keyboard: false,
+            icon: leaflet.divIcon({ className: "mz-tracking-destination " + styles.homePin, iconSize: [30, 30], iconAnchor: [15, 15],
+              html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h14V9m-9 11v-6h4v6"/></svg>' }),
           }).addTo(view);
         } else {
           destinationMarker?.remove();
           destinationMarker = null;
         }
-        if (firstRoute || !pointArray(points).every((point) => view.getBounds().contains(point))) fitPoints(view, points);
+        if (!restoring && (firstRoute || !pointArray(points).every((point) => view.getBounds().contains(point)))) fitPoints(view, points);
+        restoring = false;
       };
-      fitPoints(view, current.current);
+      if (saved) view.setView(saved.center, saved.zoom, { animate: false });
+      else fitPoints(view, current.current);
       renderPoints.current(current.current);
 
       const tiles = leaflet.tileLayer(
@@ -328,11 +346,15 @@ function ReadOnlyCourierMap({ location, destination, route, copy }: MapPoints & 
       disposed = true;
       clearTimeout(timer);
       observer?.disconnect();
-      instance?.remove();
+      if (instance) {
+        const center = instance.getCenter();
+        viewport.current = { center: [center.lat, center.lng], zoom: instance.getZoom(), scope };
+        instance.remove();
+      }
       map.current = null;
       renderPoints.current = null;
     };
-  }, []);
+  }, [scope, viewport]);
 
   return (
     <>

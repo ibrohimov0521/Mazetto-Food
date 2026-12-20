@@ -29,7 +29,8 @@
 }
 .dialog .map :global(.mf-map-actions .mf-location-button) {
   min-width: 44px; width: 44px; min-height: 44px; padding: 0;
-  background: #fff; color: #113e37; border: 1px solid #a4c3ba;
+  background: transparent; color: #113e37; border: 0;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);
 }
 .dialog .map :global(.mf-map-actions .mf-location-button span),
 .dialog .map :global(.mf-map-actions .mf-point-status) {
@@ -39,25 +40,35 @@
 .back, .expand {
   position: absolute; z-index: 5; display: grid; place-items: center;
   inline-size: 44px; block-size: 44px; padding: 0;
-  border: 1px solid #a4c3ba; border-radius: 14px;
-  background: #fff; color: #113e37; cursor: pointer;
+  border: 0; border-radius: 50%;
+  background: transparent; color: #153932; cursor: pointer;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);
 }
-.back { inset-block-start: max(12px, env(safe-area-inset-top)); inset-inline-start: max(12px, env(safe-area-inset-left)); }
+.back { inset-block-start: max(8px, env(safe-area-inset-top)); inset-inline-start: max(8px, env(safe-area-inset-left)); }
 .preview { position: relative; min-width: 0; isolation: isolate; }
 .expand { inset-block-start: 10px; inset-inline-end: 10px; }
 .preview:has(:global(.mf-map-zoom)) .expand { inset-inline: 10px auto; }
 .sheet {
-  position: relative; z-index: 4; max-height: min(47dvh, 420px); overflow: hidden;
+  position: relative; z-index: 4; max-height: min(42dvh, 380px); overflow: hidden;
   display: flex; flex-direction: column;
   overscroll-behavior: contain; min-width: 0;
-  border: 1px solid var(--mf-border, #cbdcda); border-radius: 22px 22px 0 0;
-  padding: 14px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  border: 0; border-radius: 20px 20px 0 0;
+  padding: 10px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   background: var(--mf-surface, #fff); box-shadow: 0 -6px 24px #0c3b3024;
 }
-.sheetTitle { flex: none; margin-bottom: 10px; font-size: 1rem; font-weight: 800; }
+.sheetTitle { flex: none; margin-bottom: 5px; font-size: 1rem; font-weight: 800; }
 .sheetContent { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .sheet :global(.mf-address-fields) { margin-block: 8px; }
 .done {
-  flex: none; width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 14px;
+  min-width: min(100%, 168px); min-height: 48px; margin-top: 5px; padding: 0 15px; border: 0; border-radius: 14px;
   font: inherit; font-weight: 800; background: #ffda38; color: #113e37; cursor: pointer;
 }
+
+.footer { flex: none; display: flex; justify-content: flex-end; }
+
+.back:focus-visible, .expand:focus-visible { outline: 2px solid #00575a; outline-offset: -3px; }
+.sheet :global(.mf-address-fields .mf-input) {
+  min-height: 44px; border-width: 0 0 1px; border-radius: 0; background: transparent; padding-inline: 1px;
+}
+.sheet :global(.mf-address-bottom) { justify-content: flex-end; margin-block: 5px 0; }
+.sheet :global(.mf-address-bottom .mf-location-button) { flex: 0 0 auto; min-width: 0; }

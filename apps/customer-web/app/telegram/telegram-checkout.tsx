@@ -8,6 +8,7 @@ import {
 } from "@/lib/storefront-format.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import { ArrowLeft, List, X } from "lucide-react";
 import { MapStage } from "@/components/map-stage";
 import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
@@ -320,16 +321,13 @@ export function TelegramCheckout({
     <section className={`${styles.panel} ${styles.actionPanel}`} data-action-docked={Boolean(options)} data-form-error-scope>
       <div className={checkoutStyles.headingRow}>
         <button
-          className={styles.secondary}
+          className={checkoutStyles.iconNav}
           type="button"
           disabled={busy}
           aria-label={copy.back}
           onClick={goBack}
         >
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m14 6-6 6 6 6" />
-          </svg>
+          <ArrowLeft size={21} aria-hidden="true" />
         </button>
         <h1 ref={quoteHeading} tabIndex={-1}>{quote ? copy.review : copy.details}</h1>
       </div>
@@ -453,8 +451,8 @@ export function TelegramCheckout({
                         />
                         {fieldError("point")}
                       </div>
-                      } sheet={<>
-                      <p className={checkoutStyles.hint}>{copy.mapHint}</p>
+                      } sheet={<div className={checkoutStyles.addressGrid}>
+                      {!point && <p className={checkoutStyles.addressTip}>{locale === "ru" ? "Укажите точку на карте." : "Xaritada nuqtani belgilang."}</p>}
                       <label>
                         {copy.street}
                         <input
@@ -504,7 +502,17 @@ export function TelegramCheckout({
                           onChange={(event) => setApartment(event.target.value)}
                         />
                       </label>
-                      </>} autoDone />
+                      </div>} onConfirm={() => {
+                        const issue = missingDeliveryField(point, address, house);
+                        setInvalidField(issue);
+                        if (!issue) return true;
+                        requestAnimationFrame(() => {
+                          const field = document.querySelector<HTMLElement>("dialog[open] [aria-invalid='true'], dialog[open] [aria-describedby='point-error']");
+                          field?.focus({ preventScroll: true });
+                          field?.scrollIntoView({ block: "nearest" });
+                        });
+                        return false;
+                      }} />
                     </>
                   )}
                 </>
@@ -797,15 +805,15 @@ export function TelegramOrders({
           <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {current.number}</h2>
           <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
             refreshSignal={refreshSignal} initiallyExpanded={typeof trackingOrderId === "string"} overlayActions={<>
-              <button type="button" data-close-map-stage onClick={() => {
+              <button type="button" data-close-map-stage aria-label={copy.details} onClick={() => {
                 if (detailOrderId === currentOrderId) revealOrderPanel(detailsHeading.current);
                 else {
                   revealDetails.current = true;
                   setDetails(null);
                   setDetailsId(currentOrderId);
                 }
-              }}>{copy.details}</button>
-              <button type="button" onClick={closeTracking}>{copy.closeMap}</button>
+              }}><List size={20} aria-hidden="true" /></button>
+              <button type="button" onClick={closeTracking} aria-label={copy.closeMap}><X size={20} aria-hidden="true" /></button>
             </>} />
         </section>
       )}

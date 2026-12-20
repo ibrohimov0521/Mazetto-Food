@@ -112,3 +112,23 @@
 :global(dialog[open]) .mapFrame { height: 100%; border: 0; border-radius: 0; }
 :global(dialog[open]) .map, :global(dialog[open]) .placeholder { height: 100%; }
 .info { margin-block-start: 6px; font-size: .875rem; overflow-wrap: anywhere; }
+
+.status {
+  border: 0; background: transparent; padding: 0; font-size: clamp(.9rem, 4vw, 1.1rem);
+}
+.actions > *, .retry, .recenter {
+  background: transparent; border: 0; border-radius: 50%; min-width: 44px; padding: 0;
+}
+.recenter { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+.actions > *:focus-visible, .retry:focus-visible, .recenter:focus-visible {
+  outline: 2px solid #00575a; outline-offset: -2px;
+}
+.controls { align-items: center; padding-block-start: 0; gap: 4px; }
+.courierPin, .homePin {
+  display: grid !important; place-items: center; border: 2px solid #fff;
+  border-radius: 50%; box-shadow: 0 1px 5px #173c3760;
+}
+.courierPin { background: #006760; color: #fff; }
+.homePin { background: #ffda35; color: #243c21; }
+.primaryAction { display: flex; justify-content: flex-end; margin-top: 4px; }
+.primaryAction > button { border: 0; border-radius: 12px; min-height: 48px; padding: 0 15px; background: #ffda35; color: #112b1b; font: inherit; font-weight: 800; cursor: pointer; }

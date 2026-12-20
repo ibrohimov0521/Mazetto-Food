@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { MapStage } from "./map-stage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BriefcaseBusiness,
   Check,
   ChevronDown,
   Home,
@@ -723,11 +724,12 @@ export function DeliveryAddressPicker({
                   type="button"
                   key={name}
                   aria-pressed={label === name}
-                  className="mf-location-button"
+                  className="mf-address-preset"
+                  aria-label={locale === "ru" ? name === "Uy" ? "Дом" : "Работа" : name}
+                  title={locale === "ru" ? name === "Uy" ? "Дом" : "Работа" : name}
                   onClick={() => setLabel(name)}
                 >
-                  <Home size={16} />
-                  {name}
+                  {name === "Uy" ? <Home size={19} aria-hidden="true" /> : <BriefcaseBusiness size={19} aria-hidden="true" />}
                 </button>
               ))}
               <div className="mf-address-custom-label">

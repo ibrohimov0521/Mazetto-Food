@@ -92,6 +92,18 @@ try {
     { method: "POST", body: null, tracking: undefined },
     { method: "PATCH", body: { sessionId: "qa-tracking", latitude: 41.31, longitude: 69.25, accuracyMeters: 12 }, tracking: undefined },
   ]);
+  await page.getByRole("button", { name: "Xaritani to‘liq ekranda ochish" }).click();
+  const mapStage = page.getByRole("dialog", { name: "Yetkazish marshruti" });
+  await mapStage.locator(".mz-tracking-road").waitFor();
+  const detailIcon = mapStage.getByRole("button", { name: "Buyurtma tafsilotiga o‘tish" });
+  assert.equal(await detailIcon.innerText(), "");
+  assert.ok((await detailIcon.boundingBox()).width >= 44);
+  await mapStage.getByRole("button", { name: "Topshirish", exact: true }).click();
+  await mapStage.waitFor({ state: "detached" });
+  const deliveryDialog = page.getByRole("dialog");
+  await deliveryDialog.waitFor();
+  await page.keyboard.press("Escape");
+  await deliveryDialog.waitFor({ state: "detached" });
   const ready = page.locator("#delivery-ready");
   const depart = ready.getByRole("button", { name: "Yo'lga chiqish" });
   await depart.click();

@@ -13,6 +13,12 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -25,6 +31,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -48,14 +55,14 @@ public final class StaffNativeActivity extends Activity {
     private NativeStaffApi api;
     private static final int GPS_PERMISSION = 3201, NOTIFICATION_PERMISSION = 3202;
     private final Handler gpsUi = new Handler(Looper.getMainLooper());
-    private Button gpsButton;
+    private ImageButton gpsButton;
     private FrameLayout routeCard;
     private LinearLayout listPane;
     private TextView routeAddress, routeFallback;
     private boolean routesExpanded = true;
     private TextView routeTitle, routeEta;
     private NativeRoadPreview routeOutline;
-    private Button routeNavigate;
+    private ImageButton routeNavigate;
     private String routeDestination;
     private String routeOrderId = "";
     private NativeRoadPreview.Preview routeData;
@@ -65,7 +72,12 @@ public final class StaffNativeActivity extends Activity {
     private long nextRouteRead;
     private final Runnable gpsStatusTick = new Runnable() {
         @Override public void run() {
-            if (gpsButton != null) gpsButton.setText(CourierGpsService.status());
+            if (gpsButton != null) {
+                String label = "GPS · " + CourierGpsService.status();
+                if (!label.contentEquals(gpsButton.getContentDescription())) gpsButton.setContentDescription(label);
+                gpsButton.setSelected(CourierGpsService.running());
+                gpsButton.setColorFilter(CourierGpsService.running() ? GREEN : MUTED);
+            }
             updateRoadPreview();
             maybeStartCourierGps();
             gpsUi.postDelayed(this, 1500);
@@ -193,58 +205,38 @@ public final class StaffNativeActivity extends Activity {
         clearRoadPreview();
         base();
         LinearLayout top = horizontal();
-        TextView h = text("MAZETTO STAFF", 21, GREEN);
+        boolean courier = selected == StaffCards.Screen.COURIER && canShareGps();
+        TextView h = text(courier ? "Yetkazish" : selected == null ? "Mazetto Staff" : selected.label, 20, GREEN);
         h.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         top.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
-        Button logout = button("Chiqish", false, v -> askLogout());
-        top.addView(logout);
+        if (courier) {
+            gpsButton = iconButton("gps", "GPS · " + CourierGpsService.status(), v -> confirmGps());
+            top.addView(gpsButton, iconSize());
+        } else gpsButton = null;
+        top.addView(iconButton("profile", "Profil va ish bo‘limlari", v -> showWorkspaceMenu()), iconSize());
         root.addView(top);
-        root.addView(text("Sinov · to‘lovlar va buyurtma amallari eski panelda", 13, MUTED));
-        gpsButton = null;
         if (screens.isEmpty()) {
-            notice = text("Bu hisobga sinovdagi bo‘limlar ochilmagan. Ishni amaldagi panelda davom ettiring.", 16, GREEN);
-            root.addView(notice, spaceAbove(18)); return;
+            notice = text("Bu hisobga ish bo‘limlari ochilmagan.", 16, GREEN);
+            root.addView(notice, spaceAbove(12)); return;
         }
-        LinearLayout tabbar = horizontal();
-        for (StaffCards.Screen screen : screens) {
-            Button tab = button(screen.label, screen == selected, v -> {
-                if (busy || selected == screen) return;
-                selected = screen;
-                getPreferences(MODE_PRIVATE).edit().putString("selected_workspace", screen.name()).apply();
-                offset = 0; buildHome(); refresh(false);
-            });
-            tab.setSelected(screen == selected);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            p.setMarginEnd(dp(4));
-            tabbar.addView(tab, p);
-        }
-        root.addView(tabbar, spaceAbove(12));
-        if (selected == StaffCards.Screen.COURIER && canShareGps()) {
-            LinearLayout gpsRow = horizontal();
-            TextView queue = text("Yetkazishlar", 19, GREEN);
-            queue.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            gpsRow.addView(queue, new LinearLayout.LayoutParams(0, -2, 1));
-            gpsButton = button(CourierGpsService.status(), false, v -> confirmGps());
-            gpsButton.setContentDescription("GPS holati va boshqaruvi");
-            gpsRow.addView(gpsButton);
-            root.addView(gpsRow, spaceAbove(8));
+        if (courier) {
             routeCard = new FrameLayout(this);
-            routeCard.setBackground(shape(PALE, EDGE, 18));
+            routeCard.setBackgroundColor(PALE);
             routeCard.setClipToOutline(true);
             routeFallback = text("Marshrut ma’lumoti kutilmoqda", 15, MUTED);
             routeFallback.setGravity(android.view.Gravity.CENTER);
             FrameLayout.LayoutParams fallback = new FrameLayout.LayoutParams(-1, -1);
-            fallback.bottomMargin = dp(136);
+            fallback.bottomMargin = dp(106);
             routeCard.addView(routeFallback, fallback);
             routeOutline = new NativeRoadPreview(this);
             FrameLayout.LayoutParams road = new FrameLayout.LayoutParams(-1, -1);
-            road.bottomMargin = dp(136);
+            road.bottomMargin = dp(106);
             routeCard.addView(routeOutline, road);
 
             LinearLayout sheet = vertical();
-            sheet.setPadding(dp(14), dp(12), dp(14), dp(10));
-            sheet.setBackground(shape(WHITE, EDGE, 18));
-            sheet.setElevation(dp(4));
+            sheet.setPadding(dp(14), dp(9), dp(14), dp(9));
+            sheet.setBackground(shape(WHITE, WHITE, 15));
+            sheet.setElevation(dp(2));
             routeTitle = text("", 17, GREEN);
             routeTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             sheet.addView(routeTitle);
@@ -253,14 +245,17 @@ public final class StaffNativeActivity extends Activity {
             routeAddress = text("", 14, GREEN);
             routeAddress.setMaxLines(2);
             sheet.addView(routeAddress, spaceAbove(4));
-            LinearLayout actions = horizontal();
-            actions.addView(button("Buyurtmalar", false, v -> {
-                routesExpanded = false; showCourierPane();
-            }), new LinearLayout.LayoutParams(0, -2, 1));
-            routeNavigate = button("Navigator", true, v -> openNavigation());
+            routeNavigate = iconButton("navigate", "Xarita ilovasida ochish", v -> openNavigation());
             routeNavigate.setVisibility(View.GONE);
-            actions.addView(routeNavigate, new LinearLayout.LayoutParams(0, -2, 1));
-            sheet.addView(actions, spaceAbove(6));
+            FrameLayout.LayoutParams navAction = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.TOP);
+            navAction.setMargins(0, dp(6), dp(8), 0);
+            routeCard.addView(routeNavigate, navAction);
+            ImageButton orderList = iconButton("back", "Buyurtmalar ro‘yxati", v -> {
+                routesExpanded = false; showCourierPane();
+            });
+            FrameLayout.LayoutParams listAction = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.TOP);
+            listAction.setMargins(dp(8), dp(6), 0, 0);
+            routeCard.addView(orderList, listAction);
             FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
             dock.setMargins(dp(8), 0, dp(8), dp(8));
             routeCard.addView(sheet, dock);
@@ -271,13 +266,16 @@ public final class StaffNativeActivity extends Activity {
         root.addView(listPane, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout controls = horizontal();
         refresh = button("Yangilash", false, v -> refresh(false));
+        compactControl(refresh, "refresh", "Yangilash");
         previous = button("Oldingi", false, v -> { if (offset >= 25) { offset -= 25; refresh(true); } });
         next = button("Keyingi", false, v -> { if (offset < 975) { offset += 25; refresh(true); } });
+        compactControl(previous, "back", "Oldingi sahifa");
+        compactControl(next, "next", "Keyingi sahifa");
         previous.setEnabled(false); next.setEnabled(false);
-        controls.addView(refresh, new LinearLayout.LayoutParams(0, -2, 1));
+        controls.addView(refresh, iconSize());
         if (selected != StaffCards.Screen.KITCHEN) {
-            controls.addView(previous, new LinearLayout.LayoutParams(0, -2, 1));
-            controls.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
+            controls.addView(previous, iconSize());
+            controls.addView(next, iconSize());
         }
         listPane.addView(controls, spaceAbove(8));
         notice = text("", 13, MUTED);
@@ -296,6 +294,21 @@ public final class StaffNativeActivity extends Activity {
             });
         }
         listPane.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    private void showWorkspaceMenu() {
+        if (busy || user == null) return;
+        String[] choices = new String[screens.size() + 1];
+        for (int i = 0; i < screens.size(); i++) choices[i] = screens.get(i).label;
+        choices[screens.size()] = "Hisobdan chiqish";
+        new AlertDialog.Builder(this).setTitle("Ish bo‘limlari").setItems(choices, (dialog, which) -> {
+            if (which == screens.size()) { askLogout(); return; }
+            StaffCards.Screen screen = screens.get(which);
+            if (selected == screen) return;
+            selected = screen;
+            getPreferences(MODE_PRIVATE).edit().putString("selected_workspace", screen.name()).apply();
+            offset = 0; buildHome(); refresh(false);
+        }).show();
     }
 
     private void refresh(boolean changingPage) {
@@ -651,6 +664,74 @@ public final class StaffNativeActivity extends Activity {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33496c59), background, null));
         b.setOnClickListener(action); return b;
     }
+    private LinearLayout.LayoutParams iconSize() { return new LinearLayout.LayoutParams(dp(48), dp(48)); }
+    private void compactControl(Button b, String key, String label) {
+        b.setText(""); b.setMinWidth(dp(48)); b.setPadding(dp(13), 0, dp(13), 0);
+        Drawable glyph = new StaffGlyph(key); glyph.setBounds(0, 0, dp(21), dp(21));
+        b.setCompoundDrawables(glyph, null, null, null);
+        b.setBackgroundResource(selectableBackground());
+        b.setContentDescription(label);
+        b.setTooltipText(label);
+    }
+    private int selectableBackground() {
+        android.util.TypedValue value = new android.util.TypedValue();
+        return getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true)
+                ? value.resourceId : android.R.color.transparent;
+    }
+    private ImageButton iconButton(String key, String label, View.OnClickListener action) {
+        ImageButton b = new ImageButton(this);
+        b.setImageDrawable(new StaffGlyph(key));
+        b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        b.setBackgroundResource(selectableBackground());
+        b.setContentDescription(label);
+        b.setTooltipText(label);
+        b.setOnClickListener(action);
+        return b;
+    }
+    private final class StaffGlyph extends Drawable {
+        final String icon;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        StaffGlyph(String key) {
+            icon = key; paint.setColor(GREEN); paint.setStrokeWidth(1.8f); paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        @Override public int getIntrinsicWidth() { return dp(23); }
+        @Override public int getIntrinsicHeight() { return dp(23); }
+        @Override public void draw(Canvas canvas) {
+            canvas.save();
+            canvas.translate(getBounds().left, getBounds().top);
+            canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+            Path p = new Path();
+            switch (icon) {
+                case "profile":
+                    canvas.drawCircle(12, 7, 3.2f, paint);
+                    canvas.drawRoundRect(4, 13, 20, 21, 4, 4, paint);
+                    break;
+                case "gps":
+                    canvas.drawCircle(12, 12, 7, paint);
+                    canvas.drawCircle(12, 12, 2.5f, paint);
+                    canvas.drawLine(12, 2, 12, 5, paint); canvas.drawLine(12, 19, 12, 22, paint);
+                    canvas.drawLine(2, 12, 5, 12, paint); canvas.drawLine(19, 12, 22, 12, paint);
+                    break;
+                case "navigate":
+                    p.moveTo(21, 3); p.lineTo(15, 21); p.lineTo(11, 13); p.lineTo(3, 9); p.close();
+                    canvas.drawPath(p, paint); break;
+                case "refresh":
+                    canvas.drawArc(5, 5, 19, 19, -31, 303, false, paint);
+                    p.moveTo(20, 4); p.lineTo(20, 10); p.lineTo(14, 10); canvas.drawPath(p, paint); break;
+                case "next":
+                    canvas.drawLine(4, 12, 20, 12, paint);
+                    p.moveTo(14, 6); p.lineTo(20, 12); p.lineTo(14, 18); canvas.drawPath(p, paint); break;
+                default:
+                    canvas.drawLine(4, 12, 20, 12, paint);
+                    p.moveTo(10, 6); p.lineTo(4, 12); p.lineTo(10, 18); canvas.drawPath(p, paint);
+            }
+            canvas.restore();
+        }
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
     private GradientDrawable shape(int fill, int stroke, int radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius));
         d.setStroke(dp(1), stroke); return d;
@@ -676,8 +757,8 @@ public final class StaffNativeActivity extends Activity {
         final TextView title, status, detail;
         Card() {
             outer = vertical(); outer.setPadding(0, 0, 0, dp(8)); outer.setTag(this);
-            body = vertical(); body.setPadding(dp(14), dp(10), dp(14), dp(12));
-            body.setBackground(shape(WHITE, EDGE, 14)); outer.addView(body);
+            body = vertical(); body.setPadding(dp(10), dp(8), dp(10), dp(8));
+            body.setBackground(shape(WHITE, WHITE, 10)); outer.addView(body);
             LinearLayout row = horizontal(); body.addView(row);
             title = text("", 21, GREEN); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));

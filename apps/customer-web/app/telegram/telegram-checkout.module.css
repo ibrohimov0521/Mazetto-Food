@@ -309,3 +309,16 @@
   overflow-wrap: anywhere;
 }
 .setComparison small { display: block; margin-block-start: 4px; }
+
+.iconNav {
+  display: grid; place-items: center; min-width: 44px; min-height: 44px; cursor: pointer;
+  padding: 0; border: 0; background: transparent; color: inherit;
+}
+.addressGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+.addressGrid > label { min-inline-size: 0; }
+.addressGrid > label:first-of-type { grid-column: 1 / -1; }
+.addressGrid input { width: 100%; min-inline-size: 0; }
+.addressTip { grid-column: 1 / -1; margin: 0; font-size: .84rem; }
+:global(dialog[open]) .addressGrid input {
+  min-height: 44px; border-width: 0 0 1px; border-radius: 0; background: transparent; padding-inline: 1px;
+}
