@@ -1,4 +1,5 @@
 "use client";
+import { createMazettoBasemap } from "../lib/mazetto-basemap";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -78,6 +79,7 @@ export default function DeliveryMap({
 
   useEffect(() => {
     let disposed = false;
+    const basemapRequest = new AbortController();
     let resize: ResizeObserver | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let instance: LeafletMap | undefined;
@@ -88,7 +90,7 @@ export default function DeliveryMap({
     setMapApi(null);
     setMapError(null);
     void import("leaflet")
-      .then((L) => {
+      .then(async (L) => {
         if (disposed || !container.current) return;
         const initial = currentPoint.current ?? initialCenter.current;
         instance = L.map(container.current, {
@@ -109,34 +111,6 @@ export default function DeliveryMap({
         );
         map.current = instance;
         setMapApi(L);
-        const tiles = L.tileLayer(
-          process.env.NEXT_PUBLIC_MAP_TILE_URL ||
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          {
-            maxZoom: 19,
-            keepBuffer: 1,
-            attribution:
-              process.env.NEXT_PUBLIC_MAP_ATTRIBUTION ||
-              '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
-          },
-        ).addTo(instance);
-        let loaded = 0;
-        timeout = setTimeout(() => {
-          if (!disposed && !loaded)
-            setMapError("Xarita yuklanishi kechikmoqda.");
-        }, 10000);
-        tiles.on("tileload", () => {
-          loaded++;
-          if (!disposed) {
-            setMapError(null);
-            setReady(true);
-          }
-          clearTimeout(timeout);
-        });
-        tiles.on("tileerror", () => {
-          if (!disposed && !loaded)
-            setMapError("Xarita yuklanmadi. Internet aloqasini tekshiring.");
-        });
         instance.on(
           "click",
           (event: { latlng: { lat: number; lng: number } }) => {
@@ -198,12 +172,33 @@ export default function DeliveryMap({
           instance?.invalidateSize({ pan: false }),
         );
         resize.observe(container.current);
+        const tiles = await createMazettoBasemap(L, instance, locale, basemapRequest.signal);
+        if (disposed) return;
+        let loaded = 0;
+        timeout = setTimeout(() => {
+          if (!disposed && !loaded)
+            setMapError("Xarita yuklanishi kechikmoqda.");
+        }, 10000);
+        tiles.on("tileload", () => {
+          loaded++;
+          if (!disposed) {
+            setMapError(null);
+            setReady(true);
+          }
+          clearTimeout(timeout);
+        });
+        tiles.on("tileerror", () => {
+          if (!disposed && !loaded)
+            setMapError("Xarita yuklanmadi. Internet aloqasini tekshiring.");
+        });
+        tiles.addTo(instance);
       })
       .catch(() => {
         if (!disposed) setMapError("Xarita ochilmadi. Qayta urinib ko'ring.");
       });
     return () => {
       disposed = true;
+      basemapRequest.abort();
       gpsRequest.current++;
       clearTimeout(gpsTimeout.current);
       clearTimeout(timeout);
@@ -212,7 +207,7 @@ export default function DeliveryMap({
       instance?.remove();
       map.current = null;
     };
-  }, [attempt]);
+  }, [attempt, locale]);
 
   useEffect(() => {
     const instance = map.current;

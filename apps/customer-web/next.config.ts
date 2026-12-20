@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/maps/:archive([a-z0-9-]+).pmtiles",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/brand/:path*",
         headers: [
           {

@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["NEXT_PUBLIC_MAZETTO_MAP_ARCHIVE"],
       "outputs": [".next/**", "dist/**", "!.next/cache/**"]
     },
     "dev": {

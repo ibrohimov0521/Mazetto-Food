@@ -1,5 +1,6 @@
 "use client";
 
+import { createMazettoBasemap } from "../lib/mazetto-basemap";
 import { MapStage } from "./map-stage";
 
 import "leaflet/dist/leaflet.css";
@@ -206,7 +207,7 @@ export function LiveCourierTracking({
       <h2 id={titleId} className={styles.visuallyHidden}>{stageTitle}</h2>
       <MapStage title={stageTitle} locale={locale} initiallyExpanded={initiallyExpanded} map={
       <div className={styles.mapFrame}>
-        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} viewport={viewport} scope={scope} />
+        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} locale={locale} viewport={viewport} scope={scope} />
           : <div className={styles.placeholder} aria-hidden="true" />}
       </div>
       } sheet={<>
@@ -240,8 +241,9 @@ function fitPoints(map: LeafletMap, points: MapPoints) {
   else if (positions.length > 1) map.fitBounds(positions, { padding: [32, 32], maxZoom: 16, animate: false });
 }
 
-function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scope }: MapPoints & {
+function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewport, scope }: MapPoints & {
   copy: (typeof translations)[keyof typeof translations];
+  locale: string;
   viewport: { current: Viewport | null };
   scope: string;
 }) {
@@ -258,10 +260,11 @@ function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scop
 
   useEffect(() => {
     let disposed = false;
+    const basemapRequest = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let observer: ResizeObserver | undefined;
     let instance: LeafletMap | undefined;
-    void import("leaflet").then((leaflet) => {
+    void import("leaflet").then(async (leaflet) => {
       if (disposed || !container.current) return;
       const view = leaflet.map(container.current, {
         zoomControl: false,
@@ -312,18 +315,20 @@ function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scop
         if (!restoring && (firstRoute || !pointArray(points).every((point) => view.getBounds().contains(point)))) fitPoints(view, points);
         restoring = false;
       };
-      if (saved) view.setView(saved.center, saved.zoom, { animate: false });
-      else fitPoints(view, current.current);
+      if (saved) {
+        view.setView(saved.center, saved.zoom, { animate: false });
+        const points = current.current;
+        const required = [...pointArray(points), ...(points.route?.line ?? [])];
+        if (!required.every(point => view.getBounds().pad(-0.08).contains(point))) fitPoints(view, points);
+      } else fitPoints(view, current.current);
       renderPoints.current(current.current);
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(() => view.invalidateSize());
+        observer.observe(container.current);
+      }
 
-      const tiles = leaflet.tileLayer(
-        process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          maxZoom: 19,
-          referrerPolicy: "strict-origin",
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        },
-      );
+      const tiles = await createMazettoBasemap(leaflet, view, locale, basemapRequest.signal);
+      if (disposed) return;
       let loaded = 0;
       tiles.on("tileload", () => {
         if (disposed) return;
@@ -337,13 +342,10 @@ function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scop
         if (!disposed && !loaded) setState("failed");
       }, 8000);
       tiles.addTo(view);
-      if (typeof ResizeObserver !== "undefined") {
-        observer = new ResizeObserver(() => view.invalidateSize({ pan: false }));
-        observer.observe(container.current);
-      }
     }).catch(() => { if (!disposed) setState("failed"); });
     return () => {
       disposed = true;
+      basemapRequest.abort();
       clearTimeout(timer);
       observer?.disconnect();
       if (instance) {
@@ -354,7 +356,7 @@ function ReadOnlyCourierMap({ location, destination, route, copy, viewport, scop
       map.current = null;
       renderPoints.current = null;
     };
-  }, [scope, viewport]);
+  }, [scope, viewport, locale]);
 
   return (
     <>
