@@ -8,6 +8,7 @@ import { StaffSelect } from "./staff-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { adminShiftListHref, adminShiftParams, readAdminShiftFilters } from "../../lib/admin-shift-filters";
 import { Ban, ChevronDown, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth/auth-provider";
 import { Select } from "../admin-ui/form";
@@ -110,7 +111,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   const [loadingMoreShifts, setLoadingMoreShifts] = useState(false);
   const [shiftId, setShiftId] = useState("");
   const [reportState, setReportState] = useState<{ id: string; cached: boolean } | null>(null);
-  const [requestedShiftId, setRequestedShiftId] = useState("");
+  const [entry, setEntry] = useState<{ requestedShiftId: string; adminListHref: string } | null>(null);
+  const requestedShiftId = entry?.requestedShiftId ?? "";
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -137,10 +139,12 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
   const shiftPageRequest = useRef(false);
 
   useEffect(() => {
-    setRequestedShiftId(
-      new URLSearchParams(window.location.search).get("shiftId") ?? "",
-    );
-  }, []);
+    const params = new URLSearchParams(window.location.search);
+    setEntry({
+      requestedShiftId: params.get("shiftId") ?? "",
+      adminListHref: administrative ? adminShiftListHref(adminShiftParams(readAdminShiftFilters(params))) : "/admin/shifts",
+    });
+  }, [administrative]);
 
   useEffect(() => {
     const updateOnline = () => setIsOnline(navigator.onLine);
@@ -163,6 +167,8 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
       router.replace("/access-denied");
       return;
     }
+    // Wait for the route's shift ID to avoid listing shifts twice on deep links.
+    if (!entry) return;
 
     let active = true;
     setLoadingShifts(true);
@@ -223,7 +229,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     return () => {
       active = false;
     };
-  }, [canViewBranch, canViewOwn, isReady, requestedShiftId, router, user]);
+  }, [canViewBranch, canViewOwn, entry, isReady, requestedShiftId, router, user]);
 
   const loadMoreShifts = useCallback(async () => {
     if (!hasMoreShifts || shiftPageRequest.current) return;
@@ -504,7 +510,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           </div>
           <div className={styles.inlineActions}>
             {administrative ? (
-              <Link className={styles.button} href="/admin/shifts">
+              <Link className={styles.button} href={entry?.adminListHref ?? "/admin/shifts"}>
                 Smenalar ro'yxati
               </Link>
             ) : null}
