@@ -472,6 +472,7 @@
   color: var(--mz-night-muted, #42645c);
 }
 .empty p {
+  color: var(--mz-night-ink, #42645c);
   margin: 0;
   font-size: 13px;
   max-width: 300px;

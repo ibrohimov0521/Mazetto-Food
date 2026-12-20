@@ -1,4 +1,4 @@
-/* global localStorage */
+/* global document, getComputedStyle, localStorage */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const origin = new URL(process.env.POS_WEB_URL ?? "http://127.0.0.1:3978").origin;
@@ -38,6 +38,32 @@ try {
     const loaded=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/v1"+endpoint&&response.ok(),{timeout:45000});
     await page.goto(origin+path,{waitUntil:"domcontentloaded"});
     await loaded;
+    const emptyDescription = role === "WAITER" ? /Sizga biriktirilgan zallarda/ :
+      role === "COURIER" ? /Yangi buyurtmalar shu yerda/ : null;
+    if (emptyDescription) {
+      const description = page.locator("p").filter({ hasText:emptyDescription });
+      await description.waitFor({ state:"visible" });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(theme => { document.documentElement.dataset.mzTheme = theme; }, theme);
+        const contrast = await description.evaluate(element => {
+          const rgb = css => css.match(/[\d.]+/g)?.map(Number) ?? [];
+          const luminance = ([r,g,b]) => [r,g,b].map(n => n / 255)
+            .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+            .reduce((sum,n,i) => sum + n * [0.2126,0.7152,0.0722][i], 0);
+          const ink = luminance(rgb(getComputedStyle(element).color));
+          for (let parent=element; parent; parent=parent.parentElement) {
+            const fill = rgb(getComputedStyle(parent).backgroundColor);
+            if (fill.length === 3 || fill[3] === 1) {
+              const base = luminance(fill);
+              return (Math.max(ink,base)+0.05)/(Math.min(ink,base)+0.05);
+            }
+          }
+          return NaN;
+        });
+        assert.ok(contrast >= 4.5, [role,theme,"empty-state contrast",contrast].join(" "));
+        console.log(role,theme,"empty-state contrast",contrast.toFixed(2));
+      }
+    }
     assert.deepEqual(errors,[]);
     console.log(path,"loaded data with AbortSignal statics absent");
     await context.close();
