@@ -2,7 +2,8 @@
 
 import { LocateFixed, MapPinOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, ApiRequestError, SessionExpiredError } from "../../lib/api";
+import { ApiRequestError, SessionExpiredError } from "../../lib/api";
+import { courierFetch, withCourierDeadline } from "./courier-fetch";
 import { getApiBaseUrl, hasPermission, type AuthUser } from "../../lib/auth";
 import { readSession } from "../../lib/session";
 import {
@@ -84,32 +85,32 @@ export function CourierLocationSharing({
       return createCourierTrackingSession({
         start: async () => {
           if (!visibility()) throw new Error("GPS session is no longer eligible");
-          return apiFetch<{ sessionId: string }>(endpoint, {
+          return courierFetch<{ sessionId: string }>(endpoint, {
             method: "POST",
-            signal: AbortSignal.timeout(9000),
+            timeoutMs: 9000,
           });
         },
         send: async (body) => {
           if (!visibility()) throw new Error("GPS update is no longer eligible");
-          return apiFetch<{ updatedAt: string }>(endpoint, {
+          return courierFetch<{ updatedAt: string }>(endpoint, {
             method: "PATCH",
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(9000),
+            timeoutMs: 9000,
           });
         },
         clear: async (sessionId) => {
           const latestToken = own() ? readSession()?.tokens.accessToken : token;
           if (!latestToken) return;
-          const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+          const response = await withCourierDeadline((signal) => fetch(`${getApiBaseUrl()}${endpoint}`, {
             method: "DELETE",
             keepalive: true,
             credentials: "omit",
-            signal: AbortSignal.timeout(9000),
+            signal,
             headers: {
               Authorization: `Bearer ${latestToken}`,
               "x-tracking-session": sessionId,
             },
-          });
+          }), 9000);
           // 401/403/404 mean the API no longer authorizes this old session.
           // A request interrupted by the OS falls back to backend point TTL.
           if (!response.ok && ![401, 403, 404, 409, 410].includes(response.status)) {
@@ -188,9 +189,9 @@ export function CourierLocationSharing({
       const controller = new AbortController();
       poll = controller;
       try {
-        const result = await apiFetch<{ orderIds: string[] }>("/courier/tracking/eligible", {
+        const result = await courierFetch<{ orderIds: string[] }>("/courier/tracking/eligible", {
           cache: "no-store",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+          signal: controller.signal, timeoutMs: 9000,
         });
         if (!foreground() || poll !== controller || denied) return;
         if (!Array.isArray(result.orderIds) || !result.orderIds.every((id) => typeof id === "string" && id.length > 0)) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const origin = new URL(process.env.POS_WEB_URL ?? "http://127.0.0.1:3938").origin;
 assert.match(origin,/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+const realStreetTiles = process.env.MAZETTO_QA_REAL_STREET_TILES === "1";
 const browser=await chromium.launch({executablePath:process.env.MAZETTO_QA_CHROMIUM_PATH||undefined});
 const user={id:"qa",employeeId:"qa-driver",branchId:"qa-branch",roles:["COURIER"],
   permissions:["COURIER_DELIVERY_VIEW","COURIER_DELIVERY_UPDATE","SHIFT_VIEW_OWN"]};
@@ -15,16 +16,21 @@ const record=([id,address,latitude,longitude],ready=true)=>({
     servedById:ready?null:user.employeeId,total:"29000",outstandingAmount:"0",items:[]},
 });
 try {
-  for(const width of [320,390]){
+  for(const width of (realStreetTiles ? [390] : [320,390])){
     const ctx=await browser.newContext({viewport:{width,height:780},hasTouch:true,isMobile:true});
     await ctx.addInitScript((session)=>globalThis.localStorage.setItem("mazetto.auth.session",JSON.stringify(session)),
       {user,tokens:{accessToken:"fixture",tokenType:"Bearer"}});
+    await ctx.addInitScript(() => {
+      delete AbortSignal.any;
+      delete AbortSignal.timeout;
+    });
     let enabled=true;
     let gpsReady=false;
     let orders=fixtures.map(value=>record(value));
     const updates=[];
     await ctx.route("**/*",route=>{
       const req=route.request(), url=new URL(req.url());
+      if(url.hostname==="tile.openstreetmap.org" && realStreetTiles) return route.continue();
       if(url.hostname==="tile.openstreetmap.org") return route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=","base64")});
       if(url.origin!==origin) return route.abort();
       if(!url.pathname.startsWith("/api/v1/"))return route.continue();
@@ -75,6 +81,11 @@ try {
     await map.getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(await map.locator("li").count(),2);
+    if (realStreetTiles) {
+      await page.waitForFunction(() => [...globalThis.document.querySelectorAll("dialog img.leaflet-tile-loaded")]
+        .some((image) => image.complete && image.naturalWidth >= 256));
+      console.log("Real street raster decoded from the configured map origin");
+    }
     const bounds=await map.boundingBox();
     assert.ok(bounds.width<=width && bounds.width>=width-2);
     await map.getByRole("button",{name:"#QA31 topshirish"}).click();
