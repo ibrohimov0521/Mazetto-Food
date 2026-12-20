@@ -21,7 +21,9 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Patterns;
@@ -60,7 +62,7 @@ public final class StaffNativeActivity extends Activity {
     private LinearLayout listPane;
     private TextView routeAddress, routeFallback;
     private boolean routesExpanded = true;
-    private TextView routeTitle, routeEta;
+    private TextView routeTitle, routeEta, routeManeuver;
     private NativeRoadPreview routeOutline;
     private ImageButton routeNavigate;
     private String routeDestination;
@@ -242,6 +244,10 @@ public final class StaffNativeActivity extends Activity {
             sheet.addView(routeTitle);
             routeEta = text("", 14, MUTED);
             sheet.addView(routeEta, spaceAbove(4));
+            routeManeuver = text("", 14, GREEN);
+            routeManeuver.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            routeManeuver.setVisibility(View.GONE);
+            sheet.addView(routeManeuver, spaceAbove(4));
             routeAddress = text("", 14, GREEN);
             routeAddress.setMaxLines(2);
             sheet.addView(routeAddress, spaceAbove(4));
@@ -259,6 +265,16 @@ public final class StaffNativeActivity extends Activity {
             FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
             dock.setMargins(dp(8), 0, dp(8), dp(8));
             routeCard.addView(sheet, dock);
+            sheet.addOnLayoutChangeListener((view, left, topEdge, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                int inset = bottom - topEdge + dp(12);
+                if (road.bottomMargin != inset) {
+                    road.bottomMargin = inset; fallback.bottomMargin = inset;
+                    if (routeOutline != null && routeOutline.getParent() == view.getParent())
+                        routeOutline.setLayoutParams(road);
+                    if (routeFallback != null && routeFallback.getParent() == view.getParent())
+                        routeFallback.setLayoutParams(fallback);
+                }
+            });
             routeCard.setVisibility(View.GONE);
             root.addView(routeCard, new LinearLayout.LayoutParams(-1, 0, 1));
         }
@@ -419,6 +435,9 @@ public final class StaffNativeActivity extends Activity {
         routeFallback.setVisibility(routeData == null ? View.VISIBLE : View.GONE);
         routeNavigate.setVisibility(routeDestination == null ? View.GONE : View.VISIBLE);
         routeEta.setText(routeData == null ? "Yetib borish vaqti hozircha aniqlanmagan" : "Taxminan " + routeData.minutes + " daqiqa");
+        String maneuver = routeData == null ? null : routeData.nextManeuver;
+        routeManeuver.setText(maneuver == null ? "" : maneuver);
+        routeManeuver.setVisibility(maneuver == null ? View.GONE : View.VISIBLE);
         long now = android.os.SystemClock.elapsedRealtime();
         if (busy || routeReading || now < nextRouteRead) return;
         final String id = routeOrderId;
@@ -430,7 +449,7 @@ public final class StaffNativeActivity extends Activity {
             String destination = null;
             boolean ended = false;
             try {
-                Object data = api.get(NativeStaffApi.locationPath(id) + "/location");
+                Object data = api.get(NativeStaffApi.locationPath(id) + "/navigation");
                 result = NativeRoadPreview.read(data, System.currentTimeMillis());
                 destination = NativeRoadPreview.destinationUri(data);
                 ended = data instanceof JSONObject && "ended".equals(((JSONObject) data).optString("status"));
@@ -660,29 +679,40 @@ public final class StaffNativeActivity extends Activity {
         b.setPadding(dp(7), dp(5), dp(7), dp(5));
         b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
                 new int[]{0xff71867e, GREEN}));
-        GradientDrawable background = shape(main ? SUN : PALE, main ? SUN : EDGE, 10);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33496c59), background, null));
+        b.setStateListAnimator(null);
+        b.setBackground(actionBackground(main));
         b.setOnClickListener(action); return b;
+    }
+    private Drawable actionBackground(boolean main) {
+        int fill = main ? SUN : PALE;
+        int rim = main ? 0xffd7ac26 : 0xffb8cdc5;
+        int pressed = main ? 0xffecc32f : 0xffd1e1d8;
+        StateListDrawable state = new StateListDrawable();
+        state.addState(new int[]{-android.R.attr.state_enabled}, shape(BG, EDGE, 12));
+        state.addState(new int[]{android.R.attr.state_pressed}, new LayerDrawable(new Drawable[]{
+                shape(rim, rim, 12), new InsetDrawable(shape(pressed, rim, 12), 0, dp(1), 0, 0)
+        }));
+        state.addState(new int[]{android.R.attr.state_focused}, shape(fill, GREEN, 12));
+        state.addState(new int[]{}, new LayerDrawable(new Drawable[]{
+                shape(rim, rim, 12), new InsetDrawable(shape(fill, main ? fill : EDGE, 12), 0, 0, 0, dp(1))
+        }));
+        return state;
     }
     private LinearLayout.LayoutParams iconSize() { return new LinearLayout.LayoutParams(dp(48), dp(48)); }
     private void compactControl(Button b, String key, String label) {
         b.setText(""); b.setMinWidth(dp(48)); b.setPadding(dp(13), 0, dp(13), 0);
         Drawable glyph = new StaffGlyph(key); glyph.setBounds(0, 0, dp(21), dp(21));
         b.setCompoundDrawables(glyph, null, null, null);
-        b.setBackgroundResource(selectableBackground());
+        b.setBackground(null);
         b.setContentDescription(label);
         b.setTooltipText(label);
-    }
-    private int selectableBackground() {
-        android.util.TypedValue value = new android.util.TypedValue();
-        return getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true)
-                ? value.resourceId : android.R.color.transparent;
     }
     private ImageButton iconButton(String key, String label, View.OnClickListener action) {
         ImageButton b = new ImageButton(this);
         b.setImageDrawable(new StaffGlyph(key));
         b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-        b.setBackgroundResource(selectableBackground());
+        b.setBackground(null);
+        b.setPadding(0, 0, 0, 0);
         b.setContentDescription(label);
         b.setTooltipText(label);
         b.setOnClickListener(action);
@@ -690,10 +720,24 @@ public final class StaffNativeActivity extends Activity {
     }
     private final class StaffGlyph extends Drawable {
         final String icon;
+        private boolean pressed;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         StaffGlyph(String key) {
             icon = key; paint.setColor(GREEN); paint.setStrokeWidth(1.8f); paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+        @Override public boolean isStateful() { return true; }
+        @Override protected boolean onStateChange(int[] states) {
+            boolean enabled = false, down = false, focused = false;
+            for (int state : states) {
+                if (state == android.R.attr.state_enabled) enabled = true;
+                if (state == android.R.attr.state_pressed) down = true;
+                if (state == android.R.attr.state_focused) focused = true;
+            }
+            pressed = down && enabled;
+            paint.setColor(!enabled ? 0xff71867e : pressed || focused ? 0xff006f66 : GREEN);
+            invalidateSelf();
+            return true;
         }
         @Override public int getIntrinsicWidth() { return dp(23); }
         @Override public int getIntrinsicHeight() { return dp(23); }
@@ -701,6 +745,7 @@ public final class StaffNativeActivity extends Activity {
             canvas.save();
             canvas.translate(getBounds().left, getBounds().top);
             canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+            if (pressed) canvas.translate(0, 1);
             Path p = new Path();
             switch (icon) {
                 case "profile":

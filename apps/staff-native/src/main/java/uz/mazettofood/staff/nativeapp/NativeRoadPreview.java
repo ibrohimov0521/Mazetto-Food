@@ -18,14 +18,17 @@ final class NativeRoadPreview extends View {
     NativeRoadPreview(Context context) {
         super(context);
         setContentDescription("Yetkazish yo‘li chizmasi");
+        setVisibility(GONE);
     }
 
     static final class Preview {
         final double[][] points;
         final long expiresAt;
         final int minutes;
-        Preview(double[][] points, long expiresAt, int minutes) {
+        final String nextManeuver;
+        Preview(double[][] points, long expiresAt, int minutes, String nextManeuver) {
             this.points = points; this.expiresAt = expiresAt; this.minutes = minutes;
+            this.nextManeuver = nextManeuver;
         }
     }
 
@@ -62,10 +65,34 @@ final class NativeRoadPreview extends View {
             if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
             points[i][0] = lat; points[i][1] = lon;
         }
-        return new Preview(points, timestamp + 30_000, (int) Math.max(1, Math.ceil(seconds / 60)));
+        return new Preview(points, timestamp + 30_000, (int) Math.max(1, Math.ceil(seconds / 60)),
+                nextManeuver(route.optJSONArray("steps"), meters));
+    }
+
+    private static String nextManeuver(JSONArray steps, double routeMeters) {
+        if (steps == null || steps.length() < 2 || steps.length() > 500) return null;
+        JSONObject depart = steps.optJSONObject(0), turn = steps.optJSONObject(1);
+        if (depart == null || turn == null || !"depart".equals(depart.optString("type"))) return null;
+        double meters = depart.optDouble("distanceMeters");
+        if (!Double.isFinite(meters) || meters < 0 || meters > routeMeters + 1) return null;
+        String type = turn.optString("type"), label;
+        if ("arrive".equals(type)) label = "Manzil oldinda";
+        else if ("roundabout".equals(type) || "rotary".equals(type)) label = "Aylanma chorraha";
+        else if ("turn".equals(type) || "fork".equals(type) || "end of road".equals(type) ||
+                "continue".equals(type) || "new name".equals(type)) {
+            switch (turn.optString("modifier")) {
+                case "left": case "slight left": case "sharp left": label = "Chapga"; break;
+                case "right": case "slight right": case "sharp right": label = "O‘ngga"; break;
+                case "uturn": label = "Qayrilish"; break;
+                case "straight": label = "To‘g‘riga"; break;
+                default: return null;
+            }
+        } else return null;
+        return label + " · " + Math.round(meters) + " m";
     }
 
     void show(Preview value) {
+        if (preview == value) return;
         preview = value;
         setVisibility(value == null ? GONE : VISIBLE);
         invalidate();

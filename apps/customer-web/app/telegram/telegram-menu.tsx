@@ -878,7 +878,10 @@ export function TelegramMenu() {
           ) : (
             <>
               <h1 className={styles.menuHeading}>{copy.menu}</h1>
-              <div className={styles.searchBox}>
+              <div className={styles.searchBox} data-mz-search="">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
+                </svg>
                 <input
                   aria-label={copy.search}
                   type="search"
@@ -889,11 +892,15 @@ export function TelegramMenu() {
                 />
                 {query && (
                   <button
-                    className={styles.secondary}
+                    className={styles.searchClear}
+                    aria-label={copy.clear}
+                    title={copy.clear}
                     type="button"
                     onClick={clearSearch}
                   >
-                    {copy.clear}
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
                   </button>
                 )}
               </div>

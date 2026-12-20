@@ -192,6 +192,12 @@ body:has(.mz-admin-form-actions) [data-mz-toast-region] {
   }
 }
 
+/* The compact filters keep their dimensions without losing press/open feedback. */
+.mz-admin-workspace[data-mz-admin-controls] :is(.mz-density-filter, .mz-mobile-compact-filters)
+  :is([data-mz-aligned-select], .mz-density-button, select:not([multiple])):not(:disabled, [aria-disabled="true"]):is(:active, [aria-expanded="true"]) {
+  box-shadow: var(--mz-control-pressed);
+}
+
 /* Keep table/row actions compact; only workflow-level actions get the main CTA. */
 .mz-admin-workspace[data-mz-admin-controls] [data-mz-action="primary"]:not([data-mz-action-size="sm"], [data-mz-keep-size], .mz-density-row-action, td *) {
   --mz-admin-primary-size: var(--mz-design-primary-size);

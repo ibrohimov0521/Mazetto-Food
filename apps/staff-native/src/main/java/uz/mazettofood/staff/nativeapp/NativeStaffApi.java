@@ -200,7 +200,7 @@ public final class NativeStaffApi {
         String route = path.split("\\?", 2)[0];
         return route.equals("/auth/me") || route.equals("/kitchen/orders") ||
                 route.equals("/courier/orders") || route.equals("/courier/tracking/eligible") ||
-                route.matches("/courier/orders/[A-Za-z0-9_-]{1,80}/location") ||
+                route.matches("/courier/orders/[A-Za-z0-9_-]{1,80}/(?:location|navigation)") ||
                 route.equals("/shifts") || route.equals("/cash-register/courier-shift");
     }
 

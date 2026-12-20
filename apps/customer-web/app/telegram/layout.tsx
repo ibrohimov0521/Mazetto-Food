@@ -5,6 +5,7 @@ import "@mazetto/ui/design-tokens.css";
 import "leaflet/dist/leaflet.css";
 import "../[locale]/checkout/checkout.css";
 import "../../components/compact-order-controls.css";
+import "@mazetto/ui/control-interactions.css";
 import styles from "./telegram-menu.module.css";
 
 export const viewport: Viewport = {
