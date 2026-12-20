@@ -4,6 +4,7 @@
 @import "./admin-theme.css";
 @import "./admin-controls.css";
 @import "./staff-appearance.css";
+@import "../../customer-web/app/control-interactions.css";
 
 :root {
   color-scheme: only light;

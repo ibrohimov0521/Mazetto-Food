@@ -314,17 +314,19 @@ function ProductDetails({
           >
             <button
               aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
-              className="mf-quantity-button"
+              className="mz-compact-control"
+              data-compact-control="step"
               disabled={quantity <= 1}
               onClick={() => setQuantity((value) => Math.max(1, value - 1))}
               type="button"
             >
-              -
+              −
             </button>
             <output aria-live="polite">{quantity}</output>
             <button
               aria-label={t("miqdorni_oshirish_9159d17d")}
-              className="mf-quantity-button"
+              className="mz-compact-control"
+              data-compact-control="step"
               onClick={() => setQuantity((value) => value + 1)}
               type="button"
             >
