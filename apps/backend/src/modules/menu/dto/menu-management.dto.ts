@@ -164,6 +164,11 @@ export class ProductBundleItemDto {
   @IsString()
   componentProductId?: string | null;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  componentVariantId?: string | null;
+
   @Type(() => Number)
   @IsNumber()
   @Min(0.001)

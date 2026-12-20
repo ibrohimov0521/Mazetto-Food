@@ -28,3 +28,19 @@ test("never suggests partial, ambiguous, non-cheaper, weighted, or unresolved co
     { ...base, bundleItems: [component("lavash", 1), component("drink")] },
   ]) assert.equal(exactSetComparison(cart, d(40000), [set]), null);
 });
+
+test("exact choice distinguishes Pepsi sizes and never downgrades a retired choice", () => {
+  const lavash = line("lavash", 2);
+  const pepsi = (variantId: string) => ({ ...line("drink"), variantId, legacyComparable: false });
+  const small = { ...component("drink"), componentVariantId: "025" };
+  const explicit = { ...base, bundleItems: [component("lavash", 2), small] };
+  assert.ok(exactSetComparison([lavash, pepsi("025")], d(40000), [explicit]));
+  assert.equal(exactSetComparison([lavash, pepsi("050")], d(40000), [explicit]), null);
+  assert.equal(exactSetComparison([lavash, line("drink")], d(40000), [explicit]), null);
+  assert.equal(exactSetComparison([lavash, pepsi("025")], d(40000), [base]), null);
+});
+
+test("existing one-default-component links keep their previous behavior", () => {
+  const cart = [line("lavash", 2), { ...line("drink"), variantId: "default", legacyComparable: true }];
+  assert.ok(exactSetComparison(cart, d(40000), [base]));
+});

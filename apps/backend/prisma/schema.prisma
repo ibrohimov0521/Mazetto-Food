@@ -1280,6 +1280,8 @@ model ProductBundleItem {
   componentCode      String
   componentName      String
   componentProductId String?
+  // Keep the selected identity when a variant is deleted, rather than fall back.
+  componentVariantId String?
   quantity           Decimal  @db.Decimal(10, 3)
   unitLabel          String?
   sortOrder          Int      @default(0)

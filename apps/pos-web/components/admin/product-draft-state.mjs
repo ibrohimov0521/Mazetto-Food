@@ -6,7 +6,7 @@
  * @param {Array<{id?:string,name:string,sellingPrice:string,costPrice?:string|null,isDefault:boolean}>} variants
  * @param {string[]} modifierIds
  * @param {Record<string,{isRequired:boolean,minSelect:string,maxSelect:string}>} modifierRules
- * @param {Array<{id?:string,componentCode:string,componentName:string,componentProductId?:string|null,quantity:string,unitLabel?:string|null}>} bundleItems
+ * @param {Array<{id?:string,componentCode:string,componentName:string,componentProductId?:string|null,componentVariantId?:string|null,quantity:string,unitLabel?:string|null}>} bundleItems
  */
 export function productDraftSnapshot(form, variants, modifierIds, modifierRules, bundleItems) {
   /** @param {string | null | undefined} value */
@@ -32,7 +32,7 @@ export function productDraftSnapshot(form, variants, modifierIds, modifierRules,
     }),
     form.isCombo ? bundleItems.map((item) => [
       item.id ?? null, item.componentCode.trim(), item.componentName.trim(),
-      item.componentProductId || null, number(item.quantity), item.unitLabel?.trim() || null,
+      item.componentProductId || null, item.componentVariantId || null, number(item.quantity), item.unitLabel?.trim() || null,
     ]) : [],
   ]);
 }

@@ -189,6 +189,7 @@ export class MenuService {
             id: true,
             componentCode: true,
             componentName: true,
+            componentVariantId: true,
             quantity: true,
             unitLabel: true,
             sortOrder: true,
@@ -302,6 +303,7 @@ export class MenuService {
             id: true,
             componentCode: true,
             componentName: true,
+            componentVariantId: true,
             quantity: true,
             unitLabel: true,
             sortOrder: true,
@@ -1143,7 +1145,7 @@ export class MenuService {
   ): Promise<void> {
     const existing = await tx.productBundleItem.findMany({
       where: { bundleProductId },
-      select: { id: true, componentProductId: true },
+      select: { id: true, componentProductId: true, componentVariantId: true },
     });
     const existingById = new Map(existing.map((item) => [item.id, item]));
 
@@ -1155,8 +1157,17 @@ export class MenuService {
       }
     }
 
-    const componentProductIds = items
-      .map((item) => item.componentProductId)
+    const links = items.map(item => {
+      const previous = item.id ? existingById.get(item.id) : undefined;
+      const productId = item.componentProductId === undefined ? previous?.componentProductId ?? null : item.componentProductId;
+      const variantId = item.componentVariantId === undefined
+        ? (productId === previous?.componentProductId ? previous.componentVariantId : null)
+        : item.componentVariantId;
+      return { productId, variantId, changed: productId !== (previous?.componentProductId ?? null) || variantId !== (previous?.componentVariantId ?? null) };
+    });
+    const componentProductIds = links
+      .filter(({ changed }) => changed)
+      .map(({ productId }) => productId)
       .filter((value): value is string => Boolean(value));
     if (componentProductIds.includes(bundleProductId)) {
       throw new BadRequestException(
@@ -1164,8 +1175,12 @@ export class MenuService {
       );
     }
     if (componentProductIds.length) {
+      const bundle = await tx.product.findUniqueOrThrow({ where: { id: bundleProductId }, select: { branchId: true } });
       const found = await tx.product.findMany({
-        where: { id: { in: [...new Set(componentProductIds)] } },
+        where: {
+          id: { in: [...new Set(componentProductIds)] },
+          OR: [{ branchId: null }, ...(bundle.branchId ? [{ branchId: bundle.branchId }] : [])],
+        },
         select: { id: true },
       });
       if (found.length !== new Set(componentProductIds).size) {
@@ -1175,15 +1190,25 @@ export class MenuService {
       }
     }
 
+    const variantLinks = links.filter(link => link.changed && link.variantId !== null);
+    if (variantLinks.length) {
+      const variants = await tx.productVariant.findMany({
+        where: { id: { in: variantLinks.flatMap(({ variantId }) => variantId ? [variantId] : []) }, isAvailable: true },
+        select: { id: true, productId: true },
+      });
+      const ownerByVariant = new Map(variants.map(variant => [variant.id, variant.productId]));
+      if (variantLinks.some(({ productId, variantId }) => !productId || !variantId || ownerByVariant.get(variantId) !== productId)) {
+        throw new BadRequestException("Set uchun tanlangan variant shu mahsulotga tegishli emas yoki sotuvda yo‘q");
+      }
+    }
+
     for (const [index, item] of items.entries()) {
-      const previous = item.id ? existingById.get(item.id) : undefined;
+      const link = links[index]!;
       const data = {
         componentCode: item.componentCode.trim().toUpperCase(),
         componentName: item.componentName.trim(),
-        componentProductId:
-          item.componentProductId !== undefined
-            ? item.componentProductId
-            : (previous?.componentProductId ?? null),
+        componentProductId: link.productId,
+        componentVariantId: link.variantId,
         quantity: new Prisma.Decimal(item.quantity),
         unitLabel: item.unitLabel?.trim() || null,
         sortOrder: item.sortOrder ?? index,
