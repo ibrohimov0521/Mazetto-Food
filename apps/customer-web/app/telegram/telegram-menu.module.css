@@ -795,7 +795,31 @@
 }
 .cardStepper button:disabled { opacity: .42; cursor: default; }
 .cardMinus { background: #edf4ef; }
-.cardPlus, .cardChoose { background: var(--brand); }
+/* Paint a compact add control without shrinking its 44px touch target. */
+.cardStepper:not([data-quantity]):not([data-configurable]) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cardStepper .cardPlus {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  font-size: 17px;
+}
+.cardStepper .cardPlus::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border: 1px solid #fff;
+  border-radius: 9px;
+  background: var(--brand);
+  box-shadow: 0 1px 4px #092b2840;
+  pointer-events: none;
+}
+.cardChoose { background: var(--brand); }
 .cardStepper .cardChoose { inline-size: auto; padding-inline: 5px; font-size: .75rem; white-space: nowrap; }
 .cardStepper output { min-inline-size: 16px; text-align: center; font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
