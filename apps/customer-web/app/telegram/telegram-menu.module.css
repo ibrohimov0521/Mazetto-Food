@@ -779,6 +779,12 @@
   color: #103c34;
   pointer-events: auto;
 }
+/* A configured item can have both a quantity and a longer localized action.
+   Let the action wrap to a second row instead of clipping a 44px target. */
+.cardStepper[data-quantity][data-configurable] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .cardStepper button {
   display: grid;
   inline-size: var(--mz-design-touch);
@@ -1064,3 +1070,24 @@
 .liveOrderCard > span:first-child { display: grid; gap: .2rem; }
 .liveOrderCard small { font-size: .75rem; }
 .liveOrderCard:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Search shares the admin pattern: one surface, fixed icon lanes, visible focus. */
+.app .searchBox[data-mz-search] {
+  display: flex; align-items: center; gap: 8px; padding-inline: 11px 0;
+  min-height: var(--mz-design-touch); border: 1px solid var(--mz-design-day-control-border);
+  border-radius: var(--mz-design-control-radius); background: var(--panel);
+  color: var(--mz-design-day-muted);
+}
+.app .searchBox > svg, .searchClear svg { width: 19px; height: 19px; flex: none; }
+.app .searchBox[data-mz-search] input {
+  flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent;
+  min-height: calc(var(--mz-design-touch) - 2px); padding: 0 8px 0 0;
+  outline: none;
+}
+.app .searchBox .searchClear {
+  display: grid; place-items: center; flex: none;
+  box-shadow: none; background-image: none;
+  min-width: var(--mz-design-touch); min-height: var(--mz-design-touch);
+  padding: 0; border: 0; background: transparent; color: inherit;
+  border-radius: var(--mz-design-control-radius);
+}

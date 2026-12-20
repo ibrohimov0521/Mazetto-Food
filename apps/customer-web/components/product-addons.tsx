@@ -76,6 +76,8 @@ export function ProductAddons({
                   <div className={styles.stepper}>
                     <button
                       aria-label={t("decreaseAddon", { name: addon.name })}
+                      className="mz-compact-control"
+                      data-compact-control="step"
                       disabled={selected <= addon.min}
                       onClick={() => onChange(addon.id, selected - 1)}
                       type="button"
@@ -85,6 +87,8 @@ export function ProductAddons({
                     <output aria-label={addon.name}>{selected}</output>
                     <button
                       aria-label={t("increaseAddon", { name: addon.name })}
+                      className="mz-compact-control"
+                      data-compact-control="step"
                       disabled={selected >= addon.max}
                       onClick={() => onChange(addon.id, selected + 1)}
                       type="button"

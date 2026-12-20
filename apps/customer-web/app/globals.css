@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@mazetto/ui/design-tokens.css";
+@import "@mazetto/ui/control-interactions.css";
 
 :root {
   color-scheme: light;
@@ -1494,15 +1495,12 @@ img {
 
 .pressable {
   transition:
-    transform 160ms ease,
+    translate 110ms ease-out,
     box-shadow 220ms ease,
     background-color 220ms ease,
     border-color 220ms ease;
 }
 
-.pressable:active {
-  filter: brightness(0.94);
-}
 
 .cart-pop {
   animation: cart-pop 520ms ease both;
@@ -2363,4 +2361,27 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 }
 .mf-app-shell[data-bottom-dock] .mf-shell-toast {
   bottom: calc(var(--mf-route-dock-height, 4.5rem) + env(safe-area-inset-bottom) + .5rem);
+}
+
+/* Catalog search: the icon and clear affordance never overlap the entered text. */
+.mf-menu-search {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  min-height: var(--mz-design-touch); padding-inline: 11px 0;
+  border: 1px solid var(--mf-border); border-radius: var(--mz-design-control-radius);
+  background: var(--mf-input-bg); color: var(--mf-text);
+}
+.mf-menu-search > svg, .mf-menu-search-clear svg { width: 19px; height: 19px; flex: none; }
+.mf-menu-search input {
+  flex: 1 1 0; width: 0; min-width: 0; min-height: calc(var(--mz-design-touch) - 2px);
+  padding: 0 8px 0 0; border: 0; outline: none;
+  color: inherit; background: transparent; font: inherit;
+}
+.mf-menu-search input::placeholder { color: var(--mf-muted); }
+.mf-menu-search input::-webkit-search-cancel-button { appearance: none; }
+.mf-menu-search .mf-menu-search-clear {
+  display: grid; place-items: center; flex: none;
+  box-shadow: none; background-image: none;
+  min-width: var(--mz-design-touch); min-height: var(--mz-design-touch);
+  padding: 0; border: 0; background: transparent; color: inherit;
+  border-radius: var(--mz-design-control-radius);
 }

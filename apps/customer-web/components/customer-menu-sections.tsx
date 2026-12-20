@@ -458,29 +458,32 @@ function SearchBox({
 }) {
   const t = useTranslations("Customer");
   return (
-    <div className="relative min-w-0">
+    <div className="mf-menu-search" data-mz-search="">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
+      </svg>
       <input
         aria-label={t("menyudan_qidirish_6a70cb6e")}
         type="search"
         autoComplete="off"
         maxLength={100}
-        className="mf-input w-full px-12 py-3.5 font-semibold"
         placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
         ref={inputRef}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl leading-none text-[color:var(--mf-ink-accent)]">
-        ⌕
-      </span>
       {query ? (
         <button
           aria-label={t("qidiruvni_tozalash_03215a8f")}
-          className="pressable absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-[#0A7168]/10 text-lg font-black text-[color:var(--mf-ink-accent)]"
+          className="mf-menu-search-clear"
+          title={t("qidiruvni_tozalash_03215a8f")}
           onClick={onClear}
           type="button"
         >
-          {t("x_11f6ad8e")}</button>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
       ) : null}
     </div>
   );

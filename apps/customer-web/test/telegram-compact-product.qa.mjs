@@ -23,7 +23,7 @@ const burger = { ...noImage, id: "burger", name: "Chizburger", imageUrl: "/menu-
 const set = { ...burger, id: "set", name: "Lavash set", imageUrl: "/menu-media/source/products/set-lavash-canonical.webp", category: { id: "sets", name: "Setlar" } };
 const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
 try {
-  for (const [width, height] of [[320, 640], [390, 740], [430, 790]]) {
+  for (const [width, height] of [[320, 640], [330, 660], [360, 700], [390, 740], [430, 790]]) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     let cart = { total: "0", items: [] };
     let added = 0;
@@ -66,7 +66,7 @@ try {
           assert.equal(input.quantity,2);
           assert.deepEqual(input.modifiers.filter((modifier) => modifier.quantity > 0), [{modifierId:"without",quantity:1}]);
           added++;
-          cart = {total:"60000",items:[{id:"local",name:product.name,quantity:2,variant:"Katta"}]};
+          cart = {total:"60000",items:[{id:"local",productId:product.id,name:product.name,quantity:2,variant:"Katta"}]};
           return reply(cart);
         }
         if (action === "cart/view") return reply(cart);
@@ -97,6 +97,15 @@ try {
       await shot("02-Ingichka-qidiruv");
       const groupForBurger = page.getByRole("group",{name:"Chizburger miqdori"});
       const step = groupForBurger.locator("output");
+      async function assertCompact(control, label) {
+        const metrics = await control.evaluate((node) => {
+          const hit = node.getBoundingClientRect();
+          const face = getComputedStyle(node, "::before");
+          return { width: hit.width, height: hit.height, inset: parseFloat(face.top) + parseFloat(face.bottom) };
+        });
+        assert.ok(metrics.width >= 44 && metrics.height >= 44, label + " retains its touch target");
+        assert.equal(metrics.inset, 12, label + " paints a 32px face inside 44px");
+      }
       const decrease = groupForBurger.getByRole("button",{name:/kamaytirish/});
       const increase = groupForBurger.getByRole("button",{name:/oshirish/});
       const [overlay, image] = await Promise.all([groupForBurger.boundingBox(), page.locator("#telegram-product-burger img").boundingBox()]);
@@ -109,6 +118,7 @@ try {
         overlay.x + overlay.width / 2 > image.x + image.width / 2 &&
         overlay.y + overlay.height / 2 > image.y + image.height / 2,
         "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
+      await assertCompact(increase, "Quick add");
       await shot("03-Mahsulot-rasmidagi-miqdor");
       assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
@@ -121,6 +131,7 @@ try {
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
+      await assertCompact(button("Tanlash: Tovuqli lavash"), "Tanlash");
       await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));
@@ -196,6 +207,25 @@ try {
       assert.equal(await fallback.locator("img").count(),0);
       await fallback.getByRole("button",{name:/Menyuga/}).click();
       await visible(search);
+      await search.fill("TOVUQLI");
+      for (const locale of ["uz", "ru"]) {
+        if (locale === "ru") {
+          await page.evaluate(() => localStorage.setItem("mazetto.telegram.locale", "ru"));
+          await page.reload();
+          await page.locator('html[lang="ru"]').waitFor();
+        }
+        const card = page.locator("#telegram-product-lavash").locator("..");
+        const choose = card.locator('[data-quantity="true"] [data-compact-control="choose"]');
+        await visible(choose);
+        const bounds = await choose.evaluate((target) => {
+          const b = target.getBoundingClientRect();
+          const g = target.parentElement.getBoundingClientRect();
+          const card = target.closest("article").getBoundingClientRect();
+          return { width: b.width, height: b.height, leftGap: b.left - card.left, rightGap: card.right - b.right, bottomGap: g.bottom - b.bottom };
+        });
+        assert.ok(bounds.width >= 44 && bounds.height >= 44 && bounds.leftGap >= 0 && bounds.rightGap >= 0 && bounds.bottomGap >= 0,
+          `${width}px ${locale} configured action must fit: ${JSON.stringify(bounds)}`);
+      }
       console.log(`${width}×${height}: slim search, overlay back, symmetric controls, visible add, return and cart passed.`);
     } finally { await page.close(); }
   }

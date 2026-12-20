@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { CartProvider } from "@/lib/cart";
 import { routing } from "../../i18n/routing";
 import "../globals.css";
+import "../../components/compact-order-controls.css";
 
 export async function generateMetadata({
   params,
