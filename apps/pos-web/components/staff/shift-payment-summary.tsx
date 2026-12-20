@@ -15,7 +15,7 @@ export const SHIFT_PAYMENT_METHODS = [
   ["CASH", "Naqd"],
   ["CARD", "Karta"],
   ["CLICK", "Click"],
-  ["PAYME", "Paymi"],
+  ["PAYME", "Pay me"],
   ["FAMILIAR", "Tanishlarga"],
   ["OTHER", "Boshqa to'lovlar"],
 ] as const;
@@ -32,7 +32,7 @@ export function ShiftPaymentSummary({ totals, cached = false }: { totals: ShiftP
     ["Naqd", totals.cashTotal],
     ["Karta", totals.terminalTotal],
     ["Click", totals.clickTotal],
-    ["Paymi", totals.paymeTotal],
+    ["Pay me", totals.paymeTotal],
     ["Tanishlarga", totals.familiarTotal],
     ["Boshqa to'lovlar", totals.otherPaymentTotal],
     ["Jami savdo tushumi", totals.salesTotal],

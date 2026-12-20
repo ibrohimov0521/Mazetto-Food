@@ -98,7 +98,7 @@ try {
       await page.getByRole("button", { name: "Buyurtmalar hisobotini chop etish" }).click();
       await page.waitForFunction(() => window.__printedShift.length === 1);
       const html = await page.evaluate(() => window.__printedShift[0]);
-      for (const label of ["Naqd tushum", "Karta tushumi", "Click tushumi", "Paymi tushumi", "Tanishlarga tushumi", "Jami savdo tushumi"]) assert.match(html, new RegExp(label));
+      for (const label of ["Naqd tushum", "Karta tushumi", "Click tushumi", "Pay me tushumi", "Tanishlarga tushumi", "Jami savdo tushumi"]) assert.match(html, new RegExp(label));
       assert.match(html, /Buyurtmalar soni: 3/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.goto(new URL("/shift", base).href);

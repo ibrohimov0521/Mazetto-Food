@@ -26,7 +26,7 @@ const paymentMethodNames: Record<string, string> = {
   UZCARD: "Uzcard",
   HUMO: "Humo",
   CLICK: "Click",
-  PAYME: "Paymi",
+  PAYME: "Pay me",
   FAMILIAR: "Tanishlarga",
   ONLINE: "Onlayn to'lov",
 };

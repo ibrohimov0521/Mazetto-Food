@@ -88,7 +88,7 @@ test("radius uchun manfiy qiymat rad etiladi", () => {
   );
 });
 
-test("cashier supports manual Click/Paymi while customer checkout stays cash-only", () => {
+test("cashier supports manual Click/Pay me while customer checkout stays cash-only", () => {
   assert.equal(
     validateSettingValue("cashier_payment_methods", "cash, CASH"),
     "CASH",
