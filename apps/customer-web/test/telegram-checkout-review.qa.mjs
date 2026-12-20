@@ -174,7 +174,20 @@ try {
     assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
     await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
     assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
-    const map = page.locator(".leaflet-container");
+    const openFullMap = button(ru ? "Карта на весь экран" : "Xaritani to‘liq ekranda ochish");
+    await openFullMap.click();
+    const fullMap=page.getByRole("dialog",{name:labels.deliveryAddress});
+    await fullMap.waitFor();
+    const dialogRect=await fullMap.boundingBox();
+    assert.ok(dialogRect && Math.abs(dialogRect.width-width)<1 && dialogRect.height>=739);
+    const confirmMap=fullMap.getByRole("button",{name:ru?"Подтвердить адрес":"Manzilni tasdiqlash"});
+    await confirmMap.click();
+    await fullMap.getByRole("alert").first().waitFor();
+    assert.equal(requests.filter((key)=>key==="checkout/quote").length,0);
+    await page.evaluate(()=>window.qaNativeBack());
+    await fullMap.waitFor({state:"hidden"});
+    await openFullMap.click();
+    const map = fullMap.locator(".leaflet-container");
     const mapRect = await map.boundingBox();
     assert.ok(mapRect);
     // Pick near the valid branch center, away from controls and map bounds.
@@ -183,6 +196,8 @@ try {
       [...document.querySelectorAll("input")].some((input) => input.value.includes("Sinov ko‘chasi")),
       null, { timeout: 7000 },
     );
+    await confirmMap.click();
+    await fullMap.waitFor({state:"hidden"});
     await button(labels.pickup).click();
     assert.equal(await branch.inputValue(), "both");
     await button(labels.delivery).click();
@@ -210,7 +225,7 @@ try {
     await heading(labels.review).waitFor();
     assert.equal(await heading(labels.review).evaluate((el) => el === el.ownerDocument.activeElement), true);
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
-    await page.getByText(labels.total).waitFor();
+    await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button(labels.place));
     await page.evaluate(() => { window.qaNativeBack?.(); });

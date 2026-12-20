@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import styles from "./map-stage.module.css";
 
-export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, onConfirm }: {
+export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, onConfirm, addressPicker = false }: {
   map: ReactNode;
   sheet: ReactNode;
   title: string;
   locale: string;
   initiallyExpanded?: boolean;
   onConfirm?: () => boolean;
+  addressPicker?: boolean;
 }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -41,7 +42,7 @@ export function MapStage({ map, sheet, title, locale, initiallyExpanded = false,
   }
 
   return expanded ? (
-    <dialog ref={dialog} aria-label={title} className={styles.dialog} onCancel={(event) => {
+    <dialog ref={dialog} aria-label={title} className={styles.dialog} data-address-map={addressPicker ? "" : undefined} onCancel={(event) => {
       event.preventDefault();
       dismiss();
     }}>
@@ -50,14 +51,14 @@ export function MapStage({ map, sheet, title, locale, initiallyExpanded = false,
         <button type="button" className={styles.back} onClick={dismiss} aria-label={ru ? "Назад" : "Orqaga"}>
           <ArrowLeft size={21} aria-hidden="true" />
         </button>
-        <div className={styles.sheet} onClick={(event) => {
+        <div className={styles.sheet} data-address-sheet={addressPicker ? "" : undefined} onClick={(event) => {
           const target = event.target;
           if (target instanceof Element && target.closest("[data-close-map-stage]")) dismiss();
         }}>
           <div className={styles.sheetTitle}>{title}</div>
           <div className={styles.sheetContent}>{sheet}</div>
           {onConfirm && <div className={styles.footer}>
-            <button type="button" onClick={() => { if (onConfirm()) dismiss(); }} className={styles.done}>
+            <button type="button" data-form-error-trigger onClick={() => { if (onConfirm()) dismiss(); }} className={styles.done}>
               {ru ? "Подтвердить адрес" : "Manzilni tasdiqlash"}
             </button>
           </div>}

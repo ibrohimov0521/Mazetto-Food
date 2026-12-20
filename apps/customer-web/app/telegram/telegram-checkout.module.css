@@ -309,3 +309,9 @@
   overflow-wrap: anywhere;
 }
 .setComparison small { display: block; margin-block-start: 4px; }
+
+.mapAddressFields { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px 12px; }
+.mapAddressFields > :first-child, .mapAddressFields > [role="alert"], .mapAddressFields > label:has(input[autocomplete="address-line1"]) { grid-column: 1 / -1; }
+.mapAddressFields label { min-width:0; }
+.mapAddressFields input { box-sizing:border-box; width:100%; }
+:global(dialog[data-address-map]) .mapAddressFields input { min-height:44px; border-width:0 0 1px; border-radius:0; padding-inline:1px; }

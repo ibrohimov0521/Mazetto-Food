@@ -8,6 +8,7 @@ import {
 } from "@/lib/storefront-format.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import { MapStage } from "@/components/map-stage";
 import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
@@ -202,6 +203,11 @@ export function TelegramCheckout({
 
   const goBack = useCallback(() => {
     if (pending.current) return;
+    const addressMap = document.querySelector<HTMLDialogElement>("dialog[data-address-map][open]");
+    if (addressMap) {
+      addressMap.dispatchEvent(new Event("cancel",{cancelable:true}));
+      return;
+    }
     setError(null);
     if (quote) setQuote(null);
     else onBack();
@@ -436,6 +442,13 @@ export function TelegramCheckout({
                   {!saved && (
                     <>
                       <p className={checkoutStyles.hint}>{copy.mapHint}</p>
+                      <MapStage addressPicker locale={locale} title={copy.deliveryAddress}
+                        onConfirm={()=>{
+                          const invalid=missingDeliveryField(point,address,house);
+                          setInvalidField(invalid);
+                          return !invalid;
+                        }}
+                        map={
                       <div
                         tabIndex={-1}
                         aria-describedby={
@@ -450,8 +463,10 @@ export function TelegramCheckout({
                           locateDevice={locateDevice}
                           onChange={choosePoint}
                         />
-                        {fieldError("point")}
                       </div>
+                        }
+                        sheet={<div className={checkoutStyles.mapAddressFields}>
+                          {fieldError("point")}
                       <label>
                         {copy.street}
                         <input
@@ -501,6 +516,8 @@ export function TelegramCheckout({
                           onChange={(event) => setApartment(event.target.value)}
                         />
                       </label>
+                        </div>}
+                      />
                     </>
                   )}
                 </>
