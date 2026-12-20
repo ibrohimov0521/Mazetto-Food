@@ -1,28 +1,40 @@
 // Codes come from the customer catalogue. Names and translations are not category identifiers.
-const mealCodes = new Set(["LAVASH", "BURGER", "HOT_DOG", "DONER", "BLYUDALAR", "FAST_FOOD"]);
+const mealCodes = new Set(["LAVASH", "CHICKEN_LAVASH", "BURGER", "CHICKEN_BURGER", "HOT_DOG", "DONER", "BLYUDALAR", "FAST_FOOD"]);
 const complementCodes = ["DRINKS", "SAUCES"];
 
-function codeOf(product) {
-  return product?.category?.code?.toUpperCase();
-}
-
-export function selectCartSuggestions(products, items) {
+function selectComplements(products, items, codeOf, eligible, isCombo) {
   if (!items.length) return [];
   const byId = new Map(products.map((product) => [product.id, product]));
   const cartIds = new Set(items.map((item) => item.productId));
   const cartProducts = [...cartIds].map((id) => byId.get(id));
   // Incomplete catalog coverage and sets with unknown contents are not reliable pairings.
-  if (cartProducts.some((product) => !product || product.isCombo || codeOf(product) === "SETS")
+  if (cartProducts.some((product) => !product || !codeOf(product) || isCombo(product) || codeOf(product) === "SETS")
       || !cartProducts.some((product) => mealCodes.has(codeOf(product)))) return [];
   const cartCodes = new Set(cartProducts.map(codeOf));
   return complementCodes.flatMap((code) => {
     if (cartCodes.has(code)) return [];
     const product = products.find((candidate) =>
-      codeOf(candidate) === code && !candidate.isCombo && !cartIds.has(candidate.id)
-      && readCartSuggestionPrice(candidate) !== null,
+      codeOf(candidate) === code && !isCombo(candidate) && !cartIds.has(candidate.id) && eligible(candidate),
     );
     return product ? [product] : [];
   });
+}
+
+export function selectCartSuggestions(products, items) {
+  return selectComplements(products, items, (product) => product.category?.code?.toUpperCase(),
+    (product) => readCartSuggestionPrice(product) !== null, (product) => Boolean(product.isCombo));
+}
+
+export function selectTelegramCartSuggestions(products, items, categories) {
+  const codes = new Map(categories.map(({ id, code }) => [id, code?.toUpperCase()]));
+  return selectComplements(products, items, (product) => codes.get(product.category.id),
+    (product) => telegramSuggestionPrice(product) !== null, (product) => Boolean(product.isCombo));
+}
+
+export function telegramSuggestionPrice(product) {
+  if (product.variants.length > 1 || product.modifiers.length > 0) return null;
+  const value = product.variants[0]?.price ?? product.price;
+  return Number.isFinite(value) && value > 0 && Number.isSafeInteger(Math.round(value * 100)) ? value : null;
 }
 
 export function readCartSuggestionPrice(product) {

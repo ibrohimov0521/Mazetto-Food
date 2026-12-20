@@ -289,6 +289,7 @@ export class TelegramMiniAppService {
       select: {
         ...selectProduct,
         description: true,
+        isCombo: true,
         miniCategoryId: true,
         category: {
           select: {
@@ -310,6 +311,7 @@ export class TelegramMiniAppService {
         ...menuProduct(row),
         category: { id: row.category.id, name: row.category.name },
         miniCategoryId: row.miniCategoryId ?? null,
+        isCombo: row.isCombo,
         description: row.description ?? null,
       })),
       linked: Boolean(customer),

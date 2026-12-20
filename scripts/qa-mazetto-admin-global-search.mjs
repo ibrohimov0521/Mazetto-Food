@@ -36,7 +36,25 @@ async function session(width, user) {
       if (query === "sekin") await new Promise((resolve) => setTimeout(resolve, 350));
       return route.fulfill({ json: { success: true, data: { groups: query === "bo‘sh" ? [] : groups } } }).catch(() => {});
     }
+    if (route.request().method() !== "GET" && path !== "devices/heartbeat") return route.abort();
     const match = {
+      "dashboard/summary": { todayRevenue: 0, todayOrdersCount: 0, activeShifts: 0, averageOrderValue: 0 },
+      "dashboard/operations": { counts: { openOrders: 0, failedPrints: 0, lowStock: 0, cashDifferences: 0, activeCouriers: 0 } },
+      "reports/sales": {
+        period: { from: "2026-12-19", to: "2026-12-19" }, revenue: 0, orderCount: 0, averageOrderValue: 0,
+        cashSales: 0, cancelledOrders: 0, paymentBreakdown: [], branchBreakdown: [], shiftBreakdown: [],
+        topProducts: [], timeSeries: { grain: "day", data: [] },
+      },
+      branches: [],
+      orders: [],
+      receipts: [],
+      "receipts/print-jobs/error-count": { count: 0 },
+      "receipts/fixture-receipt": {
+        id: "fixture-receipt", orderId: "fixture-order", receiptNumber: "QA-RCPT-1",
+        documentType: "RECEIPT", total: "25000", printed: false, createdAt: "2026-12-19T07:01:00Z",
+        branch: { id: "branch-a", name: "Sinov filiali" },
+        order: { orderNumber: "QA-101", status: "COMPLETED", source: "POS", type: "TAKEAWAY", items: [], payments: [] },
+      },
       "menu/products": [product],
       "menu/categories": [product.category],
       "customers/directory": { items: [], hasMore: false },
@@ -98,6 +116,22 @@ try {
       await page.waitForURL("**/admin/products?productId=fixture-item");
       await modal.waitFor({ state: "hidden" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (width <= 430) {
+        await page.goto(new URL("/admin/dashboard", base).href);
+        await page.getByRole("region", { name: "Tezkor nazorat", exact: true }).waitFor();
+        await launcher.click();
+        await input.fill("Sinov");
+        await input.press("Enter");
+        await modal.getByRole("link", { name: "Sinov chek" }).click();
+        await page.waitForURL("**/admin/receipts?receiptId=fixture-receipt");
+        const receiptDetail = page.getByRole("dialog").filter({ has: page.getByRole("link", { name: "Buyurtmani ochish" }) });
+        await receiptDetail.getByRole("link", { name: "Buyurtmani ochish" }).waitFor();
+        assert.equal(await receiptDetail.getByRole("link", { name: "Buyurtmani ochish" }).getAttribute("href"), "/admin/orders/fixture-order");
+        const rect = await receiptDetail.boundingBox();
+        assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width + 1);
+        await receiptDetail.getByRole("button", { name: "Yopish", exact: true }).last().click();
+        await receiptDetail.waitFor({ state: "hidden" });
+      }
       console.log("PASS Global search keyboard/privacy/stale-state/result routes: " + width);
     } finally {
       await ctx.close();

@@ -714,7 +714,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
 
     if (staff.isActive && !form.isActive) {
       consequences.push(
-        "Account bloklanadi — xodim tizimdan darhol chiqariladi va kassa smenasini davom ettira olmaydi.",
+        "Hisob bloklansa, xodim tizimdan darhol chiqadi va kassa smenasini davom ettira olmaydi.",
       );
     }
 
@@ -910,14 +910,14 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
     try {
       await apiFetch(`/staff/${staffId}`, { method: "DELETE" });
       showToast(
-        "Xodim accounti o'chirildi. Tarixiy kassa va buyurtma yozuvlari saqlandi.",
+        "Xodim hisobi o‘chirildi. Tarixiy kassa va buyurtma yozuvlari saqlandi.",
         "success",
       );
       router.push("/admin/staff");
     } catch (caught) {
       setIsDeleteOpen(false);
       showToast(
-        caught instanceof Error ? caught.message : "Account o'chirilmadi.",
+        caught instanceof Error ? caught.message : "Hisob o‘chirilmadi.",
         "danger",
       );
     } finally {
@@ -1027,14 +1027,14 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
     : null;
   const isProtectedSuperAdmin = staff ? isSuperAdminStaff(staff) : false;
   const deleteBlock = !canDeleteStaff
-    ? "Sizda xodim accountini o'chirish ruxsati yo'q."
+    ? "Xodim hisobini o‘chirishga ruxsatingiz yo‘q."
     : staff?.id === user?.id
-      ? "O'zingizning accountingizni o'chira olmaysiz."
+      ? "O‘z hisobingizni o‘chira olmaysiz."
       : staff &&
           isSuperAdminStaff(staff) &&
           allStaff.filter((item) => item.isActive && isSuperAdminStaff(item))
             .length <= 1
-        ? "Oxirgi faol SUPER_ADMIN accountini o'chirib bo'lmaydi."
+        ? "Oxirgi faol bosh administrator hisobini o‘chirib bo‘lmaydi."
         : staff?.employee && staff.employee.status !== "TERMINATED"
           ? "Tarixli xodim loginini o'chirishdan oldin uni ishdan bo'shating."
           : null;
@@ -1172,8 +1172,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   isTerminated
                     ? "Ishdan ketgan"
                     : form.isActive
-                      ? "Faol account"
-                      : "Bloklangan account"
+                      ? "Hisob faol"
+                      : "Hisob bloklangan"
                 }
                 onChange={(checked) => setForm({ ...form, isActive: checked })}
                 {...(statusChangeBlock
@@ -1264,13 +1264,12 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             <section className="rounded-mz-card border border-mz-border bg-mz-surface p-5 shadow-mz-card">
               <p className="text-sm font-black text-mz-text">Xavfsizlik</p>
               <p className="mt-2 text-sm leading-6 text-mz-text-muted">
-                Parol hash ko'rinishida saqlanadi. Bu sahifada parol hash yoki
-                token ko'rsatilmaydi.
+                Amaldagi parolni ko‘rib bo‘lmaydi. Kerak bo‘lsa, yangi parol belgilang.
               </p>
               {isProtectedSuperAdmin ? (
                 <div className="mt-3 rounded-mz-control bg-mz-warning-bg px-3 py-2">
                   <p className="text-[13px] font-bold text-mz-warning">
-                    Bu SUPER_ADMIN accounti — himoyalangan qoidalar amal qiladi.
+                    Bu bosh administrator hisobi. Uni o‘zgartirish cheklangan.
                   </p>
                 </div>
               ) : null}
@@ -1452,7 +1451,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       </form>
 
       <Modal
-        description="Bu accountga kirish darhol yopiladi. Buyurtma, kassa va audit tarixi o'chirilmaydi."
+        description="Bu hisobga kirish darhol yopiladi. Buyurtma, kassa va audit tarixi o'chirilmaydi."
         footer={
           <>
             <Button onClick={() => setIsDeleteOpen(false)} variant="ghost">
@@ -1469,7 +1468,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
         }
         isOpen={isDeleteOpen}
         onClose={() => setIsDeleteOpen(false)}
-        title="Accountni o'chirasizmi?"
+        title="Hisobni o‘chirasizmi?"
       />
 
       <Modal

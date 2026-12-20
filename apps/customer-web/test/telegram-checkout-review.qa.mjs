@@ -187,6 +187,29 @@ try {
     assert.equal(await branch.inputValue(), "both");
     await button(labels.delivery).click();
     assert.equal(await branch.count(), 0);
+    const expandMap = button(ru ? "Карта на весь экран" : "Xaritani to‘liq ekranda ochish");
+    await expandMap.click();
+    const mapStage = page.getByRole("dialog", { name: labels.deliveryAddress });
+    await mapStage.waitFor();
+    const fullViewport = await mapStage.evaluate((dialog) => {
+      const rect = dialog.getBoundingClientRect();
+      const map = dialog.querySelector(".mf-map-canvas").getBoundingClientRect();
+      const street = dialog.querySelector("input[autocomplete=address-line1]").getBoundingClientRect();
+      return rect.width >= window.innerWidth - 1 && rect.height >= window.innerHeight - 1
+        && map.height > 200 && street.top > map.top;
+    });
+    assert.equal(fullViewport, true, "Map fills the active viewport with the address sheet below");
+    await mapStage.getByRole("textbox", { name: labels.street }).fill("Sinov xaritasi");
+    const confirmAddress = mapStage.getByRole("button", { name: ru ? "Подтвердить адрес" : "Manzilni tasdiqlash", exact: true });
+    const houseField = mapStage.getByRole("textbox", { name: ru ? "Дом" : "Uy", exact: true });
+    await houseField.fill("");
+    await confirmAddress.click();
+    await mapStage.getByRole("alert").waitFor();
+    assert.equal(await mapStage.isVisible(), true, "Incomplete address must not close the map");
+    await houseField.fill("7");
+    await confirmAddress.click();
+    await mapStage.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("textbox", { name: labels.street }).inputValue(), "Sinov xaritasi");
     await assertDock(button(labels.showQuote));
     const street = page.getByRole("textbox", { name: labels.street });
     await street.focus();
@@ -210,7 +233,7 @@ try {
     await heading(labels.review).waitFor();
     assert.equal(await heading(labels.review).evaluate((el) => el === el.ownerDocument.activeElement), true);
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
-    await page.getByText(labels.total).waitFor();
+    await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button(labels.place));
     await page.evaluate(() => { window.qaNativeBack?.(); });

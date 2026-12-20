@@ -39,17 +39,21 @@ function identity(user: AuthUser | null | undefined) {
 export function CourierLocationSharing({
   user,
   eligibilityRevision,
+  onPermission,
 }: {
   user: AuthUser | null | undefined;
   eligibilityRevision: number;
+  onPermission: (allowed: boolean) => void;
 }) {
   const scope = identity(user);
   const refreshCurrent = useRef<(() => void) | null>(null);
+  const retryPermission = useRef<(() => void) | null>(null);
   const [phase, setPhase] = useState<Phase>("checking");
   const [count, setCount] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
   useEffect(() => {
+    onPermission(false);
     if (!scope) return;
     setCount(0);
     setUpdatedAt(null);
@@ -160,6 +164,7 @@ export function CourierLocationSharing({
       if (error.code === 1) {
         denied = true;
         granted = false;
+        onPermission(false);
         endWatcher();
         setUpdatedAt(null);
         setPhase("denied");
@@ -232,6 +237,7 @@ export function CourierLocationSharing({
       if (permission?.state === "denied") {
         denied = true;
         granted = false;
+        onPermission(false);
         endWatcher();
         poll?.abort();
         poll = undefined;
@@ -242,11 +248,13 @@ export function CourierLocationSharing({
       if (permission?.state === "granted") {
         denied = false;
         granted = true;
+        onPermission(true);
         setPhase("checking");
         void refresh();
         return;
       }
       if (granted || denied) {
+        onPermission(false);
         granted = false;
         denied = false;
         prompted = false;
@@ -266,6 +274,7 @@ export function CourierLocationSharing({
         if (ticket !== generation || !foreground()) return;
         granted = true;
         denied = false;
+        onPermission(true);
         void refresh();
       }, (error) => {
         if (ticket !== generation || !foreground()) return;
@@ -294,6 +303,7 @@ export function CourierLocationSharing({
       else if (granted || permission?.state === "granted") {
         granted = true;
         denied = false;
+        onPermission(true);
         void refresh();
       } else if (!denied) {
         // A probe interrupted by backgrounding must be retried in foreground.
@@ -340,10 +350,17 @@ export function CourierLocationSharing({
     }, 150);
     document.addEventListener("visibilitychange", onVisibility);
     const timer = window.setInterval(tick, 6000);
+    retryPermission.current = () => {
+      if (!foreground()) return;
+      denied = false;
+      prompted = false;
+      requestPermission();
+    };
     refreshCurrent.current = () => { if (granted && !denied) void refresh(); };
     return () => {
       disposed = true;
       refreshCurrent.current = null;
+      retryPermission.current = null;
       window.clearTimeout(firstPaint);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -351,16 +368,14 @@ export function CourierLocationSharing({
       poll?.abort();
       endWatcher();
     };
-  }, [scope]);
+  }, [scope, onPermission]);
 
   useEffect(() => { refreshCurrent.current?.(); }, [eligibilityRevision]);
 
   if (!scope) return null;
   const lastUpdate = updatedAt ? Date.parse(updatedAt) : NaN;
-  const compactLabel =
-    phase === "denied" ? "GPS ruxsati yo‘q"
-      : phase === "unsupported" ? "GPS bu oynada ishlamaydi"
-        : labels[phase];
+  const compactLabel = phase === "live" ? "GPS faol" : phase === "denied" ? "GPS ruxsati yo‘q"
+    : phase === "idle" ? "GPS tayyor" : phase === "unsupported" ? "GPS mavjud emas" : "GPS kutilmoqda";
   return (
     <section className={styles.share} aria-label="Jonli joylashuv">
       <div className={styles.summary} role="status">
@@ -374,6 +389,7 @@ export function CourierLocationSharing({
         <summary>GPS tafsilotlari</summary>
         <div className={styles.explanation}>
           {compactLabel !== labels[phase] ? <p>{labels[phase]}</p> : null}
+          {phase === "denied" ? <button type="button" onClick={() => retryPermission.current?.()}>GPS’ni tekshirish</button> : null}
           {phase === "live" && Number.isFinite(lastUpdate) && (
             <p>Oxirgi yangilanish: {new Date(lastUpdate).toLocaleTimeString("uz-UZ", {
               hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Tashkent",

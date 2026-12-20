@@ -35,6 +35,30 @@ function stubFetch(handler: (url: URL) => unknown | Promise<unknown>) {
   return { calls, restore: () => (globalThis.fetch = original) };
 }
 
+const PRIVATE = "http://nominatim-internal:8080";
+test.beforeEach(() => { process.env.NOMINATIM_URL = PRIVATE; });
+test.afterEach(() => { delete process.env.NOMINATIM_URL; });
+
+test("no private address query leaves the app without an approved geocoder", async () => {
+  const { service: cache, store } = fakeCache();
+  const fetchStub = stubFetch(() => { throw new Error("no provider request allowed"); });
+  try {
+    for (const provider of [undefined, "not a url", "https://nominatim.openstreetmap.org.", "https://nominatim.osm.org", "https://private.invalid/path"]) {
+      if (provider === undefined) delete process.env.NOMINATIM_URL;
+      else process.env.NOMINATIM_URL = provider;
+      const service = new GeocodingService(cache);
+      assert.equal(await service.readiness(), "degraded");
+      assert.deepEqual(await service.reverse(41.31, 69.24, "uz"), { label: "", inCity: true });
+      assert.deepEqual(await service.reverse(41.5, 69.5, "uz"), { label: "", inCity: false });
+      assert.deepEqual(await service.search("Test address", "uz"), []);
+    }
+    assert.equal(fetchStub.calls.length, 0);
+    assert.equal(store.size, 0);
+  } finally {
+    fetchStub.restore();
+  }
+});
+
 const TASHKENT = { lat: 41.3111, lng: 69.2797 };
 
 test("geokoder tushganda buyurtma bloklanmaydi (fail-open) va natija keshlanmaydi", async () => {
@@ -264,8 +288,10 @@ test("Nominatim User-Agent siyosati bajariladi", async () => {
   const { service: cache } = fakeCache();
   const original = globalThis.fetch;
   let headers: Record<string, string> = {};
+  let redirect: RequestRedirect | undefined;
   globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
     headers = (init?.headers ?? {}) as Record<string, string>;
+    redirect = init?.redirect;
     return {
       ok: true,
       status: 200,
@@ -275,6 +301,7 @@ test("Nominatim User-Agent siyosati bajariladi", async () => {
   try {
     await new GeocodingService(cache).reverse(TASHKENT.lat, TASHKENT.lng, "uz");
     assert.match(headers["User-Agent"] ?? "", /MazettoFood/);
+    assert.equal(redirect, "error");
   } finally {
     globalThis.fetch = original;
   }

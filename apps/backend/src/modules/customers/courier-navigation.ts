@@ -179,7 +179,8 @@ export type CustomerRoadEstimate = {
 type PendingEstimate = {
   courierId: string;
   expiresAt: number;
-  result?: CustomerRoadEstimate;
+  destinationKey: string;
+  result?: Awaited<ReturnType<typeof buildCourierRoute>>;
 };
 
 const customerEstimates = new Map<string, PendingEstimate>();
@@ -196,24 +197,38 @@ export function customerRoadEstimate(
   origin: RoutePoint,
   destination: RoutePoint,
 ): CustomerRoadEstimate | undefined {
+  const route = staffRoadEstimate(id, courierId, origin, destination);
+  if (!route) return;
+  const { geometry, distanceMeters, durationSeconds } = route;
+  return { geometry, distanceMeters, durationSeconds };
+}
+
+/** Only expose the full shape after authorization for this specific assigned order. */
+export function staffRoadEstimate(
+  id: string,
+  courierId: string,
+  origin: RoutePoint,
+  destination: RoutePoint,
+): Awaited<ReturnType<typeof buildCourierRoute>> | undefined {
   if (!process.env.MAZETTO_PRIVATE_OSRM_URL) return;
   const now = Date.now();
   const current = customerEstimates.get(id);
-  if (current?.courierId === courierId && current.expiresAt > now)
+  const destinationKey = `${destination.latitude},${destination.longitude}`;
+  if (current?.courierId === courierId && current.destinationKey === destinationKey && current.expiresAt > now)
     return current.result;
   for (const [key, entry] of customerEstimates) {
     if (entry.expiresAt <= now) customerEstimates.delete(key);
   }
   if (customerEstimates.size >= 250 && !customerEstimates.has(id)) return;
-  const next: PendingEstimate = { courierId, expiresAt: now + 18_000 };
+  const next: PendingEstimate = { courierId, destinationKey, expiresAt: now + 18_000 };
   customerEstimates.set(id, next);
   setTimeout(() => {
     if (customerEstimates.get(id) === next) customerEstimates.delete(id);
   }, 18_000).unref();
   void buildCourierRoute(origin, destination)
-    .then(({ geometry, distanceMeters, durationSeconds }) => {
+    .then((route) => {
       if (customerEstimates.get(id) === next && next.expiresAt > Date.now()) {
-        next.result = { geometry, distanceMeters, durationSeconds };
+        next.result = route;
       }
     })
     .catch(() => {

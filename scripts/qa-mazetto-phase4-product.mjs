@@ -109,6 +109,10 @@ if (process.argv.includes("--fixture")) {
             const rect = row.getBoundingClientRect();
             return window.scrollY > 0 && rect.top >= 0 && rect.top < 300;
           }, null, {timeout: 6000});
+          const blurb = config.locator(".mf-product-description");
+          await blurb.waitFor({ state: "visible" });
+          assert.ok(await blurb.evaluate((node) => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1),
+            "A compact product card shows the provided short description without clipping it");
           const configure = config.getByRole("link", {name: ru ? /Выбрать.*(добавки|параметры|вариант)/i : /tanlash/i});
           await configure.waitFor();
           assert.match(await configure.innerText(), ru ? /Выбрать/ : /Tanlash/);
@@ -118,6 +122,11 @@ if (process.argv.includes("--fixture")) {
             const box = await action.boundingBox();
             const priceBox = await card.locator(".mf-product-price").boundingBox();
             assert(box.width >= 44 && box.height >= 44);
+            const face = await action.evaluate((node) => {
+              const style = getComputedStyle(node, "::before");
+              return parseFloat(style.top) + parseFloat(style.bottom);
+            });
+            assert.equal(face, 12, "The smaller painted face preserves the full touch target");
             assert(priceBox.y < box.y + box.height && priceBox.y + priceBox.height > box.y, "Price/action share the same initial row");
           }
           const initial = await page.evaluate(() => JSON.parse(localStorage.getItem("mazetto.customer.cart") ?? "[]").length);

@@ -1100,3 +1100,11 @@
     --mf-route-dock-height: 5.5rem;
   }
 }
+
+.mf-address-preset {
+  min-width: 44px; min-height: 44px; display: inline-grid; place-items: center;
+  padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--mf-text);
+  cursor: pointer;
+}
+.mf-address-preset[aria-pressed="true"] { color: var(--mf-ink-accent); box-shadow: inset 0 -2px currentColor; }
+.mf-address-preset:focus-visible { outline: 2px solid var(--mf-focus); outline-offset: -2px; }

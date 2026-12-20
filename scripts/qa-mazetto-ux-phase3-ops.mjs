@@ -38,6 +38,7 @@ try {
           ? [{ ...shift, id: "shift-42", shiftNumber: 42, adminArchivedAt: "2026-12-19T12:00:00Z" }]
           : [shift];
       }
+      if (path === "cash-register/shifts/shift-42") data = { ...shift, id: "shift-42", shiftNumber: 42 };
       if (path.endsWith("/timeline")) data = { events: [], lifecycle: {}, nextCursor: null, hasMore: false };
       if (path.endsWith("/transactions")) data = { items: [], total: 0 };
       if (path === "receipts" && url.searchParams.get("search") === "RCPT-201") data = [receipt];
@@ -64,6 +65,21 @@ try {
       await page.getByRole("button", { name: "Arxivdan qaytarish", exact: true }).click();
       await page.getByRole("dialog").waitFor();
       await page.keyboard.press("Escape");
+
+      await page.getByText("Filtr", { exact: true }).click();
+      const begin = page.getByLabel("Ochilgan (dan)", { exact: true });
+      await begin.fill("2026-12-19");
+      await page.getByRole("button", { name: "#42 smenani ochish" }).click();
+      const enteringHistory = hits.length;
+      await page.getByRole("link", { name: "Smena tarkibi va buyurtmalari" }).click();
+      await page.getByRole("heading", { name: "Smena va buyurtmalar tarixi" }).waitFor();
+      await page.getByText(/Smena #42 ·/).waitFor();
+      assert.equal(hits.slice(enteringHistory).filter(([path, params]) => path === "shifts" && params.get("limit") === "100").length, 1);
+      await page.getByRole("link", { name: "Smenalar ro'yxati", exact: true }).click();
+      await page.getByRole("button", { name: "#42 smenani ochish" }).waitFor({ timeout: 6000 });
+      await page.getByText("Filtr · 1", { exact: true }).click();
+      assert.equal(await begin.inputValue(), "2026-12-19");
+      assert.ok(hits.some(([path, params]) => path === "shifts" && params.get("from") === "2026-12-18T19:00:00.000Z" && params.get("adminArchive") === "archived"));
       assert.deepEqual(writes, []);
       await overflow();
 

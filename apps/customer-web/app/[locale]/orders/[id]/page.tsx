@@ -238,7 +238,14 @@ function OrderDetail() {
   return (
     <MotionDiv {...pageMotion} className="mf-page-gutter grid w-full gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid min-w-0 gap-5">
-        <section className="mf-checkout-card p-5">
+        {enRoute ? (
+          <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
+            <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id} locale={locale} load={loadCourierTracking}
+              overlayActions={<a href="#order-summary" data-close-map-stage>{locale === "ru" ? "Детали" : "Tafsilotlar"}</a>} />
+          </div>
+        ) : null}
+
+        <section id="order-summary" className="mf-checkout-card scroll-mt-24 p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
           <h1 className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1>
           <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">
@@ -260,7 +267,7 @@ function OrderDetail() {
             >
               <MessageCircle aria-hidden="true" size={17} />
               {t("yordam_2e430e2e")}</a>
-            {isSupportPhoneValid ? (
+            {isSupportPhoneValid && !showCallToCancel ? (
               <a
                 className="pressable mf-button-secondary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold"
                 href={`tel:${supportPhone.href}`}
@@ -297,7 +304,7 @@ function OrderDetail() {
             <p className="mt-3 text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
               {t("oshxona_tayyorlashni_boshladi_bekor_qi_44e7e094")}{" "}
               {isSupportPhoneValid ? (
-                <a className="inline-flex min-h-8 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
+                <a className="inline-flex min-h-11 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
                   {supportPhone.display}
                 </a>
               ) : (
@@ -316,11 +323,6 @@ function OrderDetail() {
           <OrderReorderAction key={order.id} items={order.order.items} />
         ) : null}
 
-        {enRoute ? (
-          <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
-            <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id} locale={locale} load={loadCourierTracking} />
-          </div>
-        ) : null}
         <OrderTimeline value={order} events={order.order.statusHistory ?? []} />
 
         <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">

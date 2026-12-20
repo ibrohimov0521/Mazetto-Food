@@ -221,7 +221,7 @@ export function AdminCustomersPage() {
       align: "right",
       hideOnMobile: true,
       render: (customer) => (
-        <span className="font-semibold text-mz-primary-hover">
+        <span className="font-semibold tabular-nums text-mz-text">
           {formatMoney(customer.bonusBalance)}
         </span>
       ),

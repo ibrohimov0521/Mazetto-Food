@@ -2,7 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CartUpsell } from "@/components/cart-upsell";
 import { OrderActionBar } from "@/components/order-action-bar";
 import { ArrowLeft, MapPin, ShoppingBag } from "lucide-react";
@@ -31,6 +31,9 @@ import type { Product } from "@/lib/types";
 
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
 type QuoteRequest = { body: string; accessToken: string };
+type SetComparison = { productId: string; name: string; subtotal: string; savings: string };
+type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null };
+
 type QuoteResult =
   | { request: QuoteRequest; quote: CartQuote; error: false }
   | { request: QuoteRequest; quote: null; error: true };
@@ -86,6 +89,39 @@ function CartReview() {
   const currentQuote = quoteRequest && quoteResult?.request === quoteRequest ? quoteResult : null;
   const quotePending = Boolean(quoteRequest && !currentQuote);
   const pricing = cartReviewPricing(subtotal, currentQuote?.quote);
+  const comparisonController = useRef<AbortController | null>(null);
+  const [comparison, setComparison] = useState<CompareResult | null>(null);
+  const visibleComparison = comparison?.request === quoteRequest ? comparison : null;
+  const canCompareSet = Boolean(quoteRequest && pricing.quoted && new Set(items.map(({ productId }) => productId)).size >= 2
+    && items.every((item) => Number.isSafeInteger(item.quantity) && !item.notes?.trim() && !item.modifiers?.length));
+
+  useEffect(() => () => comparisonController.current?.abort(), [quoteRequest]);
+
+  async function compareSet() {
+    if (!quoteRequest || visibleComparison?.loading) return;
+    comparisonController.current?.abort();
+    const controller = new AbortController();
+    comparisonController.current = controller;
+    const request = quoteRequest;
+    setComparison({ request, loading: true, offer: null, error: false });
+    try {
+      const response = await apiFetch<CartQuote & { setComparison?: SetComparison | null }>("/customer/checkout/quote", {
+        method: "POST",
+        accessToken: request.accessToken,
+        body: JSON.stringify({ ...JSON.parse(request.body), compareSet: true }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const offer = response.setComparison;
+      const verified = offer && /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.savings)
+        && Number(offer.savings) > 0 && Number(offer.subtotal) > 0
+        && typeof offer.productId === "string" && typeof offer.name === "string";
+      setComparison({ request, loading: false, offer: verified ? offer : null, error: offer === undefined });
+    } catch {
+      if (!controller.signal.aborted) setComparison({ request, loading: false, offer: null, error: true });
+    }
+  }
+
   const feeText = pricing.deliveryFee !== null
     ? pricing.deliveryFee > 0
       ? formatStorefrontMoney(pricing.deliveryFee, locale)
@@ -238,14 +274,15 @@ function CartReview() {
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
+                        className="mz-compact-control size-[44px] shrink-0"
+                        data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity - 1);
                         }}
                         type="button"
                       >
-                        -
+                        −
                       </button>
                       <span
                         className="mf-count-pop w-8 text-center font-bold text-[color:var(--mf-text)]"
@@ -255,7 +292,8 @@ function CartReview() {
                       </span>
                       <button
                         aria-label={t("cart_increase_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="pressable mf-quantity-button size-[44px] shrink-0 rounded-full font-bold"
+                        className="mz-compact-control size-[44px] shrink-0"
+                        data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);
                           updateQuantity(item.key, item.quantity + 1);
@@ -331,6 +369,34 @@ function CartReview() {
         ) : null}
       </div>
 
+      {canCompareSet ? (
+        <section className="mf-checkout-card grid gap-2 p-4" aria-labelledby="cart-set-comparison-title">
+          <h2 className="font-bold text-[color:var(--mf-text)]" id="cart-set-comparison-title">{t("cart_set_title")}</h2>
+          {(!visibleComparison || visibleComparison.loading || visibleComparison.error) && (
+            <button type="button" className="mf-location-button min-h-11 justify-self-start"
+              disabled={visibleComparison?.loading} onClick={() => void compareSet()}>
+              {t(visibleComparison?.loading ? "hisoblanmoqda_82915ab1" : "cart_set_compare")}
+            </button>
+          )}
+          <div aria-live="polite">
+            {visibleComparison?.error ? <p>{t("cart_set_error")}</p> : null}
+            {visibleComparison && !visibleComparison.loading && !visibleComparison.error
+              ? visibleComparison.offer ? (
+                <>
+                  <p className="font-semibold">{t("cart_set_savings", {
+                    name: localizeMenuName(visibleComparison.offer.name, locale),
+                    amount: formatStorefrontMoney(visibleComparison.offer.savings, locale),
+                  })}</p>
+                  <p className="text-sm text-[color:var(--mf-muted)]">{t("cart_set_shipping_note")}</p>
+                  <Link className="mf-location-button mt-2 inline-flex min-h-11 items-center" href={`/product/${encodeURIComponent(visibleComparison.offer.productId)}`}>
+                    {t("cart_set_details")}
+                  </Link>
+                </>
+              ) : <p>{t("cart_set_none")}</p>
+              : null}
+          </div>
+        </section>
+      ) : null}
       <CartUpsell products={optionalProducts} />
 
       {items.length ? (

@@ -1,9 +1,15 @@
 /* global document, window, navigator */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const origin = new URL(process.argv[2] ?? "http://127.0.0.1:3931").origin;
 assert.match(origin, /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
+const regionalBasemap = process.env.QA_MAZETTO_MAP_ARCHIVE;
+const publicRoute = process.env.QA_MAZETTO_PUBLIC_ROUTE
+  ? JSON.parse(readFileSync(process.env.QA_MAZETTO_PUBLIC_ROUTE, "utf8"))
+  : null;
+const etaCopy = `Taxminan ${publicRoute ? Math.ceil(publicRoute.durationSeconds / 60) : 9} daqiqa`;
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block", permissions: [] });
@@ -24,6 +30,11 @@ try {
   const fixedNow = Date.parse("2026-12-19T10:00:00.000Z");
   await page.clock.install({ time: new Date(fixedNow) });
   let phase = "waiting", orderStatus = "SERVED", freshAt = new Date(fixedNow).toISOString();
+  const archiveRanges = [];
+  page.on("response", response => {
+    if (new URL(response.url()).pathname === regionalBasemap)
+      archiveRanges.push({ range: response.request().headers()["range"], status: response.status() });
+  });
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -46,9 +57,10 @@ try {
     } else if (url.pathname.endsWith("/checkout/tracking")) {
       assert.equal(payload.orderId, "own-order");
       counts.tracking++;
-      const destination = { latitude: 41.30, longitude: 69.24 };
-      const location = { latitude: 41.31, longitude: 69.25, updatedAt: freshAt };
-      data = phase === "active" ? { status: "active", location, destination }
+      const destination = publicRoute?.destination ?? { latitude: 41.30, longitude: 69.24 };
+      const location = { ...(publicRoute?.origin ?? { latitude: 41.31, longitude: 69.25 }), updatedAt: freshAt };
+      const road = publicRoute ?? { geometry: [[41.31, 69.25], [41.306, 69.244], [41.30, 69.24]], durationSeconds: 540, distanceMeters: 1500 };
+      data = phase === "active" ? { status: "active", location, destination, route: road }
         : phase === "corrupt" ? { status: "active", location: { ...location, longitude: null }, destination }
         : phase === "stale" ? { status: "stale", location: null, lastFixAt: freshAt, destination }
         : phase === "waiting" ? { status: "waiting", location: null, destination }
@@ -62,12 +74,12 @@ try {
   await page.goto(origin + "/telegram");
   await orders.click();
   await page.getByText("QA-620", { exact: true }).waitFor();
-  assert.equal(counts.tracking, 0);
-  await page.getByRole("button", { name: "Kuryerni kuzatish", exact: true }).click();
-  await page.getByText("GPS signali kutilmoqda", { exact: true }).waitFor();
-  assert.equal(await map.count(), 0);
-  assert.equal(counts.mapTiles, 0);
-  assert.equal(await page.getByRole("button", { name: /Qayta tekshirish/ }).count(), 0);
+  await page.getByText("Kuryer joylashuvi kutilmoqda", { exact: true }).waitFor();
+  await map.waitFor();
+  assert.ok(counts.tracking >= 1);
+  assert.ok((await map.boundingBox()).height > 300);
+  assert.equal(await page.getByRole("button", { name: /Qayta tekshirish/ }).count(), 1);
+  assert.equal(await page.getByText(/Oxirgi GPS/).count(), 0);
   phase = "corrupt";
   await refresh.click();
   await page.getByText("Joylashuvni hozir tekshirib bo‘lmadi.", { exact: true }).waitFor();
@@ -76,8 +88,47 @@ try {
   freshAt = new Date(await page.evaluate(() => Date.now())).toISOString();
   await refresh.click();
   await map.waitFor();
-  assert.ok((await map.boundingBox()).height <= 240);
-  await page.locator('time[datetime="' + freshAt + '"]').waitFor();
+  await page.getByText(etaCopy, { exact: true }).waitFor();
+  await map.locator(".mz-tracking-road").waitFor();
+  await map.locator(".mz-tracking-courier").waitFor();
+  await page.getByRole("button", { name: "Xaritani to‘liq ekranda ochish" }).click();
+  const stage = page.getByRole("dialog", { name: "Kuryerni kuzatish" });
+  await stage.waitFor();
+  await stage.locator(".mz-tracking-road").waitFor();
+  if (regionalBasemap) {
+    const pins = await stage.locator(".mz-tracking-courier, .mz-tracking-destination").evaluateAll(nodes =>
+      nodes.map(node => {
+        const box = node.getBoundingClientRect();
+        const map = node.closest(".leaflet-container").getBoundingClientRect();
+        return box.left >= map.left && box.right <= map.right && box.top >= map.top && box.bottom <= map.bottom;
+      }));
+    assert.deepEqual(pins, [true, true], "Both endpoints remain in view when opening the full map");
+    await stage.getByRole("button", { name: /markaz/i }).waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('dialog canvas.leaflet-tile-loaded, [role="dialog"] canvas.leaflet-tile-loaded')]
+      .some(canvas => {
+        const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        const distinct = new Set();
+        for (let i = 0; i < data.length; i += 128) {
+          if (data[i + 3] === 255) distinct.add(`${data[i]}-${data[i + 1]}-${data[i + 2]}`);
+          if (distinct.size > 15) return true;
+        }
+        return false;
+      }));
+    assert.ok(archiveRanges.length >= 3, "Archive header, directory and tiles use byte ranges");
+    assert.ok(archiveRanges.every(({ range, status }) => range && status === 206));
+    assert.equal(counts.mapTiles, 0, "Configured archive uses no public OSM tile requests");
+    if (process.env.QA_MAZETTO_MAP_SCREENSHOT) await page.screenshot({ path: process.env.QA_MAZETTO_MAP_SCREENSHOT });
+    const bytes = archiveRanges.reduce((sum, { range }) => {
+      const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+      return sum + (match ? Number(match[2]) - Number(match[1]) + 1 : 0);
+    }, 0);
+    console.log("Regional map rendered with actual street data:", { rangeResponses: archiveRanges.length, requestedBytes: bytes });
+  }
+  const eta = await stage.getByText(etaCopy, { exact: true }).boundingBox();
+  assert.ok(eta.y > 600, "ETA and actions are in the bottom panel");
+  await stage.getByRole("button", { name: "Orqaga" }).click();
+  await stage.waitFor({ state: "detached" });
+  await map.waitFor();
   await page.evaluate(() => {
     window.qaVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -91,9 +142,11 @@ try {
     window.qaVisibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.getByText("GPS signali vaqtincha yo‘q", { exact: true }).waitFor();
-  await page.locator('time[datetime="' + freshAt + '"]').waitFor();
-  assert.equal(await map.count(), 0);
+  await page.getByText("Kuryer joylashuvi yangilanmoqda", { exact: true }).waitFor();
+  await map.waitFor();
+  await map.locator(".mz-tracking-destination").waitFor();
+  assert.equal(await map.locator(".mz-tracking-courier, .mz-tracking-road").count(), 0, "Only destination remains");
+  assert.equal(await page.getByText(etaCopy, { exact: true }).count(), 0);
   await page.evaluate(() => {
     window.qaOnline = false;
     window.dispatchEvent(new Event("offline"));

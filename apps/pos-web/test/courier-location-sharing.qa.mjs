@@ -21,8 +21,9 @@ const visibleOrder = (id, servedById, status) => ({
   order: { orderNumber: id, servedById, status, total: "10000", outstandingAmount: "0", items: [] },
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, userAgent: "Mozilla/5.0 MazettoStaffAndroid/0.1.0" });
   const operations = [];
+  let departures = 0;
   await page.addInitScript(() => {
     window.localStorage.setItem("mazetto.auth.session", JSON.stringify({
       user: { id: "courier-test", employeeId: "employee-test", branchId: "qa-branch", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_VIEW", "COURIER_DELIVERY_UPDATE"] },
@@ -34,6 +35,7 @@ try {
     window.qaGps = {
       watches: 0,
       clears: 0,
+      accurate: false,
       revoke() {
         permission.state = "denied";
         permission.dispatchEvent(new Event("change"));
@@ -48,7 +50,10 @@ try {
         return window.qaGps.watches;
       },
       clearWatch() { window.qaGps.clears++; },
-      getCurrentPosition() { throw new Error("Permission already granted"); },
+      getCurrentPosition(ok, error) {
+        if (permission.state === "denied") return error({ code: 1 });
+        ok({ timestamp: Date.now(), coords: { latitude: 41.31, longitude: 69.25, accuracy: window.qaGps.accurate ? 12 : 500 } });
+      },
     };
     Object.defineProperty(navigator, "geolocation", { value: geolocation });
   });
@@ -57,10 +62,21 @@ try {
     visibleOrder("other", "employee-other", "SERVED"),
     visibleOrder("ready", "employee-test", "READY"),
   ]));
+  await page.route("**/api/v1/courier/orders/ready/status", (route) => {
+    assert.equal(route.request().method(), "PATCH");
+    assert.equal(route.request().postDataJSON().status, "SERVED");
+    departures++;
+    return reply(route, {});
+  });
   await page.route("**/api/v1/courier/tracking/eligible", (route) => reply(route, { orderIds: ["ours"] }));
   await page.route("**/api/v1/cash-register/courier-shift", (route) => reply(route, null));
   await page.route("**/api/v1/courier/orders/ours/location", async (route) => {
     const request = route.request();
+    if (request.method() === "GET") return reply(route, {
+      status: "active", location: { latitude: 41.31, longitude: 69.25, updatedAt: new Date().toISOString() },
+      destination: { latitude: 41.30, longitude: 69.24 },
+      route: { geometry: [[41.31,69.25],[41.306,69.244],[41.30,69.24]], durationSeconds: 540, distanceMeters: 1500 },
+    });
     operations.push({ method: request.method(), body: request.postDataJSON(), tracking: request.headers()["x-tracking-session"] });
     if (request.method() === "POST") return reply(route, { sessionId: "qa-tracking" });
     if (request.method() === "PATCH") return reply(route, { updatedAt: new Date().toISOString() });
@@ -69,12 +85,37 @@ try {
 
   await page.goto(`${base}/courier`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "#ours" }).waitFor();
-  await page.getByText("Joylashuv avtomatik ulashilmoqda", { exact: true }).waitFor();
+  await page.getByText("GPS faol", { exact: true }).waitFor();
+  await page.getByText("Taxminan 9 daqiqa", { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   assert.deepEqual(operations.slice(0, 2), [
     { method: "POST", body: null, tracking: undefined },
     { method: "PATCH", body: { sessionId: "qa-tracking", latitude: 41.31, longitude: 69.25, accuracyMeters: 12 }, tracking: undefined },
   ]);
+  await page.getByRole("button", { name: "Xaritani to‘liq ekranda ochish" }).click();
+  const mapStage = page.getByRole("dialog", { name: "Yetkazish marshruti" });
+  await mapStage.locator(".mz-tracking-road").waitFor();
+  const detailIcon = mapStage.getByRole("button", { name: "Buyurtma tafsilotiga o‘tish" });
+  assert.equal(await detailIcon.innerText(), "");
+  assert.ok((await detailIcon.boundingBox()).width >= 44);
+  await mapStage.getByRole("button", { name: "Topshirish", exact: true }).click();
+  await mapStage.waitFor({ state: "detached" });
+  const deliveryDialog = page.getByRole("dialog");
+  await deliveryDialog.waitFor();
+  await page.keyboard.press("Escape");
+  await deliveryDialog.waitFor({ state: "detached" });
+  const ready = page.locator("#delivery-ready");
+  const depart = ready.getByRole("button", { name: "Yo'lga chiqish" });
+  await depart.click();
+  await page.getByRole("button", { name: "Tasdiqlash", exact: true }).click();
+  await page.getByRole("dialog").getByText(/Aniq GPS signali olinmadi/).waitFor();
+  assert.equal(departures, 0, "An Android courier cannot depart with a coarse location");
+  await page.evaluate(() => { window.qaGps.accurate = true; });
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/ready/status") && response.ok()),
+    page.getByRole("button", { name: "Tasdiqlash", exact: true }).click(),
+  ]);
+  assert.equal(departures, 1);
   const summary = page.getByText("GPS tafsilotlari", { exact: true });
   const explanation = page.getByText(/faqat sizga biriktirilgan yo‘ldagi buyurtmalar/);
   assert.equal(await explanation.isVisible(), false);
