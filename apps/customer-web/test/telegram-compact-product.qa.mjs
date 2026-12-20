@@ -145,7 +145,15 @@ try {
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
-      await assertCompact(button("Tanlash: Tovuqli lavash"), "Tanlash");
+      const chooseButton = button("Tanlash: Tovuqli lavash");
+      await assertCompact(chooseButton, "Tanlash");
+      assert.equal(await chooseButton.textContent(), "Tanlash");
+      const plate = await chooseButton.evaluate((target) => {
+        const style = getComputedStyle(target.parentElement);
+        return [style.backgroundColor, style.boxShadow, style.borderTopWidth];
+      });
+      assert.deepEqual(plate, ["rgba(0, 0, 0, 0)", "none", "0px"],
+        "Keep the labeled button's face, not the large outer white plate");
       await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));

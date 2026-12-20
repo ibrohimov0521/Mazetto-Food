@@ -801,13 +801,24 @@
 }
 .cardStepper button:disabled { opacity: .42; cursor: default; }
 .cardMinus { background: #edf4ef; }
-/* Paint a compact add control without shrinking its 44px touch target. */
-.cardStepper:not([data-quantity]):not([data-configurable]) {
+/* Standalone controls do not need a second white plate behind the button. */
+.cardStepper[data-configurable],
+.cardStepper:not([data-quantity]) {
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
+.cardStepper[data-configurable] output {
+  display: grid;
+  place-items: center;
+  min-inline-size: 20px;
+  min-block-size: 20px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: #fff;
+}
+/* Paint a compact add control without shrinking its 44px touch target. */
 .cardStepper .cardPlus {
   position: relative;
   isolation: isolate;
