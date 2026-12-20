@@ -95,7 +95,8 @@ jobs:
 
   linux-verify:
     name: linux-verify
-    runs-on: ubuntu-latest
+    # Playwright in the lockfile supports Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     # Migratsiyalar, bazaga tegadigan validatorlar va smoke uchun. Production
