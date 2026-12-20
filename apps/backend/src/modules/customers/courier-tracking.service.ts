@@ -18,6 +18,7 @@ import {
   customerRoadEstimate,
   discardCustomerRoadEstimate,
   readRoutePoint,
+  staffRoadEstimate,
   type CustomerRoadEstimate,
   type RoutePoint,
 } from "./courier-navigation";
@@ -62,7 +63,7 @@ export class CourierTrackingService {
     });
   }
 
-  async readForCourier(id: string, user: AuthenticatedUser): Promise<TrackingView> {
+  async readForCourier(id: string, user: AuthenticatedUser, includeManeuvers = false): Promise<TrackingView> {
     const courierId = requireEmployee(user);
     const branchId = user.branchId;
     if (!branchId) throw new NotFoundException("Active assigned delivery not found");
@@ -79,13 +80,14 @@ export class CourierTrackingService {
         servedById: courierId,
         servedBy: { branchId, status: "ACTIVE" },
       },
-    });
+    }, includeManeuvers);
   }
 
   private static async readScoped(
     prisma: Pick<PrismaService, "customerOrder">,
     id: string,
     where: Prisma.CustomerOrderWhereInput,
+    includeManeuvers = false,
   ): Promise<TrackingView> {
     const order = await prisma.customerOrder.findFirst({
       where: { id, ...where },
@@ -131,7 +133,7 @@ export class CourierTrackingService {
       return { status: "stale", location: null, lastFixAt: value.updatedAt.toISOString(), ...target };
     }
     const route = point
-      ? customerRoadEstimate(
+      ? (includeManeuvers ? staffRoadEstimate : customerRoadEstimate)(
           id,
           value.courierId,
           { latitude: value.latitude, longitude: value.longitude },

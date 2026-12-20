@@ -411,6 +411,14 @@ export class CustomersAdminController {
     return this.tracking.readForCourier(id, user);
   }
 
+  @Get("courier/orders/:id/navigation")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  readCourierNavigation(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.readForCourier(id, user, true);
+  }
+
   @Post("courier/orders/:id/location")
   @HttpCode(200)
   @RequiresTenantFeature("DELIVERY")

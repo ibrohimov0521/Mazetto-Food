@@ -18,7 +18,6 @@ import {
  *    proxy bo'lsa `NOMINATIM_URL` ni almashtirish yetadi.
  */
 
-const DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org";
 const REQUEST_TIMEOUT_MS = 5_000;
 
 /*
@@ -83,9 +82,12 @@ export class GeocodingService {
   constructor(private readonly cache: RedisCacheService) {}
 
   async readiness(): Promise<"ready" | "degraded"> {
+    const base = this.baseUrl();
+    if (!base) return "degraded";
     try {
-      const response = await fetch(this.baseUrl(), {
+      const response = await fetch(base, {
         method: "HEAD",
+        redirect: "error",
         signal: AbortSignal.timeout(3_000),
         headers: { "User-Agent": "MAZETTO-Food/health" },
       });
@@ -100,6 +102,8 @@ export class GeocodingService {
     longitude: number,
     lang: string,
   ): Promise<ReverseResult> {
+    const base = this.baseUrl();
+    if (!base) return { label: "", inCity: isWithinTashkent(latitude, longitude) };
     const language = normalizeLang(lang);
     const key = `geo:rev:${language}:${latitude.toFixed(KEY_PRECISION)}:${longitude.toFixed(KEY_PRECISION)}`;
 
@@ -108,7 +112,7 @@ export class GeocodingService {
       return cached;
     }
 
-    const url = new URL("/reverse", this.baseUrl());
+    const url = new URL("/reverse", base);
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("lat", String(latitude));
     url.searchParams.set("lon", String(longitude));
@@ -153,6 +157,8 @@ export class GeocodingService {
   }
 
   async search(query: string, lang: string): Promise<SearchResult[]> {
+    const base = this.baseUrl();
+    if (!base) return [];
     const language = normalizeLang(lang);
     const normalized = query.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -166,7 +172,7 @@ export class GeocodingService {
       return cached;
     }
 
-    const url = new URL("/search", this.baseUrl());
+    const url = new URL("/search", base);
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("q", normalized);
     url.searchParams.set("accept-language", language);
@@ -210,14 +216,24 @@ export class GeocodingService {
     return results;
   }
 
-  private baseUrl(): string {
-    return process.env.NOMINATIM_URL?.trim() || DEFAULT_NOMINATIM_URL;
+  private baseUrl(): URL | null {
+    try {
+      const base = new URL(process.env.NOMINATIM_URL?.trim() || "");
+      const host = base.hostname.toLowerCase().replace(/\.$/, "");
+      if (!["http:", "https:"].includes(base.protocol) || base.username || base.password ||
+          base.pathname !== "/" || base.search || base.hash ||
+          host === "nominatim.osm.org" || host === "nominatim.openstreetmap.org") return null;
+      return base;
+    } catch {
+      return null;
+    }
   }
 
   /** Xato bo'lsa `null` — chaqiruvchi fail-open qaror qabul qiladi. */
   private async request<T>(url: URL): Promise<T | null> {
     try {
       const response = await fetch(url, {
+        redirect: "error",
         headers: {
           /*
            * Nominatim foydalanish siyosati aniqlanadigan `User-Agent` ni
@@ -235,11 +251,8 @@ export class GeocodingService {
       }
 
       return (await response.json()) as T;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "unknown error";
-      this.logger.warn(
-        `Geocoder ${url.pathname} so'rovi muvaffaqiyatsiz: ${message}`,
-      );
+    } catch {
+      this.logger.warn(`Geocoder ${url.pathname} so'rovi muvaffaqiyatsiz`);
       return null;
     }
   }

@@ -28,10 +28,11 @@ Android native street tiles and turn-by-turn guidance are not delivered by this 
 - With no archive configured, existing raster provider configuration is retained.
   With archive configured but unavailable, show a map error instead of silently
   using a public tile service. Keep manual address entry available.
-- Search and address lookup use the preexisting geocoder; the map archive does
-  not provide geocoding. Do not treat public Nominatim as unlimited or send
-  private residential coordinates to it as part of acceptance. A private geocoder
-  can be rolled out separately with `NOMINATIM_URL`.
+- The map archive does not provide address lookup. Configure an owned/private
+  `NOMINATIM_URL` if needed. Without it, the application uses the existing pin
+  and manual address fields; no customer search terms or coordinates are sent
+  to public Nominatim. The staging API had no private geocoder configured when
+  checked; rerun checkout with the manual path before promoting.
 
 ## Route service
 - Run the verified OSRM MLD snapshot with the graph read-only, on a dedicated
@@ -41,7 +42,12 @@ Android native street tiles and turn-by-turn guidance are not delivered by this 
 - Use `osrm-routed -t 2 --algorithm mld --verbosity WARNING /data/uzbekistan.osrm`.
   Keep request URL/access logging disabled (coordinates can be sensitive).
   Keep the provider URL server-only. Customer responses already strip the detailed
-  road maneuvers and only return fresh authorized tracking.
+  road maneuvers and only return fresh authorized tracking. The staff-only
+  `GET courier/orders/:id/navigation` also returns maneuvers when available; it
+  shares the short route cache but requires the active assigned courier.
+  MapLibre Android 11.7+ can stream this same archive without a WebView, but is
+  not bundled by the current javac/aapt2/d8 pilot. A pinned Android dependency
+  build, compatible style/glyph assets and a two-phone test are separate steps.
 - Set backend runtime `MAZETTO_PRIVATE_OSRM_URL=http://mazetto-routing:5000`
   only after an isolated service is healthy. Confirm missing/no-segment routes do
   not produce a straight line or guessed ETA. Do not reuse browser or APK public

@@ -323,3 +323,67 @@ test("native GPS writes require an open courier shift as well as an assigned del
   await assert.rejects(tracking.update("delivery-a", user, { sessionId, latitude: 41.31, longitude: 69.25 }, true), ConflictException);
   assert.equal(writes, 2);
 });
+
+test("only the assigned staff navigation view receives maneuvers, sharing one route calculation", async (t) => {
+  const previous = process.env.MAZETTO_PRIVATE_OSRM_URL;
+  process.env.MAZETTO_PRIVATE_OSRM_URL = "http://private-routing:5000";
+  t.after(() => {
+    if (previous === undefined) delete process.env.MAZETTO_PRIVATE_OSRM_URL;
+    else process.env.MAZETTO_PRIVATE_OSRM_URL = previous;
+  });
+  let now = Date.parse("2026-12-20T15:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    return Response.json({ code: "Ok", routes: [{
+      distance: 1000, duration: 200, geometry: { type: "LineString", coordinates: [[69.2, 41.3], [69.24, 41.32]] },
+      legs: [{ steps: [{ distance: 20, name: "Test street", maneuver: { type: "turn", modifier: "left", location: [69.21, 41.31] } }] }],
+    }] });
+  });
+  const db = {
+    restaurantTenant: { findFirst: async () => ({ id: "tenant-a" }) },
+    branch: { findFirst: async () => ({ id: "branch-a" }) },
+    customerOrder: {
+      findFirst: async ({ where }: { where: { id: string; customerId?: string; order: { servedById?: string } } }) => {
+        if (where.id !== "nav-order" || (where.order.servedById ?? "courier-a") !== "courier-a" ||
+            (where.customerId ?? "customer-a") !== "customer-a") return null;
+        return {
+          order: { status: "SERVED", servedById: "courier-a" },
+          deliveryLocation: { latitude: 41.32, longitude: 69.24 },
+          courierTracking: {
+            courierId: "courier-a", latitude: 41.3, longitude: 69.2, accuracyMeters: 20,
+            updatedAt: new Date("2026-12-20T15:00:00Z"),
+          },
+        };
+      },
+    },
+  } as unknown as PrismaService;
+  const staff: AuthenticatedUser = {
+    id: "user-a", tenantId: "tenant-a", membershipId: "member-a", branchId: "branch-a",
+    employeeId: "courier-a", roles: ["COURIER"], permissions: ["COURIER_DELIVERY_UPDATE"],
+  };
+  const service = new CourierTrackingService(db);
+  const customer = () => service.read("nav-order", "customer-a", "tenant-a");
+  const navigation = () => service.readForCourier("nav-order", staff, true);
+
+  await assert.rejects(service.readForCourier("nav-order", { ...staff, employeeId: "courier-b" }, true), NotFoundException);
+  assert.equal(requests, 0);
+  assert.equal((await customer()).status, "active");
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const standard = await customer();
+  const operational = await navigation();
+  const standardCourier = await service.readForCourier("nav-order", staff);
+  assert.equal(standard.status, "active");
+  assert.equal(standardCourier.status, "active");
+  assert.equal(operational.status, "active");
+  assert.ok(standard.route && !("steps" in standard.route));
+  assert.ok(standardCourier.route && !("steps" in standardCourier.route));
+  assert.ok(operational.route && "steps" in operational.route);
+  assert.equal(requests, 1);
+  now += 30_000;
+  const stale = await navigation();
+  assert.equal(stale.status, "stale");
+  assert.ok(!("route" in stale));
+  assert.equal(requests, 1);
+});
