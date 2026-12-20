@@ -115,4 +115,9 @@ test("courier location writes stay online-only and are never queued", () => {
     assert.equal(classifyOfflineMutation(method, pathname), "online-only");
     assert.equal(resolveOfflineCommand(method, pathname), null);
   }
+  for (const operation of ["session", "fix"]) {
+    const nativePath = `/api/v1/courier/orders/delivery-1/native-location/${operation}`;
+    assert.equal(classifyOfflineMutation("POST", nativePath), "online-only");
+    assert.equal(resolveOfflineCommand("POST", nativePath), null);
+  }
 });
