@@ -55,7 +55,7 @@ export function MapStage({ map, sheet, title, locale, initiallyExpanded = false,
           if (target instanceof Element && target.closest("[data-close-map-stage]")) dismiss();
         }}>
           <div className={styles.sheetTitle}>{title}</div>
-          {sheet}
+          <div className={styles.sheetContent}>{sheet}</div>
           {autoDone && <button type="button" onClick={dismiss} className={styles.done}>{ru ? "Готово" : "Tayyor"}</button>}
         </div>
       </div>

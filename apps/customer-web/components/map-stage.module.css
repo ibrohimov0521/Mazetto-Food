@@ -20,7 +20,22 @@
 .map :global(.mf-delivery-map) { display: flex; flex-direction: column; }
 .map :global(.mf-map-surface) { min-height: 0; flex: 1; border-radius: 0; }
 .map :global(.mf-map-canvas) { height: 100%; min-height: 0; }
-.map :global(.mf-map-actions) { padding-inline: 14px; }
+.dialog .map :global(.mf-delivery-map) { position: relative; }
+.dialog .map :global(.mf-map-actions) {
+  position: absolute; z-index: 3;
+  inset: auto 10px 20px auto;
+  padding: 0; margin: 0; width: auto;
+  background: transparent; border: 0;
+}
+.dialog .map :global(.mf-map-actions .mf-location-button) {
+  min-width: 44px; width: 44px; min-height: 44px; padding: 0;
+  background: #fff; color: #113e37; border: 1px solid #a4c3ba;
+}
+.dialog .map :global(.mf-map-actions .mf-location-button span),
+.dialog .map :global(.mf-map-actions .mf-point-status) {
+  position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 .back, .expand {
   position: absolute; z-index: 5; display: grid; place-items: center;
   inline-size: 44px; block-size: 44px; padding: 0;
@@ -32,15 +47,17 @@
 .expand { inset-block-start: 10px; inset-inline-end: 10px; }
 .preview:has(:global(.mf-map-zoom)) .expand { inset-inline: 10px auto; }
 .sheet {
-  position: relative; z-index: 4; max-height: min(47dvh, 420px); overflow: auto;
+  position: relative; z-index: 4; max-height: min(47dvh, 420px); overflow: hidden;
+  display: flex; flex-direction: column;
   overscroll-behavior: contain; min-width: 0;
   border: 1px solid var(--mf-border, #cbdcda); border-radius: 22px 22px 0 0;
   padding: 14px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   background: var(--mf-surface, #fff); box-shadow: 0 -6px 24px #0c3b3024;
 }
-.sheetTitle { margin-bottom: 10px; font-size: 1rem; font-weight: 800; }
+.sheetTitle { flex: none; margin-bottom: 10px; font-size: 1rem; font-weight: 800; }
+.sheetContent { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .sheet :global(.mf-address-fields) { margin-block: 8px; }
 .done {
-  width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 14px;
+  flex: none; width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 14px;
   font: inherit; font-weight: 800; background: #ffda38; color: #113e37; cursor: pointer;
 }
