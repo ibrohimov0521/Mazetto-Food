@@ -72,3 +72,8 @@
 }
 .sheet :global(.mf-address-bottom) { justify-content: flex-end; margin-block: 5px 0; }
 .sheet :global(.mf-address-bottom .mf-location-button) { flex: 0 0 auto; min-width: 0; }
+.dialog .map :global(.mf-map-zoom .mf-icon-control) {
+  border: 0; background: transparent; box-shadow: none; color: #173c36;
+  min-width: 44px; min-height: 44px;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);
+}
