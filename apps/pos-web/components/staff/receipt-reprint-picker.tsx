@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { Printer } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api";
@@ -40,7 +43,7 @@ export function ReceiptReprintPicker<T>({
         method: "POST",
         headers: { "Idempotency-Key": key, "Content-Type": "application/json" },
         body: JSON.stringify({ target }),
-        signal: AbortSignal.timeout(12_000),
+        signal: requestSignal(12_000),
       });
       requestKey.current = null;
       setNotice(`${targetLabel}: chek navbatga qo‘shildi. Javob bo‘lmasa, printer navbati va Windows ilovasi yangilanganini tekshiring.`);

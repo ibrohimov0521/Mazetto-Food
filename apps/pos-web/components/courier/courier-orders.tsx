@@ -156,11 +156,13 @@ export function CourierOrdersPage() {
     ? [user.id,user.employeeId,user.branchId].join(":") : "";
   const [allowedRouteScope, setAllowedRouteScope] = useState("");
   const [routeVisible, setRouteVisible] = useState(false);
+  const [selectedRouteOrder, setSelectedRouteOrder] = useState<string | null>(null);
   const navigationEnabled = routeScope !== "" && allowedRouteScope === routeScope;
   const routeAutoOpened = useRef("");
   useEffect(() => {
     setAllowedRouteScope("");
     setRouteVisible(false);
+    setSelectedRouteOrder(null);
     routeAutoOpened.current = "";
     if (!routeScope || !hasPermission(user,"COURIER_DELIVERY_UPDATE")) return;
     const controller = new AbortController();
@@ -171,8 +173,9 @@ export function CourierOrdersPage() {
     }).catch(()=>{});
     return () => controller.abort();
   }, [routeScope,user]);
-  const openRoute = useCallback(() => {
+  const openRoute = useCallback((orderId: string | null = null) => {
     if (window.location.hash !== "#marshrut") window.history.pushState(null,"","#marshrut");
+    setSelectedRouteOrder(orderId);
     setRouteVisible(true);
   }, []);
   const closeRoute = useCallback(() => {
@@ -499,7 +502,7 @@ export function CourierOrdersPage() {
       setConfirmation(null);
       if (status === "SERVED" && navigationEnabled) {
         routeAutoOpened.current = routeScope;
-        openRoute();
+        openRoute(order.id);
       }
       await load(true);
       await loadCourierShift();
@@ -586,6 +589,7 @@ export function CourierOrdersPage() {
       className={`${styles.content} ${styles.narrowContent} ${styles.courierContent}`}
     >
       {navigationEnabled && routeVisible && <CourierRouteMap orders={routeOrders} close={closeRoute}
+        selectedOrderId={selectedRouteOrder} selectOrder={setSelectedRouteOrder}
         busy={!!busyOrderId} handover={(id)=>{
           const order=orders.find((item)=>item.id===id);
           if (!order || !canUpdate || (order.order?.status ?? order.status)!=="SERVED" ||
@@ -601,7 +605,7 @@ export function CourierOrdersPage() {
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
         <div className={styles.inlineActions}>
           {navigationEnabled && !!routeOrders.length &&
-            <button type="button" className={styles.iconButton} onClick={openRoute} aria-label="Yetkazish marshrutini ochish" title="Marshrut"><Navigation size={19}/></button>}
+            <button type="button" className={styles.iconButton} onClick={() => openRoute()} aria-label="Yetkazish marshrutini ochish" title="Marshrut"><Navigation size={19}/></button>}
           <button
             className={styles.button}
             onClick={() => setHistoryOpen(true)}
@@ -688,7 +692,7 @@ export function CourierOrdersPage() {
               order={order}
               busy={!!busyOrderId}
               canUpdate={canUpdate}
-              onRoute={navigationEnabled && routeOrders.some(row=>row.id===order.id) ? openRoute : undefined}
+              onRoute={navigationEnabled && routeOrders.some(row=>row.id===order.id) ? () => openRoute(order.id) : undefined}
               onStatus={(status) => {
                 setError("");
                 setChosenTender("");

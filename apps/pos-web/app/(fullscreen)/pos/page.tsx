@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../lib/request-signal.mjs";
+
+
 import { SearchInput } from "../../../components/ui/search-input";
 
 import { StaffSelect } from "../../../components/staff/staff-select";
@@ -246,10 +249,7 @@ function PosTerminal() {
     setIsCheckingShift(true);
     setError(null);
     try {
-      const signal = AbortSignal.any([
-        controller.signal,
-        AbortSignal.timeout(12000),
-      ]);
+      const signal = requestSignal(12000, controller.signal);
       // Each request has its own backend permission check. Start both now,
       // but never expose catalog data until the current shift is confirmed.
       const catalogRequest = apiFetch<Catalog>("/pos/catalog", { signal }).then(
@@ -366,7 +366,7 @@ function PosTerminal() {
     try {
       const queue = await apiFetch<KitchenQueueResponse>("/kitchen/orders", {
         cache: "no-store",
-        signal: AbortSignal.timeout(10000),
+        signal: requestSignal(10000),
       });
       setNewOnlineOrders(
         queue.items.filter(
@@ -883,7 +883,7 @@ function PosTerminal() {
       }
       const result = await apiFetch<PosOrderResult>("/pos/orders", {
         method: "POST",
-        signal: AbortSignal.timeout(20000),
+        signal: requestSignal(20000),
         body: JSON.stringify({
           idempotencyKey: attempt.key,
           type: orderType,

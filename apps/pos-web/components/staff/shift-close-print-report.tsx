@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { apiFetch } from "../../lib/api";
@@ -62,7 +65,7 @@ export function ShiftClosePrintReport({
     const scope = getApiFreshnessScope(readSession()?.user ?? null);
     const promise = apiFetch<ProductSale[]>(path, {
       cache: "no-store",
-      signal: AbortSignal.timeout(7000),
+      signal: requestSignal(7000),
     }).then((rows) => {
       if (!Array.isArray(rows)) throw new Error("Mahsulotlar hisoboti yuklanmadi.");
       return {

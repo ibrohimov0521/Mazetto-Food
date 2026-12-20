@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Printer, RotateCcw } from "lucide-react";
@@ -120,7 +123,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       setReceipt(
         await apiFetch<Receipt>(`/receipts/${id}`, {
           cache: "no-store",
-          signal: AbortSignal.timeout(12000),
+          signal: requestSignal(12000),
         }),
       );
     } catch (caught) {
@@ -146,7 +149,7 @@ export function ReceiptPreview({ id, administrative = false }: { id: string; adm
       try {
         const latest = await apiFetch<Receipt>("/receipts/" + encodeURIComponent(id), {
           cache: "no-store",
-          signal: AbortSignal.timeout(10000),
+          signal: requestSignal(10000),
         });
         if (!active) return;
         setReceipt(latest);

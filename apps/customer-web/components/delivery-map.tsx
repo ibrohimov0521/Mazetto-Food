@@ -413,7 +413,7 @@ export default function DeliveryMap({
         </p>
       ) : null}
       {mapError ? (
-        <div className="mf-location-notice" role="alert">
+        <div className="mf-location-notice mf-location-map-error" role="alert">
           <span>{localizeCustomerCopy(mapError, locale)}</span>
           <button
             type="button"

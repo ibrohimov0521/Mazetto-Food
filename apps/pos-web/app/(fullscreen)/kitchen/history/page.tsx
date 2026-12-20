@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../../lib/request-signal.mjs";
+
+
 import { SearchInput } from "../../../../components/ui/search-input";
 
 import { StaffSelect } from "../../../../components/staff/staff-select";
@@ -75,7 +78,7 @@ function KitchenHistoryWorkspace() {
     try {
       const rows = await apiFetch<KitchenTicket[]>(
         `/kitchen/orders/history?${params.toString()}`,
-        { cache: "no-store", signal: AbortSignal.timeout(15000) },
+        { cache: "no-store", signal: requestSignal(15000) },
       );
       if (version !== requestVersion.current) return;
       setTickets(rows);

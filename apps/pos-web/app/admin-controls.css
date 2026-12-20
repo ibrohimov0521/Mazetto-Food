@@ -219,3 +219,7 @@ html[data-mz-theme="dark"] .mz-admin-workspace[data-mz-admin-controls] :is(.mz-d
     min-inline-size: var(--mz-design-touch);
   }
 }
+
+@media (max-width: 767px), (pointer: coarse) {
+  [data-mz-admin-shell] .mz-panel-header button[aria-label="Profil menyusi"] { min-block-size: 44px; }
+}

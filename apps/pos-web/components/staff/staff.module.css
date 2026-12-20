@@ -472,6 +472,7 @@
   color: var(--mz-night-muted, #42645c);
 }
 .empty p {
+  color: var(--mz-night-ink, #42645c);
   margin: 0;
   font-size: 13px;
   max-width: 300px;
@@ -4194,4 +4195,10 @@
 .shiftProducts td:last-child {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .shiftSummary .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .shiftSummary .stat { padding: 8px 10px; }
+  .shiftSummary .stat strong { font-size: 18px; }
 }

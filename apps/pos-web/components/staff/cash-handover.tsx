@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { StaffSelect } from "./staff-select";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, Check, Clock3, Info } from "lucide-react";
@@ -97,7 +100,7 @@ export function CashHandover({
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify({ amount: value, toShiftId: receiverShiftId }),
-        signal: AbortSignal.timeout(15000),
+        signal: requestSignal(15000),
       });
       idempotency.current = null;
       setConfirming(false);

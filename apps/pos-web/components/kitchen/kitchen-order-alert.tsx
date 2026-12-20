@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -42,7 +45,7 @@ export function KitchenOrderAlert() {
     try {
       const queue = await apiFetch<KitchenQueueResponse>(path, {
         cache: "no-store",
-        signal: AbortSignal.timeout(12000),
+        signal: requestSignal(12000),
       });
       if (isApiResponseCached(path, pathname, getApiFreshnessScope(user))) {
         return;

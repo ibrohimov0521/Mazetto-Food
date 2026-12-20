@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "./request-signal.mjs";
+
+
 import { getApiBaseUrl, getStaffLoginApiBaseUrl, getStaffSessionApiBaseUrl, type AuthSession } from "./auth";
 import {
   getApiFreshnessScope,
@@ -123,7 +126,7 @@ export async function downloadAndroidPreview(): Promise<Blob> {
   if (!session) throw new SessionExpiredError();
   const response = await requestWithRefreshedSession(
     "/staff-apps/android/preview.apk",
-    { cache: "no-store", signal: AbortSignal.timeout(15000) },
+    { cache: "no-store", signal: requestSignal(15000) },
     session,
     false,
     getStaffLoginApiBaseUrl(),

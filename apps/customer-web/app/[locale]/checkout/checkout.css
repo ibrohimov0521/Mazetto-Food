@@ -1100,3 +1100,13 @@
     --mf-route-dock-height: 5.5rem;
   }
 }
+
+/* This notice sits on the map surface, not the surrounding theme background. */
+.mf-location-notice.mf-location-map-error {
+  padding: 8px 12px;
+  border: 1px solid #a5c3b8;
+  border-radius: 10px;
+  background: #e8f2ef;
+  color: #183f38;
+}
+.mf-location-map-error .mf-text-command { color: #145548; }

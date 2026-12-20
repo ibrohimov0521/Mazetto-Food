@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../lib/request-signal.mjs";
+
+
 import { SearchInput } from "../../../components/ui/search-input";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -86,10 +89,7 @@ function KitchenDisplay() {
       const version = ++loadVersion.current;
       setRefreshing(true);
       try {
-        const signal = AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(12000),
-        ]);
+        const signal = requestSignal(12000, controller.signal);
         let queue: KitchenQueueResponse;
         if (window.mazettoDesktop?.api && user?.branchId) {
           const snapshot = await apiFetch<unknown>(
@@ -247,7 +247,7 @@ function KitchenDisplay() {
         {
           method: "PATCH",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(12000),
+          signal: requestSignal(12000),
           body: JSON.stringify({
             expectedVersion: ticket.version,
             ...(action === "complete" && recipient

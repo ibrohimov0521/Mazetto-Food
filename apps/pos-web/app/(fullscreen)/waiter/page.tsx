@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../lib/request-signal.mjs";
+
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -191,10 +194,7 @@ function WaiterFloor() {
       const version = ++floorVersion.current;
       setIsRefreshing(true);
       try {
-        const signal = AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(15000),
-        ]);
+        const signal = requestSignal(15000, controller.signal);
         if (window.mazettoDesktop?.api) {
           const snapshot = await apiFetch<unknown>(
             `/realtime/bootstrap${branchQuery}`,
@@ -294,10 +294,7 @@ function WaiterFloor() {
       try {
         const detail = await apiFetch<WaiterTable>(`/tables/${tableId}`, {
           cache: "no-store",
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(15000),
-          ]),
+          signal: requestSignal(15000, controller.signal),
         });
 
         if (version !== detailVersion.current) {
@@ -572,7 +569,7 @@ function WaiterFloor() {
             {
               method: "POST",
               headers: { "Idempotency-Key": intent.idempotencyKey },
-              signal: AbortSignal.timeout(15000),
+              signal: requestSignal(15000),
               body: JSON.stringify(payload),
             },
           );
@@ -633,7 +630,7 @@ function WaiterFloor() {
         apiFetch(`/orders/${currentOrder.id}/items`, {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
           body: JSON.stringify({
             productId: product.id,
             ...(draft.variantId ? { variantId: draft.variantId } : {}),
@@ -698,7 +695,7 @@ function WaiterFloor() {
         apiFetch(`/orders/${currentOrder.id}/items/${line.id}`, {
           method: "PATCH",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
           body: JSON.stringify(body),
         }),
       "Qator saqlanmadi.",
@@ -738,7 +735,7 @@ function WaiterFloor() {
         apiFetch(`/orders/${currentOrder.id}/items/${line.id}`, {
           method: "PATCH",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
           body: JSON.stringify({
             quantity: next,
             expectedVersion,
@@ -766,7 +763,7 @@ function WaiterFloor() {
         apiFetch(`/orders/${currentOrder.id}/items/${line.id}/actions/cancel`, {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
           body: JSON.stringify({
             expectedVersion: currentOrder.version,
             reasonCode: "WAITER_REMOVED_ITEM",
@@ -799,7 +796,7 @@ function WaiterFloor() {
         apiFetch(`/orders/${currentOrder.id}/status`, {
           method: "PATCH",
           headers: { "Idempotency-Key": idempotencyKey },
-          signal: AbortSignal.timeout(20000),
+          signal: requestSignal(20000),
           body: JSON.stringify(
             kind === "kitchen"
               ? {

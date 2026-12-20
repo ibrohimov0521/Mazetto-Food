@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../lib/request-signal.mjs";
+
+
 import { StaffSelect } from "../../../components/staff/staff-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -178,10 +181,7 @@ function ShiftConsole() {
     try {
       const current = await apiFetch<Shift | null>("/cash-register/shift", {
         cache: "no-store",
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(12000),
-        ]),
+        signal: requestSignal(12000, controller.signal),
       });
       if (!controller.signal.aborted) {
         setShiftCached(isCachedShift());
@@ -191,12 +191,12 @@ function ShiftConsole() {
             canReceive
               ? apiFetch<CashTransfer[]>(
                   "/cash-register/transfers/pending",
-                  { signal: AbortSignal.timeout(12000) },
+                  { signal: requestSignal(12000) },
                 )
               : Promise.resolve([]),
             apiFetch<CashReceiver[]>(
               "/cash-register/transfers/receivers",
-              { signal: AbortSignal.timeout(12000) },
+              { signal: requestSignal(12000) },
             ).catch(() => []),
           ]);
           setPendingTransfers(pending);
@@ -240,7 +240,7 @@ function ShiftConsole() {
       try {
         const current = await apiFetch<Shift | null>("/cash-register/shift", {
           cache: "no-store",
-          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+          signal: requestSignal(10000, stop.signal),
         });
         if (!stop.signal.aborted) {
           setShiftCached(isCachedShift());
@@ -336,7 +336,7 @@ function ShiftConsole() {
           "Idempotency-Key": transferResolutionIntent.current.key,
         },
         body: JSON.stringify(transferBody),
-        signal: AbortSignal.timeout(15000),
+        signal: requestSignal(15000),
       });
       transferResolutionIntent.current = null;
       if (action === "count-variance") {
@@ -381,7 +381,7 @@ function ShiftConsole() {
         method: "POST",
         headers: { "Idempotency-Key": shiftOpenIntent.current.key },
         body: JSON.stringify(openRequest),
-        signal: AbortSignal.timeout(15000),
+        signal: requestSignal(15000),
       });
       shiftOpenIntent.current = null;
       setShift(opened);
@@ -424,7 +424,7 @@ function ShiftConsole() {
           method: "POST",
           headers: { "Idempotency-Key": shiftCloseIntent.current.key },
           body: JSON.stringify(closeBody),
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
         },
       );
       shiftCloseIntent.current = null;
@@ -907,7 +907,7 @@ async function readShiftOrders(shiftId: string): Promise<ShiftSummaryOrder[]> {
   return readAllShiftOrders(shiftId, (id: string, offset: number) =>
     apiFetch<ShiftSummaryOrder[]>(
       `/cash-register/shift/${encodeURIComponent(id)}/orders?limit=100&offset=${offset}`,
-      { cache: "no-store", signal: AbortSignal.timeout(15000) },
+      { cache: "no-store", signal: requestSignal(15000) },
     ));
 }
 

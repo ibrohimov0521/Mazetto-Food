@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { useRef, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission, type AuthUser } from "../../lib/auth";
@@ -93,7 +96,7 @@ export function IssuedOrderItemCorrection({ order, user, onChanged }: {
           method: "POST",
           body: JSON.stringify(payload),
           headers: { "Idempotency-Key": intent.current.key },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
         },
       );
       lookup.current += 1;
