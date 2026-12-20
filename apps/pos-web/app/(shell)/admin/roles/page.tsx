@@ -12,7 +12,7 @@ export default function RolesPage() {
           { label: "Odamlar" },
           { label: "Rollar" },
         ]}
-        description="Rol matritsasi va permission katalogi — faqat ko'rish"
+        description="Rollar va ruxsatlar ro‘yxati. Bu yerda ularni faqat ko‘rish mumkin."
         title="Rollar va ruxsatlar"
       />
       <AdminRolesPage />

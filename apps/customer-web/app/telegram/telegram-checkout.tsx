@@ -30,7 +30,6 @@ import styles from "./telegram-menu.module.css";
 import checkoutStyles from "./telegram-checkout.module.css";
 import orderStyles from "./telegram-orders.module.css";
 import { useTelegramCheckoutCopy } from "./telegram-checkout-copy";
-import { formatStorefrontMoney as checkoutMoney } from "@/lib/storefront-format.mjs";
 
 type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
@@ -345,10 +344,10 @@ export function TelegramCheckout({
                 {type === "delivery" && quote.address && <p>{quote.address}</p>}
                 {quote.items && quote.items.length > 0 ? <OrderLines items={quote.items} /> : null}
                 <dl className={checkoutStyles.amounts}>
-                  {quote.subtotal !== undefined && <div><dt>{copy.meals}</dt><dd>{checkoutMoney(quote.subtotal, locale)}</dd></div>}
-                  {type === "delivery" && <div><dt>{copy.shipping}</dt><dd>{checkoutMoney(quote.deliveryFee, locale)}</dd></div>}
+                  {quote.subtotal !== undefined && <div><dt>{copy.meals}</dt><dd>{orderMoney(quote.subtotal, locale)}</dd></div>}
+                  {type === "delivery" && <div><dt>{copy.shipping}</dt><dd>{orderMoney(quote.deliveryFee, locale)}</dd></div>}
                   <div><dt>{copy.paymentMethod}</dt><dd>{copy.cash}</dd></div>
-                  <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{checkoutMoney(quote.total, locale)}</dd></div>
+                  <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{orderMoney(quote.total, locale)}</dd></div>
                 </dl>
               </div>
             </>
@@ -500,7 +499,9 @@ export function TelegramCheckout({
               data-form-error-trigger
               onClick={submit}
             >
-              {busy ? (quote ? copy.sending : copy.loading) : quote ? copy.placeOrder + " · " + checkoutMoney(quote.total, locale) : copy.showQuote}
+              {busy ? (quote ? copy.sending : copy.loading) : quote ? (
+                <>{copy.placeOrder}{" · "}<span className={checkoutStyles.money}>{orderMoney(quote.total, locale)}</span></>
+              ) : copy.showQuote}
             </button>
           </div>
         </fieldset>

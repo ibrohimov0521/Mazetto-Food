@@ -260,7 +260,7 @@ function OrderDetail() {
             >
               <MessageCircle aria-hidden="true" size={17} />
               {t("yordam_2e430e2e")}</a>
-            {isSupportPhoneValid ? (
+            {isSupportPhoneValid && !showCallToCancel ? (
               <a
                 className="pressable mf-button-secondary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold"
                 href={`tel:${supportPhone.href}`}
@@ -297,7 +297,7 @@ function OrderDetail() {
             <p className="mt-3 text-xs font-semibold leading-5 text-[color:var(--mf-muted)]">
               {t("oshxona_tayyorlashni_boshladi_bekor_qi_44e7e094")}{" "}
               {isSupportPhoneValid ? (
-                <a className="inline-flex min-h-8 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
+                <a className="inline-flex min-h-11 items-center font-bold underline" href={`tel:${supportPhone.href}`}>
                   {supportPhone.display}
                 </a>
               ) : (
