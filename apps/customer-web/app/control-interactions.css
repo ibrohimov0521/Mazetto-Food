@@ -1,6 +1,6 @@
 /* One tactile interaction for the web, Mini App and both admin workspaces.
-   Appearance remains local: primary, danger and icon-only are not interchangeable. */
-   Lives in the web build tree for this rollout so shared-package deployment does not restart the API.
+   Appearance remains local: primary, danger and icon-only are not interchangeable.
+   This file stays in the web build tree so shared-package deployment does not restart the API. */
 :root {
   --mz-control-rest: inset 0 1px rgb(255 255 255 / 34%), 0 1px 2px rgb(0 36 40 / 14%);
   --mz-control-pressed: inset 0 1px 3px rgb(0 32 36 / 24%);
