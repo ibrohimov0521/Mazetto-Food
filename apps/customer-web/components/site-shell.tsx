@@ -8,7 +8,8 @@ import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import { formatStorefrontProductCount } from "../lib/storefront-format.mjs";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
-import { House, Moon, ReceiptText, ShoppingBag, Sun, UserRound, UtensilsCrossed } from "lucide-react";
+import styles from "./eclipse-theme.module.css";
+import { House, ReceiptText, ShoppingBag, UserRound, UtensilsCrossed } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children, bottomDock }: { children: React.ReactNode; bottomDock?: "product" | "cart" | undefined }) {
@@ -125,11 +126,15 @@ function ThemeToggle() {
     <button
       aria-label={navigation("darkMode")}
       aria-pressed={dark}
-      className="mf-theme-toggle"
+      className={styles.button}
+      data-eclipse-theme=""
       onClick={toggle}
       type="button"
     >
-      {dark ? <Sun aria-hidden="true" size={19} /> : <Moon aria-hidden="true" size={19} />}
+      <span className={styles.track} aria-hidden="true">
+        <span className={styles.sun} />
+        <span className={styles.moon} />
+      </span>
     </button>
   );
 }
