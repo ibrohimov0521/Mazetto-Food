@@ -21,6 +21,7 @@ export type RouteOrder = { id: string; number: string; address: string; point: L
 const statusText: Record<string, string> = {
   empty: "Yo‘ldagi buyurtma yo‘q.",
   "waiting-for-gps": "Marshrut uchun aniq GPS signali kutilmoqda.",
+  "expired-gps": "Joylashuv eskirdi. Yangi GPS signali kutilmoqda.",
   "missing-destination": "Yo‘ldagi buyurtmalardan birining xarita nuqtasi yo‘q.",
   "too-many-stops": "Bir vaqtda 10 tagacha manzil hisoblanadi.",
   "no-road-route": "Bu manzilgacha yo‘l topilmadi.",
@@ -28,8 +29,17 @@ const statusText: Record<string, string> = {
 };
 const pair = ({ latitude, longitude }: Point): LatLngTuple => [latitude, longitude];
 
-export function CourierRouteMap({orders, close, handover, busy}: {
+const GPS_FRESHNESS_MS = 30_000;
+
+function freshnessRemaining(updatedAt?: string) {
+  const time = Date.parse(updatedAt ?? "");
+  return Number.isFinite(time) ? Math.min(GPS_FRESHNESS_MS, time + GPS_FRESHNESS_MS - Date.now()) : 0;
+}
+
+export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, handover, busy}: {
   orders: RouteOrder[];
+  selectedOrderId: string | null;
+  selectOrder: (id: string) => void;
   close: () => void;
   handover: (id: string) => void;
   busy: boolean;
@@ -93,7 +103,10 @@ export function CourierRouteMap({orders, close, handover, busy}: {
         const response = await courierFetch<Plan>("/courier/navigation/plan", {
           cache:"no-store", signal: request.signal, timeoutMs: 9500,
         });
-        if (!disposed && foreground()) setPlan(response);
+        if (!disposed && foreground()) {
+          setPlan(response.status === "ready" && freshnessRemaining(response.updatedAt) <= 0
+            ? { status: "expired-gps" } : response);
+        }
       } catch {
         if (!disposed && foreground()) setPlan({status:"offline"});
       } finally {
@@ -110,13 +123,30 @@ export function CourierRouteMap({orders, close, handover, busy}: {
     void refresh();
     return () => { disposed = true; pending?.abort(); window.clearTimeout(timer); document.removeEventListener("visibilitychange",visible); };
   }, [orderKey,revision]);
+  useEffect(() => {
+    if (plan?.status !== "ready") return;
+    const timer = window.setTimeout(() => {
+      setPlan(current => current === plan ? { status: "expired-gps" } : current);
+    }, Math.max(0, freshnessRemaining(plan.updatedAt)));
+    return () => window.clearTimeout(timer);
+  }, [plan]);
   const byId = useMemo(() => new Map(orders.map(order => [order.id,order])),[orders]);
   const ready = plan?.status === "ready" && !!plan.origin && !!plan.geometry?.length;
-  const stops = ready ? plan?.stops ?? [] : [];
+  const stops = useMemo(() => ready ? (plan?.stops ?? []).filter(stop => byId.has(stop.orderId)) : [],
+    [byId, plan, ready]);
   const next = stops[0];
-  const first = next ? byId.get(next.orderId) : orders[0];
-  const rows = ready ? stops.map(stop=>({id:stop.orderId, order:byId.get(stop.orderId), point:pair(stop.destination)}))
-    : orders.map(order=>({id:order.id, order, point:order.point}));
+  const selected = selectedOrderId ? byId.get(selectedOrderId) : next ? byId.get(next.orderId) : orders[0];
+  const selectedStop = stops.find(stop => stop.orderId === selected?.id);
+  const rows = useMemo(() => {
+    const plannedIds = new Set(stops.map(stop => stop.orderId));
+    return [
+      ...stops.flatMap(stop => {
+        const order = byId.get(stop.orderId);
+        return order ? [{ id: stop.orderId, order, point: pair(stop.destination), stop }] : [];
+      }),
+      ...orders.filter(order => !plannedIds.has(order.id)).map(order => ({ id: order.id, order, point: order.point, stop: undefined })),
+    ];
+  }, [byId, orders, stops]);
   const routeKey = rows.map(row=>row.id).join("|");
   useEffect(() => {
     const L = leaflet.current, target = path.current, instance = map.current;
@@ -160,8 +190,10 @@ export function CourierRouteMap({orders, close, handover, busy}: {
     <section className={styles.sheet} aria-label="Yetkazish manzillari">
       <div className={styles.summary}>
         <div>
-          <div className={styles.eyebrow}><Route size={15}/> {next ? "Keyingi manzil" : "Yetkazish marshruti"}</div>
-          <strong className={styles.eta}>{next ? Math.max(1,Math.ceil(next.arrivalSeconds/60))+" daqiqa" : "Yo‘ldagi buyurtmalar"}</strong>
+          <div className={styles.eyebrow}><Route size={15}/> {selected ? "Tanlangan manzil" : "Yetkazish marshruti"}</div>
+          <strong className={styles.eta}>{selected
+            ? "#" + selected.number + (selectedStop ? " · " + Math.max(1,Math.ceil(selectedStop.arrivalSeconds/60)) + " daqiqa" : "")
+            : "Yo‘ldagi buyurtmalar"}</strong>
         </div>
         {typeof plan?.totalDistanceMeters === "number" && ready && <span className={styles.distance}>{(plan.totalDistanceMeters/1000).toLocaleString("uz-UZ",{maximumFractionDigits:1})} km jami</span>}
       </div>
@@ -169,14 +201,18 @@ export function CourierRouteMap({orders, close, handover, busy}: {
       <ol className={styles.stops}>
         {rows.map((row,index)=><li key={row.id}>
           <span className={styles.number}>{row.point ? index+1 : <MapPin size={14}/>}</span>
-          <span><strong>{row.order ? "#"+row.order.number : "Yetkazish"}</strong><small>{row.order?.address || "Yetkazish manzili"}</small></span>
-          {stops[index] && <small>{Math.max(1,Math.ceil(stops[index].arrivalSeconds/60))} daq.</small>}
+          <button type="button" className={styles.stopChoice} aria-pressed={selected?.id === row.id}
+            aria-label={"#" + row.order.number + " manzilini tanlash"} onClick={() => selectOrder(row.id)}>
+            <strong>{"#" + row.order.number}</strong>
+            <small>{row.order.address || "Yetkazish manzili"}</small>
+          </button>
+          {row.stop && <small>{row.id === next?.orderId ? "Tavsiya · " : ""}{Math.max(1,Math.ceil(row.stop.arrivalSeconds/60))} daq.</small>}
         </li>)}
       </ol>
       <footer className={styles.actions}>
         {plan?.status==="offline" ? <button type="button" className={styles.secondary} onClick={()=>{setPlan(null);setRevision(x=>x+1);}}>Qayta urinish</button> :
         <button type="button" className={styles.secondary} onClick={close}>Buyurtmalar</button>}
-        {first && <button type="button" className={styles.primary} disabled={busy} onClick={()=>handover(first.id)}><PackageCheck size={16}/> #{first.number} topshirish</button>}
+        {selected && <button type="button" className={styles.primary} disabled={busy} onClick={()=>handover(selected.id)}><PackageCheck size={16}/> #{selected.number} topshirish</button>}
       </footer>
     </section>
   </dialog>;

@@ -32,7 +32,7 @@ import type { Product } from "@/lib/types";
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
 type QuoteRequest = { body: string; accessToken: string };
 type SetComparison = { productId: string; name: string; subtotal: string; savings: string };
-type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null };
+type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null; priceUpdated?: boolean };
 
 type QuoteResult =
   | { request: QuoteRequest; quote: CartQuote; error: false }
@@ -112,11 +112,26 @@ function CartReview() {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      const refreshed = cartReviewPricing(0, response);
+      if (!refreshed.quoted) {
+        setComparison({ request, loading: false, offer: null, error: true });
+        return;
+      }
       const offer = response.setComparison;
-      const verified = offer && /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.savings)
-        && Number(offer.savings) > 0 && Number(offer.subtotal) > 0
-        && typeof offer.productId === "string" && typeof offer.name === "string";
-      setComparison({ request, loading: false, offer: verified ? offer : null, error: offer === undefined });
+      const verified = offer !== null && typeof offer === "object" &&
+        /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.savings) &&
+        /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.subtotal) &&
+        Number(offer.savings) > 0 && Number(offer.subtotal) > 0 &&
+        Math.abs(refreshed.subtotal - Number(offer.subtotal) - Number(offer.savings)) < 0.005 &&
+        typeof offer.productId === "string" && offer.productId.trim() !== "" &&
+        typeof offer.name === "string" && offer.name.trim() !== "";
+      setQuoteResult({ request, quote: response, error: false });
+      setComparison({
+        request, loading: false, offer: verified ? offer : null,
+        error: offer !== null && !verified,
+        priceUpdated: pricing.subtotal !== refreshed.subtotal ||
+          pricing.deliveryFee !== refreshed.deliveryFee || pricing.total !== refreshed.total,
+      });
     } catch {
       if (!controller.signal.aborted) setComparison({ request, loading: false, offer: null, error: true });
     }
@@ -379,6 +394,7 @@ function CartReview() {
             </button>
           )}
           <div aria-live="polite">
+            {visibleComparison?.priceUpdated ? <p>{t("cart_price_updated")}</p> : null}
             {visibleComparison?.error ? <p>{t("cart_set_error")}</p> : null}
             {visibleComparison && !visibleComparison.loading && !visibleComparison.error
               ? visibleComparison.offer ? (

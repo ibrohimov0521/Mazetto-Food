@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../../../lib/request-signal.mjs";
+
+
 import { SearchInput } from "../../../../components/ui/search-input";
 
 import { CashierPaymentPicker } from "../../../../components/payment/cashier-payment-picker";
@@ -169,10 +172,7 @@ function PaymentTerminal() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const signal = AbortSignal.any([
-        controller.signal,
-        AbortSignal.timeout(12000),
-      ]);
+      const signal = requestSignal(12000, controller.signal);
       const params = new URLSearchParams({
         paymentStatus: "PENDING",
         excludeStatus: "CANCELLED",
@@ -413,7 +413,7 @@ function PaymentTerminal() {
     try {
       const result = await apiFetch<ProcessResult>("/payments/process", {
         method: "POST",
-        signal: AbortSignal.timeout(20000),
+        signal: requestSignal(20000),
         body: JSON.stringify({
           orderId: order.id,
           idempotencyKey: paymentKey,
@@ -895,7 +895,7 @@ async function findReceiptId(orderId: string): Promise<string | null> {
   try {
     const receipt = await apiFetch<{ id: string }>(
       `/receipts/order/${orderId}`,
-      { signal: AbortSignal.timeout(8000) },
+      { signal: requestSignal(8000) },
     );
     return receipt.id;
   } catch {

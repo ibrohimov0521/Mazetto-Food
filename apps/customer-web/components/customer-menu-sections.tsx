@@ -295,7 +295,7 @@ export function CustomerMenuSections({
             {menuSections.map(({ category }) => (
               <button
                 aria-pressed={activeCategoryId === category.id}
-                className="mf-category-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold"
+                className="mf-category-tab inline-flex min-h-11 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold"
                 key={category.id}
                 onClick={() => scrollToCategory(category.id)}
                 ref={(element) => setTabRef(category.id, element)}
@@ -314,14 +314,14 @@ export function CustomerMenuSections({
               {...miniDrag}>
               {miniCategories?.length ? (
                 <button type="button" aria-pressed={!activeMiniId} onClick={() => selectMiniCategory("")}
-                  className="mf-category-tab inline-flex min-h-10 shrink-0 items-center px-4 py-2 text-sm font-semibold">
+                  className="mf-category-tab inline-flex min-h-11 shrink-0 items-center px-4 py-2 text-sm font-semibold">
                   {locale === "ru" ? "Все" : "Barchasi"}
                 </button>
               ) : null}
               {miniCategories?.map((item) => (
                 <button key={item.id} type="button" aria-pressed={activeMiniId === item.id}
                   onClick={() => selectMiniCategory(item.id)}
-                  className="mf-category-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold">
+                  className="mf-category-tab inline-flex min-h-11 shrink-0 items-center gap-1.5 px-4 py-2 text-sm font-semibold">
                   <CatalogCategoryIcon code={item.icon} className="size-[18px] shrink-0" />
                   {locale === "ru" ? (miniCategoryLabelsRu[item.name] ?? item.name) : item.name}
                 </button>

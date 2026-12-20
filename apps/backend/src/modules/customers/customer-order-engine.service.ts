@@ -780,7 +780,9 @@ export class CustomerOrderEngineService {
       totalPrice: unitPrice.add(this.modifierTotal(modifiers)).mul(quantity),
       modifiers,
       variantId: variant?.id ?? null,
-      setComparable: !product.isCombo && (Boolean(variant) || product.variants.length === 0) && modifiers.length === 0,
+      setComparable: !product.isCombo && modifiers.length === 0 &&
+        (product.variants.length === 0 || (Boolean(variant) &&
+          (product.variants.length === 1 || Boolean(dto.variantId)))),
       legacySetComparable: product.variants.length === 0
         || (product.variants.length === 1 && Boolean(variant?.isDefault) && Boolean(variant?.isAvailable)),
     };

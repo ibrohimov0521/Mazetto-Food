@@ -168,6 +168,15 @@
   }
 
 }
+@media (max-width: 360px) {
+  .layout :global(.mf-product-overview) {
+    grid-template-columns: minmax(0, 96px) minmax(0, 1fr);
+  }
+  .layout :global(.mf-product-summary) h1 {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .backButton,
   .favoriteButton {

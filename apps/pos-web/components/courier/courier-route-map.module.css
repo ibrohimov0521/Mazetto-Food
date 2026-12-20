@@ -24,3 +24,7 @@
 .secondary,.primary { display:inline-flex; justify-content:center; align-items:center; gap:6px; padding:0 11px; min-height:44px; border-radius:11px; border:1px solid #cadcd3; font-weight:750; font-size:13px; color:#103b3a; background:#edf4ef; }
 .primary { background:#ffd83d; border-color:#e8bf2b; }
 .control:focus-visible,.secondary:focus-visible,.primary:focus-visible { outline:3px solid #007065; outline-offset:2px; }
+
+.stopChoice { display:block; min-width:0; min-height:44px; padding:4px 7px; text-align:start; border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; }
+.stopChoice[aria-pressed="true"] { background:#deeee6; border-color:#8ab8a8; }
+.stopChoice:focus-visible { outline:3px solid #007065; outline-offset:-2px; }

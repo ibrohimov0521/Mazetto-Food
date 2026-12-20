@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "./request-signal.mjs";
+
+
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { getApiBaseUrl } from "./auth";
@@ -101,7 +104,7 @@ export function useStaffRealtime(options: {
               branchId?: unknown;
             }>(`/realtime/bootstrap${branchQuery}`, {
               cache: "no-store",
-              signal: AbortSignal.timeout(12000),
+              signal: requestSignal(12000),
             });
             if (
               typeof bootstrap.cursor === "string" &&
@@ -136,7 +139,7 @@ export function useStaffRealtime(options: {
 
           const next = await apiFetch<CatchUpResponse>(
             `/realtime/events?${query.toString()}`,
-            { cache: "no-store", signal: AbortSignal.timeout(12000) },
+            { cache: "no-store", signal: requestSignal(12000) },
           );
 
           const nextCursor = next.cursor;

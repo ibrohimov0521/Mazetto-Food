@@ -167,6 +167,26 @@ jobs:
       - name: pnpm run ci (generate, typecheck, lint, test, build, validate)
         run: pnpm run ci
 
+      - name: Browser regressions (loopback fixtures only)
+        env:
+          NEXT_PUBLIC_API_BASE_URL: /api/v1
+          NEXT_TELEMETRY_DISABLED: "1"
+          POS_WEB_URL: http://127.0.0.1:3978
+          CUSTOMER_WEB_QA_URL: http://localhost:3976
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          PORT=3978 pnpm --filter pos-web exec next dev --hostname 127.0.0.1 --port 3978 > pos-browser-qa.log 2>&1 &
+          pos_pid=$!
+          PORT=3976 HOSTNAME=localhost pnpm --filter customer-web exec next dev --hostname localhost --port 3976 > customer-browser-qa.log 2>&1 &
+          customer_pid=$!
+          trap 'kill "$pos_pid" "$customer_pid" 2>/dev/null || true' EXIT
+          trap 'cat pos-browser-qa.log customer-browser-qa.log' ERR
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$POS_WEB_URL/api/health"
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$CUSTOMER_WEB_QA_URL/api/health"
+          node apps/pos-web/test/staff-old-webview.qa.mjs
+          node apps/pos-web/test/courier-route-map.qa.mjs
+          node apps/customer-web/test/cart-current-set-quote.qa.mjs
+
       - name: Load-test target safety
         run: node --test scripts/load-test-target.test.mjs scripts/release-targets.test.mjs
 

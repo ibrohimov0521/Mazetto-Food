@@ -26,7 +26,7 @@ export function LocaleSwitcher() {
       {(["uz", "ru"] as const).map((option) => (
         <button
           aria-pressed={locale === option}
-          className="min-h-8 min-w-9 rounded-md px-2 text-xs font-bold transition-colors"
+          className="min-h-11 min-w-11 rounded-md px-2 text-xs font-bold transition-colors"
           key={option}
           onClick={() => changeLocale(option)}
           type="button"

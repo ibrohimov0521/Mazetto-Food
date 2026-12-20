@@ -26,6 +26,7 @@ try {
     });
     let enabled=true;
     let gpsReady=false;
+    let fixAgeMs=0;
     let orders=fixtures.map(value=>record(value));
     const updates=[];
     await ctx.route("**/*",route=>{
@@ -46,7 +47,7 @@ try {
       if(p.endsWith("/courier/navigation/plan")){
         const active=orders.filter(value=>value.order.status==="SERVED");
         data=!active.length?{status:"empty"}:!gpsReady?{status:"waiting-for-gps"}:{
-          status:"ready",origin:{latitude:41.2215,longitude:69.2088},totalDistanceMeters:2230,
+          status:"ready",updatedAt:new Date(Date.now()-fixAgeMs).toISOString(),origin:{latitude:41.2215,longitude:69.2088},totalDistanceMeters:2230,
           geometry:[[41.2215,69.2088],[41.2255,69.2111],[41.228,69.216],[41.229509,69.217982]],
           stops:active.map((row,index)=>({orderId:row.id,destination:row.deliveryLocation,arrivalSeconds:120+index*190})),
         };
@@ -77,7 +78,8 @@ try {
     gpsReady=true;
     await start("QA32").click();
     await confirm();
-    await map.getByText("2 daqiqa",{exact:true}).waitFor();
+    await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
+    await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
     await map.getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(await map.locator("li").count(),2);
@@ -88,13 +90,23 @@ try {
     }
     const bounds=await map.boundingBox();
     assert.ok(bounds.width<=width && bounds.width>=width-2);
-    await map.getByRole("button",{name:"#QA31 topshirish"}).click();
+    await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
+    fixAgeMs=27000;
+    await page.getByRole("button",{name:"#QA32 marshrutini ochish"}).click();
+    await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
+    await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
+    await map.getByText(/Joylashuv eskirdi/).waitFor({timeout:6500});
+    assert.equal(await map.locator(".leaflet-overlay-pane path").count(),0);
+    assert.equal(await map.getByText("Sergeli bozori").count(),1);
+    await map.getByRole("button",{name:"#QA32 topshirish"}).click();
     await confirm();
+    await page.getByRole("heading",{name:"#QA32",exact:true}).waitFor({ state:"hidden", timeout:10000 });
+    assert.equal(updates[2].id,"QA32");
     assert.equal(updates[2].body.status,"COMPLETED");
     assert.equal("paymentMethodCode" in updates[2].body,false);
     enabled=false;
     await page.reload({waitUntil:"domcontentloaded"});
-    await page.getByRole("heading",{name:"#QA32"}).waitFor();
+    await page.getByRole("heading",{name:"#QA31"}).waitFor();
     assert.equal(await map.count(),0);
     assert.equal(await page.getByRole("button",{name:"Yetkazish marshrutini ochish"}).count(),0);
     console.log(width+": pickup, GPS pending, two stops, in-app road, handed-over, disabled scope");

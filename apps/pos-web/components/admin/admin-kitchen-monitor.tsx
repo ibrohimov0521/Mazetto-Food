@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { mutationOutcomeUnknown, reconcileMutation } from "../../lib/reconcile-mutation.mjs";
@@ -331,7 +334,7 @@ export function AdminKitchenMonitor() {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
           body,
-          signal: AbortSignal.timeout(12000),
+          signal: requestSignal(12000),
         }),
         mutationOutcomeUnknown,
         () => showToast("Bekor qilish natijasi tekshirilmoqda.", "info"),

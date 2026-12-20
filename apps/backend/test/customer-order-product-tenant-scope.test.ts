@@ -44,3 +44,23 @@ test("online checkout scopes shared product lookup to the selected branch catego
     OR: [{ branchId: "branch-a" }, { branchId: null }],
   });
 });
+
+test("an implicit default on a multi-variant item may price it but cannot suggest a set", async () => {
+  const engine = Object.create(CustomerOrderEngineService.prototype);
+  engine.branchesService = { getUnavailableProductWhere: () => ({}) };
+  const product = {
+    id: "drink", name: "Drink", sellingPrice: new Prisma.Decimal(7000),
+    variants: [
+      { id: "small", name: "0.25 L", isDefault: true, isAvailable: true, sellingPrice: new Prisma.Decimal(8000) },
+      { id: "large", name: "0.50 L", isDefault: false, isAvailable: true, sellingPrice: new Prisma.Decimal(9500) },
+    ],
+  };
+  const tx = { product: { findFirst: async () => product }, productModifier: { findMany: async () => [] } };
+  const item = { productId: "drink", quantity: 1, modifiers: [] };
+  const implicit = await engine.createItemSnapshot(tx,"branch-a",item);
+  assert.equal(implicit.variantId,"small");
+  assert.equal(implicit.totalPrice.toString(),"8000");
+  assert.equal(implicit.setComparable,false);
+  const explicit = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"});
+  assert.equal(explicit.setComparable,true);
+});

@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -46,7 +49,7 @@ function useRemainingPayments(user: AuthUser | null, pathname: string) {
       pending = controller;
       try {
         const limit = 20;
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]);
+        const signal = requestSignal(8_000, controller.signal);
         for (let offset = 0; ; offset += limit) {
           const params = new URLSearchParams({
             paymentStatus: "PENDING",

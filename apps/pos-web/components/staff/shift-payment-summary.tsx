@@ -22,9 +22,9 @@ export const SHIFT_PAYMENT_METHODS = [
 
 const reportMoney = new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 });
 function formatReportAmount(value: string | number | null | undefined) {
-  if (value == null || (typeof value === "string" && !value.trim())) return "Ma'lumot yo'q";
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
   const amount = Number(value);
-  return Number.isFinite(amount) ? reportMoney.format(amount) + " so'm" : "Ma'lumot yo'q";
+  return Number.isFinite(amount) ? reportMoney.format(amount) + " so'm" : null;
 }
 
 export function ShiftPaymentSummary({ totals, cached = false }: { totals: ShiftPaymentTotals; cached?: boolean }) {
@@ -37,19 +37,21 @@ export function ShiftPaymentSummary({ totals, cached = false }: { totals: ShiftP
     ["Boshqa to'lovlar", totals.otherPaymentTotal],
     ["Jami savdo tushumi", totals.salesTotal],
   ] as const;
+  const displayValues = values.map(([label, value]) => [label, formatReportAmount(value)] as const);
   return (
     <section className={styles.shiftSummary} aria-label="Smena to'lovlari">
       <h2>Smena to'lovlari</h2>
       <p className={styles.muted}>Savdo summalari qaytarimlardan oldin hisoblanadi.</p>
       {(cached || totals.pendingSync) && <p className={styles.muted} role="status">Oxirgi saqlangan nusxa. Jonli ma’lumot emas.</p>}
       <div className={styles.stats}>
-        {values.map(([label, value]) => (
+        {displayValues.map(([label, value]) => (
           <div className={styles.stat} key={label}>
             <span>{label}</span>
-            <strong>{formatReportAmount(value)}</strong>
+            <strong>{value ?? "—"}</strong>
           </div>
         ))}
       </div>
+      {displayValues.some(([, value]) => value === null) && <p>— summa haqida ma’lumot yo‘q.</p>}
     </section>
   );
 }

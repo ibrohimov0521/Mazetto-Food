@@ -1,5 +1,8 @@
 "use client";
 
+import { requestSignal } from "../../lib/request-signal.mjs";
+
+
 import { ShiftAuditPanel } from "../admin/operations-audit-panel";
 import { SearchInput } from "../ui/search-input";
 
@@ -182,7 +185,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     const endpoint = `${canViewBranch ? "/shifts" : "/cash-register/shifts"}?${params}`;
     apiFetch<ShiftRow[]>(endpoint, {
       cache: "no-store",
-      signal: AbortSignal.timeout(15000),
+      signal: requestSignal(15000),
     })
       .then(async (listedShifts) => {
         if (!active) return;
@@ -194,7 +197,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           try {
             const requestedShift = await apiFetch<ShiftRow>(
               `/cash-register/shifts/${encodeURIComponent(requestedShiftId)}`,
-              { cache: "no-store", signal: AbortSignal.timeout(12000) },
+              { cache: "no-store", signal: requestSignal(12000) },
             );
             nextShifts = [requestedShift, ...listedShifts];
           } catch {
@@ -245,7 +248,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
     try {
       const page = await apiFetch<ShiftRow[]>(endpoint, {
         cache: "no-store",
-        signal: AbortSignal.timeout(15000),
+        signal: requestSignal(15000),
       });
       setShifts((current) => {
         const knownIds = new Set(current.map((shift) => shift.id));
@@ -305,10 +308,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
           `/cash-register/shift/${encodeURIComponent(shiftId)}/orders?${params}`,
           {
             cache: "no-store",
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(15000),
-            ]),
+            signal: requestSignal(15000, controller.signal),
           },
         );
         if (controller.signal.aborted) return;
@@ -370,7 +370,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
       try {
         const detail = await apiFetch<ShiftRow>(path, {
           cache: "no-store",
-          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+          signal: requestSignal(10000, stop.signal),
         });
         if (stop.signal.aborted || detail.id !== shiftId) return;
         setShifts((current) => current.map((row) => row.id === shiftId ? { ...row, ...detail } : row));
@@ -466,7 +466,7 @@ export function CashierHistory({ administrative = false }: { administrative?: bo
         {
           method: "POST",
           headers: { "Idempotency-Key": cancelTarget.idempotencyKey },
-          signal: AbortSignal.timeout(15000),
+          signal: requestSignal(15000),
           body: JSON.stringify({
             shiftId: shift.id,
             expectedVersion: orderDetail.version,
