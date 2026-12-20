@@ -403,12 +403,67 @@ export class CustomersAdminController {
     return this.tracking.eligibleOrders(user);
   }
 
+  @Get("courier/navigation/access")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  courierNavigationAccess(@CurrentUser() user: AuthenticatedUser) {
+    this.tracking.assertNativeNavigationPilot(user);
+    return { enabled: true };
+  }
+
+  @Get("courier/navigation/plan")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  courierNavigationPlan(@CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.readCourierPlan(user);
+  }
+
+  @Get("courier/orders/:id/location")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  readCourierTracking(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.readForCourier(id, user);
+  }
+
+  @Get("courier/orders/:id/navigation")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  readCourierNavigation(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tracking.readForCourier(id, user, true);
+  }
+
   @Post("courier/orders/:id/location")
   @HttpCode(200)
   @RequiresTenantFeature("DELIVERY")
   @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
   startTracking(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.tracking.start(id, user);
+  }
+
+  @Post("courier/orders/:id/native-location/session")
+  @HttpCode(200)
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  startNativeTracking(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    this.tracking.assertNativeNavigationPilot(user);
+    return this.tracking.start(id, user, true);
+  }
+
+  @Post("courier/orders/:id/native-location/fix")
+  @HttpCode(200)
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  updateNativeTracking(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateCourierLocationDto,
+  ) {
+    this.tracking.assertNativeNavigationPilot(user);
+    return this.tracking.update(id, user, dto, true);
   }
 
   @Patch("courier/orders/:id/location")

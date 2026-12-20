@@ -12,12 +12,16 @@ import { randomUUID } from "node:crypto";
 import { resolveRestaurantScope } from "../../common/auth/tenant-scope";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
+import { MAX_COURIER_STOPS } from "./courier-stop-order";
 import { requireEmployee } from "./customer-shared";
 import type { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
 import {
+  readSharedCourierPlan,
   customerRoadEstimate,
   discardCustomerRoadEstimate,
+  hasCourierNavigationPilot,
   readRoutePoint,
+  staffRoadEstimate,
   type CustomerRoadEstimate,
   type RoutePoint,
 } from "./courier-navigation";
@@ -27,6 +31,31 @@ const SESSION_IDLE_MS = 30 * 60_000;
 const UUID =
   /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
+type RoutingScope = { tenantId: string; branchId: string; courierId: string };
+function routingKey({ tenantId, branchId, courierId }: RoutingScope) {
+  return JSON.stringify([tenantId, branchId, courierId]);
+}
+
+function routeAssignments(prisma: Pick<PrismaService, "customerOrder">, { tenantId, branchId, courierId }: RoutingScope) {
+  return prisma.customerOrder.findMany({
+    where: {
+      type: "DELIVERY",
+      branch: { id: branchId, tenantId },
+      customer: { tenantId },
+      order: {
+        tenantId, branchId, type: "DELIVERY", status: OrderStatus.SERVED,
+        servedById: courierId, servedBy: { branchId, status: "ACTIVE" },
+      },
+    },
+    select: {
+      id: true, deliveryLocation: true,
+      courierTracking: { select: { courierId: true, latitude: true, longitude: true, updatedAt: true } },
+    },
+    orderBy: { id: "asc" },
+    take: MAX_COURIER_STOPS + 1,
+  });
+}
+
 type TrackingView =
   | { status: "waiting"; location: null; destination?: RoutePoint }
   | { status: "stale"; location: null; destination?: RoutePoint; lastFixAt: string }
@@ -35,6 +64,8 @@ type TrackingView =
       status: "active";
       destination?: RoutePoint;
       route?: CustomerRoadEstimate;
+      etaSeconds?: number;
+      navigationPilot?: true;
       location: {
         latitude: number;
         longitude: number;
@@ -53,17 +84,87 @@ export class CourierTrackingService {
     customerId: string,
     tenantId: string,
   ): Promise<TrackingView> {
-    const order = await prisma.customerOrder.findFirst({
-      where: {
-        id,
-        customerId,
+    return this.readScoped(prisma, id, {
+      customerId,
+      type: "DELIVERY",
+      branch: { tenantId },
+      customer: { tenantId },
+      order: { tenantId, type: "DELIVERY" },
+    }, false, tenantId);
+  }
+
+  async readForCourier(id: string, user: AuthenticatedUser, includeManeuvers = false): Promise<TrackingView> {
+    const courierId = requireEmployee(user);
+    const branchId = user.branchId;
+    if (!branchId) throw new NotFoundException("Active assigned delivery not found");
+    const scope = await resolveRestaurantScope(this.prisma, user, branchId);
+    return CourierTrackingService.readScoped(this.prisma, id, {
+      type: "DELIVERY",
+      branch: { tenantId: scope.tenantId, id: branchId },
+      customer: { tenantId: scope.tenantId },
+      order: {
+        tenantId: scope.tenantId,
+        branchId,
         type: "DELIVERY",
-        branch: { tenantId },
-        customer: { tenantId },
-        order: { tenantId, type: "DELIVERY" },
+        status: OrderStatus.SERVED,
+        servedById: courierId,
+        servedBy: { branchId, status: "ACTIVE" },
       },
+    }, includeManeuvers);
+  }
+
+  assertNativeNavigationPilot(user: AuthenticatedUser) {
+    if (!user.employeeId || !user.branchId || !hasCourierNavigationPilot(user.branchId, user.employeeId))
+      throw new NotFoundException("Active assigned delivery not found");
+  }
+
+  async readCourierPlan(user: AuthenticatedUser) {
+    const courierId = requireEmployee(user);
+    const branchId = user.branchId;
+    if (!branchId || !hasCourierNavigationPilot(branchId, courierId)) throw new NotFoundException("Active assigned delivery not found");
+    const { tenantId } = await resolveRestaurantScope(this.prisma, user, branchId);
+    const scope = { tenantId, branchId, courierId };
+    const rows = await routeAssignments(this.prisma, scope);
+    if (!rows.length) return { status: "empty" as const };
+    if (rows.length > MAX_COURIER_STOPS) return { status: "too-many-stops" as const };
+    const now = Date.now();
+    const latest = rows.map(row => row.courierTracking).filter(fix =>
+      fix?.courierId === courierId && now - fix.updatedAt.getTime() >= 0 &&
+      now - fix.updatedAt.getTime() < FRESHNESS_MS &&
+      readRoutePoint(fix)
+    ).sort((a, b) => b!.updatedAt.getTime() - a!.updatedAt.getTime())[0];
+    const origin = readRoutePoint(latest);
+    if (!origin || !latest) return { status: "waiting-for-gps" as const };
+    const stops = rows.map(row => ({ id: row.id, point: readRoutePoint(row.deliveryLocation) }));
+    if (stops.some(stop => !stop.point)) return { status: "missing-destination" as const };
+    const plan = await readSharedCourierPlan(routingKey(scope), origin,
+      stops.map(stop => ({ id: stop.id, point: stop.point! })), true);
+    if (Date.now() - latest.updatedAt.getTime() >= FRESHNESS_MS)
+      return { status: "waiting-for-gps" as const };
+    if (!plan) return { status: "no-road-route" as const };
+    return {
+      status: "ready" as const, origin, updatedAt: latest.updatedAt.toISOString(),
+      geometry: plan.geometry, steps: plan.steps,
+      totalDistanceMeters: plan.totalDistanceMeters,
+      totalSeconds: plan.totalSeconds,
+      stops: plan.stops.map(({ index, ...estimate }) => ({
+        orderId: stops[index - 1]!.id, destination: stops[index - 1]!.point!, ...estimate,
+      })),
+    };
+  }
+
+  private static async readScoped(
+    prisma: Pick<PrismaService, "customerOrder">,
+    id: string,
+    where: Prisma.CustomerOrderWhereInput,
+    includeManeuvers = false,
+    customerTenantId?: string,
+  ): Promise<TrackingView> {
+    const order = await prisma.customerOrder.findFirst({
+      where: { id, ...where },
       select: {
         deliveryLocation: true,
+        branchId: true,
         order: { select: { status: true, servedById: true } },
         courierTracking: {
           select: {
@@ -103,18 +204,45 @@ export class CourierTrackingService {
       discardCustomerRoadEstimate(id);
       return { status: "stale", location: null, lastFixAt: value.updatedAt.toISOString(), ...target };
     }
-    const route = point
-      ? customerRoadEstimate(
-          id,
-          value.courierId,
-          { latitude: value.latitude, longitude: value.longitude },
-          point,
-        )
-      : undefined;
+    const origin = { latitude: value.latitude, longitude: value.longitude };
+    let route: CustomerRoadEstimate | undefined;
+    let etaSeconds: number | undefined;
+    if (point && !customerTenantId) route = (includeManeuvers ? staffRoadEstimate : customerRoadEstimate)(
+      id, value.courierId, origin, point,
+    );
+    if (point && customerTenantId && (!order.branchId || !hasCourierNavigationPilot(order.branchId, value.courierId))) {
+      route = customerRoadEstimate(id, value.courierId, origin, point);
+    }
+    if (point && !includeManeuvers && customerTenantId && order.branchId && process.env.MAZETTO_PRIVATE_OSRM_URL &&
+        hasCourierNavigationPilot(order.branchId, value.courierId)) {
+      const scope = { tenantId: customerTenantId, branchId: order.branchId, courierId: value.courierId };
+      const assignments = await routeAssignments(prisma, scope);
+      if (assignments.length === 1 && assignments[0]?.id === id) {
+        route = customerRoadEstimate(id, value.courierId, origin, point);
+      } else if (assignments.length > 1 && assignments.length <= MAX_COURIER_STOPS) {
+        const stops = assignments.map(row => ({ id: row.id, point: readRoutePoint(row.deliveryLocation) }));
+        if (stops.some(stop => stop.id === id) && stops.every(stop => stop.point)) {
+          const plan = readSharedCourierPlan(routingKey(scope), origin,
+            stops.map(stop => ({ id: stop.id, point: stop.point! })));
+          const ownStop = plan?.stops.find(stop => stops[stop.index - 1]?.id === id);
+          if (ownStop) {
+            etaSeconds = ownStop.arrivalSeconds;
+            // The multi-stop geometry reveals other customers' locations.
+            // Only use the independently computed road to this customer's own pin if they are next.
+            if (plan?.stops[0] === ownStop) route = customerRoadEstimate(id, value.courierId, origin, point);
+          }
+        }
+      }
+    }
+    if (Date.now() - value.updatedAt.getTime() >= FRESHNESS_MS)
+      return { status: "stale", location: null, lastFixAt: value.updatedAt.toISOString(), ...target };
     return {
       status: "active",
       ...target,
       ...(route ? { route } : {}),
+      ...(etaSeconds !== undefined ? { etaSeconds } : {}),
+      ...(customerTenantId && order.branchId && hasCourierNavigationPilot(order.branchId, value.courierId)
+        ? { navigationPilot: true as const } : {}),
       location: {
         latitude: value.latitude,
         longitude: value.longitude,
@@ -160,8 +288,20 @@ export class CourierTrackingService {
     return { orderIds: rows.map(({ id }) => id) };
   }
 
-  start(id: string, user: AuthenticatedUser) {
+  private async requireOpenCourierShift(tx: Prisma.TransactionClient, user: AuthenticatedUser, courierId: string) {
+    if (!user.branchId) throw new NotFoundException("Active courier shift not found");
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "shifts"
+      WHERE "employeeId" = ${courierId} AND "branchId" = ${user.branchId}
+        AND status = 'OPEN' AND type = 'COURIER'
+      LIMIT 1 FOR SHARE
+    `;
+    if (!rows.length) throw new ConflictException("Active courier shift required");
+  }
+
+  start(id: string, user: AuthenticatedUser, requireShift = false) {
     return this.withAssignedDelivery(id, user, async (tx, courierId) => {
+      if (requireShift) await this.requireOpenCourierShift(tx, user, courierId);
       const sessionId = randomUUID();
       const data = {
         courierId,
@@ -181,8 +321,9 @@ export class CourierTrackingService {
     });
   }
 
-  update(id: string, user: AuthenticatedUser, dto: UpdateCourierLocationDto) {
+  update(id: string, user: AuthenticatedUser, dto: UpdateCourierLocationDto, requireShift = false) {
     return this.withAssignedDelivery(id, user, async (tx, courierId) => {
+      if (requireShift) await this.requireOpenCourierShift(tx, user, courierId);
       const now = new Date();
       const wrote = await tx.courierTracking.updateMany({
         where: {

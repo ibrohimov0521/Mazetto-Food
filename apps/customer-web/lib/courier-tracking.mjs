@@ -86,3 +86,13 @@ export function sanitizeTrackingRoute(value) {
   }
   return { line, durationSeconds, distanceMeters };
 }
+
+/** Read just the viewer's own estimate, never the staff itinerary.
+ * @param {unknown} value
+ */
+export function sanitizeTrackingEta(value) {
+  if (!value || typeof value !== "object" || !("status" in value) ||
+      value.status !== "active" || !("etaSeconds" in value)) return null;
+  const eta = value.etaSeconds;
+  return typeof eta === "number" && Number.isFinite(eta) && eta >= 0 && eta <= 14400 ? eta : null;
+}
