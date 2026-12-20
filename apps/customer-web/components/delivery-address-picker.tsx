@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import dynamic from "next/dynamic";
+import { MapStage } from "./map-stage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -556,6 +557,7 @@ export function DeliveryAddressPicker({
       ) : null}
       {editing ? (
         <div className="mf-address-editor">
+          <MapStage title={locale === "ru" ? "Адрес доставки" : "Yetkazish manzili"} locale={locale} map={
           <div
             className="mf-address-map-field"
             tabIndex={-1}
@@ -584,6 +586,7 @@ export function DeliveryAddressPicker({
               </p>
             ) : null}
           </div>
+          } sheet={<>
           {locatingAddress ? (
             <p className="mf-location-notice" role="status">
               {t("manzil_aniqlanmoqda_0e9fa3cc")}</p>
@@ -790,6 +793,7 @@ export function DeliveryAddressPicker({
                 {t("saqlangan_manzillar_68b720a3")}</button>
             ) : null}
           </div>
+          </>} />
         </div>
       ) : null}
       {(!editing && formError) || error ? (

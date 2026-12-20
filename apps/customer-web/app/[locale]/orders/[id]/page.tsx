@@ -241,7 +241,7 @@ function OrderDetail() {
         {enRoute ? (
           <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
             <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id} locale={locale} load={loadCourierTracking}
-              overlayActions={<a href="#order-summary">{locale === "ru" ? "Детали" : "Tafsilotlar"}</a>} />
+              overlayActions={<a href="#order-summary" data-close-map-stage>{locale === "ru" ? "Детали" : "Tafsilotlar"}</a>} />
           </div>
         ) : null}
 

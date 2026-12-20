@@ -8,6 +8,7 @@ import {
 } from "@/lib/storefront-format.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
+import { MapStage } from "@/components/map-stage";
 import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
@@ -435,7 +436,7 @@ export function TelegramCheckout({
                   </label>
                   {!saved && (
                     <>
-                      <p className={checkoutStyles.hint}>{copy.mapHint}</p>
+                      <MapStage title={locale === "ru" ? "Адрес доставки" : "Yetkazish manzili"} locale={locale} map={
                       <div
                         tabIndex={-1}
                         aria-describedby={
@@ -452,6 +453,8 @@ export function TelegramCheckout({
                         />
                         {fieldError("point")}
                       </div>
+                      } sheet={<>
+                      <p className={checkoutStyles.hint}>{copy.mapHint}</p>
                       <label>
                         {copy.street}
                         <input
@@ -501,6 +504,7 @@ export function TelegramCheckout({
                           onChange={(event) => setApartment(event.target.value)}
                         />
                       </label>
+                      </>} autoDone />
                     </>
                   )}
                 </>
@@ -792,8 +796,8 @@ export function TelegramOrders({
           }}>
           <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {current.number}</h2>
           <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
-            refreshSignal={refreshSignal} overlayActions={<>
-              <button type="button" onClick={() => {
+            refreshSignal={refreshSignal} initiallyExpanded={typeof trackingOrderId === "string"} overlayActions={<>
+              <button type="button" data-close-map-stage onClick={() => {
                 if (detailOrderId === currentOrderId) revealOrderPanel(detailsHeading.current);
                 else {
                   revealDetails.current = true;

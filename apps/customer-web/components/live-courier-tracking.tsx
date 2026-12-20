@@ -1,5 +1,7 @@
 "use client";
 
+import { MapStage } from "./map-stage";
+
 import "leaflet/dist/leaflet.css";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LocateFixed, RotateCw } from "lucide-react";
@@ -64,17 +66,21 @@ export function LiveCourierTracking({
   locale,
   load,
   overlayActions,
+  overlayInfo,
   courierMode = false,
   hideRefresh = false,
   refreshSignal = 0,
+  initiallyExpanded = false,
 }: {
   scope: string;
   locale: string;
   load: (signal: AbortSignal) => Promise<unknown>;
   overlayActions?: ReactNode;
+  overlayInfo?: ReactNode;
   courierMode?: boolean;
   hideRefresh?: boolean;
   refreshSignal?: number;
+  initiallyExpanded?: boolean;
 }) {
   const titleId = useId();
   const copy = translations[locale === "ru" ? "ru" : "uz"];
@@ -192,10 +198,14 @@ export function LiveCourierTracking({
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.visuallyHidden}>{copy.title}</h2>
+      <MapStage title={copy.title} locale={locale} initiallyExpanded={initiallyExpanded} map={
       <div className={styles.mapFrame}>
         {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} />
           : <div className={styles.placeholder} aria-hidden="true" />}
-        <div className={styles.overlay}>
+      </div>
+      } sheet={<>
+        {overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
+        <div className={styles.controls}>
           <p className={styles.status} role="status" data-live={state === "active"}>
             <span aria-hidden="true" />{estimate ?? (courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
           </p>
@@ -205,8 +215,7 @@ export function LiveCourierTracking({
             </button>
           ) : null}
           {overlayActions && <div className={styles.actions}>{overlayActions}</div>}
-        </div>
-      </div>
+        </div></>} />
     </section>
   );
 }

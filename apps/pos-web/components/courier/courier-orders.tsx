@@ -612,12 +612,14 @@ export function CourierOrdersPage() {
               {mapOrders.map((order) => <option key={order.id} value={order.id}>#{order.order?.displayOrderNumber ?? order.order?.orderNumber}</option>)}
             </StaffSelect>
           )}
-          <CourierRouteMap key={routeScope} scope={routeScope} locale="uz" load={loadRoute} courierMode overlayActions={<>
+          <CourierRouteMap key={routeScope} scope={routeScope} locale="uz" load={loadRoute} courierMode
+            overlayInfo={mapOrder.deliveryAddress || mapPoint?.label || mapPoint?.address || undefined}
+            overlayActions={<>
             {mapOrder.customer?.phone && <a href={`tel:${mapOrder.customer.phone}`} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} /></a>}
             {mapPoint && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${mapPoint.lat},${mapPoint.lng}`)}`}
               target="_blank" rel="noreferrer" aria-label="Navigatorni ochish"><Navigation size={18} /></a>}
-            <button type="button" aria-label="Buyurtma tafsilotiga o‘tish" onClick={() =>
-              document.getElementById("delivery-" + routeScope)?.scrollIntoView({block:"start"})}>Buyurtma</button>
+            <button type="button" data-close-map-stage aria-label="Buyurtma tafsilotiga o‘tish" onClick={() =>
+              requestAnimationFrame(() => document.getElementById("delivery-" + routeScope)?.scrollIntoView({block:"start"}))}>Buyurtma</button>
           </>} />
         </section>
       )}

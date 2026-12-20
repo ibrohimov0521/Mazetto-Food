@@ -35,7 +35,7 @@ public final class CourierGpsService extends Service implements LocationListener
     private static final String STOP = "uz.mazettofood.staff.nativeapp.STOP_GPS";
     private static final int NOTIFICATION = 2402;
     private static volatile String status = "GPS o‘chiq";
-    private static volatile boolean running;
+    private static volatile boolean running, manuallyPaused;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
     private final Map<String,String> sessions = new HashMap<>();
     private volatile Location fix;
@@ -43,11 +43,28 @@ public final class CourierGpsService extends Service implements LocationListener
     private NativeStaffApi api;
     private LocationManager locations;
     private int networkFailures;
+    private long nextWorkCheck;
 
-    static String status() { return status; }
+    static String status() { return manuallyPaused ? "GPS pauzada" : status; }
     static boolean running() { return running; }
     static boolean permission(Context context) {
         return context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+    static boolean manuallyPaused() { return manuallyPaused; }
+    private static android.content.SharedPreferences controls(Context context) {
+        return context.getSharedPreferences("courier_gps_control", MODE_PRIVATE);
+    }
+    static void restorePause(Context context) {
+        manuallyPaused = controls(context).getBoolean("paused", false);
+    }
+    static void resumeByUser(Context context) {
+        manuallyPaused = false;
+        controls(context).edit().putBoolean("paused", false).apply();
+    }
+    static void pause(Context context) {
+        manuallyPaused = true;
+        controls(context).edit().putBoolean("paused", true).apply();
+        stop(context);
     }
     static boolean notifications(Context context) {
         return context.getSystemService(NotificationManager.class).areNotificationsEnabled();
@@ -57,7 +74,15 @@ public final class CourierGpsService extends Service implements LocationListener
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || STOP.equals(intent.getAction())) {
+        restorePause(this);
+        if (intent != null && STOP.equals(intent.getAction())) {
+            manuallyPaused = true;
+            controls(this).edit().putBoolean("paused", true).apply();
+            active = false;
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (intent == null || manuallyPaused) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -98,8 +123,8 @@ public final class CourierGpsService extends Service implements LocationListener
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Faol yetkazishda GPS")
-                .setContentText("Mazetto faqat biriktirilgan yetkazish uchun joylashuv ulashadi.")
+                .setContentTitle("Yetkazish GPS xizmati")
+                .setContentText("Joylashuv faqat sizga biriktirilgan faol yetkazishda ulashiladi.")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .addAction(new Notification.Action.Builder(null, "To‘xtatish", stop).build())
@@ -120,10 +145,24 @@ public final class CourierGpsService extends Service implements LocationListener
     }
 
     private boolean providerStarted;
+    private void idleWithoutLocation() {
+        for (Map.Entry<String,String> entry : sessions.entrySet()) stopOne(entry.getKey(), entry.getValue());
+        sessions.clear();
+        fix = null;
+        if (providerStarted && locations != null) {
+            locations.removeUpdates(this);
+            providerStarted = false;
+        }
+        // Recheck the open shift and assignment every 24 seconds when there is no work.
+        // Keep a visible notification, but do not subscribe to GPS or send coordinates.
+        nextWorkCheck = SystemClock.elapsedRealtime() + 24_000;
+        status = "Faol yetkazish kutilmoqda";
+    }
     private void cycle() {
         try {
             if (!active) return;
             if (!permission(this) || !notifications(this)) { end("GPS ruxsati bekor qilindi"); return; }
+            if (SystemClock.elapsedRealtime() < nextWorkCheck) return;
             Object shift = api.get("/cash-register/courier-shift");
             if (!(shift instanceof JSONObject) || !"OPEN".equals(((JSONObject) shift).optString("status"))) {
                 end("Kuryer smenasi ochilmagan");
@@ -133,7 +172,7 @@ public final class CourierGpsService extends Service implements LocationListener
             JSONArray ids = response instanceof JSONObject ? ((JSONObject) response).optJSONArray("orderIds") : null;
             if (!active) return;
             if (ids == null) { end("Buyurtmalarni tekshirib bo‘lmadi"); return; }
-            if (ids.length() == 0) { end("Faol yetkazish yo‘q"); return; }
+            if (ids.length() == 0) { networkFailures = 0; idleWithoutLocation(); return; }
             if (ids.length() > 12) { end("Faol yetkazishlar soni me’yordan ko‘p"); return; }
             Set<String> eligible = new HashSet<>();
             for (int i = 0; i < ids.length(); i++) {
@@ -185,7 +224,7 @@ public final class CourierGpsService extends Service implements LocationListener
     }
 
     private boolean usable(Location point) {
-        if (!active || !permission(this) || !notifications(this) || point == null || !point.hasAccuracy()) return false;
+        if (!active || manuallyPaused || !permission(this) || !notifications(this) || point == null || !point.hasAccuracy()) return false;
         long age = SystemClock.elapsedRealtimeNanos() - point.getElapsedRealtimeNanos();
         return age >= 0 && age <= TimeUnit.SECONDS.toNanos(18) &&
                 NativeStaffApi.validFix(point.getLatitude(), point.getLongitude(), point.getAccuracy());

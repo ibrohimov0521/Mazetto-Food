@@ -21,15 +21,12 @@
   height: clamp(220px, 46svh, 490px);
   background: #e8f2ef;
 }
-.overlay {
-  position: absolute;
-  z-index: 2;
-  inset: 10px 10px auto;
+.controls {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 6px;
-  pointer-events: none;
+  padding-block-start: 8px;
 }
 .status {
   display: flex;
@@ -111,3 +108,7 @@
   text-decoration: none;
   cursor: pointer;
 }
+
+:global(dialog[open]) .mapFrame { height: 100%; border: 0; border-radius: 0; }
+:global(dialog[open]) .map, :global(dialog[open]) .placeholder { height: 100%; }
+.info { margin-block-start: 6px; font-size: .875rem; overflow-wrap: anywhere; }

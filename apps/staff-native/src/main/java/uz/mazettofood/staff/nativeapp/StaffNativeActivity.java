@@ -24,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -48,19 +49,25 @@ public final class StaffNativeActivity extends Activity {
     private static final int GPS_PERMISSION = 3201, NOTIFICATION_PERMISSION = 3202;
     private final Handler gpsUi = new Handler(Looper.getMainLooper());
     private Button gpsButton;
-    private LinearLayout routeCard;
+    private FrameLayout routeCard;
+    private LinearLayout listPane;
+    private TextView routeAddress, routeFallback;
+    private boolean routesExpanded = true;
     private TextView routeTitle, routeEta;
     private NativeRoadPreview routeOutline;
     private Button routeNavigate;
     private String routeDestination;
     private String routeOrderId = "";
     private NativeRoadPreview.Preview routeData;
-    private boolean foreground, routeReading;
+    private boolean foreground, routeReading, gpsProbeRunning, gpsDisclosureOpen, continueGpsPermission;
+    private long nextGpsProbe;
+    private AlertDialog gpsDisclosure;
     private long nextRouteRead;
     private final Runnable gpsStatusTick = new Runnable() {
         @Override public void run() {
             if (gpsButton != null) gpsButton.setText(CourierGpsService.status());
             updateRoadPreview();
+            maybeStartCourierGps();
             gpsUi.postDelayed(this, 1500);
         }
     };
@@ -81,6 +88,7 @@ public final class StaffNativeActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         api = NativeStaffApi.shared(this);
+        CourierGpsService.restorePause(this);
         showLoading();
         restore();
     }
@@ -112,6 +120,7 @@ public final class StaffNativeActivity extends Activity {
     private void showLogin(String message) {
         CourierGpsService.stop(this);
         clearRoadPreview();
+        if (gpsDisclosure != null) gpsDisclosure.dismiss();
         gpsButton = null;
         user = null; selected = null; screens = new ArrayList<>(); rows = null;
         base();
@@ -178,6 +187,7 @@ public final class StaffNativeActivity extends Activity {
         offset = 0;
         buildHome();
         if (selected != null) refresh(false);
+        maybeStartCourierGps();
     }
     private void buildHome() {
         clearRoadPreview();
@@ -218,22 +228,47 @@ public final class StaffNativeActivity extends Activity {
             gpsButton.setContentDescription("GPS holati va boshqaruvi");
             gpsRow.addView(gpsButton);
             root.addView(gpsRow, spaceAbove(8));
-            routeCard = vertical();
-            routeCard.setPadding(dp(12), dp(6), dp(12), dp(8));
-            routeCard.setBackground(shape(WHITE, EDGE, 15));
-            routeTitle = text("", 16, GREEN);
-            routeTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            routeEta = text("", 14, MUTED);
+            routeCard = new FrameLayout(this);
+            routeCard.setBackground(shape(PALE, EDGE, 18));
+            routeCard.setClipToOutline(true);
+            routeFallback = text("Marshrut ma’lumoti kutilmoqda", 15, MUTED);
+            routeFallback.setGravity(android.view.Gravity.CENTER);
+            FrameLayout.LayoutParams fallback = new FrameLayout.LayoutParams(-1, -1);
+            fallback.bottomMargin = dp(136);
+            routeCard.addView(routeFallback, fallback);
             routeOutline = new NativeRoadPreview(this);
-            routeCard.addView(routeTitle, spaceAbove(4));
-            routeCard.addView(routeEta, spaceAbove(4));
-            routeCard.addView(routeOutline, new LinearLayout.LayoutParams(-1, dp(128)));
-            routeNavigate = button("Xarita ilovasida ochish", false, v -> openNavigation());
+            FrameLayout.LayoutParams road = new FrameLayout.LayoutParams(-1, -1);
+            road.bottomMargin = dp(136);
+            routeCard.addView(routeOutline, road);
+
+            LinearLayout sheet = vertical();
+            sheet.setPadding(dp(14), dp(12), dp(14), dp(10));
+            sheet.setBackground(shape(WHITE, EDGE, 18));
+            sheet.setElevation(dp(4));
+            routeTitle = text("", 17, GREEN);
+            routeTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            sheet.addView(routeTitle);
+            routeEta = text("", 14, MUTED);
+            sheet.addView(routeEta, spaceAbove(4));
+            routeAddress = text("", 14, GREEN);
+            routeAddress.setMaxLines(2);
+            sheet.addView(routeAddress, spaceAbove(4));
+            LinearLayout actions = horizontal();
+            actions.addView(button("Buyurtmalar", false, v -> {
+                routesExpanded = false; showCourierPane();
+            }), new LinearLayout.LayoutParams(0, -2, 1));
+            routeNavigate = button("Navigator", true, v -> openNavigation());
             routeNavigate.setVisibility(View.GONE);
-            routeCard.addView(routeNavigate, spaceAbove(4));
+            actions.addView(routeNavigate, new LinearLayout.LayoutParams(0, -2, 1));
+            sheet.addView(actions, spaceAbove(6));
+            FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+            dock.setMargins(dp(8), 0, dp(8), dp(8));
+            routeCard.addView(sheet, dock);
             routeCard.setVisibility(View.GONE);
-            root.addView(routeCard, spaceAbove(8));
+            root.addView(routeCard, new LinearLayout.LayoutParams(-1, 0, 1));
         }
+        listPane = vertical();
+        root.addView(listPane, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout controls = horizontal();
         refresh = button("Yangilash", false, v -> refresh(false));
         previous = button("Oldingi", false, v -> { if (offset >= 25) { offset -= 25; refresh(true); } });
@@ -244,10 +279,10 @@ public final class StaffNativeActivity extends Activity {
             controls.addView(previous, new LinearLayout.LayoutParams(0, -2, 1));
             controls.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        root.addView(controls, spaceAbove(8));
+        listPane.addView(controls, spaceAbove(8));
         notice = text("", 13, MUTED);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(notice, spaceAbove(6));
+        listPane.addView(notice, spaceAbove(6));
         ListView list = new ListView(this);
         list.setDivider(null);
         list.setClipToPadding(false);
@@ -257,10 +292,10 @@ public final class StaffNativeActivity extends Activity {
         if (selected == StaffCards.Screen.COURIER && canShareGps()) {
             list.setOnItemClickListener((parent, view, position, id) -> {
                 StaffCards.Row row = (StaffCards.Row) rows.getItem(position);
-                if (isOwnDelivery(row)) setRoadOrder(row);
+                if (isOwnDelivery(row)) { routesExpanded = true; setRoadOrder(row); }
             });
         }
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        listPane.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     private void refresh(boolean changingPage) {
@@ -310,6 +345,8 @@ public final class StaffNativeActivity extends Activity {
         routeOrderId = "";
         routeData = null;
         routeCard = null;
+        routeAddress = null;
+        routeFallback = null;
         routeEta = null;
         routeTitle = null;
         routeOutline = null;
@@ -343,36 +380,59 @@ public final class StaffNativeActivity extends Activity {
             routeOrderId = next;
             nextRouteRead = 0;
         }
-        routeCard.setVisibility(row == null ? View.GONE : View.VISIBLE);
-        if (row != null) routeTitle.setText("Yo‘ldagi buyurtma · " + row.title);
+        showCourierPane();
+        if (row != null) {
+            routeTitle.setText("Yo‘ldagi buyurtma · " + row.title);
+            routeAddress.setText(row.detail.split("\\n", 2)[0]);
+        }
         updateRoadPreview();
+    }
+
+    private void showCourierPane() {
+        if (routeCard == null || listPane == null) return;
+        boolean showRoute = routesExpanded && !routeOrderId.isEmpty();
+        routeCard.setVisibility(showRoute ? View.VISIBLE : View.GONE);
+        listPane.setVisibility(showRoute ? View.GONE : View.VISIBLE);
+        if (notice != null && showRoute) {
+            // The route card has its own empty-state text and ETA.
+            notice.setText("");
+        }
     }
 
     private void updateRoadPreview() {
         if (!foreground || routeCard == null || routeOrderId.isEmpty()) return;
         if (routeData != null && routeData.expiresAt <= System.currentTimeMillis()) routeData = null;
         routeOutline.show(routeData);
+        routeFallback.setVisibility(routeData == null ? View.VISIBLE : View.GONE);
         routeNavigate.setVisibility(routeDestination == null ? View.GONE : View.VISIBLE);
-        routeEta.setText(routeData == null ? "Marshrut ma’lumoti kutilmoqda" : "Taxminan " + routeData.minutes + " daqiqa");
+        routeEta.setText(routeData == null ? "Yetib borish vaqti hozircha aniqlanmagan" : "Taxminan " + routeData.minutes + " daqiqa");
         long now = android.os.SystemClock.elapsedRealtime();
         if (busy || routeReading || now < nextRouteRead) return;
         final String id = routeOrderId;
-        final LinearLayout identity = routeCard;
+        final FrameLayout identity = routeCard;
         routeReading = true;
         nextRouteRead = now + 8000;
         worker.execute(() -> {
             NativeRoadPreview.Preview result = null;
             String destination = null;
+            boolean ended = false;
             try {
                 Object data = api.get(NativeStaffApi.locationPath(id) + "/location");
                 result = NativeRoadPreview.read(data, System.currentTimeMillis());
                 destination = NativeRoadPreview.destinationUri(data);
+                ended = data instanceof JSONObject && "ended".equals(((JSONObject) data).optString("status"));
             } catch (Exception unavailable) { /* Do not present a stale route as current. */ }
             final NativeRoadPreview.Preview estimate = result;
             final String target = destination;
+            final boolean deliveryEnded = ended;
             runOnUiThread(() -> {
                 routeReading = false;
                 if (destroyed || !foreground || routeCard != identity || !routeOrderId.equals(id)) return;
+                if (deliveryEnded) {
+                    setRoadOrder(null);
+                    refresh(false);
+                    return;
+                }
                 routeData = estimate;
                 routeDestination = target;
                 updateRoadPreview();
@@ -405,19 +465,68 @@ public final class StaffNativeActivity extends Activity {
         return false;
     }
 
-    private void confirmGps() {
-        if (!canShareGps() || selected != StaffCards.Screen.COURIER) return;
-        if (CourierGpsService.running()) {
-            CourierGpsService.stop(this);
+    private boolean gpsConsent() { return getPreferences(MODE_PRIVATE).getBoolean("courier_gps_disclosed", false); }
+
+    private void maybeStartCourierGps() {
+        if (!foreground || !canShareGps() || destroyed) return;
+        if (!gpsConsent()) {
+            if (!getPreferences(MODE_PRIVATE).getBoolean("courier_gps_asked", false)) discloseGps();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Yetkazish uchun GPS")
-                .setMessage("GPS faqat ochiq smenada, sizga biriktirilgan faol yetkazishlarda ishlaydi. Ekran o‘chsa ham davom etadi va bildirishnomadan to‘xtatish mumkin.")
-                .setNegativeButton("Bekor qilish", null)
-                .setPositiveButton("GPS’ni yoqish", (dialog, which) -> requestGps()).show();
+        if (CourierGpsService.manuallyPaused() || CourierGpsService.running() || gpsProbeRunning
+                || !CourierGpsService.permission(this) || !CourierGpsService.notifications(this)) return;
+        final long now = android.os.SystemClock.elapsedRealtime();
+        if (now < nextGpsProbe) return;
+        nextGpsProbe = now + 12_000;
+        final JSONObject account = user;
+        gpsProbeRunning = true;
+        worker.execute(() -> {
+            boolean eligible = false;
+            try {
+                Object shift = api.get("/cash-register/courier-shift");
+                eligible = shift instanceof JSONObject && "OPEN".equals(((JSONObject) shift).optString("status"));
+            } catch (Exception ignored) { /* Do not collect GPS until eligibility is confirmed. */ }
+            final boolean start = eligible;
+            runOnUiThread(() -> {
+                gpsProbeRunning = false;
+                if (!start || destroyed || !foreground || user != account || !canShareGps() || !gpsConsent()
+                        || CourierGpsService.manuallyPaused() || CourierGpsService.running()
+                        || !CourierGpsService.permission(this) || !CourierGpsService.notifications(this)) return;
+                try { startForegroundService(new Intent(this, CourierGpsService.class)); }
+                catch (RuntimeException denied) { if (notice != null) errorText("GPS boshlanmadi. Qayta urinib ko‘ring."); }
+            });
+        });
     }
+
+    private void confirmGps() {
+        if (!foreground || !canShareGps() || selected != StaffCards.Screen.COURIER) return;
+        if (CourierGpsService.running()) {
+            CourierGpsService.pause(this);
+            return;
+        }
+        CourierGpsService.resumeByUser(this);
+        if (gpsConsent()) requestGps();
+        else discloseGps();
+    }
+
+    private void discloseGps() {
+        if (!canShareGps() || !foreground || gpsDisclosureOpen) return;
+        gpsDisclosureOpen = true;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("courier_gps_asked", true).apply();
+        gpsDisclosure = new AlertDialog.Builder(this).setTitle("Yetkazish uchun GPS")
+                .setMessage("Faol yetkazish paytida mijoz sizning joylashuvingizni ko‘radi. GPS ekran qulflanganda ham ishlaydi; yetkazish tugasa yoki bildirishnomadan to‘xtatsangiz, ulashish yakunlanadi. Smenadan tashqari joylashuv yuborilmaydi.")
+                .setNegativeButton("Hozir emas", null)
+                .setPositiveButton("Davom etish", (dialog, which) -> {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("courier_gps_disclosed", true).apply();
+                    CourierGpsService.resumeByUser(this);
+                    requestGps();
+                }).create();
+        gpsDisclosure.setOnDismissListener(dialog -> { gpsDisclosureOpen = false; gpsDisclosure = null; });
+        gpsDisclosure.show();
+    }
+
     private void requestGps() {
-        if (!canShareGps() || selected != StaffCards.Screen.COURIER) return;
+        if (!canShareGps() || !foreground || !gpsConsent()) return;
         if (!CourierGpsService.permission(this)) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, GPS_PERMISSION);
             return;
@@ -427,8 +536,8 @@ public final class StaffNativeActivity extends Activity {
             return;
         }
         if (!CourierGpsService.notifications(this)) { errorText("Telefon sozlamasidan GPS bildirishnomasini yoqing."); return; }
-        try { startForegroundService(new Intent(this, CourierGpsService.class)); }
-        catch (RuntimeException denied) { errorText("GPS boshlanmadi. Ilovani ochiq qoldirib, qayta urinib ko‘ring."); }
+        nextGpsProbe = 0;
+        maybeStartCourierGps();
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(request, permissions, result);
@@ -438,11 +547,13 @@ public final class StaffNativeActivity extends Activity {
             if (notice != null) errorText("Aniq joylashuv va bildirishnomaga ruxsat kerak.");
             return;
         }
-        requestGps();
+        if (foreground) requestGps();
+        else continueGpsPermission = true;
     }
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        if (continueGpsPermission) { continueGpsPermission = false; requestGps(); }
         nextRouteRead = 0;
         gpsUi.removeCallbacks(gpsStatusTick);
         gpsUi.post(gpsStatusTick);

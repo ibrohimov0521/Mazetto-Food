@@ -1,0 +1,46 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--mf-text, #123b36);
+  background: #e8f2ef;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: #062b28a6; }
+.stage { position: relative; height: 100%; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; }
+.map { position: relative; min-height: 0; flex: 1; }
+.map > *, .map :global(.mf-delivery-map) { block-size: 100%; }
+.map :global(.mf-delivery-map) { display: flex; flex-direction: column; }
+.map :global(.mf-map-surface) { min-height: 0; flex: 1; border-radius: 0; }
+.map :global(.mf-map-canvas) { height: 100%; min-height: 0; }
+.map :global(.mf-map-actions) { padding-inline: 14px; }
+.back, .expand {
+  position: absolute; z-index: 5; display: grid; place-items: center;
+  inline-size: 44px; block-size: 44px; padding: 0;
+  border: 1px solid #a4c3ba; border-radius: 14px;
+  background: #fff; color: #113e37; cursor: pointer;
+}
+.back { inset-block-start: max(12px, env(safe-area-inset-top)); inset-inline-start: max(12px, env(safe-area-inset-left)); }
+.preview { position: relative; min-width: 0; isolation: isolate; }
+.expand { inset-block-start: 10px; inset-inline-end: 10px; }
+.preview:has(:global(.mf-map-zoom)) .expand { inset-inline: 10px auto; }
+.sheet {
+  position: relative; z-index: 4; max-height: min(47dvh, 420px); overflow: auto;
+  overscroll-behavior: contain; min-width: 0;
+  border: 1px solid var(--mf-border, #cbdcda); border-radius: 22px 22px 0 0;
+  padding: 14px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: var(--mf-surface, #fff); box-shadow: 0 -6px 24px #0c3b3024;
+}
+.sheetTitle { margin-bottom: 10px; font-size: 1rem; font-weight: 800; }
+.sheet :global(.mf-address-fields) { margin-block: 8px; }
+.done {
+  width: 100%; min-height: 48px; margin-top: 12px; border: 0; border-radius: 14px;
+  font: inherit; font-weight: 800; background: #ffda38; color: #113e37; cursor: pointer;
+}

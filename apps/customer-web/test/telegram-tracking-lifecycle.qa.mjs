@@ -80,6 +80,15 @@ try {
   await page.getByText("Taxminan 9 daqiqa", { exact: true }).waitFor();
   await map.locator(".mz-tracking-road").waitFor();
   await map.locator(".mz-tracking-courier").waitFor();
+  await page.getByRole("button", { name: "Xaritani to‘liq ekranda ochish" }).click();
+  const stage = page.getByRole("dialog", { name: "Kuryerni kuzatish" });
+  await stage.waitFor();
+  await stage.locator(".mz-tracking-road").waitFor();
+  const eta = await stage.getByText("Taxminan 9 daqiqa", { exact: true }).boundingBox();
+  assert.ok(eta.y > 600, "ETA and actions are in the bottom panel");
+  await stage.getByRole("button", { name: "Orqaga" }).click();
+  await stage.waitFor({ state: "detached" });
+  await map.waitFor();
   await page.evaluate(() => {
     window.qaVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));

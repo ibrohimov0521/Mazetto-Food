@@ -13,8 +13,10 @@ Refreshing does not turn an old live list into a fresh one when offline.
 Only the session token is persisted, encrypted by Android Keystore. Names,
 addresses, payment values and order rows are not persisted. Error text is
 local, and the screen is protected against screenshots of staff data.
-Version 0.2.1 adds an explicitly started Android location foreground service
-for active courier deliveries only. Both native location writes require an open
+The first authenticated courier workspace explains GPS and requests Android permissions.
+After consent, the visible app starts the location foreground service when the
+courier has an open shift. While the shift is open it can wait for a new
+assignment with a visible notification, without subscribing to GPS while idle. Both native location writes require an open
 courier shift and an active assignment on the server. A visible notification
 offers a Stop action. Permissions are owned by Android and can be revoked.
 Coordinates and the eligible order list are held in RAM only; no offline
