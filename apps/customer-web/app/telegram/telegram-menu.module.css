@@ -1081,7 +1081,7 @@
 .app .searchBox > svg, .searchClear svg { width: 19px; height: 19px; flex: none; }
 .app .searchBox[data-mz-search] input {
   flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent;
-  min-height: calc(var(--mz-design-touch) - 2px); padding: 0 8px 0 0;
+  min-block-size: var(--mz-design-touch); padding: 0 8px 0 0;
   outline: none;
 }
 .app .searchBox .searchClear {
