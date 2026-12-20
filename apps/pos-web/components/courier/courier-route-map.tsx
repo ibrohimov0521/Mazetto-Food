@@ -3,7 +3,7 @@
 import { ArrowLeft, LocateFixed, MapPin, PackageCheck, Route, Truck } from "lucide-react";
 import type { LatLngTuple, Map as LeafletMap, LayerGroup } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiFetch } from "../../lib/api";
+import { courierFetch } from "./courier-fetch";
 import styles from "./courier-route-map.module.css";
 import "leaflet/dist/leaflet.css";
 
@@ -62,7 +62,7 @@ export function CourierRouteMap({orders, close, handover, busy}: {
       leaflet.current = L;
       map.current = L.map(host, {zoomControl:false, attributionControl:true}).setView([41.22,69.22],13);
       const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom:19, keepBuffer:1, referrerPolicy:"strict-origin", attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       });
       tiles.on("tileerror", () => { if (!disposed) setTilesUnavailable(true); });
       tiles.on("tileload", () => { if (!disposed) setTilesUnavailable(false); });
@@ -84,17 +84,18 @@ export function CourierRouteMap({orders, close, handover, busy}: {
     let disposed = false;
     let timer: number | undefined;
     let pending: AbortController | undefined;
+    const foreground = () => document.visibilityState !== "hidden";
     const refresh = async () => {
-      if (disposed || pending || document.visibilityState === "hidden") return;
+      if (disposed || pending || !foreground()) return;
       const request = new AbortController();
       pending = request;
       try {
-        const response = await apiFetch<Plan>("/courier/navigation/plan", {
-          cache:"no-store", signal:AbortSignal.any([request.signal,AbortSignal.timeout(9500)]),
+        const response = await courierFetch<Plan>("/courier/navigation/plan", {
+          cache:"no-store", signal: request.signal, timeoutMs: 9500,
         });
-        if (!disposed) setPlan(response);
+        if (!disposed && foreground()) setPlan(response);
       } catch {
-        if (!disposed) setPlan({status:"offline"});
+        if (!disposed && foreground()) setPlan({status:"offline"});
       } finally {
         if (pending === request) pending = undefined;
         if (!disposed) timer = window.setTimeout(refresh,8000);
