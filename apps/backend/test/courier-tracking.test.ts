@@ -424,7 +424,8 @@ test("courier plan uses only the actor's assigned deliveries and rejects stale o
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
   fix = { ...fix, courierId: "courier-a", updatedAt: new Date(now.getTime() - 30_000) };
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
-  const { branchId: _branchId, ...withoutBranch } = actor;
+  const withoutBranch = { ...actor };
+  delete withoutBranch.branchId;
   await assert.rejects(service.readCourierPlan(withoutBranch), NotFoundException);
 });
 
