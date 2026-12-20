@@ -119,9 +119,11 @@ try {
         })
         .click();
       if (!payLater) {
-        await sheet.getByRole("combobox", { name: "To'lov turi" }).click();
-        await sheet.getByRole("option", { name: "Karta", exact: true }).click();
+        const card = sheet.getByRole("group", { name: /To.lov turi/ }).getByRole("button", { name: "Karta", exact: true });
+        await card.click();
+        assert.equal(await card.getAttribute("aria-pressed"), "true");
       }
+      await sheet.getByLabel(/Yetkazish narxi/).fill("20000");
       await sheet.getByText(/Yetkazish tarifi.*20.000.*32.000/).waitFor();
       await sheet
         .getByRole("button", {
@@ -151,6 +153,7 @@ try {
         order.type,
         order.payLater,
         order.delivery.expectedFee,
+        order.delivery.manualFee,
         order.payments,
       ]),
       [
@@ -158,13 +161,14 @@ try {
           "DELIVERY",
           false,
           20000,
+          20000,
           [{ paymentMethodCode: "CARD", amount: 32000 }],
         ],
-        ["DELIVERY", true, 20000, undefined],
+        ["DELIVERY", true, 20000, 20000, undefined],
       ],
     );
     console.log(
-      `${width}px: POS delivery uses server quote, card now or zero prepayment on delivery`,
+      `${width}px: POS manual delivery fee, card now or zero prepayment on delivery`,
     );
     await ctx.close();
   }

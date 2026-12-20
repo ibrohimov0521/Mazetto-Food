@@ -24,13 +24,21 @@ async function check(width, exhaustive) {
   const fixtureFailures = [];
   const writes = [];
   await context.route("**/api/v1/**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
+    const url = new URL(route.request().url());
+    if (url.origin !== base.origin) return route.abort();
+    const path = url.pathname.replace(/^\/api\/v1/, "");
     if (path === "/staff/qa-staff" && route.request().method() === "PATCH") {
       assert.equal(route.request().headers().authorization, "Bearer qa-token");
       const patch = route.request().postDataJSON();
       writes.push(patch);
       return route.fulfill({ json: { success: true, data: { ...worker, displayName: patch.name } } });
     }
+    if (path === "/staff/directory" && route.request().method() === "GET") {
+      const items = url.searchParams.get("search") ? [] : [worker];
+      return route.fulfill({ json: { success: true, data: { items, hasMore: false } } });
+    }
+    if (path === "/staff/directory/options" && route.request().method() === "GET")
+      return route.fulfill({ json: { success: true, data: { branches: [branch], roles: worker.roles } } });
     if (path in fixtures) return route.fulfill({ json: { success: true, data: fixtures[path] } });
     if (path.startsWith("/products") || path === "/categories" || path === "/shifts") {
       return route.fulfill({ json: { success: true, data: [] } });

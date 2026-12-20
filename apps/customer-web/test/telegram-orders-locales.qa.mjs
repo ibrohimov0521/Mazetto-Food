@@ -105,7 +105,7 @@ try {
       const inDelivery = page.getByRole("listitem").filter({ hasText: "QA-53" });
       await inDelivery.getByRole("button", { name: /^(Kuryerni kuzatish|Отследить курьера)$/ }).click();
       await page.waitForFunction(() => document.activeElement?.id === "telegram-order-map-title");
-      await inDelivery.getByText(/GPS/, { exact: false }).first().waitFor();
+      await inDelivery.getByRole("status").filter({ hasText: /Kuryer joylashuvi kutilmoqda|местоположение курьера/i }).waitFor();
       assert.equal(await inDelivery.locator(".leaflet-container").count(), 0, "A destination alone cannot display a stale GPS map");
       assert.equal(await page.getByRole("button", { name: /^(Holatini yangilash|Обновить статус)$/ }).count(), 1);
       const refresh = page.getByRole("button", { name: /^(Holatini yangilash|Обновить статус)$/ });
