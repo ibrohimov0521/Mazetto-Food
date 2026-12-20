@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 public final class NativeStaffApiPolicyTest {
     public static void main(String[] args) throws Exception {
         for (String path : new String[]{"/kitchen/orders", "/kitchen/orders?active=true",
-                "/courier/orders", "/courier/tracking/eligible", "/courier/orders/demo/location", "/courier/orders/demo/navigation", "/cash-register/courier-shift", "/auth/me", "/shifts"}) {
+                "/courier/orders", "/courier/tracking/eligible", "/courier/navigation/access", "/courier/navigation/plan", "/courier/orders/demo/location", "/courier/orders/demo/navigation", "/cash-register/courier-shift", "/auth/me", "/shifts"}) {
             if (!NativeStaffApi.allowedRead(path)) throw new AssertionError(path);
         }
         for (String path : new String[]{null, "https://outside.invalid", "//outside.invalid/",

@@ -403,6 +403,15 @@ export class CustomersAdminController {
     return this.tracking.eligibleOrders(user);
   }
 
+  @Get("courier/navigation/access")
+  @Header("Cache-Control", "private, no-store")
+  @RequiresTenantFeature("DELIVERY")
+  @Permissions(PERMISSIONS.COURIER_DELIVERY_UPDATE)
+  courierNavigationAccess(@CurrentUser() user: AuthenticatedUser) {
+    this.tracking.assertNativeNavigationPilot(user);
+    return { enabled: true };
+  }
+
   @Get("courier/navigation/plan")
   @Header("Cache-Control", "private, no-store")
   @RequiresTenantFeature("DELIVERY")

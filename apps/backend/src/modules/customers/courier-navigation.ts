@@ -4,10 +4,15 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 
-/** Disabled by default. Exact employee IDs only; never infer access from the UI. */
-export function hasCourierNavigationPilot(employeeId: string, configured = process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES) {
-  if (!configured || !/^[a-zA-Z0-9_-]{1,80}$/.test(employeeId)) return false;
-  return configured.split(",").some(candidate => candidate.trim() === employeeId);
+/** Disabled by default; requires an exact matched branch and employee pair. */
+export function hasCourierNavigationPilot(
+  branchId: string,
+  employeeId: string,
+  configured = process.env.MAZETTO_NAVIGATION_PILOT_SCOPE,
+) {
+  const identifier = /^[a-zA-Z0-9_-]{1,80}$/;
+  if (!configured || !identifier.test(branchId) || !identifier.test(employeeId)) return false;
+  return configured.split(",").some(candidate => candidate.trim() === `${branchId}:${employeeId}`);
 }
 
 export type RoutePoint = { latitude: number; longitude: number };

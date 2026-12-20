@@ -44,19 +44,33 @@ public final class NativeStaffApi {
                 new JSONObject().put("identifier", email.trim()).put("password", password), null));
         JSONObject user = data.getJSONObject("user");
         accept(data);
+        requirePilotAccess();
         return user;
     }
 
     public synchronized JSONObject restore() throws IOException, JSONException {
         if (session() == null) return null;
         try {
-            return requireObject(get("/auth/me"));
+            JSONObject user = requireObject(get("/auth/me"));
+            requirePilotAccess();
+            return user;
         } catch (NativeApiException e) {
             if (e.status != 401) throw e;
             session = null;
             store.clear();
             return null;
         }
+    }
+
+    private void requirePilotAccess() throws IOException, JSONException {
+        try {
+            if (requireObject(get("/courier/navigation/access")).optBoolean("enabled")) return;
+        } catch (NativeApiException unavailable) {
+            if (unavailable.status != 403 && unavailable.status != 404) throw unavailable;
+        }
+        try { logout(); } catch (Exception ignored) { session = null; store.clear(); }
+        throw new NativeApiException(403, "NAVIGATION_PILOT_REQUIRED",
+                "Bu APK faqat belgilangan sinov kuryeri uchun.");
     }
 
     public synchronized Object get(String path) throws IOException, JSONException {
@@ -197,11 +211,11 @@ public final class NativeStaffApi {
 
     static boolean allowedRead(String path) {
         if (path == null || !PATH.matcher(path).matches()) return false;
-        if (path.startsWith("/courier/navigation/plan?")) return false;
+        if (path.startsWith("/courier/navigation/") && path.contains("?")) return false;
         String route = path.split("\\?", 2)[0];
         return route.equals("/auth/me") || route.equals("/kitchen/orders") ||
                 route.equals("/courier/orders") || route.equals("/courier/tracking/eligible") ||
-                route.equals("/courier/navigation/plan") ||
+                route.equals("/courier/navigation/plan") || route.equals("/courier/navigation/access") ||
                 route.matches("/courier/orders/[A-Za-z0-9_-]{1,80}/(?:location|navigation)") ||
                 route.equals("/shifts") || route.equals("/cash-register/courier-shift");
     }

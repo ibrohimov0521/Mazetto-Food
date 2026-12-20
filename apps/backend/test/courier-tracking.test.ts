@@ -391,11 +391,11 @@ test("only the assigned staff navigation view receives maneuvers, sharing one ro
 });
 
 test("courier plan uses only the actor's assigned deliveries and rejects stale or another courier's GPS", async (t) => {
-  const priorAllowlist = process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES;
-  process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES = "courier-a";
+  const priorAllowlist = process.env.MAZETTO_NAVIGATION_PILOT_SCOPE;
+  process.env.MAZETTO_NAVIGATION_PILOT_SCOPE = "branch-a:courier-a";
   t.after(() => {
-    if (priorAllowlist === undefined) delete process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES;
-    else process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES = priorAllowlist;
+    if (priorAllowlist === undefined) delete process.env.MAZETTO_NAVIGATION_PILOT_SCOPE;
+    else process.env.MAZETTO_NAVIGATION_PILOT_SCOPE = priorAllowlist;
   });
   const now = new Date("2026-12-20T15:50:00Z");
   t.mock.method(Date, "now", () => now.getTime());
@@ -420,6 +420,7 @@ test("courier plan uses only the actor's assigned deliveries and rejects stale o
   };
   const service = new CourierTrackingService(db);
   await assert.rejects(service.readCourierPlan({ ...actor, employeeId: "courier-b" }), NotFoundException);
+  await assert.rejects(service.readCourierPlan({ ...actor, branchId: "branch-b" }), NotFoundException);
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
   fix = { ...fix, courierId: "courier-a", updatedAt: new Date(now.getTime() - 30_000) };
   assert.deepEqual(await service.readCourierPlan(actor), { status: "waiting-for-gps" });
@@ -428,11 +429,11 @@ test("courier plan uses only the actor's assigned deliveries and rejects stale o
 });
 
 test("a later customer sees only their ETA, not the earlier stop, path, or identifiers", async (t) => {
-  const priorAllowlist = process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES;
-  process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES = "private-courier";
+  const priorAllowlist = process.env.MAZETTO_NAVIGATION_PILOT_SCOPE;
+  process.env.MAZETTO_NAVIGATION_PILOT_SCOPE = "private-branch:private-courier";
   t.after(() => {
-    if (priorAllowlist === undefined) delete process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES;
-    else process.env.MAZETTO_NAVIGATION_PILOT_EMPLOYEES = priorAllowlist;
+    if (priorAllowlist === undefined) delete process.env.MAZETTO_NAVIGATION_PILOT_SCOPE;
+    else process.env.MAZETTO_NAVIGATION_PILOT_SCOPE = priorAllowlist;
   });
   const now = new Date();
   const original = process.env.MAZETTO_PRIVATE_OSRM_URL;

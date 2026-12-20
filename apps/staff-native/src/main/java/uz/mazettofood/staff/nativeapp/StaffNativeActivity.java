@@ -197,7 +197,10 @@ public final class StaffNativeActivity extends Activity {
     }
 
     private void showHome(JSONObject account) {
-        user = account; screens = StaffCards.available(account);
+        user = account;
+        screens = new ArrayList<>();
+        for (StaffCards.Screen screen : StaffCards.available(account))
+            if (screen == StaffCards.Screen.COURIER) screens.add(screen);
         selected = screens.isEmpty() ? null : screens.get(0);
         String previousScreen = getPreferences(MODE_PRIVATE).getString("selected_workspace", "");
         for (StaffCards.Screen screen : screens) if (screen.name().equals(previousScreen)) selected = screen;
@@ -684,6 +687,7 @@ public final class StaffNativeActivity extends Activity {
     private static String error(Exception e) {
         if (e instanceof NativeStaffApi.NativeApiException) {
             NativeStaffApi.NativeApiException a = (NativeStaffApi.NativeApiException) e;
+            if ("NAVIGATION_PILOT_REQUIRED".equals(a.code)) return "Bu APK faqat belgilangan sinov kuryeri uchun.";
             if (a.status == 409 && "STAFF_SESSION_ALREADY_ACTIVE".equals(a.code))
                 return "Hisob boshqa qurilmada ochiq. Avval o‘sha qurilmadan chiqing.";
             if (a.status == 401) return "Email yoki parolni tekshiring.";

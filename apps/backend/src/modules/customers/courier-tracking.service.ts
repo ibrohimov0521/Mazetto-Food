@@ -65,6 +65,7 @@ type TrackingView =
       destination?: RoutePoint;
       route?: CustomerRoadEstimate;
       etaSeconds?: number;
+      navigationPilot?: true;
       location: {
         latitude: number;
         longitude: number;
@@ -113,14 +114,14 @@ export class CourierTrackingService {
   }
 
   assertNativeNavigationPilot(user: AuthenticatedUser) {
-    if (!user.employeeId || !user.branchId || !hasCourierNavigationPilot(user.employeeId))
+    if (!user.employeeId || !user.branchId || !hasCourierNavigationPilot(user.branchId, user.employeeId))
       throw new NotFoundException("Active assigned delivery not found");
   }
 
   async readCourierPlan(user: AuthenticatedUser) {
     const courierId = requireEmployee(user);
     const branchId = user.branchId;
-    if (!branchId || !hasCourierNavigationPilot(courierId)) throw new NotFoundException("Active assigned delivery not found");
+    if (!branchId || !hasCourierNavigationPilot(branchId, courierId)) throw new NotFoundException("Active assigned delivery not found");
     const { tenantId } = await resolveRestaurantScope(this.prisma, user, branchId);
     const scope = { tenantId, branchId, courierId };
     const rows = await routeAssignments(this.prisma, scope);
@@ -209,11 +210,11 @@ export class CourierTrackingService {
     if (point && !customerTenantId) route = (includeManeuvers ? staffRoadEstimate : customerRoadEstimate)(
       id, value.courierId, origin, point,
     );
-    if (point && customerTenantId && !hasCourierNavigationPilot(value.courierId)) {
+    if (point && customerTenantId && (!order.branchId || !hasCourierNavigationPilot(order.branchId, value.courierId))) {
       route = customerRoadEstimate(id, value.courierId, origin, point);
     }
     if (point && !includeManeuvers && customerTenantId && order.branchId && process.env.MAZETTO_PRIVATE_OSRM_URL &&
-        hasCourierNavigationPilot(value.courierId)) {
+        hasCourierNavigationPilot(order.branchId, value.courierId)) {
       const scope = { tenantId: customerTenantId, branchId: order.branchId, courierId: value.courierId };
       const assignments = await routeAssignments(prisma, scope);
       if (assignments.length === 1 && assignments[0]?.id === id) {
@@ -240,6 +241,8 @@ export class CourierTrackingService {
       ...target,
       ...(route ? { route } : {}),
       ...(etaSeconds !== undefined ? { etaSeconds } : {}),
+      ...(customerTenantId && order.branchId && hasCourierNavigationPilot(order.branchId, value.courierId)
+        ? { navigationPilot: true as const } : {}),
       location: {
         latitude: value.latitude,
         longitude: value.longitude,

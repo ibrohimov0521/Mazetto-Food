@@ -8,11 +8,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { LocateFixed, RotateCw } from "lucide-react";
 import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
+import legacy from "./live-courier-tracking-legacy.module.css";
+import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
 import {
   sanitizeCourierTracking,
   sanitizeTrackingDestination,
   sanitizeTrackingRoute,
   sanitizeTrackingEta,
+  staleCourierFixTimestamp,
   TRACKING_REQUEST_TIMEOUT_MS,
   TRACKING_ACTIVE_POLL_MS,
   TRACKING_FRESH_MS,
@@ -96,7 +99,7 @@ export function LiveCourierTracking({
   const stageTitle = courierMode ? (locale === "ru" ? "Маршрут доставки" : "Yetkazish marshruti") : copy.title;
   const refreshRef = useRef<(() => void) | null>(null);
   const lastSignal = useRef(refreshSignal);
-  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null; eta: number | null } | null>(null);
+  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null; eta: number | null; navigationPilot: boolean; lastFixAt: string | null } | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -110,8 +113,10 @@ export function LiveCourierTracking({
       clearTimeout(expires);
       clearTimeout(watchdog);
     };
+    let navigationPilot = false;
+    let lastFixAt: string | null = null;
     function display(state: StateName, location: Location | null = null, destination: Point | null = null, route: Route | null = null, eta: number | null = null) {
-      if (!disposed) setView({ scope, state, location, destination, route, eta });
+      if (!disposed) setView({ scope, state, location, destination, route, eta, navigationPilot, lastFixAt });
     }
     function schedule(delay: number) {
       clearTimeout(timer);
@@ -139,6 +144,9 @@ export function LiveCourierTracking({
         if (disposed || current.signal.aborted || request !== current) return;
         const now = Date.now();
         const { status, location } = sanitizeCourierTracking(response, now);
+        if (status === "active") navigationPilot = Boolean(response && typeof response === "object" &&
+          "navigationPilot" in response && response.navigationPilot === true);
+        lastFixAt = location?.updatedAt ?? staleCourierFixTimestamp(response, now);
         clearTimeout(expires);
         if (status === "active" && location) {
           const destination = sanitizeTrackingDestination(response);
@@ -206,6 +214,25 @@ export function LiveCourierTracking({
   const seconds = location ? current?.eta ?? route?.durationSeconds ?? null : null;
   const minutes = seconds === null ? null : Math.max(1, Math.ceil(seconds / 60));
   const estimate = minutes === null ? null : locale === "ru" ? `Примерно ${minutes} мин` : `Taxminan ${minutes} daqiqa`;
+  if (!courierMode && !current?.navigationPilot) {
+    const fix = current?.lastFixAt;
+    return <section className={legacy.panel} data-compact={compact} aria-labelledby={titleId}>
+      <h2 id={titleId} className={legacy.title}>{copy.title}</h2>
+      <p className={legacy.status} role="status" data-live={state === "active"}><span aria-hidden="true" />{copy[state]}</p>
+      {fix && state !== "loading" && <p className={legacy.timestamp}>
+        {locale === "ru" ? "Последняя точка GPS" : "Oxirgi GPS nuqtasi"}:{" "}<time dateTime={fix}>{formatStorefrontTimestamp(fix, locale)}</time>
+      </p>}
+      {location && <>
+        <div className={legacy.mapFrame}><ReadOnlyCourierMap location={location} destination={destination}
+          route={route} copy={copy} locale={locale} viewport={viewport} scope={scope} legacyLayout /></div>
+        <p className={legacy.legend}><span><i aria-hidden="true" />{copy.courier}</span>
+          {destination && <span><i className={legacy.destination} aria-hidden="true" />{copy.destination}</span>}</p>
+      </>}
+      {!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting") &&
+        <button type="button" onClick={() => refreshRef.current?.()} className={legacy.retry}>
+          <RotateCw size={15} aria-hidden="true" /> {copy.refresh}</button>}
+    </section>;
+  }
   return (
     <section className={styles.panel} data-compact={compact} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.visuallyHidden}>{stageTitle}</h2>
@@ -245,10 +272,11 @@ function fitPoints(map: LeafletMap, points: MapPoints) {
   else if (positions.length > 1) map.fitBounds(positions, { padding: [32, 32], maxZoom: 16, animate: false });
 }
 
-function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewport, scope }: MapPoints & {
+function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewport, scope, legacyLayout = false }: MapPoints & {
   copy: (typeof translations)[keyof typeof translations];
   locale: string;
   viewport: { current: Viewport | null };
+  legacyLayout?: boolean;
   scope: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -364,10 +392,10 @@ function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewpo
 
   return (
     <>
-      <div ref={container} role="region" aria-label={copy.map} tabIndex={-1} className={styles.map} />
-      {state === "failed" ? <p role="status" className={styles.failure}>{copy.noMap}</p> : null}
+      <div ref={container} role="region" aria-label={copy.map} tabIndex={-1} className={(legacyLayout ? legacy : styles).map} />
+      {state === "failed" ? <p role="status" className={(legacyLayout ? legacy : styles).failure}>{copy.noMap}</p> : null}
       {state === "ready" ? (
-        <button className={styles.recenter} aria-label={copy.center} type="button" onClick={() => {
+        <button className={(legacyLayout ? legacy : styles).recenter} aria-label={copy.center} type="button" onClick={() => {
           if (map.current) fitPoints(map.current, current.current);
         }}>
           <LocateFixed size={20} aria-hidden="true" />
