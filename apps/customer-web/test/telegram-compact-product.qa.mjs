@@ -138,14 +138,29 @@ try {
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
         await control.tap();
         await page.waitForFunction((wanted) => (document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent ?? "0") === String(wanted), count);
-        if (count) assert.equal(await step.textContent(), String(count));
-        else assert.equal(await step.count(), 0);
+        if (count) {
+          assert.equal(await step.textContent(), String(count));
+          const colors = await step.evaluate((node) => [
+            getComputedStyle(node.parentElement).backgroundColor,
+            getComputedStyle(node).backgroundColor,
+          ]);
+          assert.deepEqual(colors, ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"],
+            "The quantity remains legible and the minus/plus group has no plate");
+        } else assert.equal(await step.count(), 0);
         assert.ok(await search.isVisible(), "Editing a simple product stays on the menu");
       }
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
       await search.fill("TOVUQLI");
-      await assertCompact(button("Tanlash: Tovuqli lavash"), "Tanlash");
+      const chooseButton = button("Tanlash: Tovuqli lavash");
+      await assertCompact(chooseButton, "Tanlash");
+      assert.equal(await chooseButton.textContent(), "Tanlash");
+      const plate = await chooseButton.evaluate((target) => {
+        const style = getComputedStyle(target.parentElement);
+        return [style.backgroundColor, style.boxShadow, style.borderTopWidth];
+      });
+      assert.deepEqual(plate, ["rgba(0, 0, 0, 0)", "none", "0px"],
+        "Keep the labeled button's face, not the large outer white plate");
       await button("Tanlash: Tovuqli lavash").tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));
