@@ -771,11 +771,6 @@
   max-inline-size: calc(100% - 12px);
   align-items: center;
   gap: 1px;
-  padding: 2px;
-  border: 1px solid #fff9;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 2px 8px #092b2860;
   color: #103c34;
   pointer-events: auto;
 }
@@ -801,15 +796,8 @@
 }
 .cardStepper button:disabled { opacity: .42; cursor: default; }
 .cardMinus { background: #edf4ef; }
-/* Standalone controls do not need a second white plate behind the button. */
-.cardStepper[data-configurable],
-.cardStepper:not([data-quantity]) {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.cardStepper[data-configurable] output {
+/* Keep the quantity legible on the photo without wrapping the controls in a plate. */
+.cardStepper output {
   display: grid;
   place-items: center;
   min-inline-size: 20px;
@@ -817,6 +805,9 @@
   padding-inline: 3px;
   border-radius: 999px;
   background: #fff;
+  text-align: center;
+  font: 700 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 /* Paint a compact add control without shrinking its 44px touch target. */
 .cardStepper .cardPlus {
@@ -838,7 +829,6 @@
 }
 .cardChoose { background: var(--brand); }
 .cardStepper .cardChoose { inline-size: auto; padding-inline: 5px; font-size: .75rem; white-space: nowrap; }
-.cardStepper output { min-inline-size: 16px; text-align: center; font: 700 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 /* Reserve room so the last modifier remains reachable above the floating action. */
 .productPanel[data-floating-add="true"] {
