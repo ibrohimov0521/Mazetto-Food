@@ -1048,6 +1048,8 @@
 
 /* Telegram appearance uses the same control without adopting the web theme. */
 .motionSearch {
+  /* Keep the input itself at 44px; its surrounding border adds 2px. */
+  --mz-search-size: calc(var(--mz-design-touch) + 2px);
   --mz-search-bg: var(--panel);
   --mz-search-ink: var(--ink);
   --mz-search-muted: var(--mz-design-day-muted);
