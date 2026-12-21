@@ -147,14 +147,14 @@ try {
     await assertDock(button(/(?:Savatni ochish|Открыть корзину).*2/i));
     await page.locator("header nav").getByRole("button", {name: /(?:Savat|Корзина).*2/i}).click();
     await assertDock(button(/^(?:Davom etish|Продолжить)$/));
-    const thumb = heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("..").locator("li").first().locator("img");
+    const thumb = heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("../..").locator("li").first().locator("img");
     await thumb.waitFor();
     assert.equal(await thumb.getAttribute("loading"), "lazy");
     assert.equal(await thumb.getAttribute("fetchpriority"), "low");
     assert.equal(await thumb.getAttribute("width"), "56");
     assert.equal(await thumb.getAttribute("height"), "56");
     await thumb.evaluate((img) => img.decode());
-    assert.equal(await heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("../..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
     await button(/^(?:Davom etish|Продолжить)$/).click();
     const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
       button(labels.back).boundingBox(), heading(labels.details).boundingBox(),
@@ -196,6 +196,8 @@ try {
       [...document.querySelectorAll("input")].some((input) => input.value.includes("Sinov ko‘chasi")),
       null, { timeout: 7000 },
     );
+    if (width === 390 && !ru && process.env.MAZETTO_SCREENSHOT_DIR)
+      await page.screenshot({ path: process.env.MAZETTO_SCREENSHOT_DIR + "/03-Manzil-xaritasi.png", animations: "disabled" });
     await confirmMap.click();
     await fullMap.waitFor({state:"hidden"});
     await button(labels.pickup).click();
@@ -228,6 +230,8 @@ try {
     await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button(labels.place),48);
+    if (width === 390 && !ru && process.env.MAZETTO_SCREENSHOT_DIR)
+      await page.screenshot({ path: process.env.MAZETTO_SCREENSHOT_DIR + "/04-Tasdiqlash.png", animations: "disabled" });
     await page.evaluate(() => { window.qaNativeBack?.(); });
     await heading(labels.details).waitFor();
     assert.equal(await branch.count(), 0);

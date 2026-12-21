@@ -776,12 +776,6 @@
   color: #103c34;
   pointer-events: auto;
 }
-/* A configured item can have both a quantity and a longer localized action.
-   Let the action wrap to a second row instead of clipping a 44px target. */
-.cardStepper[data-quantity][data-configurable] {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
 .cardStepper button {
   display: grid;
   inline-size: var(--mz-design-touch);
@@ -790,14 +784,14 @@
   flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   padding: 0;
   color: inherit;
   font: 700 20px/1 system-ui, sans-serif;
   touch-action: manipulation;
 }
-.cardStepper button:disabled { opacity: .42; cursor: default; }
-.cardMinus { background: #edf4ef; }
+.cardStepper button:disabled { cursor: default; color: #667a71; }
+.cardStepper button:disabled::before { background: #e7edea; box-shadow: none; }
 /* Keep the quantity legible on the photo without wrapping the controls in a plate. */
 .cardStepper output {
   display: grid;
@@ -812,30 +806,34 @@
   font-variant-numeric: tabular-nums;
 }
 /* Paint a compact add control without shrinking its 44px touch target. */
-.cardStepper .cardPlus {
+.cardStepper .cardPlus,
+.cardStepper .cardMinus {
   position: relative;
   isolation: isolate;
   background: transparent;
   font-size: 17px;
 }
-.cardStepper .cardPlus::before {
+.cardStepper .cardPlus::before,
+.cardStepper .cardMinus::before {
   content: "";
   position: absolute;
   inset: 6px;
   z-index: -1;
   border: 1px solid #fff;
-  border-radius: 9px;
+  border-radius: 50%;
   background: var(--brand);
   box-shadow: 0 1px 4px #092b2840;
   pointer-events: none;
 }
-.cardChoose { background: var(--brand); }
-.cardStepper .cardChoose { inline-size: auto; padding-inline: 5px; font-size: .75rem; white-space: nowrap; }
+.cardStepper .cardMinus::before { background: #f5fbf7; }
+.cardDetailHint { padding-inline: 10px; color: var(--muted, #526a63); font-size: .72rem; line-height: 1.25; }
+.cardOpen { grid-template-rows: auto auto minmax(2.25em,1fr) auto; gap: 4px; }
+.cardMedia { border-radius: 17px; }
 
 /* Reserve room so the last modifier remains reachable above the floating action. */
 .productPanel[data-floating-add="true"] {
   --product-dock-inset: max(8px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
-  --product-dock-height: calc(56px + var(--product-dock-inset));
+  --product-dock-height: calc(90px + var(--product-dock-inset));
   --product-dock-error-height: min(26dvh, 7rem);
   padding-bottom: calc(var(--product-dock-height) + 8px);
 }
@@ -1125,21 +1123,42 @@
 }
 .cartSuggestions h2 { margin: 14px 0 0; font-size: 1rem; }
 .cartSuggestions h3 { margin: 12px 0 4px; font-size: .875rem; }
-.cartSuggestions ul { margin: 0; padding: 0; list-style: none; }
-.cartSuggestions li {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 44px;
-  gap: 10px;
-  padding: 8px 0;
-  align-items: center;
-  overflow-wrap: anywhere;
+.cartSuggestions ul {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 8px; margin: 0; padding: 0; list-style: none;
 }
-.cartSuggestions .cartThumbnail { width: 48px; height: 48px; }
-.cartSuggestions .cartThumbnail img { object-fit: contain; }
-.cartSuggestions strong { font-size: .9375rem; }
-.cartSuggestions li + li { border-block-start: 1px solid var(--line); }
-.cartSuggestions small {
-  display: block;
-  margin-block-start: 2px;
-  font-variant-numeric: tabular-nums;
+.cartSuggestions li { position: relative; min-width: 0; padding: 0 0 8px; overflow-wrap: anywhere; }
+.cartSuggestions .cartThumbnail { display: block; position: relative; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
+.cartSuggestions .cartThumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cartSuggestions strong { font-size: .82rem; line-height: 1.15; }
+.cartSuggestions li > div:nth-child(2) { padding: 5px 2px 0; }
+.cartSuggestions small { display: block; margin-block-start: 2px; font-variant-numeric: tabular-nums; }
+.suggestionPhoto { position: relative; min-width: 0; }
+.suggestionOpen { border: 0; padding: 0; border-radius: 14px; background: transparent; width: 100%; display: block; }
+.app .cartSuggestions .suggestionPhoto > .suggestionAdd[data-compact-control] { position: absolute; inset: auto 3px 3px auto; border-radius: 50%; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cartHeader { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; justify-items: center; gap: 6px; }
+.cartHeader h1 { text-align: center; margin: 0; }
+.roundIcon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); }
+.cartList .cartLine { padding: 12px; grid-template-columns: 62px minmax(0,1fr); gap: 10px; border-radius: 16px; background: var(--panel); }
+.cartLine .cartThumbnail { width: 62px; height: 62px; border-radius: 15px; }
+.cartActions .stepper, .productDockActions .stepper { background: var(--surface); border-radius: 999px; gap: 0; padding: 0; }
+.cartActions .stepper button, .productDockActions .stepper button { border: 0; border-radius: 50%; background: transparent; }
+.productDockTotal { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; margin: 2px 0 7px; font-size: .82rem; }
+.productDockTotal span { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.productDockTotal strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.productDockActions { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; align-items: center; }
+.productDockActions .stepper output { min-width: 22px; }
+.app .actionDockWithTotal .primary { display: inline-flex; justify-content: center; gap: 6px; align-items: center; }
+.app .actionDockWithTotal .primary svg { flex: 0 0 auto; }
+
+.cartSuggestions h2 + ul { margin-top: 9px; }
+.cartSuggestions > p[role="status"] { color: var(--ink); font-size: .82rem; }
+@media (min-width: 370px) {
+  .cartDetails { grid-template-columns: minmax(0,1fr) auto; }
+  .cartDetails > :not(.cartActions) { grid-column: 1; }
+  .cartDetails .cartActions {
+    grid-column: 2; grid-row: 1 / span 3;
+    align-self: center; flex-direction: column; align-items: flex-end; margin: 0;
+  }
 }

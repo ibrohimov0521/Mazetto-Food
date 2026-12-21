@@ -168,22 +168,20 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 479px) {
-  .mf-order-action[data-placement="cart"] .mf-order-action-row {
+  .mf-order-action[data-placement="cart"] .mf-order-action-row,
+  .mf-order-action[data-placement="checkout"] .mf-order-action-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--mz-design-space-1);
+    gap: 5px;
   }
-  .mf-order-action[data-placement="cart"] .mf-order-action-total {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--mz-design-space-2);
-    align-items: baseline;
+  .mf-order-action :is(.mf-order-action-total) {
+    grid-template-columns: minmax(0,1fr);
   }
-  .mf-order-action[data-placement="cart"] .mf-order-action-total > strong {
-    text-align: end;
-    justify-self: end;
+  .mf-order-action .mf-order-action-total > strong {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    width: 100%; text-align: start;
   }
-}
-@media (max-width: 359px) {
-  .mf-order-action[data-placement="cart"] .mf-order-action-total {
-    grid-template-columns: minmax(0, 1fr);
+  .mf-order-action .mf-order-action-total > strong .mf-order-action-money {
+    flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
+  .mf-order-action .mf-order-action-fee { order: 1; }
 }

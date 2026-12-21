@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CartUpsell } from "@/components/cart-upsell";
 import { OrderActionBar } from "@/components/order-action-bar";
-import { ArrowLeft, MapPin, ShoppingBag } from "lucide-react";
+import { ArrowLeft, MapPin, ShoppingBag, Trash2 } from "lucide-react";
 import "../checkout/checkout.css";
 import {
   MotionDiv,
@@ -241,12 +241,12 @@ function CartReview() {
           <MotionDiv {...sectionMotion} className="mt-5 grid gap-3">
             {items.map((item) => (
               <div
-                className="mf-cart-row grid min-w-0 grid-cols-[80px_minmax(0,1fr)] gap-3 py-3 sm:grid-cols-[96px_minmax(0,1fr)]"
+                className="mf-cart-row mf-checkout-cart-row grid min-w-0 grid-cols-[64px_minmax(0,1fr)] gap-3 py-3 sm:grid-cols-[80px_minmax(0,1fr)]"
                 key={item.key}
               >
                 <MediaImage
                   alt={item.productName}
-                  aspectClassName="h-20 w-20 sm:h-24 sm:w-24"
+                  aspectClassName="h-16 w-16 sm:h-20 sm:w-20"
                   className="rounded-2xl"
                   sizes="96px"
                   src={
@@ -274,7 +274,7 @@ function CartReview() {
                       onClick={() => removeItem(item.key)}
                       type="button"
                     >
-                      &#215;
+                      <Trash2 size={17} aria-hidden="true" />
                     </button>
                   </div>
                   {item.modifiers.length ? (
@@ -293,7 +293,7 @@ function CartReview() {
                     </p>
                   ) : null}
                   <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="mf-cart-qty-cluster flex shrink-0 items-center">
                       <button
                         aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
                         className="mz-compact-control size-[44px] shrink-0"

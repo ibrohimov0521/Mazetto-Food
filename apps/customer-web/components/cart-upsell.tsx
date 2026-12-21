@@ -53,26 +53,24 @@ function UpsellCard({
   const canQuickAdd = product.variants.length <= 1 && product.modifiers.length === 0;
 
   return (
-    <article className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-[color:var(--mf-border)] bg-[color:var(--mf-raised)] p-2">
-      <MediaImage
-        alt=""
-        aspectClassName="h-14 rounded-lg"
-        fit="contain"
-        ref={imageRef}
-        sizes="56px"
-        src={product.imageUrl}
-      />
-      <div className="min-w-0">
-        <h4 className="[overflow-wrap:anywhere] text-sm font-bold leading-tight text-[color:var(--mf-text)]">{product.name}</h4>
-        <p className="mt-1 text-xs font-bold text-[color:var(--mf-ink-accent)]">
-          {canQuickAdd ? formatMoney(price, locale) : t("cart_suggestion_catalog_price", { price: formatMoney(price, locale) })}
-        </p>
-      </div>
-      {canQuickAdd ? (
+    <article className="mf-upsell-tile grid min-w-0 gap-2">
+      <div className="mf-upsell-photo relative">
+        <Link className="block min-h-11 min-w-11 rounded-2xl" href={"/product/" + product.id} prefetch={false}
+          aria-label={canQuickAdd ? product.name : t("cart_suggestion_choose", { product: product.name })}>
+          <MediaImage
+            alt=""
+            aspectClassName="aspect-square rounded-2xl"
+            fit="contain"
+            ref={imageRef}
+            sizes="(max-width: 599px) 31vw, 144px"
+            src={product.imageUrl}
+          />
+        </Link>
         <button
           aria-label={meta("addToCart", { product: product.name })}
-          className="mf-button-primary grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl"
+          className="mf-upsell-add mf-button-primary grid min-h-11 min-w-11 place-items-center rounded-full"
           onClick={() => {
+            if (!canQuickAdd) return;
             const rect = imageRef.current?.getBoundingClientRect();
             hapticTap([8, 20, 8]);
             const added = addItem({
@@ -87,20 +85,16 @@ function UpsellCard({
             });
             if (added && rect) triggerCartFlight(product.imageUrl, rect);
           }}
+          disabled={!canQuickAdd}
           type="button"
-        >
-          <Plus aria-hidden="true" size={19} />
-        </button>
-      ) : (
-        <Link
-          aria-label={t("cart_suggestion_choose", { product: product.name })}
-          className="mf-button-primary grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl px-2 text-xs font-bold"
-          href={`/product/${product.id}`}
-          prefetch={false}
-        >
-          {t("tanlash_9c8e93d8")}
-        </Link>
-      )}
+        ><Plus aria-hidden="true" size={19} /></button>
+      </div>
+      <div className="min-w-0">
+        <p className="m-0 text-xs font-bold text-[color:var(--mf-ink-accent)]">
+          {canQuickAdd ? formatMoney(price, locale) : t("cart_suggestion_catalog_price", { price: formatMoney(price, locale) })}
+        </p>
+        <h4 className="[overflow-wrap:anywhere] text-sm font-bold leading-tight text-[color:var(--mf-text)]">{product.name}</h4>
+      </div>
     </article>
   );
 }

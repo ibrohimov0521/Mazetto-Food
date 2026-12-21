@@ -9,8 +9,8 @@ import {
   ArrowRight,
   Banknote,
   Check,
+  ChevronRight,
   MapPin,
-  Pencil,
   ShoppingBag,
   Truck,
   UserRound,
@@ -568,7 +568,7 @@ function CheckoutFlow() {
             </h2>
             {fulfillment ? (
               <div className="mf-selected-fulfillment">
-                <MapPin size={21} />
+                <MapPin size={21} aria-hidden="true" />
                 <div>
                   {type === "PICKUP" ? (
                     <>
@@ -589,11 +589,11 @@ function CheckoutFlow() {
                 </div>
                 <button
                   type="button"
-                  className="mf-location-button is-primary mf-address-change"
+                  className="mf-location-button mf-address-change"
                   disabled={submitting}
                   onClick={openFulfillment}
                 >
-                  <Pencil size={17} aria-hidden="true" />
+                  <ChevronRight size={18} aria-hidden="true" />
                   {fulfillmentConfirmed
                     ? t("o_zgartirish_f0d93509")
                     : t("manzilni_tasdiqlash_a5ab403c")}

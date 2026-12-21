@@ -1,5 +1,6 @@
 "use client";
 
+import { Banknote, ChevronDown, DoorOpen, House, MapPin, Truck } from "lucide-react";
 import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
@@ -355,7 +356,7 @@ export function TelegramCheckout({
                   aria-pressed={type === "pickup"}
                   onClick={() => selectType("pickup")}
                 >
-                  {copy.pickup}
+                  <House size={18} aria-hidden="true" />{copy.pickup}
                 </button>
                 {options.delivery && (
                   <button
@@ -363,7 +364,7 @@ export function TelegramCheckout({
                     aria-pressed={type === "delivery"}
                     onClick={() => selectType("delivery")}
                   >
-                    {copy.delivery}
+                    <Truck size={18} aria-hidden="true" />{copy.delivery}
                   </button>
                 )}
               </div>
@@ -391,14 +392,11 @@ export function TelegramCheckout({
               ) : (
                 <p className={checkoutStyles.error} role="status">{copy.noBranch}</p>
               )}
-              <p className={checkoutStyles.paymentNote}>
-                <strong>{copy.cashPayment}</strong>
-                <span>{type === "pickup" ? copy.payAtBranch : copy.payOnDelivery}</span>
-              </p>
               {type === "delivery" && (
-                <>
-                  <label>
-                    {copy.deliveryAddress}
+                <section className={checkoutStyles.addressCard} aria-label={copy.deliveryAddress}>
+                  <h2>{copy.deliveryAddress}</h2>
+                  <label className={checkoutStyles.addressSelect}>
+                    <MapPin size={21} aria-hidden="true" />
                     <select
                       aria-label={copy.deliveryAddress}
                       value={saved}
@@ -411,6 +409,7 @@ export function TelegramCheckout({
                         </option>
                       ))}
                     </select>
+                    <ChevronDown size={17} aria-hidden="true" />
                   </label>
                   {!saved && (
                     <>
@@ -441,7 +440,7 @@ export function TelegramCheckout({
                         sheet={<div className={checkoutStyles.mapAddressFields}>
                           {fieldError("point")}
                       <label>
-                        {copy.street}
+                        <span><MapPin size={15} aria-hidden="true" />{copy.street}</span>
                         <input
                           autoComplete="address-line1"
                           aria-label={copy.street}
@@ -463,7 +462,7 @@ export function TelegramCheckout({
                         {fieldError("address")}
                       </label>
                       <label>
-                        {copy.house}
+                        <span><House size={15} aria-hidden="true" />{copy.house}</span>
                         <input
                           aria-label={copy.house}
                           aria-invalid={shownError === "house"}
@@ -482,7 +481,7 @@ export function TelegramCheckout({
                         {fieldError("house")}
                       </label>
                       <label>
-                        {copy.apartment}
+                        <span><DoorOpen size={15} aria-hidden="true" />{copy.apartment}</span>
                         <input
                           value={apartment}
                           maxLength={20}
@@ -493,8 +492,16 @@ export function TelegramCheckout({
                       />
                     </>
                   )}
-                </>
+                </section>
               )}
+              <section className={checkoutStyles.paymentCard} aria-label={copy.paymentMethod}>
+                <h2>{copy.paymentMethod}</h2>
+                <div className={checkoutStyles.paymentNote}>
+                  <Banknote size={21} aria-hidden="true" />
+                  <div><strong>{copy.cashPayment}</strong>
+                    <span>{type === "pickup" ? copy.payAtBranch : copy.payOnDelivery}</span></div>
+                </div>
+              </section>
             </>
           )}
           {!quote && allowSetComparison && (

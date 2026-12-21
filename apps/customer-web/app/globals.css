@@ -2385,3 +2385,21 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
   padding: 0; border: 0; background: transparent; color: inherit;
   border-radius: var(--mz-design-control-radius);
 }
+
+.mf-cart-page .mf-checkout-cart-row { border-radius: 18px; }
+.mf-cart-page .mf-cart-qty-cluster {
+  border-radius: 999px; background: var(--mf-raised);
+  border: 1px solid var(--mf-border);
+  font-variant-numeric: tabular-nums;
+}
+.mf-cart-page .mf-cart-qty-cluster > button {
+  border-radius: 50%; border-color: transparent; box-shadow: none; background: transparent;
+}
+.mf-cart-page .mf-cart-recommendations .mf-upsell-grid { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.mf-cart-page .mf-upsell-tile .mf-upsell-add {
+  position: absolute; inset: auto 3px 3px auto; padding: 0;
+  width: 44px; height: 44px; border-radius: 50%;
+}
+.mf-cart-page .mf-upsell-tile .mf-upsell-add:disabled {
+  color: var(--mf-muted); background: var(--mf-raised); border: 1px solid var(--mf-border);
+}
