@@ -99,6 +99,13 @@ try {
     await confirm();
     await eta().waitFor();
     assert.ok((await map.getByRole("button",{name:"Yetib keldim"}).boundingBox()).height>=52);
+    const marker=map.locator(".leaflet-marker-icon").first();
+    await marker.waitFor();
+    const hit=await marker.boundingBox();
+    assert.ok(hit.width>=44 && hit.height>=44);
+    const fullMap=await map.boundingBox();
+    const closedSheet=await map.getByRole("region",{name:"Yetkazish manzillari"}).boundingBox();
+    assert.ok(closedSheet.height<=fullMap.height*.35+1,"Closed sheet leaves at least 65% for the map");
     await queue.click();
     await choose("QA32").getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
@@ -111,7 +118,10 @@ try {
     await queue.click();
     await choose("QA32").click();
     assert.equal(await guidance.count(),0);
-    await map.getByRole("button",{name:"Sergeli bozori",exact:true}).click();
+    const chosenAddress=map.getByRole("button",{name:"Sergeli bozori",exact:true});
+    assert.equal(await chosenAddress.locator("span").evaluate(node=>globalThis.getComputedStyle(node).webkitLineClamp),"2");
+    await chosenAddress.click();
+    assert.equal(await map.getByRole("region",{name:"Manzil tafsilotlari"}).getByText("Sergeli bozori",{exact:true}).count(),0);
     assert.equal(await map.getByRole("link",{name:"Mijozga qo‘ng‘iroq"}).getAttribute("href"),"tel:+998900000000");
     const external=new URL(await map.getByRole("link",{name:/Google Maps/}).getAttribute("href"));
     assert.equal(external.searchParams.get("destination"),"41.229509,69.217982");

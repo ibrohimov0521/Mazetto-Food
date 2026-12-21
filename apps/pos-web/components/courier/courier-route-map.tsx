@@ -18,7 +18,7 @@ const statusText: Record<string, string> = {
   "missing-destination": "Yo‘ldagi buyurtmalardan birining xarita nuqtasi yo‘q.",
   "too-many-stops": "Bir vaqtda 10 tagacha manzil hisoblanadi.",
   "no-road-route": "Bu manzilgacha yo‘l topilmadi.",
-  offline: "Marshrut ulanmayapti. Qayta urinib ko‘ring.",
+  offline: "Marshrut xizmati bilan aloqa yo‘q.",
 };
 const pair = ({ latitude, longitude }: RoutePoint): LatLngTuple => [latitude, longitude];
 
@@ -49,8 +49,17 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   useEffect(() => {
     const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
+    const sheet = sheetRef.current;
+    if (!node || !sheet) return;
+    node.showModal();
+    const syncSheetHeight = () => node.style.setProperty("--route-sheet-height", `${sheet.offsetHeight}px`);
+    const observer = new ResizeObserver(syncSheetHeight);
+    observer.observe(sheet);
+    syncSheetHeight();
+    return () => {
+      observer.disconnect();
+      node.close();
+    };
   }, []);
   useEffect(() => {
     const host = tileHost.current;
@@ -137,7 +146,7 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
     rows.forEach((row,index)=>{
       if (!row.point) return;
       markers.push(row.point);
-      const badge = L.divIcon({className:[styles.stopMarker, row.id === selected?.id ? styles.activeMarker : ""].filter(Boolean).join(" "),html:String(index+1),iconSize:[29,29],iconAnchor:[14,14]});
+      const badge = L.divIcon({className:[styles.stopMarker, row.id === selected?.id ? styles.activeMarker : ""].filter(Boolean).join(" "),html:`<span aria-hidden="true">${index+1}</span>`,iconSize:[44,44],iconAnchor:[22,22]});
       L.marker(row.point,{icon:badge,title:"Manzil "+String(index+1)}).on("click", () => {
         selectOrder(row.id);
         setOpenPanel(null);
@@ -184,28 +193,29 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
       </div>}
       {(mapError||tilesUnavailable) && <p className={styles.notice} role="status">Ko‘chalar xaritasi vaqtincha yuklanmadi.</p>}
     </div>
-    <section ref={sheetRef} className={styles.sheet} aria-label="Yetkazish manzillari">
+    <section ref={sheetRef} className={styles.sheet} data-expanded={openPanel !== null} aria-label="Yetkazish manzillari">
       <div className={styles.summary}>
         <div className={styles.summaryText}>
-          <div className={styles.eyebrow}><Route size={15} aria-hidden="true"/> {arrived ? "Yetib keldingiz" : next && selected?.id === next.orderId ? "Keyingi manzil" : selected ? "Tanlangan manzil" : "Yetkazish marshruti"}</div>
-          <strong className={styles.eta}>{selected ? "#" + selected.number : "Yo‘ldagi buyurtmalar"}</strong>
+          {selected ? (
+            <button type="button" className={styles.addressButton} aria-controls={openPanel === "details" ? "courier-map-details" : undefined}
+              aria-expanded={openPanel === "details"} onClick={() => setOpenPanel(panel => panel === "details" ? null : "details")}>
+              <MapPin size={17} aria-hidden="true" />
+              <span>{selected.address || "Manzil kiritilmagan"}</span>
+            </button>
+          ) : <strong>Yo‘ldagi buyurtmalar</strong>}
+          <div className={styles.meta}>
+            <span className={styles.eyebrow}><Route size={14} aria-hidden="true"/> {arrived ? "Yetib keldingiz" : next && selected?.id === next.orderId ? "Keyingi manzil" : selected ? "Tanlangan manzil" : "Yetkazish marshruti"}</span>
+            {selected && <span className={styles.orderReference}>#{selected.number}</span>}
+            {selectedStop && !arrived && <span className={styles.distance}>~{Math.max(1, Math.ceil(selectedStop.arrivalSeconds / 60))} daq.</span>}
+          </div>
         </div>
-        {selectedStop && !arrived && <span className={styles.distance}>~{Math.max(1, Math.ceil(selectedStop.arrivalSeconds / 60))} daq.</span>}
         {rows.length > 1 && <button className={styles.queueButton} type="button"
-          aria-expanded={openPanel === "stops"} aria-controls="courier-map-stops"
+          aria-expanded={openPanel === "stops"} aria-controls={openPanel === "stops" ? "courier-map-stops" : undefined}
           aria-label="Yetkazish navbati" onClick={() => setOpenPanel(panel => panel === "stops" ? null : "stops")}>
           {selectedIndex + 1}/{rows.length}<ChevronDown size={16} aria-hidden="true" />
         </button>}
       </div>
-      {selected && <div className={styles.destination}>
-        <MapPin size={18} aria-hidden="true" />
-        <button type="button" className={styles.addressButton} aria-controls="courier-map-details"
-          aria-expanded={openPanel === "details"} onClick={() => setOpenPanel(panel => panel === "details" ? null : "details")}>
-          {selected.address || "Manzil kiritilmagan"}
-        </button>
-        {call && <a className={styles.secondary} href={call} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} aria-hidden="true"/></a>}
-      </div>}
-      {paymentText && <p className={styles.payment}>{paymentText}</p>}
+      {paymentText && <p className={styles.payment} data-due={Boolean(collected && collected > 0)}>{paymentText}</p>}
       {!ready && <div className={styles.status} role="status">
         <span>{gpsDenied ? "GPS ruxsati yo‘q. Telefon sozlamasida joylashuvga ruxsat bering." : plan ? statusText[plan.status] ?? "Marshrut hozircha mavjud emas." : "Marshrut hisoblanmoqda…"}</span>
         {plan?.status === "offline" && <button type="button" className={styles.retry} onClick={refresh}>Qayta urinish</button>}
@@ -222,7 +232,6 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
         </li>)}
       </ol>}
       {selected && openPanel === "details" && <section className={styles.orderTools} id="courier-map-details" aria-label="Manzil tafsilotlari">
-        {selected.address && <p>{selected.address}</p>}
         {!selected.point && <p>Bu manzilning xarita nuqtasi yo‘q.</p>}
         <div className={styles.toolActions}>
           {external && <a href={external} target="_blank" rel="noopener noreferrer"
@@ -231,11 +240,14 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
           </a>}
         </div>
       </section>}
-      {selected && <button type="button" className={styles.primary} disabled={busy}
-        onClick={() => { if (arrived) handover(selected.id); else { setArrivedOrderId(selected.id); setOpenPanel(null); } }}>
-        {arrived ? <PackageCheck size={18} aria-hidden="true"/> : <MapPin size={18} aria-hidden="true"/>}
-        {arrived ? "#" + selected.number + " topshirish" : "Yetib keldim"}
-      </button>}
+      {selected && <div className={styles.currentActions}>
+        {call && <a className={styles.secondary} href={call} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} aria-hidden="true"/></a>}
+        <button type="button" className={styles.primary} disabled={busy}
+          onClick={() => { if (arrived) handover(selected.id); else { setArrivedOrderId(selected.id); setOpenPanel(null); } }}>
+          {arrived ? <PackageCheck size={18} aria-hidden="true"/> : <MapPin size={18} aria-hidden="true"/>}
+          {arrived ? "#" + selected.number + " topshirish" : "Yetib keldim"}
+        </button>
+      </div>}
     </section>
   </dialog>;
 }
