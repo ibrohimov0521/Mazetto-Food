@@ -58,11 +58,12 @@ type Dashboard = {
   favorites: { product: { id: string; name: string; imageUrl?: string | null; sellingPrice: string } }[];
 };
 export default function ProfilePage() {
+  const { customerReady } = useCart();
   return (
     <SiteShell>
       <div className="mf-page-gutter bg-[var(--mf-ivory)]">
         <Profile />
-        <div className="px-4 pb-4">
+        <div className={`px-4 pb-4 ${customerReady ? "" : "invisible"}`}>
           <ContactFooter />
         </div>
       </div>

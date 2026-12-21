@@ -1,7 +1,8 @@
 "use client";
 
 import Image, { getImageProps } from "next/image";
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { whenCatalogImageIsNear } from "../lib/near-catalog-image";
 import { productImage, sourceMenuImage } from "../lib/cart";
 
 type MediaImageProps = {
@@ -15,6 +16,7 @@ type MediaImageProps = {
   sizes: string;
   priority?: boolean;
   eager?: boolean;
+  deferUntilNear?: boolean;
   fit?: "cover" | "contain";
   fallbackLabel?: string;
 };
@@ -38,9 +40,23 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
   sizes,
   priority = false,
   eager = false,
+  deferUntilNear = false,
   fit = "cover",
   fallbackLabel = "Rasm tayyorlanmoqda",
 }: MediaImageProps, ref) {
+  const container = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  const defer = deferUntilNear && !priority && !eager;
+  const setContainer = useCallback((node: HTMLDivElement | null) => {
+    container.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+  useEffect(() => {
+    const node = container.current;
+    if (!defer || near || !node) return;
+    return whenCatalogImageIsNear(node, () => setNear(true));
+  }, [defer, near]);
   const [loaded, setLoaded] = useState(priority || eager);
   const [failed, setFailed] = useState(false);
   const [mobileFailed, setMobileFailed] = useState(false);
@@ -99,12 +115,12 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
   return (
     <div
       className={`relative overflow-hidden ${aspectClassName} ${className}`}
-      ref={ref}
+      ref={setContainer}
     >
       {!loaded && !failed ? <div className="skeleton absolute inset-0" /> : null}
       {failed || !activeSrc ? (
         <MediaFallback label={fallbackLabel} />
-      ) : mobileSrc ? (
+      ) : defer && !near ? null : mobileSrc ? (
         <picture>
           {hasMobileSource ? <source media={mobileMedia} sizes={mobileSizes ?? sizes} srcSet={mobileSrcSet} /> : null}
           {image}

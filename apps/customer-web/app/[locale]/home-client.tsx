@@ -15,10 +15,11 @@ import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primit
 import { ProductCard } from "@/components/product-card";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
+import { scheduleCatalogRefresh } from "@/lib/catalog-refresh.mjs";
 import { displayCategory, displayCustomerHome, displayProducts, homeProductSections, orderHomeItems, prepareHomeContent } from "@/lib/customer-display";
 import type { Category, CustomerHome, Product } from "@/lib/types";
 
-export default function Home({ initial }: { initial?: { categories: Category[]; products: Product[]; home: CustomerHome } }) {
+export default function Home({ initial }: { initial?: { categories: Category[]; products: Product[]; home: CustomerHome; checkedAt?: number | null } }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const [categories, setCategories] = useState<Category[]>(() => sortSetsFirst((initial?.categories ?? []).map((category) => displayCategory(category, locale))));
@@ -65,15 +66,9 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
       return () => { loadVersion.current++; };
     }
 
-    // The server payload is at most five minutes old, so the refresh waits for
-    // an idle frame instead of competing with hydration.
-    const idle = typeof window.requestIdleCallback === "function";
-    const handle = idle
-      ? window.requestIdleCallback(() => void load(), { timeout: 6000 })
-      : window.setTimeout(() => void load(), 2500);
+    const cancelRefresh = scheduleCatalogRefresh(initial.checkedAt, () => void load());
     return () => {
-      if (idle) window.cancelIdleCallback(handle);
-      else window.clearTimeout(handle);
+      cancelRefresh();
       loadVersion.current++;
     };
   }, [initial, load]);
