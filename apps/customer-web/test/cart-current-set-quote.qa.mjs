@@ -11,6 +11,7 @@ try {
     [330, "uz", "Mos setni tekshirish", "Savat narxlari yangilandi.", ["any"]],
     [360, "ru", "Проверить наборы", "Цены в корзине обновились.", ["timeout"]],
     [390, "ru", "Проверить наборы", "Цены в корзине обновились.", ["any", "timeout"]],
+    [430, "uz", "Mos setni tekshirish", "Savat narxlari yangilandi.", []],
   ]) {
     const context = await browser.newContext({ viewport: { width, height: 780 }, serviceWorkers: "block" });
     await context.addInitScript((missing) => {
@@ -25,7 +26,9 @@ try {
     }, missing);
     const customer = { id: "qa-cart", name: "Fixture", phone: "+998000000000" };
     let compared = 0;
-    await context.route("**/*", route => {
+    let releaseComparison;
+    const slowComparison = new Promise(resolve => { releaseComparison = resolve; });
+    await context.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const p=url.pathname;
@@ -34,21 +37,41 @@ try {
       if (p.endsWith("/customer/auth/refresh")) data = { customer, tokens: { accessToken:"fixture", tokenType:"Bearer" } };
       if (p.endsWith("/customer/profile")) data = customer;
       if (p.endsWith("/customer/checkout/quote")) {
-        if (route.request().postDataJSON()?.compareSet) {
+        const request = route.request().postDataJSON();
+        if (request?.compareSet) {
           compared++;
+          if (width === 430) await slowComparison;
           data = { subtotal:"239000", deliveryFee:"10000", total:"249000",
             ...(width === 330 ? { setComparison:null, setComparisonStatus:"VARIANT_SELECTION_REQUIRED" } :
               { setComparison:{productId:"set",name:"Fixture Set",subtotal:"226000",savings:"13000"} }) };
-        } else data = { subtotal:"234000", deliveryFee:"10000", total:"244000" };
+        } else data = request?.items?.some(item => item.quantity > 1)
+          ? { subtotal:"351000", deliveryFee:"10000", total:"361000" }
+          : { subtotal:"234000", deliveryFee:"10000", total:"244000" };
       }
       if (p.endsWith("/customer/catalog")) data={categories:[],products:[]};
-      return route.fulfill({json:{success:true,data}});
+      try { return await route.fulfill({json:{success:true,data}}); }
+      catch (error) { if (width !== 430) throw error; }
     });
     const page=await context.newPage();
     await page.goto(origin+(locale==="ru"?"/ru/cart":"/cart"),{waitUntil:"domcontentloaded"});
     await page.getByText(/244[\s\u00a0\u202f]000/).first().waitFor({timeout:45000});
     // Use the section-specific button so another control cannot satisfy this test.
     await page.getByRole("button",{name:button,exact:true}).click();
+    if(width===430) {
+      const checkout = page.locator(".mf-order-action").getByRole("button");
+      await checkout.waitFor();
+      assert.equal(await checkout.isDisabled(),true);
+      try {
+        await page.getByRole("button",{name:"Fixture A: miqdorni oshirish",exact:true}).click();
+        await page.getByText(/361[\s\u00a0\u202f]000/).first().waitFor();
+      } finally { releaseComparison(); }
+      assert.equal(await page.getByText(/Fixture Set.*13[\s\u00a0\u202f]000/).count(),0);
+      assert.equal(await page.getByText(/249[\s\u00a0\u202f]000/).count(),0);
+      assert.equal(compared,1);
+      await context.close();
+      console.log("obsolete comparison ignored after a quantity change");
+      continue;
+    }
     await page.getByText(banner,{exact:true}).waitFor();
     await page.getByText(/249[\s\u00a0\u202f]000/).first().waitFor();
     const offer = page.getByText(/Fixture Set.*13[\s\u00a0\u202f]000/);

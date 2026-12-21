@@ -12,6 +12,7 @@ import { MapStage } from "@/components/map-stage";
 import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
+import { verifiedQuoteSetOffer } from "@/lib/cart-review.mjs";
 import { resolveCheckoutBranch } from "@/lib/checkout-branch.mjs";
 import {
   orderTypeLabel,
@@ -147,6 +148,7 @@ export function TelegramCheckout({
   const [house, setHouse] = useState("");
   const [apartment, setApartment] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
+  const verifiedSetOffer = verifiedQuoteSetOffer(quote?.subtotal, quote?.setComparison);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ kind: "branches" | "quote" | "confirm"; message?: string } | null>(null);
   const shownErrorMessage = error && (locale === "uz" && error.message ? error.message
@@ -367,9 +369,9 @@ export function TelegramCheckout({
                   <aside className={checkoutStyles.setComparison} aria-label={t("cart_set_title")}>
                     {quote.setComparisonStatus === "VARIANT_SELECTION_REQUIRED" ? (
                       <span>{t("cart_set_choose_variant")}</span>
-                    ) : quote.setComparison ? (
+                    ) : verifiedSetOffer ? (
                       <>
-                        <strong>{t("cart_set_savings", { name: quote.setComparison.name, amount: orderMoney(quote.setComparison.savings, locale) })}</strong>
+                        <strong>{t("cart_set_savings", { name: verifiedSetOffer.name, amount: orderMoney(verifiedSetOffer.savings, locale) })}</strong>
                         <small>{t("cart_set_shipping_note")}</small>
                       </>
                     ) : <span>{t(quote.setComparison === null ? "cart_set_none" : "cart_set_error")}</span>}
