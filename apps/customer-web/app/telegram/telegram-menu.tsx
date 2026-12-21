@@ -161,13 +161,13 @@ function CatalogPhoto({
   );
 }
 
-function CartThumbnail({ src }: { src: string | null | undefined }) {
+function CartThumbnail({ src, tile = false }: { src: string | null | undefined; tile?: boolean }) {
   const [failed, setFailed] = useState(false);
   const image = src && !failed ? optimizedCatalogSource(src) : null;
   return (
     <span className={styles.cartThumbnail} aria-hidden="true">
       {image ? (
-        <Image src={image} width={56} height={56} alt="" loading="lazy"
+        <Image src={image} width={tile ? 144 : 56} height={tile ? 144 : 56} alt="" loading="lazy"
           fetchPriority="low" onError={() => setFailed(true)} />
       ) : (
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -808,7 +808,7 @@ export function TelegramMenu() {
                               <li key={product.id}>
                                 <div className={styles.suggestionPhoto}>
                                   <button type="button" className={styles.suggestionOpen} onClick={() => openProduct(product, "cart")}>
-                                    <CartThumbnail key={product.imageUrl} src={product.imageUrl} />
+                                    <CartThumbnail key={product.imageUrl} src={product.imageUrl} tile />
                                     <span className={styles.srOnly}>{product.name}</span>
                                   </button>
                                   <button type="button" className={styles.suggestionAdd + " mz-compact-control"} data-compact-control="add"
@@ -1178,7 +1178,7 @@ function ProductForm({
             {suggestions.map((item) => (
               <li key={item.id}>
                 <div className={styles.suggestionPhoto}>
-                  <CartThumbnail src={item.imageUrl} />
+                  <CartThumbnail src={item.imageUrl} tile />
                   <button type="button" className={styles.suggestionAdd + " mz-compact-control"} data-compact-control="add"
                     disabled={busy || suggestedBusy} aria-label={copy.add + ": " + item.name} onClick={() => onSuggestion(item)}>+</button>
                 </div>

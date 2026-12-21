@@ -268,6 +268,13 @@ try {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
       const goWithMeal = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov kola"});
       await assertCompact(goWithMeal,"Cart pairing");
+      const photoControl = await goWithMeal.evaluate((button) => {
+        const photo=button.parentElement?.querySelector("img");
+        const b=button.getBoundingClientRect(), image=photo?.getBoundingClientRect();
+        return Boolean(image && image.width > 44 && image.height > 44 &&
+          getComputedStyle(button).position === "absolute" && b.bottom <= image.bottom && b.right <= image.right);
+      });
+      assert.ok(photoControl, "Suggestion action is on the bottom-right of its photo, not a separate row");
       await page.waitForFunction(() => {
         const images = document.querySelectorAll('aside[aria-labelledby="telegram-cart-suggestions"] li img');
         return images.length === 3 && [...images].every((img) => img.complete && img.naturalWidth > 0);

@@ -1123,19 +1123,19 @@
 }
 .cartSuggestions h2 { margin: 14px 0 0; font-size: 1rem; }
 .cartSuggestions h3 { margin: 12px 0 4px; font-size: .875rem; }
- .cartSuggestions ul {
+.cartSuggestions ul {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
   gap: 8px; margin: 0; padding: 0; list-style: none;
 }
 .cartSuggestions li { position: relative; min-width: 0; padding: 0 0 8px; overflow-wrap: anywhere; }
-.cartSuggestions .cartThumbnail { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
-.cartSuggestions .cartThumbnail img { object-fit: contain; }
+.cartSuggestions .cartThumbnail { display: block; position: relative; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
+.cartSuggestions .cartThumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cartSuggestions strong { font-size: .82rem; line-height: 1.15; }
 .cartSuggestions li > div:nth-child(2) { padding: 5px 2px 0; }
 .cartSuggestions small { display: block; margin-block-start: 2px; font-variant-numeric: tabular-nums; }
- .suggestionPhoto { position: relative; min-width: 0; }
+.suggestionPhoto { position: relative; min-width: 0; }
 .suggestionOpen { border: 0; padding: 0; border-radius: 14px; background: transparent; width: 100%; display: block; }
-.suggestionAdd { position: absolute; inset: auto 3px 3px auto; border-radius: 50%; }
+.app .cartSuggestions .suggestionPhoto > .suggestionAdd[data-compact-control] { position: absolute; inset: auto 3px 3px auto; border-radius: 50%; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cartHeader { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; justify-items: center; gap: 6px; }
 .cartHeader h1 { text-align: center; margin: 0; }
