@@ -128,6 +128,8 @@ try {
       assert.match(await parent.innerText(), /Sinov toifasi 22/);
       await parent.press("Tab");
       assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true);
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await parent.evaluate(node => document.activeElement === node),true);
       console.log(`Admin catalog filter, viewport geometry, modal focus/escape and selection passed at ${width}px`);
     } finally {
       await context.close();
