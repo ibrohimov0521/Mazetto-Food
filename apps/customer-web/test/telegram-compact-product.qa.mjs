@@ -19,6 +19,7 @@ const product = {
   ],
 };
 const noImage = { ...product, id: "plain", name: "Oddiy lavash", imageUrl: null };
+const optional = { ...noImage, id:"optional", name:"Sinov ixtiyoriy", variants:[product.variants[0]], modifiers:[product.modifiers[0]] };
 const burger = { ...noImage, id: "burger", name: "Chizburger", imageUrl: "/menu-media/source/products/chizburger.webp", variants: [], modifiers: [], category: { id: "burger", name: "Burgerlar" } };
 const set = { ...burger, id: "set", name: "Lavash set", imageUrl: "/menu-media/source/products/set-lavash-canonical.webp", category: { id: "sets", name: "Setlar" } };
 const drink = { ...burger, imageUrl: "/menu-media/source/categories/drinks.webp", id: "drink", name: "Sinov kola", category: {id:"drinks", name:"Ichimliklar"}, price: 7000 };
@@ -50,7 +51,7 @@ try {
         const input = request.postDataJSON();
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
-        if (action === "menu") return reply({ products: [product, burger, set, noImage, drink, water, sauce], categories: fixtureCategories, linked: true, cart });
+        if (action === "menu") return reply({ products: [product, burger, set, noImage, optional, drink, water, sauce], categories: fixtureCategories, linked: true, cart });
         if (action === "profile") return reply({ name: "Sinov", phone: "", addresses: [], favorites: [] });
         if (action === "cart" && input.productId === drink.id) {
           assert.equal(input.quantity, 1);
@@ -66,6 +67,12 @@ try {
           cart = {total:"71000",items:[...cart.items,{id:"sauce-line",productId:sauce.id,name:sauce.name,quantity:1,variant:null}]};
           return reply(cart);
         }
+        if (action === "cart" && input.productId === optional.id) {
+          assert.equal(input.variantId, "s");
+          assert.deepEqual(input.modifiers, [], "Quick plus never selects optional extras");
+          cart = {total:"25000",items:[{id:"optional-line",productId:optional.id,name:optional.name,quantity:1,variant:"Kichik",modifiers:[]}]};
+          return reply(cart);
+        }
         if (action === "cart" && input.productId === burger.id) {
           assert.equal(input.variantId, null);
           assert.equal(input.quantity, 1);
@@ -76,10 +83,10 @@ try {
           return reply(cart);
         }
         if (action === "cart/quantity") {
-          assert.equal(input.itemId, "burger-line");
+          assert.ok(["burger-line","optional-line"].includes(input.itemId));
           const item = cart.items[0];
           assert.equal(input.expected, item.quantity);
-          edits++;
+          if (input.itemId === "burger-line") edits++;
           item.quantity += input.operation === "inc" ? 1 : -1;
           cart = item.quantity ? {total:String(item.quantity * 25000),items:[item]} : {total:"0",items:[]};
           return reply({...cart,changed:true});
@@ -144,7 +151,7 @@ try {
         "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
       await assertCompact(increase, "Quick add");
       await shot("03-Mahsulot-rasmidagi-miqdor");
-      assert.equal(await decrease.count(), 0, "An empty product exposes only one add action");
+      assert.equal(await decrease.isDisabled(), true, "An empty product shows its disabled minus");
       for (const [control, count] of [[increase,1], [increase,2], [decrease,1], [decrease,0]]) {
         await control.tap();
         await page.waitForFunction((wanted) => (document.querySelector('[aria-label="Chizburger savatdagi miqdori"]')?.textContent ?? "0") === String(wanted), count);
@@ -156,22 +163,28 @@ try {
           ]);
           assert.deepEqual(colors, ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"],
             "The quantity remains legible and the minus/plus group has no plate");
-        } else assert.equal(await step.count(), 0);
+        } else {
+          assert.equal(await step.textContent(), "0");
+          assert.equal(await decrease.isDisabled(), true);
+        }
         assert.ok(await search.isVisible(), "Editing a simple product stays on the menu");
       }
       assert.equal(quickAdds,1);
       assert.equal(edits,3);
+      await search.fill("Sinov ixtiyoriy");
+      const optionalGroup = page.getByRole("group", {name:"Sinov ixtiyoriy miqdori"});
+      await optionalGroup.getByRole("button", {name:/oshirish/}).click();
+      await page.waitForFunction(() => document.querySelector('[aria-label="Sinov ixtiyoriy savatdagi miqdori"]')?.textContent === "1");
+      assert.ok(await search.isVisible(), "Quick plus does not open optional extras");
+      await optionalGroup.getByRole("button", {name:/kamaytirish/}).click();
+      await page.waitForFunction(() => document.querySelector('[aria-label="Sinov ixtiyoriy savatdagi miqdori"]')?.textContent === "0");
       await search.fill("TOVUQLI");
-      const chooseButton = button("Tanlash: Tovuqli lavash");
-      await assertCompact(chooseButton, "Tanlash");
-      assert.equal(await chooseButton.textContent(), "Tanlash");
-      const plate = await chooseButton.evaluate((target) => {
-        const style = getComputedStyle(target.parentElement);
-        return [style.backgroundColor, style.boxShadow, style.borderTopWidth];
-      });
-      assert.deepEqual(plate, ["rgba(0, 0, 0, 0)", "none", "0px"],
-        "Keep the labeled button's face, not the large outer white plate");
-      await button("Tanlash: Tovuqli lavash").tap();
+      const configuration = page.getByRole("group", { name: "Tovuqli lavash miqdori" });
+      const ambiguousPlus = configuration.getByRole("button", { name: /oshirish/ });
+      await assertCompact(ambiguousPlus, "Configured plus");
+      assert.ok(await ambiguousPlus.isDisabled(), "No variant is guessed on plus");
+      assert.equal(await button(/Tanlash:/).count(), 0);
+      await page.locator("#telegram-product-lavash").getByText(product.name,{exact:true}).tap();
       assert.equal(added,0,"Opening a configurable product does not add it");
       await visible(page.getByRole("heading",{name:product.name}));
       const media = page.locator('[data-has-photo="true"]');
@@ -186,7 +199,7 @@ try {
       const back = button(/Menyuga/);
       const [b, p] = await Promise.all([back.boundingBox(), photo.boundingBox()]);
       assert.ok(b && p && b.y > p.y && b.x > p.x && b.y+b.height < p.y+p.height && b.x+b.width < p.x+p.width, "Back stays on the photo");
-      const addAtRest = button(/Savatga qo/);
+      const addAtRest = button(/^Savatga qo‘shish ·/);
       await visible(addAtRest);
       const initialDock = await addAtRest.boundingBox();
       assert.ok(initialDock && initialDock.y + initialDock.height <= height && initialDock.y > height - 100,
@@ -216,7 +229,7 @@ try {
       await visible(topBar);
       await visible(addAtRest);
       assert.ok(await page.evaluate(() => window.scrollY > 350), "Chrome returned after scrolling stopped, not after jumping to the top");
-      await page.waitForFunction((y) => Math.abs((document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().top ?? -999) - y) < 2, initialDock.y);
+      await page.waitForFunction((y) => Math.abs((document.querySelector('main [data-floating-add="true"] > div:last-child button[aria-label*="Savatga"]')?.getBoundingClientRect().top ?? -999) - y) < 2, initialDock.y);
       const middleDock = await addAtRest.boundingBox();
       assert.ok(middleDock && Math.abs(middleDock.y - initialDock.y) < 2);
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -232,7 +245,7 @@ try {
       await button("Taom miqdori oshirish").click();
       const add = button(/Savatga qo‘shish.*60\D?000/);
       await visible(add);
-      await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child > button')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
+      await page.waitForFunction(() => (document.querySelector('main [data-floating-add="true"] > div:last-child button[aria-label*="Savatga"]')?.getBoundingClientRect().bottom ?? Infinity) <= window.innerHeight);
       const addBox = await add.boundingBox();
       assert.ok(addBox && addBox.y+addBox.height<=height,"Add stays inside the viewport after quantity changes");
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
@@ -243,14 +256,14 @@ try {
       await button(/Katta/).click();
       await page.getByRole("checkbox",{name:/Bodiringsiz/}).check();
       await button("Taom miqdori oshirish").click();
-      await button(/Savatga qo‘shish/).click();
+      await button(/^Savatga qo‘shish ·/).click();
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);
       await button(/Savatni ochish/).click();
       const suggestions = page.getByRole("complementary", {name:"Taomingizga mos"});
       await visible(suggestions);
       assert.deepEqual(await suggestions.locator("h3").allTextContents(), ["Ichimliklar", "Souslar"]);
-      assert.equal(await suggestions.getByRole("button").count(), 3);
+      assert.equal(await suggestions.getByRole("button", {name:/Savatga qo‘shish:/}).count(), 3);
       assert.equal(await suggestions.locator("li img").count(), 3);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
       const goWithMeal = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov kola"});
@@ -269,7 +282,7 @@ try {
       await addSauce.tap();
       await visible(page.getByRole("status").filter({hasText:"Sinov ketchup"}));
       assert.equal(await suggestions.count(),0,"Already added groups are never suggested again");
-      await page.getByRole("button",{name:"Menyu",exact:true}).click();
+      await page.getByRole("region",{name:"Savat",exact:true}).getByRole("button",{name:/Menyuga/}).click();
       await visible(search);
 
       await search.fill("Oddiy");
@@ -286,8 +299,9 @@ try {
           await page.locator('html[lang="ru"]').waitFor();
         }
         const card = page.locator("#telegram-product-lavash").locator("..");
-        const choose = card.locator('[data-quantity="true"] [data-compact-control="choose"]');
+        const choose = card.locator('[data-quantity="true"] [data-compact-control="add"]');
         await visible(choose);
+        assert.ok(await choose.isDisabled());
         const bounds = await choose.evaluate((target) => {
           const b = target.getBoundingClientRect();
           const g = target.parentElement.getBoundingClientRect();

@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { formatStorefrontProductCount } from "../apps/customer-web/lib/storefront-format.mjs";
 
 const origin = new URL(process.env.QA_TELEGRAM ?? "http://127.0.0.1:39991");
-assert.equal(origin.hostname, "127.0.0.1", "Loopback Telegram fixture only");
+assert.match(origin.origin, /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/, "Loopback Telegram fixture only");
 const food = { id: "food", name: "Lavashlar", code: "LAVASH", miniCategories: [] };
 const drinks = { id: "drinks", name: "Ichimliklar", code: "DRINKS", miniCategories: [{ id: "water", name: "Oddiy suv", icon: "WATER" }] };
 const make = (id, name, category, extra = {}) => ({ id, revision: "fixture", name, category, price: 25000, variants: [], modifiers: [], imageUrl: null, ...extra });
@@ -74,9 +74,9 @@ try {
         await page.getByRole("navigation", { name: l.types }).getByRole("button", { name: "Oddiy suv" }).click();
         await page.getByText("Suv", {exact:true}).waitFor();
         await page.getByRole("button", { name: locale === "ru" ? "Все" : "Hammasi", exact: true }).first().click();
-        const choose = page.getByRole("button", { name: l.choose, exact: true });
+        const choose = page.locator("#telegram-product-config");
         await hit(choose, "configure");
-        assert.equal(await choose.textContent(), locale === "ru" ? "Выбрать" : "Tanlash");
+        assert.equal(await page.getByRole("button", { name: l.choose, exact:true }).count(), 0);
         await choose.press("Enter");
         await page.getByRole("heading", { name: "Lavash tanlov" }).waitFor();
         const step = page.getByRole("button", { name: l.modifier, exact: true });
@@ -87,7 +87,7 @@ try {
         const remove = page.getByRole("button", { name: l.remove, exact: true });
         await hit(add, "quick plus");
         assert.equal(await add.textContent(), "+");
-        assert.equal(await remove.count(), 0);
+        assert.equal(await remove.isDisabled(), true);
         for (let n = 1; n <= 5; n++) {
           await add.click();
           await page.getByRole("button", { name: new RegExp(formatStorefrontProductCount(n, locale)) }).waitFor();

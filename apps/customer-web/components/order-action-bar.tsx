@@ -96,7 +96,7 @@ export function OrderActionBar({
             ) : null}
             <strong>
               <span>{totalLabel ?? t("jami_52cea6a5")}: </span>
-              {formatStorefrontMoney(total, locale)}
+              <span className="mf-order-action-money">{formatStorefrontMoney(total, locale)}</span>
             </strong>
           </div>
         ) : null}

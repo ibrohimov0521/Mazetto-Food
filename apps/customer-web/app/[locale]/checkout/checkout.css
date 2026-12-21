@@ -1112,3 +1112,14 @@
 }
 .mf-location-map-error .mf-text-command { color: #145548; min-block-size: 44px; }
 .mf-location-map-error .mf-text-command:focus-visible { outline: 2px solid #145548; outline-offset: 1px; }
+
+.mf-address-field-label { display: flex; align-items: center; gap: 6px; }
+.mf-address-field-label svg { flex: 0 0 auto; color: var(--mf-ink-accent); }
+.mf-order-checkout .mf-selected-fulfillment {
+  background: var(--mf-raised);
+  border: 1px solid var(--mf-border);
+  border-radius: 15px;
+}
+.mf-order-checkout .mf-address-change {
+  min-height: 44px; border-radius: 999px;
+}

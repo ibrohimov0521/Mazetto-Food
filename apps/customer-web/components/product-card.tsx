@@ -1,9 +1,9 @@
 "use client";
-import { Heart, Plus } from "lucide-react";
+import { Heart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useEffect, useRef, type RefObject } from "react";
+import { useId, useRef } from "react";
 import styles from "./product-card.module.css";
 import { conciseProductDetail } from "../lib/product-discovery.mjs";
 import { MediaImage } from "./media-image";
@@ -33,70 +33,37 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
   const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
-  const hasAddons = product.modifiers.length > 0;
-  const requiresConfiguration = hasAddons || product.variants.length > 1;
+  const detailHint = useId();
+  // Optional extras never block adding the plain item. Ambiguous sizes and
+  // mandatory extras must be explicitly reviewed in the product screen.
+  const needsDetails = product.variants.length > 1 ||
+    product.modifiers.some((item) => item.isRequired || (item.minSelect ?? 0) > 0);
   const quickCartKey = cartItemKey({ productId: product.id, variantId: variant?.id, modifiers: [] });
-  const cartLine = items.find((item) => item.key === quickCartKey);
-  const initialButtonRef = useRef<HTMLButtonElement | null>(null);
-  const increaseButtonRef = useRef<HTMLButtonElement | null>(null);
-  const focusAfterChange = useRef<"initial" | "increase" | null>(null);
-  useEffect(() => {
-    if (focusAfterChange.current === "initial" && !cartLine) {
-      initialButtonRef.current?.focus({ preventScroll: true });
-      focusAfterChange.current = null;
-    } else if (focusAfterChange.current === "increase" && cartLine) {
-      increaseButtonRef.current?.focus({ preventScroll: true });
-      focusAfterChange.current = null;
+  const productLines = items.filter((item) => item.productId === product.id);
+  const baseLine = productLines.find((item) => item.key === quickCartKey);
+  const decreaseLine = baseLine ?? (productLines.length === 1 ? productLines[0] : undefined);
+  const quantity = productLines.reduce((sum, item) => sum + item.quantity, 0);
+  const addPlain = () => {
+    if (needsDetails || (baseLine?.quantity ?? 0) >= 99) return;
+    hapticTap(8);
+    if (baseLine) {
+      updateQuantity(baseLine.key, baseLine.quantity + 1);
+      return;
     }
-  }, [cartLine]);
-  const actionControl = cartLine && !requiresConfiguration ? (
-    <ProductQuantityControl
-      increaseRef={increaseButtonRef}
-      onDecrease={(keyboard) => {
-        if (keyboard && cartLine.quantity === 1) focusAfterChange.current = "initial";
-        hapticTap(8);
-        updateQuantity(cartLine.key, cartLine.quantity - 1);
-      }}
-      onIncrease={() => {
-        hapticTap(8);
-        updateQuantity(cartLine.key, cartLine.quantity + 1);
-      }}
-      productName={displayName}
-      quantity={cartLine.quantity}
-    />
-  ) : requiresConfiguration ? (
-    <Link aria-label={meta(hasAddons ? "chooseProductOptions" : "chooseVariant", { product: displayName })} className={styles.action + " " + styles.choose + " mz-compact-control"} data-compact-control="choose" href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
-      {t("tanlash_9c8e93d8")}
-    </Link>
-  ) : (
-    <button
-      aria-label={meta("addToCart", { product: displayName })}
-      className={styles.action + " mz-compact-control"}
-      data-compact-control="add"
-      ref={initialButtonRef}
-      onClick={(event) => {
-        if (event.detail === 0) focusAfterChange.current = "increase";
-        const rect = imageRef.current?.getBoundingClientRect();
-
-        hapticTap([10, 24, 10]);
-        const added = addItem({
-          productId: product.id,
-          productName: product.name,
-          imageUrl: product.imageUrl,
-          variantId: variant?.id,
-          variantName: variant?.name,
-          unitPrice: price,
-          quantity: 1,
-          modifiers: [],
-        });
-        if (!added) focusAfterChange.current = null;
-        if (added && rect) triggerCartFlight(product.imageUrl, rect);
-      }}
-      type="button"
-    >
-      <Plus aria-hidden="true" size={16} strokeWidth={1.8} />
-    </button>
-  );
+    const rect = imageRef.current?.getBoundingClientRect();
+    const added = addItem({
+      productId: product.id,
+      productName: product.name,
+      imageUrl: product.imageUrl,
+      variantId: variant?.id,
+      variantName: variant?.name,
+      unitPrice: price,
+      quantity: 1,
+      modifiers: [],
+    });
+    if (added && rect) triggerCartFlight(product.imageUrl, rect);
+  };
+  const detailsCopy = locale === "ru" ? "Нажмите на товар, чтобы настроить" : "Sozlash uchun mahsulotni bosing";
 
   return (
     <article
@@ -131,12 +98,33 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
         >
           <Heart aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
         </button>
+        <div className={styles.mediaActions}>
+          <ProductQuantityControl
+            {...(needsDetails ? { desc: detailHint } : {})}
+            preventAdd={needsDetails || (baseLine?.quantity ?? 0) >= 99}
+            preventDecrease={!decreaseLine}
+            onDecrease={() => {
+              if (!decreaseLine) return;
+              hapticTap(8);
+              updateQuantity(decreaseLine.key, decreaseLine.quantity - 1);
+            }}
+            onIncrease={addPlain}
+            productName={displayName}
+            quantity={quantity}
+          />
+        </div>
         {product.isCombo ? (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-[#F5CF00] px-2.5 py-1 text-[11px] font-black uppercase text-[#07373A] shadow-[0_10px_22px_rgba(245,207,0,0.28)]">
             {t("set_448ab73b")}</span>
         ) : null}
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
+        <div className={styles.actions + " min-w-0"}>
+          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00] ${styles.price}`}>
+            {formatStorefrontMoney(price, locale).replace(/\u00a0(?=[^\s]+$)/u, " ")}
+          </span>
+
+        </div>
         <div className="relative min-w-0">
           <Link className={styles.title + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
             {displayName}
@@ -146,36 +134,30 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
           </span>
         </div>
         {description ? <p className={styles.description + " mf-product-description"}>{description}</p> : null}
-        <div className={styles.actions + " min-w-0"}>
-          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00] ${styles.price}`}>
-            {formatStorefrontMoney(price, locale).replace(/\u00a0(?=[^\s]+$)/u, " ")}
-          </span>
-          {actionControl}
-        </div>
+        {needsDetails && <span id={detailHint} className={styles.detailHint}>{detailsCopy}</span>}
+
       </div>
     </article>
   );
 }
 
 function ProductQuantityControl({
-  increaseRef,
-  onDecrease,
-  onIncrease,
-  productName,
-  quantity,
+  desc, onDecrease, onIncrease, preventAdd, preventDecrease, productName, quantity,
 }: {
-  increaseRef: RefObject<HTMLButtonElement | null>;
-  onDecrease: (keyboard: boolean) => void;
+  desc?: string;
+  onDecrease: () => void;
   onIncrease: () => void;
+  preventAdd: boolean;
+  preventDecrease: boolean;
   productName: string;
   quantity: number;
 }) {
   const meta = useTranslations("CustomerMeta");
   return (
-    <div className={styles.stepper}>
-      <button className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} onClick={(event) => onDecrease(event.detail === 0)} type="button">−</button>
+    <div className={styles.stepper} role="group" aria-label={productName}>
+      <button className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} disabled={preventDecrease} onClick={onDecrease} type="button">−</button>
       <output aria-live="polite">{quantity}</output>
-      <button className="mz-compact-control" data-compact-control="step" ref={increaseRef} aria-label={meta("increaseQuantity", { product: productName })} onClick={onIncrease} type="button">+</button>
+      <button className="mz-compact-control" data-compact-control="add" aria-label={meta(quantity ? "increaseQuantity" : "addToCart", { product: productName })} aria-describedby={desc} disabled={preventAdd} onClick={onIncrease} type="button">+</button>
     </div>
   );
 }

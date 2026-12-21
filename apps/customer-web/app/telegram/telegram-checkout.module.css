@@ -315,3 +315,44 @@
 .mapAddressFields label { min-width:0; }
 .mapAddressFields input { box-sizing:border-box; width:100%; }
 :global(dialog[data-address-map]) .mapAddressFields input { min-height:44px; border-width:0 0 1px; border-radius:0; padding-inline:1px; }
+
+/* Checkout blocks are scannable; the selected destination is a visible row. */
+.typeOptions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.addressCard, .paymentCard {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 11px;
+  min-width: 0;
+}
+.addressCard h2, .paymentCard h2 {
+  margin: 0 0 8px; color: var(--ink);
+  line-height: 1.2; font-size: 1.06rem; font-weight: 800;
+}
+.addressSelect {
+  display: grid !important;
+  grid-template-columns: 22px minmax(0,1fr) 20px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding-inline: 9px;
+  background: var(--surface);
+}
+.addressSelect select {
+  width: 100%; min-height: 44px; min-width: 0;
+  padding: 0 4px; appearance: none;
+  border: 0; background: transparent; color: var(--ink);
+}
+.addressCard .hint { margin-block: 8px; background: transparent; color: var(--ink); padding: 0; font-size: .8rem; }
+.mapAddressFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-block: 9px; gap: 8px; }
+.mapAddressFields label:first-of-type, .mapAddressFields > :not(label) { grid-column: 1 / -1; }
+.mapAddressFields label { min-width: 0; }
+.mapAddressFields label > span:first-child { display: flex; align-items: center; gap: 5px; color: var(--ink); font-weight: 700; }
+.mapAddressFields label > input { width: 100%; min-height: 44px; border-radius: 10px; }
+.paymentCard .paymentNote {
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px; margin: 0; border-radius: 13px; background: var(--surface); color: var(--ink);
+}
+.paymentNote svg { flex: 0 0 auto; }
+.paymentNote div { display: grid; gap: 3px; }

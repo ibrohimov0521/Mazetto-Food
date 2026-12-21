@@ -1,12 +1,9 @@
-/* A default action and its price always share a row, even in a 320px grid.
-   Only the expanded three-control stepper may use the next line. */
+.card { min-inline-size: 0; }
 .card div.actions {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 4px;
-  min-height: var(--mf-control-height);
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  margin-top: 0;
 }
 .card div.actions > .price {
   min-width: 0;
@@ -15,51 +12,57 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.card div.actions:has(.stepper) {
+.card .mediaActions {
+  position: absolute;
+  inset: auto 5px 5px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-.card div.actions:has(.stepper) > .price {
-  flex: 1 0 5rem;
-}
-.card .action {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 44px;
-  min-width: 44px;
-  margin-inline-start: auto;
-  border-radius: var(--mf-radius-control);
-}
-.card .choose {
-  padding: 4px 7px;
-  font-size: 12px;
-  line-height: 1.15;
-  text-align: center;
+  justify-content: flex-end;
+  pointer-events: none;
 }
 .card .stepper {
   display: grid;
-  grid-template-columns: 44px minmax(21px, auto) 44px;
+  grid-template-columns: 44px minmax(17px,auto) 44px;
   align-items: center;
   max-width: 100%;
-  margin-inline-start: auto;
-  border: 1px solid var(--mf-border);
-  border-radius: var(--mf-radius-control);
-  background: var(--mf-card);
-  color: var(--mf-text);
+  color: #103c34;
   text-align: center;
-  font-size: 14px;
-  font-weight: 700;
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.card .stepper output {
+  border-radius: 99px;
+  padding: 2px 3px;
+  background: #fff;
 }
 .card .stepper button {
+  position: relative;
+  isolation: isolate;
   min-width: 44px;
   min-height: 44px;
-  border-radius: var(--mf-radius-control);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
   color: inherit;
-  background: var(--mf-raised);
+  background: transparent;
+  font-weight: 750;
+  font-size: 19px;
+  touch-action: manipulation;
 }
-.card :is(.stepper button, .action, .title):focus-visible {
+.card .stepper button::before {
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border-radius: 50%;
+  background: #f6fbf7;
+  box-shadow: 0 2px 5px #0c302737;
+  content: "";
+}
+.card .stepper button[data-compact-control="add"]::before { background: #f5cf00; }
+.card .stepper button:disabled { color: #697a74; }
+.card .stepper button:disabled::before { background: #e7edea; box-shadow: none; }
+.card :is(.stepper button, .title):focus-visible {
   outline: 2px solid var(--mf-focus);
   outline-offset: -2px;
 }
@@ -70,22 +73,9 @@
   overflow-wrap: break-word;
   text-wrap: pretty;
 }
-.card .description {
-  margin: 0;
-  min-width: 0;
-  min-height: 0;
-  font-size: 13px;
-  overflow-wrap: break-word;
-  text-wrap: pretty;
-}
-
+.card .description { margin: 0; min-width: 0; min-height: 0; font-size: 13px; overflow-wrap: break-word; text-wrap: pretty; }
+.detailHint { color: var(--mf-muted); font-size: .72rem; line-height: 1.25; }
 @media (max-width: 359px) {
-  .card .title:global(.mf-product-title) {
-    display: block;
-    min-height: auto;
-    overflow: visible;
-    overflow-wrap: break-word;
-    -webkit-line-clamp: unset;
-  }
+  .card .title:global(.mf-product-title) { display: block; min-height: auto; overflow: visible; -webkit-line-clamp: unset; }
   .card .description { font-size: 12px; }
 }

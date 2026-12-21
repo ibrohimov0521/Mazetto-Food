@@ -88,3 +88,5 @@
   min-width: 44px; min-height: 44px;
   filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);
 }
+
+.preview[data-address-preview] .expand { border-radius: 50%; }

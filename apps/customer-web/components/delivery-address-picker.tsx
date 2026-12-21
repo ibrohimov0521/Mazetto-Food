@@ -7,6 +7,8 @@ import {
   Check,
   ChevronDown,
   Home,
+  MapPin,
+  DoorOpen,
   Pencil,
   Plus,
   RotateCw,
@@ -595,7 +597,7 @@ export function DeliveryAddressPicker({
           ) : null}
           <div className="mf-address-fields">
             <label className="mf-checkout-field mf-field-wide">
-              {t("ko_cha_yoki_mahalla_605c9fea")}<input
+              <span className="mf-address-field-label"><MapPin size={15} aria-hidden="true" />{t("ko_cha_yoki_mahalla_605c9fea")}</span><input
                 className="mf-input"
                 aria-label={t("ko_cha_yoki_mahalla_605c9fea")}
                 aria-invalid={invalidField === "address"}
@@ -628,7 +630,7 @@ export function DeliveryAddressPicker({
               ) : null}
             </label>
             <label className="mf-checkout-field">
-              {t("uy_bino_34635c72")}<input
+              <span className="mf-address-field-label"><Home size={15} aria-hidden="true" />{t("uy_bino_34635c72")}</span><input
                 className="mf-input"
                 aria-label={t("uy_bino_34635c72")}
                 aria-invalid={invalidField === "house"}
@@ -659,7 +661,7 @@ export function DeliveryAddressPicker({
               ) : null}
             </label>
             <label className="mf-checkout-field">
-              {t("xonadon_8a4bbf1f")}<input
+              <span className="mf-address-field-label"><DoorOpen size={15} aria-hidden="true" />{t("xonadon_8a4bbf1f")}</span><input
                 className="mf-input"
                 placeholder={t("ixtiyoriy_df2dc5bc")}
                 maxLength={20}
