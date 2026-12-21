@@ -33,7 +33,7 @@ export function AdminPageHeader({
         ? [{ label: "Bosh sahifa" }]
         : [
             { label: "Bosh sahifa", href: "/admin/dashboard" },
-            { label: currentGroup.label },
+            ...(currentGroup.label.trim() === currentItem.label.trim() ? [] : [{ label: currentGroup.label }]),
             { label: currentItem.label },
           ]
       : undefined;
