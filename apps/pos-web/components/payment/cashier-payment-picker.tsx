@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import {
   cashierOtherPaymentCodes,
   isCashierOtherPayment,
@@ -52,7 +52,8 @@ export function CashierPaymentPicker<T extends string>({
             onClick={() => choose(code)}
             type="button"
           >
-            {paymentMethodLabel(code)}
+            {value === code ? <Check aria-hidden="true" size={14} /> : null}
+            <span>{paymentMethodLabel(code)}</span>
           </button>
         ))}
         <button
@@ -68,6 +69,7 @@ export function CashierPaymentPicker<T extends string>({
           ref={trigger}
           type="button"
         >
+          {isOther ? <Check aria-hidden="true" size={14} /> : null}
           <span>{isOther ? paymentMethodLabel(value) : "Boshqalar"}</span>
           <ChevronDown aria-hidden="true" size={13} />
         </button>
@@ -80,6 +82,7 @@ export function CashierPaymentPicker<T extends string>({
           onClick={() => onChange(partialValue)}
           type="button"
         >
+          {isPartial ? <Check aria-hidden="true" size={14} /> : null}
           Qisman naqd
         </button>
       ) : null}
@@ -111,7 +114,8 @@ export function CashierPaymentPicker<T extends string>({
               onClick={() => choose(code)}
               type="button"
             >
-              {paymentMethodLabel(code)}
+              {value === code ? <Check aria-hidden="true" size={14} /> : null}
+            <span>{paymentMethodLabel(code)}</span>
             </button>
           ))}
         </div>

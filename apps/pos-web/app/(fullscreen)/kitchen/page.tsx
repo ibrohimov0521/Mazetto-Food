@@ -307,6 +307,7 @@ function KitchenDisplay() {
   }
 
   const needsSoundUnlock = isSoundEnabled && chime.supported && !chime.unlocked;
+  const queueUnknown = isLoading || Boolean(error && !lastUpdatedAt);
   const soundLabel = needsSoundUnlock
     ? "Ovozni yoqish"
     : `Ovoz ${isSoundEnabled ? "yoqilgan" : "o'chirilgan"}`;
@@ -316,7 +317,7 @@ function KitchenDisplay() {
       <div className={`${styles.content} ${styles.kitchenContent}`}>
         <div className={`${styles.overview} ${styles.opsOverview}`}>
           <h2 className={styles.pageHeading}>
-            Buyurtmalar navbati · {isLoading ? "..." : tickets.length}
+            Buyurtmalar navbati · {queueUnknown ? "…" : tickets.length}
           </h2>
           <StaffSync
             updatedAt={lastUpdatedAt}
@@ -356,7 +357,7 @@ function KitchenDisplay() {
               <span className={styles.kitchenToolLabel}>{soundLabel}</span>
             </button>
             <Link
-              className={styles.button}
+              className={`${styles.button} ${styles.kitchenHistoryShortcut}`}
               aria-label="Oshxona tarixi"
               title="Oshxona tarixi"
               href="/kitchen/history"
@@ -366,7 +367,18 @@ function KitchenDisplay() {
             </Link>
           </div>
         </div>
-        {error ? <StaffNotice label="Oshxona navbati yangilanmadi" detail={error} busy={refreshing} onRetry={() => void loadTickets()} /> : null}
+        {error ? (
+          <StaffNotice
+            label={lastUpdatedAt ? "Navbat yangilanmadi · oxirgi holat" : "Navbat yuklanmadi"}
+            detail={lastUpdatedAt ? `Oxirgi yuklangan holat ko‘rsatilmoqda. ${error}` : error}
+            busy={refreshing}
+            onRetry={() => void loadTickets()}
+          />
+        ) : null}
+        {isLoading ? <p className={styles.muted} role="status">Buyurtmalar yuklanmoqda…</p> : null}
+        {!isLoading && !error && tickets.length === 0 ? (
+          <StaffEmpty title="Navbat bo‘sh">Yangi buyurtmalar shu yerda chiqadi.</StaffEmpty>
+        ) : null}
         {queueHasMore ? (
           <StaffNotice
             label={`Navbat to‘liq emas · birinchi ${queueLimit} ta`}
@@ -391,7 +403,7 @@ function KitchenDisplay() {
               type="button"
             >
               {column.short}
-              <span>{column.tickets.length}</span>
+              <span>{queueUnknown ? "…" : column.tickets.length}</span>
             </button>
           ))}
         </div>
@@ -408,7 +420,7 @@ function KitchenDisplay() {
               <div className={styles.columnHeading} data-tone={column.tone}>
                 <column.icon size={20} aria-hidden="true" />
                 <h2>{column.title}</h2>
-                <span>{column.tickets.length}</span>
+                <span>{queueUnknown ? "…" : column.tickets.length}</span>
               </div>
               <div
                 className={styles.ticketList}
@@ -417,7 +429,7 @@ function KitchenDisplay() {
                 {isLoading ? (
                   <div
                     className={styles.skeleton}
-                    aria-label="Buyurtmalar yuklanmoqda"
+                    aria-hidden="true"
                   />
                 ) : column.tickets.length ? (
                   <div className={styles.ticketLanes}>
@@ -451,9 +463,9 @@ function KitchenDisplay() {
                       />
                     ))}
                   </div>
-                ) : (
-                  <StaffEmpty title="Navbat bo'sh" />
-                )}
+                ) : !error && tickets.length > 0 ? (
+                  <StaffEmpty title={query.trim() ? "Mos buyurtma yo‘q" : "Bu bosqichda buyurtma yo‘q"} />
+                ) : null}
               </div>
             </section>
           ))}

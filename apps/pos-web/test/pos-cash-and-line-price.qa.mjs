@@ -57,6 +57,22 @@ try {
       await toCart();
       await pay();
       assert.equal(await received.inputValue(), "20000");
+      const methods=page.getByRole("group",{name:"To‘lov turi",exact:true});
+      const cashMethod=methods.getByRole("button",{name:"Naqd",exact:true});
+      await cashMethod.waitFor();
+      assert.equal(await cashMethod.getAttribute("aria-pressed"),"true");
+      assert.equal(await cashMethod.locator("svg").count(),1,"Selected method visibly uses a check");
+      for(const method of await methods.getByRole("button").all()){
+        const size=await method.boundingBox();
+        assert.ok(size.width>=44 && size.height>=44,"Payment methods have 44px touch targets");
+      }
+      const submitButton=page.getByRole("button",{name:/To'lov va buyurtmani tasdiqlash/});
+      const submitSize=await submitButton.evaluate(node=>({
+        min:window.getComputedStyle(node).minBlockSize,
+        height:node.getBoundingClientRect().height,
+        marker:node.getAttribute("data-mz-critical-action"),
+      }));
+      assert.ok(submitSize.height>=51.9,scenario.name+" financial confirmation is at least 52px: "+JSON.stringify(submitSize));
       await received.fill("22000");
       await page.getByRole("dialog").getByRole("button", { name: "Yopish" }).click();
       await pay();

@@ -34,10 +34,14 @@ try {
         tokens: { accessToken: "qa-kitchen", tokenType: "Bearer" },
       }));
     });
+    let mode="tickets";
     await context.route("**/api/v1/**", async (route) => {
-      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "");
+      const url=new URL(route.request().url());
+      if(url.origin!==base.origin)return route.abort();
+      const path = url.pathname.replace(/^\/api\/v1/, "");
       if (path.startsWith("/kitchen/")) assert.equal(route.request().method(), "GET", "overview does not write to kitchen");
-      const data = path === "/kitchen/orders" ? queue : [];
+      if(path==="/kitchen/orders" && mode==="offline")return route.fulfill({status:503,json:{success:false,error:{message:"Sinov ulanish xatosi"}}});
+      const data = path === "/kitchen/orders" ? (mode==="empty"?{items:[],hasMore:false,limit:4}:queue) : [];
       await route.fulfill({ json: { success: true, data } });
     });
     const page = await context.newPage();
@@ -73,6 +77,21 @@ try {
     assert.match(await list.innerText(), /3 ta/);
     await page.getByRole("searchbox", { name: "Buyurtma yoki taom qidirish" }).fill("no match");
     assert.equal(await page.getByText(/Tayyorlanadigan taom yo.q\./).isVisible(), true);
+    assert.equal(await page.locator('a[href="/kitchen/history"]').filter({visible:true}).count(),1);
+    await page.getByRole("searchbox", { name: "Buyurtma yoki taom qidirish" }).fill("");
+    mode="offline";
+    await page.getByRole("button",{name:"Yangilash",exact:true}).click();
+    await page.getByText(/Navbat yangilanmadi · oxirgi holat/).waitFor();
+    await page.getByRole("button", { name: "Qabul qilish", exact: true }).waitFor();
+    assert.equal(await page.getByText("Navbat bo‘sh",{exact:true}).count(),0);
+    mode="empty";
+    await page.getByRole("button",{name:"Yangilash",exact:true}).click();
+    await page.getByText("Navbat bo‘sh",{exact:true}).waitFor();
+    assert.equal(await page.getByText("Navbat bo‘sh",{exact:true}).count(),1);
+    mode="offline";
+    await page.reload();
+    await page.getByText("Navbat yuklanmadi",{exact:true}).waitFor();
+    assert.equal(await page.getByText("Navbat bo‘sh",{exact:true}).count(),0);
     assert.deepEqual(pageErrors, []);
     console.log(`Kitchen work totals ${width}px: passed`);
     await context.close();

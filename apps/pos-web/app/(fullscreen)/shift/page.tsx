@@ -173,6 +173,15 @@ function ShiftConsole() {
     Number.isFinite(Number(openingCash)) &&
     Number(openingCash) >= 0 &&
     (!needsBranchChoice || openingBranchId !== "");
+  const openingHint = loadFailed
+    ? "Smena holatini yangilagandan keyin ochish mumkin."
+    : branchLoadError
+      ? "Filiallar yuklanmadi. Yangilab ko‘ring."
+      : needsBranchChoice && !openingBranchId
+        ? "Avval filialni tanlang."
+        : !openingValid
+          ? "Boshlang‘ich naqd summani kiriting (kamida 0 so‘m)."
+          : null;
 
   const loadShift = useCallback(async () => {
     loadRequest.current?.abort();
@@ -749,7 +758,9 @@ function ShiftConsole() {
                     disabled={isSaving}
                   />
                 </label>
+                {openingHint ? <p id="shift-opening-hint" className={styles.muted}>{openingHint}</p> : null}
                 <button
+                  aria-describedby={openingHint ? "shift-opening-hint" : undefined}
                   className={`${styles.primary} ${styles.full}`}
                   style={{ marginTop: 18 }}
                   disabled={
