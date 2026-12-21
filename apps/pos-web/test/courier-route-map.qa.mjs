@@ -41,7 +41,11 @@ try {
         if(!enabled) return route.fulfill({status:404,json:{message:"Not enabled"}});
         data={enabled:true};
       }
-      if(p.endsWith("/courier/orders"))data=orders;
+      if(p.endsWith("/courier/orders")) {
+        const term=url.searchParams.get("search");
+        const status=url.searchParams.get("status");
+        data=orders.filter(row=>(!term||row.id===term)&&(!status||row.order.status===status));
+      }
       if(p.endsWith("/courier/tracking/eligible"))data=[];
       if(p.endsWith("/cash-register/courier-shift"))data={id:"shift-test",status:"OPEN",shiftNumber:1,currentCash:"0"};
       if(p.endsWith("/courier/navigation/plan")){
@@ -91,16 +95,28 @@ try {
     const bounds=await map.boundingBox();
     assert.ok(bounds.width<=width && bounds.width>=width-2);
     await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
+    const search=page.getByRole("searchbox",{name:/Buyurtma, mijoz yoki manzil/});
+    await search.fill("QA32");
+    await page.getByRole("heading",{name:"#QA31",exact:true}).waitFor({state:"hidden"});
+    await page.getByRole("heading",{name:"#QA32",exact:true}).waitFor();
     fixAgeMs=27000;
     await page.getByRole("button",{name:"#QA32 marshrutini ochish"}).click();
+    await map.getByRole("button",{name:"#QA31 manzilini tanlash"}).waitFor();
     await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
     await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
     await map.getByText(/Joylashuv eskirdi/).waitFor({timeout:6500});
     assert.equal(await map.locator(".leaflet-overlay-pane path").count(),0);
     assert.equal(await map.getByText("Sergeli bozori").count(),1);
     await map.getByRole("button",{name:"#QA32 topshirish"}).click();
-    await confirm();
-    await page.getByRole("heading",{name:"#QA32",exact:true}).waitFor({ state:"hidden", timeout:10000 });
+    const delivery=page.getByRole("dialog",{name:"Buyurtma yetkazildimi?"});
+    await delivery.getByText("Sergeli bozori",{exact:true}).waitFor();
+    await delivery.getByRole("button",{name:"Ortga",exact:true}).click();
+    await map.getByRole("button",{name:"#QA32 topshirish"}).click();
+    assert.equal(updates.length,2);
+    await delivery.getByRole("button",{name:"Tasdiqlash",exact:true}).evaluate(button=>{button.click();button.click()});
+    await delivery.waitFor({state:"hidden",timeout:10000});
+    await map.getByRole("button",{name:"#QA32 manzilini tanlash"}).waitFor({state:"hidden"});
+    assert.equal(updates.length,3);
     assert.equal(updates[2].id,"QA32");
     assert.equal(updates[2].body.status,"COMPLETED");
     assert.equal("paymentMethodCode" in updates[2].body,false);

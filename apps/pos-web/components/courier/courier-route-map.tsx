@@ -135,7 +135,7 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
   const stops = useMemo(() => ready ? (plan?.stops ?? []).filter(stop => byId.has(stop.orderId)) : [],
     [byId, plan, ready]);
   const next = stops[0];
-  const selected = selectedOrderId ? byId.get(selectedOrderId) : next ? byId.get(next.orderId) : orders[0];
+  const selected = selectedOrderId ? byId.get(selectedOrderId) : next ? byId.get(next.orderId) : undefined;
   const selectedStop = stops.find(stop => stop.orderId === selected?.id);
   const rows = useMemo(() => {
     const plannedIds = new Set(stops.map(stop => stop.orderId));
