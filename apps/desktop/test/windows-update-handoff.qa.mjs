@@ -6,6 +6,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "playwright";
 import { seedUpgradeFixture } from "./windows-upgrade-fixture.mjs";
@@ -77,9 +78,14 @@ try {
   const result = spawn(downloadedInstaller, ["/S", "/currentuser"], {
     stdio: "ignore",
     windowsHide: true,
+    env: { ...process.env, MAZETTO_INSTALLER_DIAGNOSTICS: "1" },
     signal: AbortSignal.timeout(150_000),
   });
-  assert.deepEqual(await once(result, "exit"), [0, null], "Downloaded installer failed");
+  const status = await once(result, "exit");
+  const trace = await readFile(join(tmpdir(), "mazetto-desktop-installer-ci.log"), "utf8")
+    .catch(error => "Installer trace unavailable: " + error.code);
+  console.log("Installer trace:", trace.trim());
+  assert.deepEqual(status, [0, null], "Downloaded installer failed");
   console.log("Installed a real update from the packaged Desktop download and handoff.");
 } finally {
   if (desktopProcess && desktopProcess.exitCode === null && desktopProcess.signalCode === null) {
