@@ -377,7 +377,6 @@ function CheckoutFlow() {
     if (!window.navigator.onLine) {
       setOnline(false);
       setSubmitError("Internet aloqasi yo'q. Buyurtma yuborilmadi.");
-      showToast("Internet aloqasi yo'q. Buyurtma yuborilmadi.");
       return;
     }
     if (
@@ -462,7 +461,6 @@ function CheckoutFlow() {
       const message =
         error instanceof Error ? error.message : "Buyurtmani yuborib bo'lmadi";
       setSubmitError(message);
-      showToast(message);
     } finally {
       submitLock.current = false;
       setSubmitting(false);

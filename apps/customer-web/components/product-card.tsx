@@ -121,12 +121,6 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         ) : null}
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
-        <div className={styles.actions + " min-w-0"}>
-          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00] ${styles.price}`}>
-            {formatStorefrontMoney(price, locale).replace(/\u00a0(?=[^\s]+$)/u, " ")}
-          </span>
-
-        </div>
         <div className="relative min-w-0">
           <Link className={styles.title + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
             {displayName}
@@ -137,6 +131,11 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         </div>
         {description ? <p className={styles.description + " mf-product-description"}>{description}</p> : null}
         {needsDetails && <span id={detailHint} className={styles.detailHint}>{detailsCopy}</span>}
+        <div className={styles.actions + " mf-product-price-row min-w-0"}>
+          <span className={`${compact ? "text-[14px] min-[390px]:text-[15px] sm:text-base" : "text-lg"} mf-product-price min-w-0 font-black text-[#F5CF00] ${styles.price}`}>
+            {formatStorefrontMoney(price, locale).replace(/\u00a0(?=[^\s]+$)/u, " ")}
+          </span>
+        </div>
 
       </div>
     </article>

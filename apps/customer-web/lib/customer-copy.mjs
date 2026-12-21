@@ -1,4 +1,7 @@
 const russianCopy = {
+  "Sevimlilarga qo'shildi":"Добавлено в избранное",
+  "Sevimlilardan olib tashlandi":"Удалено из избранного",
+  "Savatingiz bo'sh.":"Корзина пуста.",
   "Naqd":"Наличные","Kuryerga yoki kassada":"Курьеру или в кассе","Ilova orqali onlayn":"Онлайн через приложение",
   "Buyurtmani olganda kuryerga naqd to'lov":"Оплата наличными курьеру при получении заказа",
   "Buyurtmani olganda kassada naqd to'lov":"Оплата наличными в кассе при получении заказа",
@@ -56,6 +59,8 @@ export function localizeCustomerCopy(value, locale = "uz") {
   if (resend) return "Отправить код повторно (" + resend[1] + ")";
   const addressAction = value.match(/^(.*) manzilini (tahrirlash|o'chirish)$/u);
   if (addressAction) return (addressAction[2] === "tahrirlash" ? "Изменить адрес «" : "Удалить адрес «") + addressAction[1] + "»";
+  const cartAdded = value.match(/^(.+) savatga qo['‘’]shildi$/u);
+  if (cartAdded) return "В корзине: " + cartAdded[1];
   const addToCart = value.match(/^(.*) savatga qo'shish$/u);
   if (addToCart) return "Добавить в корзину: " + addToCart[1];
   const removeFromCart = value.match(/^(.*) savatdan olib tashlash$/u);

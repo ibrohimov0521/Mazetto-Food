@@ -15,3 +15,10 @@ test("preserves Uzbek copy on Uzbek pages", () => {
   const copy = "Manzilni tekshiring.";
   assert.equal(localizeCustomerCopy(copy, "uz"), copy);
 });
+
+test("translates cart feedback without changing localized menu item names", () => {
+  assert.equal(localizeCustomerCopy("Тандыр-лаваш savatga qo'shildi", "ru"), "В корзине: Тандыр-лаваш");
+  assert.equal(localizeCustomerCopy("Tandir lavash savatga qo'shildi", "uz"), "Tandir lavash savatga qo'shildi");
+  assert.equal(localizeCustomerCopy("Sevimlilarga qo'shildi", "ru"), "Добавлено в избранное");
+  assert.equal(localizeCustomerCopy("Sevimlilardan olib tashlandi", "ru"), "Удалено из избранного");
+});
