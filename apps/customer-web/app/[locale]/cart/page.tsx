@@ -20,6 +20,7 @@ import { selectCartSuggestions } from "@/lib/cart-suggestions.mjs";
 import { cartItemTotal } from "@/lib/cart-item-total.mjs";
 import { cartReviewPricing, customerOrderItemsPayload, verifiedQuoteSetOffer } from "@/lib/cart-review.mjs";
 import {
+  customerCartVariantLabel,
   displayProducts,
   localizeMenuName,
 } from "@/lib/customer-display";
@@ -259,10 +260,9 @@ function CartReview() {
                       <h2 className="break-words font-bold leading-snug text-[color:var(--mf-text)]">
                         {localizeMenuName(item.productName, locale)}
                       </h2>
-                      <p className="text-sm text-[color:var(--mf-muted)]">
-                        {localizeMenuName(item.variantName, locale) ||
-                          t("oddiy_fcb3a5e4")}
-                      </p>
+                      {customerCartVariantLabel(item.variantName, locale) ? (
+                        <p className="text-sm text-[color:var(--mf-muted)]">{customerCartVariantLabel(item.variantName, locale)}</p>
+                      ) : null}
                     </div>
                     <button
                       aria-label={localizeCustomerCopy(

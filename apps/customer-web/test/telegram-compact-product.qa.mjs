@@ -260,6 +260,18 @@ try {
       await visible(button(/Savatni ochish/));
       assert.equal(added,1);
       await button(/Savatni ochish/).click();
+      const cartQty = page.getByRole("region", { name: "Savat", exact: true }).getByRole("button", { name: /Tovuqli lavash soni kamaytirish/ });
+      const boxModel = await cartQty.evaluate((button) => {
+        const group = button.parentElement, children = [...group.children];
+        const [minus, center, plus] = children.map((item) => item.getBoundingClientRect());
+        return {
+          height: group.getBoundingClientRect().height,
+          radius: parseFloat(getComputedStyle(group).borderTopLeftRadius),
+          buttons: [minus, plus].map((item) => [item.width, item.height]),
+          centered: Math.abs((center.left-minus.right)-(plus.left-center.right)) < 1,
+        };
+      });
+      assert.deepEqual(boxModel, { height: 52, radius: 26, buttons: [[44,44],[44,44]], centered: true });
       const suggestions = page.getByRole("complementary", {name:"Taomingizga mos"});
       await visible(suggestions);
       assert.deepEqual(await suggestions.locator("h3").allTextContents(), ["Ichimliklar", "Souslar"]);

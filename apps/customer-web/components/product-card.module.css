@@ -36,7 +36,7 @@
   padding: 2px 3px;
   background: var(--mz-photo-control-face);
 }
-.card .stepper button {
+.card .stepper button[data-compact-control]:not([hidden]) {
   position: relative;
   isolation: isolate;
   min-width: var(--mz-chrome-control);
@@ -60,7 +60,7 @@
   content: "";
 }
 .card .stepper button[data-compact-control="add"]::before { background: #f5cf00; }
-.card .stepper button:disabled { color: var(--mz-photo-disabled-ink); opacity: 1; }
+.card .stepper button[data-compact-control]:disabled:not([hidden]) { color: var(--mz-photo-disabled-ink); opacity: 1; }
 .card .stepper button:disabled::before { background: var(--mz-photo-disabled-face); opacity: 1; box-shadow: none; }
 .card :is(.stepper button, .title):focus-visible {
   outline: 2px solid var(--mf-focus);

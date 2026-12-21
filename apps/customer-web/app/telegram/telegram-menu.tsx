@@ -13,6 +13,7 @@ import type { Category } from "@/lib/types";
 import { ProductAddons } from "@/components/product-addons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { customerCartVariantLabel } from "@/lib/customer-display";
 import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
 import { loadTelegramBridge } from "@/lib/telegram-sdk.mjs";
@@ -737,7 +738,7 @@ export function TelegramMenu() {
                         <div className={styles.cartDetails}>
                           <strong>
                             {item.name}
-                            {item.variant ? " · " + item.variant : ""}
+                            {customerCartVariantLabel(item.variant, locale) ? " · " + customerCartVariantLabel(item.variant, locale) : ""}
                           </strong>
                           {item.modifiers && item.modifiers.length > 0 && (
                             <ul

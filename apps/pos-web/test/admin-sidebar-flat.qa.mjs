@@ -35,7 +35,7 @@ try {
       await page.mouse.move(width - 10, 220);
       const waitRest = () => idle.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished.catch(() => {}))));
       await waitRest();
-      assert.deepEqual(await style(idle), { fill: transparent, gradient: "none", shadow: "none", outline: "none", size: mobile ? 44 : 32 });
+      assert.deepEqual(await style(idle), { fill: transparent, gradient: "none", shadow: "none", outline: "none", size: 44 });
       if (!mobile) {
         const topBar = page.locator(".mz-panel-header");
         const accounting = topBar.getByRole("link", { name: "Buxgalteriya", exact: true });

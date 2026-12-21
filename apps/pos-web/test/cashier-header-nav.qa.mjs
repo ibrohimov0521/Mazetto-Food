@@ -1,4 +1,4 @@
-/* global document, localStorage, window */
+/* global document, getComputedStyle, localStorage, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -53,6 +53,11 @@ try {
       const history = nav.getByRole("link", { name: "Tarix", exact: true });
       const shiftLink = nav.getByRole("link", { name: "Smena", exact: true });
       await history.waitFor();
+      const navSize = await history.evaluate((node) => ({
+        height: Math.round(node.getBoundingClientRect().height),
+        radius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+      }));
+      assert.deepEqual(navSize, { height: 44, radius: 22 });
       assert.equal(await page.locator("#staff-sidebar").count(), 0);
       assert.equal(await shiftLink.count(), 1);
 
