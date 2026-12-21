@@ -808,6 +808,7 @@ function PaymentTerminal() {
               className={styles.primary}
               disabled={!canSubmit}
               data-keyboard-primary
+              data-mz-critical-action
               onClick={() => void submitPayment()}
               type="button"
             >

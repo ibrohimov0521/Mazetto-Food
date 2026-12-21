@@ -4026,7 +4026,7 @@
     font-size: 13px;
   }
   .paymentContent .payPrimary {
-    min-height: 48px;
+    min-height: var(--mz-design-critical-size, 52px);
   }
   .paymentContent :is(input, select, [data-mz-staff-select]) {
     scroll-margin-block-end: 112px;
@@ -4128,12 +4128,11 @@
 }
 @media (max-width: 767px), (pointer: coarse) {
   .shell[data-mz-staff-controls] {
-    --mz-ops-action-size: 2.75rem;
-    --mz-ops-control-size: 2.75rem;
+    --mz-ops-action-size: var(--mz-design-touch, 44px);
+    --mz-ops-control-size: var(--mz-design-touch, 44px);
+    --mz-ops-filter-size: var(--mz-design-touch, 44px);
+    /* Measured popover rows use CSS pixels for viewport placement. */
     --mz-aligned-select-row-size: 44px;
-  }
-  .shell[data-mz-staff-controls] .historyControls {
-    --mz-aligned-select-row-size: 34px;
   }
   .shell[data-mz-staff-controls] :is(
     .categoryNav button, .kitchenFilters .segment, .courierQueueTools .segment, .mobilePosNav .segment
@@ -4144,8 +4143,11 @@
     font-size: 1rem; /* Keep input focus from zooming the viewport on phones. */
   }
   .shell[data-mz-staff-controls] .payPrimary {
-    min-block-size: 3rem;
+    min-block-size: var(--mz-design-critical-size, 52px);
   }
+}
+.shell[data-mz-staff-controls] [data-mz-critical-action] {
+  min-block-size: var(--mz-design-critical-size, 52px);
 }
 
 .posCategoryHeading {

@@ -1077,6 +1077,7 @@ export function CourierOrdersPage() {
                   : styles.primary
               }
               data-keyboard-primary
+              data-mz-critical-action
               disabled={!!busyOrderId || routeTargetChanged || Boolean(collectionOrderId && !canConfirmCollection)}
               onClick={() => void updateStatus()}
               type="button"
@@ -1207,6 +1208,7 @@ function CourierOrderCard({
           <div className={styles.deliveryFooter}>
             <button
               className={styles.primary}
+              data-mz-critical-action
               disabled={busy || !isReady || awaitingHandoff}
               onClick={() =>
                 onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")

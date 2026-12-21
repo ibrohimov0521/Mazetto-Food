@@ -22,7 +22,10 @@
 .stopMarker { border:2px solid #fff; box-shadow:0 1px 4px #123a; }
 .actions { justify-content:flex-end; flex-wrap:wrap; }
 .secondary,.primary { display:inline-flex; justify-content:center; align-items:center; gap:6px; padding:0 11px; min-height:44px; border-radius:11px; border:1px solid #cadcd3; font-weight:750; font-size:13px; color:#103b3a; background:#edf4ef; }
-.primary { background:#ffd83d; border-color:#e8bf2b; }
+.primary { min-height:var(--mz-design-critical-size,52px); background:var(--mz-design-gold,#ffd83d); border-color:#e8bf2b; border-radius:var(--mz-design-control-radius,14px); }
+.primary:not(:disabled):hover { background:var(--mz-design-gold-hover,#ffe15c); }
+.primary:not(:disabled):active { background:#edbe2a; }
+.primary:disabled { opacity:.65; cursor:not-allowed; }
 .control:focus-visible,.secondary:focus-visible,.primary:focus-visible { outline:3px solid #007065; outline-offset:2px; }
 
 .stopChoice { display:block; min-width:0; min-height:44px; padding:4px 7px; text-align:start; border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; }

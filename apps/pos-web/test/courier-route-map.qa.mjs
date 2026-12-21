@@ -88,6 +88,7 @@ try {
     await confirm();
     await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
     await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
+    assert.ok((await map.getByRole("button",{name:"#QA32 topshirish"}).boundingBox()).height>=52);
     await map.getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(await map.locator("li").count(),2);
