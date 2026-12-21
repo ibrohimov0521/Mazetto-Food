@@ -2994,7 +2994,8 @@
     min-width: 0;
   }
   .payTenderRow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 180px) auto;
+    grid-template-columns: minmax(125px, 0.4fr) minmax(0, 1fr);
+    align-items: start;
   }
   .receiptLayout {
     grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
@@ -4244,4 +4245,8 @@
     border-radius: var(--mz-chrome-container-radius);
     box-shadow: none;
   }
+}
+
+@media (min-width: 1024px) {
+  .staffLayout:not([data-sidebar-hidden="true"]) .kitchenHistoryShortcut { display: none; }
 }

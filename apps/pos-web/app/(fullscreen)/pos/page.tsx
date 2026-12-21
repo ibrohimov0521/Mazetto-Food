@@ -1520,6 +1520,8 @@ function PosTerminal() {
                 className={styles.primary}
                 disabled={isSubmitting || !canSubmit}
                 data-keyboard-primary
+                data-mz-critical-action={!deferPayment || undefined}
+                data-mz-keep-size={!deferPayment || undefined}
                 onClick={() => void submitOrder()}
                 type="button"
               >

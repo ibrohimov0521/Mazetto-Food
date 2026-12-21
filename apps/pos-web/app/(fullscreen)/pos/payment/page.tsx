@@ -601,10 +601,13 @@ function PaymentTerminal() {
                 </div>
 
                 <div className={styles.payPanel}>
-                  <h3 className={styles.subheading}>To'lov usuli</h3>
                   <div className={styles.payTenderRow}>
+                    <div className={styles.payFixedAmount}>
+                      <span>Qabul qilinadigan summa</span>
+                      <strong>{outstandingLabel}</strong>
+                    </div>
                     <div className={styles.field}>
-                      <span>Usul</span>
+                      <h3 className={styles.subheading}>To‘lov usuli</h3>
                       <CashierPaymentPicker<PaymentChoice>
                         disabled={isSubmitting}
                         methods={enabledPaymentMethods}
@@ -617,10 +620,6 @@ function PaymentTerminal() {
                         partialValue={PARTIAL_CASH}
                         value={paymentChoice}
                       />
-                    </div>
-                    <div className={styles.payFixedAmount}>
-                      <span>Summa</span>
-                      <strong>{outstandingLabel}</strong>
                     </div>
                   </div>
                   {isSplit ? (
@@ -808,6 +807,7 @@ function PaymentTerminal() {
               className={styles.primary}
               disabled={!canSubmit}
               data-keyboard-primary
+              data-mz-keep-size
               data-mz-critical-action
               onClick={() => void submitPayment()}
               type="button"
