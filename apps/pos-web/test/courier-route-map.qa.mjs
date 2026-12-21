@@ -12,6 +12,7 @@ const fixtures=[
 const record=([id,address,latitude,longitude],ready=true)=>({
   id,status:ready?"READY":"SERVED",createdAt:"2026-12-20T18:00:00Z",deliveryAddress:address,
   deliveryLocation:{latitude,longitude},branch:{id:"qa-branch",name:"Sinov"},
+  customer:{phone:"+998 90 000 00 00"},
   order:{orderNumber:id,status:ready?"READY":"SERVED",version:3,
     servedById:ready?null:user.employeeId,total:"29000",outstandingAmount:id==="QA33"?"17000":"0",items:[]},
 });
@@ -54,6 +55,7 @@ try {
         data=!active.length?{status:"empty"}:!gpsReady?{status:"waiting-for-gps"}:{
           status:"ready",updatedAt:new Date(Date.now()-fixAgeMs).toISOString(),origin:{latitude:41.2215,longitude:69.2088},totalDistanceMeters:2230,
           geometry:[[41.2215,69.2088],[41.2255,69.2111],[41.228,69.216],[41.229509,69.217982]],
+          steps:[{type:"depart",distanceMeters:120},{type:"turn",modifier:"right",name:"Sinov ko‘chasi",distanceMeters:700},{type:"arrive",distanceMeters:0}],
           stops:active.map((row,index)=>({orderId:row.id,destination:row.deliveryLocation,arrivalSeconds:120+index*190})),
         };
       }
@@ -89,9 +91,20 @@ try {
     await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
     await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
     assert.ok((await map.getByRole("button",{name:"#QA32 topshirish"}).boundingBox()).height>=52);
-    await map.getByText("Sergeli bozori").waitFor();
+    await map.getByRole("button",{name:"#QA32 manzilini tanlash"}).getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(await map.locator("li").count(),2);
+    const guidance=map.getByLabel("Keyingi yo‘l ko‘rsatmasi");
+    await guidance.getByText("O‘ngga buriling",{exact:true}).waitFor();
+    await guidance.getByText(/120 m/).waitFor();
+    await map.getByText("Manzil va to‘lov",{exact:true}).click();
+    assert.equal(await map.getByRole("link",{name:"Mijozga qo‘ng‘iroq"}).getAttribute("href"),"tel:+998900000000");
+    const external=new URL(await map.getByRole("link",{name:/Google Maps/}).getAttribute("href"));
+    assert.equal(external.searchParams.get("destination"),"41.229509,69.217982");
+    assert.equal(external.searchParams.get("origin"),null);
+    if(process.env.MAZETTO_QA_SCREENSHOT_DIR)
+      await page.screenshot({path:process.env.MAZETTO_QA_SCREENSHOT_DIR+"/courier-map-"+width+".png"});
+    await map.getByText("Manzil va to‘lov",{exact:true}).click();
     if (!realStreetTiles) {
       await ctx.setOffline(true);
       await map.getByRole("button",{name:"Qayta urinish"}).waitFor();
@@ -125,8 +138,9 @@ try {
     await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
     await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
     await map.getByText(/Joylashuv eskirdi/).waitFor({timeout:6500});
+    assert.equal(await guidance.count(),0);
     assert.equal(await map.locator(".leaflet-overlay-pane path").count(),0);
-    assert.equal(await map.getByText("Sergeli bozori").count(),1);
+    assert.equal(await map.getByRole("button",{name:"#QA32 manzilini tanlash"}).getByText("Sergeli bozori").count(),1);
     await map.getByRole("button",{name:"#QA32 topshirish"}).click();
     const delivery=page.getByRole("dialog",{name:"Buyurtma yetkazildimi?"});
     await delivery.getByText("Sergeli bozori",{exact:true}).waitFor();

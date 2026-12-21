@@ -135,3 +135,13 @@
 
 .panel[data-compact="true"] .mapFrame { height: clamp(170px, 34vh, 275px); }
 .panel[data-compact="true"] :global(dialog[open]) .mapFrame { height: 100%; }
+
+.courierPin.directional svg { display:none; }
+.courierPin.directional::before {
+  content:"";
+  width:15px;
+  height:16px;
+  background:currentColor;
+  clip-path:polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+  transform:rotate(var(--tracking-heading));
+}

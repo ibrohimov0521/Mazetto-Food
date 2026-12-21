@@ -10,6 +10,7 @@ import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
 import legacy from "./live-courier-tracking-legacy.module.css";
 import { formatStorefrontTimestamp } from "@/lib/storefront-format.mjs";
+import { customerRouteHeading } from "../lib/courier-map-heading.mjs";
 import {
   sanitizeCourierTracking,
   sanitizeTrackingDestination,
@@ -80,6 +81,7 @@ export function LiveCourierTracking({
   hideRefresh = false,
   refreshSignal = 0,
   initiallyExpanded = false,
+  openMapSignal = 0,
 }: {
   scope: string;
   locale: string;
@@ -92,6 +94,7 @@ export function LiveCourierTracking({
   hideRefresh?: boolean;
   refreshSignal?: number;
   initiallyExpanded?: boolean;
+  openMapSignal?: number;
 }) {
   const titleId = useId();
   const viewport = useRef<Viewport | null>(null);
@@ -145,8 +148,10 @@ export function LiveCourierTracking({
         if (disposed || current.signal.aborted || request !== current) return;
         const now = Date.now();
         const { status, location } = sanitizeCourierTracking(response, now);
-        if (status === "active") navigationPilot = Boolean(response && typeof response === "object" &&
+        const pilotFlag = Boolean(response && typeof response === "object" &&
           "navigationPilot" in response && response.navigationPilot === true);
+        if (status === "active") navigationPilot = pilotFlag;
+        else if ((status === "waiting" || status === "stale") && pilotFlag) navigationPilot = true;
         lastFixAt = location?.updatedAt ?? staleCourierFixTimestamp(response, now);
         clearTimeout(expires);
         if (status === "active" && location) {
@@ -237,7 +242,7 @@ export function LiveCourierTracking({
   return (
     <section className={styles.panel} data-compact={compact} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.visuallyHidden}>{stageTitle}</h2>
-      <MapStage title={stageTitle} locale={locale} initiallyExpanded={initiallyExpanded} map={
+      <MapStage title={stageTitle} locale={locale} initiallyExpanded={initiallyExpanded || openMapSignal > 0} openSignal={openMapSignal} map={
       <div className={styles.mapFrame}>
         {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} locale={locale} viewport={viewport} scope={scope} />
           : <div className={styles.placeholder} aria-hidden="true" />}
@@ -247,7 +252,7 @@ export function LiveCourierTracking({
           <p className={styles.status} role="status" data-live={state === "active"}>
             <span aria-hidden="true" />{estimate ?? (courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
           </p>
-          {!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting") ? (
+          {(current?.navigationPilot || (!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting"))) ? (
             <button type="button" onClick={() => refreshRef.current?.()} className={styles.retry} aria-label={copy.refresh}>
               <RotateCw size={18} aria-hidden="true" />
             </button>
@@ -332,6 +337,12 @@ function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewpo
             icon: leaflet.divIcon({ className: "mz-tracking-courier " + styles.courierPin, iconSize: [32, 32], iconAnchor: [16, 16],
               html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l5-8 3 8h4l-3-9h-2m1-4h3M8 9H5"/></svg>' }),
           }).addTo(view);
+          const heading = legacyLayout ? null : customerRouteHeading(points.location, points.route?.line);
+          const marker = courierMarker.getElement();
+          if (marker) {
+            if (styles.directional) marker.classList.toggle(styles.directional, heading !== null);
+            marker.style.setProperty("--tracking-heading", heading === null ? "0deg" : heading + "deg");
+          }
         } else {
           courierMarker?.remove();
           courierMarker = null;

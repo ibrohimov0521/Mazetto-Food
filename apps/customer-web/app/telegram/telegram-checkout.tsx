@@ -879,7 +879,20 @@ export function TelegramOrders({
                   }}>
                   <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {order.number}</h2>
                   <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
-                    compact hideRefresh refreshSignal={refreshSignal} />
+                    compact hideRefresh initiallyExpanded refreshSignal={refreshSignal}
+                    overlayInfo={<details onToggle={(event) => {
+                      if (event.currentTarget.open && detailsId !== order.id) {
+                        setDetails(null);
+                        setDetailsId(order.id ?? null);
+                      }
+                    }}>
+                      <summary>{copy.detailsHeading}</summary>
+                      {receipt?.result ? <CustomerOrderReceipt order={{...receipt.result,...order}} /> :
+                        receipt?.error ? <button className={styles.secondary} type="button" onClick={() => {
+                          setDetails(null);
+                          setDetailAttempt(value=>value+1);
+                        }}>{copy.retry}</button> : <p>{copy.loadDetails}</p>}
+                    </details>} />
                 </section>
               )}
               {selected && (

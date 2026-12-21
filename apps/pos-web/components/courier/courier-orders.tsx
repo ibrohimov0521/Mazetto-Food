@@ -481,6 +481,8 @@ export function CourierOrdersPage() {
         id:order.id,
         number:order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma",
         address:order.deliveryAddress ?? point?.label ?? point?.address ?? "",
+        phone:order.customer?.phone ?? null,
+        due:paymentDue(order),
         point:point ? [point.lat,point.lng] : null,
       };
     }),[assignedRouteOrders]);
