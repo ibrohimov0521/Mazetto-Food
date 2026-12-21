@@ -2,6 +2,7 @@ import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Viewport } from "next";
 import { TelegramLocale } from "./telegram-locale";
 import "@mazetto/ui/design-tokens.css";
+import "../../components/search-motion.css";
 import "leaflet/dist/leaflet.css";
 import "../[locale]/checkout/checkout.css";
 import "../../components/compact-order-controls.css";

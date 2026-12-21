@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
+import { SearchFrame } from "../../../customer-web/components/shared-search-frame";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiFetch } from "../../lib/api";
 import { hasPermission, type AuthUser } from "../../lib/auth";
@@ -123,17 +124,16 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="min-w-0 text-base font-semibold" id={titleId}>Admin bo‘yicha qidirish</h2>
-          <button aria-label="Qidiruvni yopish" type="button" onClick={close} className="grid size-11 shrink-0 place-items-center rounded-mz-control hover:bg-mz-surface-sunken">
-            <X aria-hidden="true" size={20} />
-          </button>
         </div>
         <p className="mb-3 text-sm text-mz-text-muted" id={helpId}>Faqat sizga ruxsat berilgan bo‘limlar qidiriladi. Kamida 2 ta belgi kiriting.</p>
-        <form className="flex items-center gap-2" onSubmit={(event) => void search(event)}>
-          <input aria-label="Qidiruv so‘rovi" aria-describedby={helpId} autoComplete="off" ref={inputRef} type="search" maxLength={64} value={query}
-            className="min-h-11 min-w-0 flex-1 rounded-mz-control border border-mz-border-strong bg-mz-surface px-2.5 text-base focus-visible:outline-2 focus-visible:outline-mz-focus"
-            onChange={(event) => { clearResult(); setQuery(event.target.value); }} />
-          <button type="submit" disabled={query.trim().length < 2 || state === "loading"}
-            className="min-h-11 shrink-0 rounded-mz-control bg-mz-primary px-3 font-semibold text-mz-primary-fg disabled:opacity-60">Qidirish</button>
+        <form onSubmit={(event) => void search(event)}>
+          <SearchFrame className="mz-admin-search-frame" cancel={{ label: "Bekor", accessibleLabel: "Qidiruvni yopish", onClick: close }}>
+            <input aria-label="Qidiruv so‘rovi" aria-describedby={helpId} autoComplete="off" ref={inputRef} type="search" maxLength={64} value={query}
+              placeholder="Qidirish"
+              onChange={(event) => { clearResult(); setQuery(event.target.value); }} />
+            <button type="submit" disabled={query.trim().length < 2 || state === "loading"}
+              className="min-h-11 shrink-0 rounded-mz-control bg-mz-primary px-2.5 font-semibold text-mz-primary-fg disabled:opacity-60">Qidirish</button>
+          </SearchFrame>
         </form>
         <div role="status" className="mt-2 text-sm text-mz-text-muted">
           {state === "loading" ? "Qidirilmoqda…" : groups ? (groups.length ? groups.reduce((sum, group) => sum + group.items.length, 0) + " ta natija" : "Mos natija topilmadi.") : null}

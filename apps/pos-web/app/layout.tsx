@@ -8,6 +8,7 @@ import { PanelReadyMarker } from "../components/panel-ready-marker";
 import { PanelStartupRecovery } from "../components/panel-startup-recovery";
 import { panelStartupFallback } from "../lib/panel-startup-fallback";
 import "./globals.css";
+import "../../customer-web/components/search-motion.css";
 import "./search-input.css";
 
 export const metadata: Metadata = {

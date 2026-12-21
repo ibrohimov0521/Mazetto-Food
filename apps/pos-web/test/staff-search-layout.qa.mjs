@@ -45,9 +45,13 @@ async function prepare(role, width) {
   })), user);
   await context.route("**/api/v1/**", (route) => {
     if (route.request().method() !== "GET") return route.fulfill({ status: 405 });
-    const { pathname } = new URL(route.request().url());
+    const { pathname, searchParams } = new URL(route.request().url());
     const path = pathname.replace(/^\/api\/v1/, "");
+    const staff = { id: "one", displayName: "Sinov kassir", email: "test@example.invalid", roles: [], employee, isActive: true };
+    const staffQuery = (searchParams.get("search") ?? "").toLowerCase();
     const data = {
+      "/staff/directory": { items: !staffQuery || staff.displayName.toLowerCase().includes(staffQuery) ? [staff] : [], hasMore: false },
+      "/staff/directory/options": { branches: [branch], roles: [] },
       "/cash-register/shift": shift,
       "/cash-register/shifts": [shift],
       "/cash-register/courier-shift": null,
@@ -120,7 +124,7 @@ try {
       assert.ok(inputRect && filterRect && Math.abs(inputRect.y - filterRect.y) <= 2, JSON.stringify({ inputRect, filterRect }));
       await filters.locator("summary").click();
       await filters.getByRole("combobox", { name: "Holat", exact: true }).waitFor();
-      assert.equal(await page.getByText("Qidirish", { exact: true }).count(), 0);
+      assert.equal(await page.locator(".mz-staff-directory-filters").getByText("Qidirish", { exact: true }).count(), 0);
 
       await open(page, "/admin/products");
       const productSearch = await search(page, "Mahsulotlarni qidirish", "Lavash");

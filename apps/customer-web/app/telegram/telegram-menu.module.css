@@ -447,7 +447,6 @@
   font-size: clamp(21px, 5vw, 26px);
 }
 
-.searchBox,
 .actionRow {
   display: flex;
   flex-wrap: wrap;
@@ -455,26 +454,8 @@
   align-items: center;
 }
 
-.searchBox {
-  margin-bottom: 8px;
-}
 
-.searchBox input {
-  flex: 1 1 155px;
-  min-width: 0;
-  min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 8px 12px;
-  background: var(--panel);
-  color: var(--ink);
-  font: inherit;
-}
 
-.searchBox input:focus-visible {
-  outline: 2px solid var(--mz-design-day-focus);
-  outline-offset: 2px;
-}
 
 .contactPrompt {
   padding: 10px 12px;
@@ -572,30 +553,14 @@
   padding-block: 4px;
 }
 
-.app .categories button,
-.searchBox button {
+.app .categories button {
   min-height: 34px;
   padding: 4px 10px;
   font-size: .875rem;
 }
 
-.searchBox {
-  gap: 6px;
-  margin-bottom: 5px;
-}
 
-.searchBox input {
-  min-height: 34px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  font: 400 .875rem/1.3 system-ui, sans-serif;
-}
 
-.searchBox input:focus-visible {
-  border-color: #026458;
-  outline: 1px solid #026458;
-  outline-offset: 1px;
-}
 
 .app[data-product-view="true"] > .header {
   padding-bottom: 5px;
@@ -1025,7 +990,7 @@
   min-block-size: var(--mz-design-primary-size);
   border-radius: var(--mz-design-control-radius);
 }
-.app :is(.tabs button, .categories button, .searchBox button, .searchBox input, .secondary, .options button, .productBack, .stepper button) {
+.app :is(.tabs button, .categories button, .secondary, .options button, .productBack, .stepper button) {
   min-block-size: var(--mz-design-touch);
 }
 
@@ -1048,17 +1013,8 @@
   background: var(--mz-design-day-raised);
   pointer-events: none;
 }
-.app :is(.tabs button, .options button, .secondary, .searchBox input) {
+.app :is(.tabs button, .options button, .secondary) {
   border-radius: var(--mz-design-control-radius);
-}
-.app .searchBox input {
-  border-color: var(--mz-design-day-control-border);
-  padding-inline: var(--mz-design-space-3);
-}
-.app .searchBox input::placeholder { color: var(--mz-design-day-muted); }
-.app .searchBox input:focus-visible {
-  outline: 2px solid var(--mz-design-day-focus);
-  outline-offset: 1px;
 }
 .app :is(.header, .menuCartBar, .actionDock, .profileDialog),
 .productPanel[data-floating-add="true"] > .productDock {
@@ -1067,14 +1023,8 @@
   box-shadow: var(--mz-design-glass-sheen);
 }
 .profileDialog { border-radius: var(--mz-design-card-radius); }
-@media (pointer: coarse) {
-  .app .searchBox input { font-size: var(--mz-design-input-touch-text); }
-}
 
-/* The explicit clear button is the single search reset, also when no results match. */
-.app .searchBox input::-webkit-search-cancel-button {
-  appearance: none;
-}
+
 
 .liveOrderCard {
   display: flex;
@@ -1096,25 +1046,14 @@
 .liveOrderCard small { font-size: .75rem; }
 .liveOrderCard:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
-/* Search shares the admin pattern: one surface, fixed icon lanes, visible focus. */
-.app .searchBox[data-mz-search] {
-  display: flex; align-items: center; gap: 8px; padding-inline: 11px 0;
-  min-height: var(--mz-design-touch); border: 1px solid var(--mz-design-day-control-border);
-  border-radius: var(--mz-design-control-radius); background: var(--panel);
-  color: var(--mz-design-day-muted);
-}
-.app .searchBox > svg, .searchClear svg { width: 19px; height: 19px; flex: none; }
-.app .searchBox[data-mz-search] input {
-  flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent;
-  min-block-size: var(--mz-design-touch); padding: 0 8px 0 0;
-  outline: none;
-}
-.app .searchBox .searchClear {
-  display: grid; place-items: center; flex: none;
-  box-shadow: none; background-image: none;
-  min-width: var(--mz-design-touch); min-height: var(--mz-design-touch);
-  padding: 0; border: 0; background: transparent; color: inherit;
-  border-radius: var(--mz-design-control-radius);
+/* Telegram appearance uses the same control without adopting the web theme. */
+.motionSearch {
+  --mz-search-bg: var(--panel);
+  --mz-search-ink: var(--ink);
+  --mz-search-muted: var(--mz-design-day-muted);
+  --mz-search-border: var(--mz-design-day-control-border);
+  --mz-search-focus: var(--mz-design-day-focus);
+  margin-bottom: 8px;
 }
 
 .cartSuggestions {
