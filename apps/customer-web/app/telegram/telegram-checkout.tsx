@@ -3,7 +3,6 @@
 import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
-  formatStorefrontProductCount as orderProductCount,
   formatStorefrontTimestamp,
 } from "@/lib/storefront-format.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,6 +31,7 @@ import styles from "./telegram-menu.module.css";
 import checkoutStyles from "./telegram-checkout.module.css";
 import orderStyles from "./telegram-orders.module.css";
 import { useTelegramCheckoutCopy } from "./telegram-checkout-copy";
+import { OrderLines, type OrderLine } from "./telegram-order-lines";
 
 type CheckoutRequest = <T>(action: string, body?: object, signal?: AbortSignal) => Promise<T>;
 type Options = {
@@ -43,14 +43,6 @@ type Options = {
   }[];
   addresses: { id: string; label: string }[];
   delivery: boolean;
-};
-type OrderLine = {
-  name: string;
-  variant?: string | null;
-  quantity: number;
-  unitPrice?: string;
-  lineTotal?: string;
-  modifiers?: { name: string; quantity: number; price?: string }[];
 };
 type Quote = {
   ref: string;
@@ -97,30 +89,6 @@ function trackStatus(order: TrackedOrder) {
 function isHistoryOrder(order: TrackedOrder) {
   const status = trackStatus(order);
   return status === "COMPLETED" || status === "CANCELLED";
-}
-function OrderLines({ items }: { items: OrderLine[] }) {
-  const locale = useOrderLocale();
-  if (!items.length) return null;
-  return (
-    <ul className={checkoutStyles.lines}>
-      {items.map((item, index) => (
-        <li key={index}>
-          <div className={checkoutStyles.line}>
-            <div>
-              <strong><span aria-hidden="true">{item.quantity} × </span><span className={checkoutStyles.lineQuantityLabel}>{orderProductCount(item.quantity, locale)}: </span>{item.name}</strong>
-              {item.variant && <span>{item.variant}</span>}
-              {item.modifiers?.length ? (
-                <small>{item.modifiers.map((modifier) =>
-                  modifier.name + (modifier.quantity > 1 ? " × " + modifier.quantity : ""),
-                ).join(" · ")}</small>
-              ) : null}
-            </div>
-            {item.lineTotal !== undefined && <strong>{orderMoney(item.lineTotal, locale)}</strong>}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 export function TelegramCheckout({

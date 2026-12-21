@@ -1,4 +1,6 @@
-export const TRACKING_FRESH_MS = 30_000;
+import { GPS_FRESHNESS_MS, gpsTimestampRemaining } from "@mazetto/ui/gps-freshness";
+
+export const TRACKING_FRESH_MS = GPS_FRESHNESS_MS;
 export const TRACKING_ACTIVE_POLL_MS = 8_000;
 export const TRACKING_WAIT_POLL_MS = 15_000;
 export const TRACKING_REQUEST_TIMEOUT_MS = 12_000;
@@ -37,7 +39,7 @@ export function sanitizeCourierTracking(value, now) {
   }
   const update = Date.parse(updatedAt);
   if (!Number.isFinite(update)) return { status: "unavailable", location: null };
-  if (now - update >= TRACKING_FRESH_MS || update - now > TRACKING_FRESH_MS) {
+  if (!gpsTimestampRemaining(update, now)) {
     return { status: "stale", location: null };
   }
   return {

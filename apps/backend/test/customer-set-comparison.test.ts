@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Prisma } from "@prisma/client";
-import { exactSetComparison } from "../src/modules/customers/customer-set-comparison";
+import { comparableSetCandidate, exactSetComparison } from "../src/modules/customers/customer-set-comparison";
 
 const d = (n: string | number) => new Prisma.Decimal(n);
 const line = (productId: string, quantity = 1, comparable = true) => ({ productId, quantity, comparable });
@@ -43,4 +43,15 @@ test("exact choice distinguishes Pepsi sizes and never downgrades a retired choi
 test("existing one-default-component links keep their previous behavior", () => {
   const cart = [line("lavash", 2), { ...line("drink"), variantId: "default", legacyComparable: true }];
   assert.ok(exactSetComparison(cart, d(40000), [base]));
+});
+
+test("set candidate price is the sole active default, not an alternate or retired variant", () => {
+  const { id, name, bundleItems } = base;
+  const product = { id, name, bundleItems, sellingPrice: d(32000), variants: [] };
+  const option = { sellingPrice: d(31000), isDefault: true, isAvailable: true };
+  assert.equal(comparableSetCandidate(product)[0]?.price.toString(), "32000");
+  assert.equal(comparableSetCandidate({ ...product, variants: [option] })[0]?.price.toString(), "31000");
+  assert.deepEqual(comparableSetCandidate({ ...product, variants: [option, option] }), []);
+  assert.deepEqual(comparableSetCandidate({ ...product, variants: [{ ...option, isAvailable: false }] }), []);
+  assert.deepEqual(comparableSetCandidate({ ...product, variants: [{ ...option, isDefault: false }] }), []);
 });

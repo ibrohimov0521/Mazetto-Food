@@ -29,7 +29,7 @@ import { createModifierSnapshot as createOrderModifierSnapshot } from "../orders
 import { OrdersService } from "../orders/orders.service";
 import { ORDER_EVENTS, recordOrderEvent } from "../orders/order-events";
 import { customerVisibleProductWhere } from "./customer-catalog-visibility";
-import { exactSetComparison } from "./customer-set-comparison";
+import { comparableSetCandidate, exactSetComparison } from "./customer-set-comparison";
 import type {
   CustomerCheckoutQuoteDto,
   CreateOnlineOrderDto,
@@ -479,11 +479,7 @@ export class CustomerOrderEngineService {
       orderBy: [{ sellingPrice: "asc" }, { id: "asc" }],
       take: 20,
     });
-    return exactSetComparison(lines, subtotal, candidates.flatMap((candidate) => {
-      const option = candidate.variants[0];
-      if (candidate.variants.length > 1 || (option && (!option.isDefault || !option.isAvailable))) return [];
-      return [{ ...candidate, price: option?.sellingPrice ?? candidate.sellingPrice }];
-    }));
+    return exactSetComparison(lines, subtotal, candidates.flatMap(comparableSetCandidate));
   }
 
   private async reserveCustomerOrderAttempt(

@@ -3,23 +3,11 @@
 import { ArrowLeft, ExternalLink, LocateFixed, MapPin, Navigation2, PackageCheck, Phone, Route, Truck } from "lucide-react";
 import type { LatLngTuple, Map as LeafletMap, LayerGroup } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { courierFetch } from "./courier-fetch";
-import { gpsFreshnessRemaining, isCurrentGpsFix } from "./courier-gps-freshness.mjs";
+import { type RoutePoint, useCourierRoutePlan } from "./use-courier-route-plan";
 import styles from "./courier-route-map.module.css";
 import { courierCallHref, externalCourierDirections, nextCourierManeuver } from "./courier-route-guidance.mjs";
 import "leaflet/dist/leaflet.css";
 
-type Point = { latitude: number; longitude: number };
-type Stop = { orderId: string; destination: Point; arrivalSeconds: number };
-type Plan = {
-  status: string;
-  origin?: Point;
-  updatedAt?: string;
-  geometry?: LatLngTuple[];
-  stops?: Stop[];
-  totalDistanceMeters?: number;
-  steps?: { type: string; modifier?: string; name?: string; distanceMeters: number }[];
-};
 export type RouteOrder = { id: string; number: string; address: string; point: LatLngTuple | null; phone?: string | null; due?: number };
 const statusText: Record<string, string> = {
   empty: "Yo‘ldagi buyurtma yo‘q.",
@@ -30,7 +18,7 @@ const statusText: Record<string, string> = {
   "no-road-route": "Bu manzilgacha yo‘l topilmadi.",
   offline: "Marshrut ulanmayapti. Qayta urinib ko‘ring.",
 };
-const pair = ({ latitude, longitude }: Point): LatLngTuple => [latitude, longitude];
+const pair = ({ latitude, longitude }: RoutePoint): LatLngTuple => [latitude, longitude];
 
 export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, handover, busy}: {
   orders: RouteOrder[];
@@ -52,8 +40,6 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const node = dialog.current;
     node?.showModal();
@@ -91,67 +77,7 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
     };
   }, []);
   const orderKey = useMemo(() => orders.map(order => order.id).sort().join("|"), [orders]);
-  useEffect(() => {
-    let disposed = false;
-    let timer: number | undefined;
-    let pending: AbortController | undefined;
-    let newestFixAt = 0;
-    const canPoll = () => document.visibilityState === "visible" && navigator.onLine;
-    const refresh = async () => {
-      if (disposed || pending || !canPoll()) return;
-      const request = new AbortController();
-      pending = request;
-      try {
-        const response = await courierFetch<Plan>("/courier/navigation/plan", {
-          cache:"no-store", signal: request.signal, timeoutMs: 9500,
-        });
-        if (disposed || pending !== request || request.signal.aborted || !canPoll()) return;
-        if (response.status === "ready") {
-          if (!gpsFreshnessRemaining(response.updatedAt)) {
-            setPlan(current => current?.status === "ready" && gpsFreshnessRemaining(current.updatedAt)
-              ? current : {status:"expired-gps"});
-            return;
-          }
-          if (!isCurrentGpsFix(response.updatedAt, newestFixAt)) return;
-          newestFixAt = Date.parse(response.updatedAt ?? "");
-        }
-        setPlan(response);
-      } catch {
-        if (!disposed && pending === request && !request.signal.aborted && canPoll()) setPlan({status:"offline"});
-      } finally {
-        if (pending === request) {
-          pending = undefined;
-          if (!disposed && canPoll()) timer = window.setTimeout(refresh,8000);
-        }
-      }
-    };
-    const connectivity = () => {
-      window.clearTimeout(timer);
-      pending?.abort();
-      pending = undefined;
-      setPlan(navigator.onLine ? null : {status:"offline"});
-      if (canPoll()) void refresh();
-    };
-    document.addEventListener("visibilitychange", connectivity);
-    window.addEventListener("online", connectivity);
-    window.addEventListener("offline", connectivity);
-    connectivity();
-    return () => {
-      disposed = true;
-      pending?.abort();
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange",connectivity);
-      window.removeEventListener("online",connectivity);
-      window.removeEventListener("offline",connectivity);
-    };
-  }, [orderKey,revision]);
-  useEffect(() => {
-    if (plan?.status !== "ready") return;
-    const timer = window.setTimeout(() => {
-      setPlan(current => current === plan ? { status: "expired-gps" } : current);
-    }, Math.max(0, gpsFreshnessRemaining(plan.updatedAt)));
-    return () => window.clearTimeout(timer);
-  }, [plan]);
+  const { plan, refresh } = useCourierRoutePlan(orderKey);
   const byId = useMemo(() => new Map(orders.map(order => [order.id,order])),[orders]);
   const ready = plan?.status === "ready" && !!plan.origin && !!plan.geometry?.length;
   const stops = useMemo(() => ready ? (plan?.stops ?? []).filter(stop => byId.has(stop.orderId)) : [],
@@ -268,7 +194,7 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
         </div>
       </details>}
       <footer className={styles.actions}>
-        {plan?.status==="offline" ? <button type="button" className={styles.secondary} onClick={()=>{setPlan(null);setRevision(x=>x+1);}}>Qayta urinish</button> :
+        {plan?.status==="offline" ? <button type="button" className={styles.secondary} onClick={refresh}>Qayta urinish</button> :
         <button type="button" className={styles.secondary} onClick={close}>Buyurtmalar</button>}
         {selected && <button type="button" className={styles.primary} disabled={busy} onClick={()=>handover(selected.id)}><PackageCheck size={16}/> #{selected.number} topshirish</button>}
       </footer>
