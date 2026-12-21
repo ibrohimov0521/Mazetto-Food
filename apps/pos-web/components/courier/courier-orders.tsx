@@ -220,6 +220,7 @@ export function CourierOrdersPage() {
   const [confirmation, setConfirmation] = useState<{
     order: CourierOrder;
     status: DeliveryAction;
+    fromRoute?: boolean;
   } | null>(null);
   const [chosenTender, setChosenTender] = useState<CourierTender | "">("");
   const [tenderOptions, setTenderOptions] = useState<CourierTender[] | null>(null);
@@ -229,6 +230,9 @@ export function CourierOrdersPage() {
   const version = useRef(0);
   const actionLock = useRef(false);
   const statusIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+  const routeTargetChanged = Boolean(confirmation?.fromRoute && (!routeOrdersCurrent ||
+    !assignedRouteOrders.some(order => order.id === confirmation.order.id &&
+      order.order?.version === confirmation.order.order?.version)));
   const transferIdempotency = useRef<{
     fingerprint: string;
     key: string;
@@ -505,7 +509,7 @@ export function CourierOrdersPage() {
   }, [historyOrders, historySearch, historyStatus]);
 
   async function updateStatus() {
-    if (!confirmation || actionLock.current || !canUpdate) return;
+    if (!confirmation || actionLock.current || !canUpdate || routeTargetChanged) return;
     if (collectionOrderId && !canConfirmCollection) return;
     actionLock.current = true;
     version.current++;
@@ -643,7 +647,7 @@ export function CourierOrdersPage() {
           setChosenTender("");
           setTenderOptions(null);
           setTenderError("");
-          setConfirmation({order,status:"COMPLETED"});
+          setConfirmation({order,status:"COMPLETED",fromRoute:true});
         }}/>}
       <div className={`${styles.overview} ${styles.opsOverview} ${styles.courierOverview}`}>
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
@@ -1052,9 +1056,9 @@ export function CourierOrdersPage() {
               </p>
             )
           ) : null}
-          {error && (
+          {(routeTargetChanged || error) && (
             <div className={styles.error} role="alert">
-              {error}
+              {routeTargetChanged ? "Buyurtma holatini tasdiqlab bo‘lmadi. Xaritadan manzilni qayta tanlang." : error}
             </div>
           )}
           <div className={styles.dialogActions} data-keyboard-actions>
@@ -1073,7 +1077,7 @@ export function CourierOrdersPage() {
                   : styles.primary
               }
               data-keyboard-primary
-              disabled={!!busyOrderId || Boolean(collectionOrderId && !canConfirmCollection)}
+              disabled={!!busyOrderId || routeTargetChanged || Boolean(collectionOrderId && !canConfirmCollection)}
               onClick={() => void updateStatus()}
               type="button"
             >
