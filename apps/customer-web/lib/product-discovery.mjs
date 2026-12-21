@@ -23,6 +23,18 @@ export function conciseProductDetail(name, description, variants = []) {
   return complete.trimEnd().replace(/[.,;:–—-]+$/u, "") + "…";
 }
 
+/**
+ * Split only a volume explicitly named at the end of a drink's catalog title.
+ * Keep every original character, including its separator and number format.
+ * @param {string} name
+ * @param {string | null | undefined} categoryCode
+ */
+export function splitDrinkTitleVolume(name, categoryCode) {
+  if (categoryCode !== "DRINKS") return null;
+  const match = /^(.*\S)(\s+)((?:\d{1,4}(?:[.,]\d{1,3})?)\s*(?:ml|мл|litr|литр|l|л))$/iu.exec(name);
+  return match ? { name: match[1], separator: match[2], volume: match[3] } : null;
+}
+
 /** @template {{id: string, categoryId: string, miniCategoryId?: string | null, isRecommended?: boolean}} T @param {{id: string, categoryId: string, miniCategoryId?: string | null}} product @param {T[]} items */
 export function relatedProductChoices(product, items) {
   const seen = new Set([product.id]);

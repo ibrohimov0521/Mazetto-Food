@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { conciseProductDetail, relatedProductChoices } from "../lib/product-discovery.mjs";
+import { conciseProductDetail, relatedProductChoices, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
 
 test("starts the card with actual specific text, keeping descriptions untouched", () => {
   const full = "Mazetto Lavash. Achchiq qalampir va go‘sht bilan pishirilgan, katta lavash.";
@@ -30,4 +30,17 @@ test("related items use only the same category, favor the same mini-category and
   const rest = ["e","f","g","h"].map(id => ({ id, categoryId: "food" }));
   assert.deepEqual(relatedProductChoices(viewed, [other, first, best, best, ...rest, featured, viewed]).map(item=>item.id), ["c","d","b","e"]);
   assert.deepEqual(relatedProductChoices(viewed,[other,viewed]), []);
+});
+
+test("only display a named drink volume and preserve the exact catalog title", () => {
+  for (const volume of ["250 ml", "500 мл", "1L", "1,5 л", "1.5 l", "2 litr", "2 литр", "500\u00a0мл"]) {
+    const displayName = "Klassik olma ichimligi " + volume;
+    const split = splitDrinkTitleVolume(displayName, "DRINKS");
+    assert.equal(split?.volume, volume);
+    assert.equal(split.name + split.separator + split.volume, displayName);
+    assert.equal(splitDrinkTitleVolume(displayName, "FAST_FOOD"), null);
+  }
+  for (const title of ["250 ml", "500 ml olma", "Set 500 ml + kola", "Choy XXL", "Choy 2 kg", "Choy"]) {
+    assert.equal(splitDrinkTitleVolume(title, "DRINKS"), null);
+  }
 });

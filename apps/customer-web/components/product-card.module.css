@@ -79,3 +79,22 @@
   .card .title:global(.mf-product-title) { display: block; overflow: visible; -webkit-line-clamp: unset; }
   .card .description { font-size: 12px; }
 }
+
+/* The original unit is part of the link, outside the clamped name. */
+.card .titleWithVolume:global(.mf-product-title) {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.drinkName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.drinkVolume {
+  display: block;
+  margin-block-start: 2px;
+  font-size: .9em;
+  font-weight: 650;
+}

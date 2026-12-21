@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useId, useRef } from "react";
 import styles from "./product-card.module.css";
-import { conciseProductDetail } from "../lib/product-discovery.mjs";
+import { conciseProductDetail, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
 import { MediaImage } from "./media-image";
 import { hapticTap } from "./motion-primitives";
 import { cartItemKey, useCart } from "../lib/cart";
@@ -25,6 +25,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
+  const drinkTitle = splitDrinkTitleVolume(displayName, product.category?.code);
   const description = conciseProductDetail(displayName, product.description, product.variants);
   const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
   const preserveMenuHistory = menuContext ? () => {
@@ -122,8 +123,11 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
-          <Link className={styles.title + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
-            {displayName}
+          <Link className={styles.title + (drinkTitle ? " " + styles.titleWithVolume : "") + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
+            {drinkTitle ? <>
+              <span className={styles.drinkName}>{drinkTitle.name}</span>{drinkTitle.separator}
+              <span className={styles.drinkVolume} data-drink-volume>{drinkTitle.volume}</span>
+            </> : displayName}
           </Link>
           <span className={`${compact ? "hidden" : "inline-flex mt-1"} mf-product-badge shrink-0 rounded-full bg-white/12 px-2 py-1 text-[11px] font-black text-[#DDFCF3] sm:px-3 sm:text-xs`}>
             {product.preparationTime != null ? meta("minutes", { minutes: product.preparationTime }) : ""}
