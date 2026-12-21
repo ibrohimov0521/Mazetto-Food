@@ -113,6 +113,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
             className="mf-product-media"
             ref={imageRef}
             eager={eager}
+            fit={product.category?.code === "DRINKS" ? "contain" : "cover"}
             src={product.imageUrl}
             sizes={compact ? "(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 20vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"}
           />

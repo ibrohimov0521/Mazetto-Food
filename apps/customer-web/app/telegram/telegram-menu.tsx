@@ -982,7 +982,8 @@ export function TelegramMenu() {
                         aria-disabled={cartBusy}
                         onClick={() => openProduct(product)}
                       >
-                        <div className={styles.cardMedia}>
+                        <div className={styles.cardMedia} data-drink-photo={menu.categories?.some(category =>
+                          category.id === product.category.id && category.code === "DRINKS") || undefined}>
                           {product.imageUrl && (
                             <CatalogPhoto key={product.imageUrl} src={product.imageUrl} />
                           )}

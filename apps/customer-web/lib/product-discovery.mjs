@@ -13,10 +13,14 @@ export function conciseProductDetail(name, description, variants = []) {
   }
   if (!detail) return variants.length === 1 && !defaultNames.test(variants[0].name.trim()) ? variants[0].name.trim() : "";
   if (detail.length <= 44) return detail;
+  // Prefer an actual first clause instead of showing a cut fragment of the next one.
+  const clause = /^.{12,42}?[.;!?](?=\s|$)/u.exec(detail)?.[0];
+  if (clause) return clause;
   const prefix = detail.slice(0, 43);
   const boundary = prefix.lastIndexOf(" ");
-  // Keep a whole word when possible; preserve the existing first meaningful phrase.
-  return (boundary >= 28 ? prefix.slice(0, boundary) : prefix).trimEnd().replace(/[.,;:–—-]+$/u, "") + "…";
+  // Keep a single long name intact; card CSS wraps only if space actually runs out.
+  const complete = boundary > 0 ? prefix.slice(0, boundary) : /^\S+/u.exec(detail)?.[0] ?? "";
+  return complete.trimEnd().replace(/[.,;:–—-]+$/u, "") + "…";
 }
 
 /** @template {{id: string, categoryId: string, miniCategoryId?: string | null, isRecommended?: boolean}} T @param {{id: string, categoryId: string, miniCategoryId?: string | null}} product @param {T[]} items */

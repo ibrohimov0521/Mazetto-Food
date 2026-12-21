@@ -759,6 +759,8 @@
   display: block;
   height: 100%;
 }
+.cardMedia[data-drink-photo] img { object-fit: contain; }
+.cardOpen > span { word-break: normal; overflow-wrap: break-word; text-wrap: pretty; }
 .cardMediaOverlay {
   position: absolute;
   inset: 0 0 auto;
