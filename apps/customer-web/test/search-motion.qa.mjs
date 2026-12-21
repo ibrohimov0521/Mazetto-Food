@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const base = new URL(process.env.MAZETTO_QA_WEB_URL || "http://127.0.0.1:4056");
-assert.equal(base.hostname, "127.0.0.1");
+assert.match(base.hostname, /^(?:localhost|127\.0\.0\.1)$/);
 const browser = await chromium.launch();
 try {
   for (const [width, colorScheme, reducedMotion, locale] of [
@@ -44,6 +44,7 @@ try {
     await input.press("Tab");
     assert(await cancel.evaluate((el) => el === globalThis.document.activeElement));
     await cancel.press("Enter");
+    await page.waitForFunction(() => globalThis.document.querySelector(".mz-motion-search input")?.value === "");
     assert.equal(await input.inputValue(), "");
     await cancel.waitFor({ state: "hidden" });
     assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true);

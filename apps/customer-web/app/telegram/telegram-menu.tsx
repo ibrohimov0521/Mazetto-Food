@@ -578,6 +578,7 @@ export function TelegramMenu() {
   return (
     <main ref={appRef}
       data-keyboard-open={keyboardOpen || undefined}
+      data-catalog-view={tab === "menu" && !selected || undefined}
       data-catalog-docked={tab === "menu" && !selected && itemCount > 0}
       className={styles.app}
       data-product-view={tab === "menu" && !!selected}
@@ -876,7 +877,7 @@ export function TelegramMenu() {
             />
           ) : (
             <>
-              <h1 className={styles.menuHeading}>{copy.menu}</h1>
+              <h1 className={styles.visuallyHidden}>{copy.menu}</h1>
               <SearchFrame className={styles.motionSearch} cancel={{
                 label: locale === "ru" ? "Отмена" : "Bekor",
                 accessibleLabel: copy.clear,

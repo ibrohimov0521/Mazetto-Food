@@ -84,7 +84,7 @@ export function OrderActionBar({
       aria-label={t("buyurtmani_yakunlash_52e18c4a")}
     >
       {notice ? (
-        <p className="mf-order-action-notice" role="status">
+        <p className="mf-order-action-notice" aria-hidden="true">
           {notice}
         </p>
       ) : null}

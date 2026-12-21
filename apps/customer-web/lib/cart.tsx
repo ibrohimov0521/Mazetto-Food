@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "next-intl";
+import { localizeMenuName } from "./customer-display";
 import { requestSignal } from "@mazetto/ui/request-deadline";
 
 import {
@@ -199,6 +201,7 @@ const sourceMenuMediaPaths = new Set([
 ]);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const locale = useLocale();
   const [items, setItems] = useState<CartItem[]>([]);
   const [customer, setCustomerState] = useState<CustomerProfileSession | null>(
     null,
@@ -447,8 +450,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return [...current, { ...item, key }];
     });
     setCartPulseId((current) => current + 1);
-    setToastMessage(`${item.productName} savatga qo'shildi`);
-  }, []);
+    setToastMessage(`${localizeMenuName(item.productName, locale)} savatga qo‘shildi`);
+  }, [locale]);
 
   const value: CartContextValue = {
     customer,

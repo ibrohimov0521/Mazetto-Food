@@ -349,7 +349,7 @@ function CartReview() {
             <h2 className="text-2xl font-black text-[color:var(--mf-text)]">
               {t("xulosa_39195b11")}
             </h2>
-            {customerReady && !customer?.accessToken ? (
+            {destinationReady && customerReady && !accessToken ? (
               <div className="mf-surface-note mt-4 rounded-2xl px-4 py-3 text-sm font-bold">
                 {t("buyurtma_berish_uchun_telefon_raqaming_9bc83fb6")}
               </div>

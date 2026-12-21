@@ -3,7 +3,7 @@
   display: flex;
   align-items: baseline;
   min-width: 0;
-  margin-top: 0;
+  margin-block-start: auto;
 }
 .card div.actions > .price {
   min-width: 0;
@@ -67,7 +67,7 @@
   outline-offset: -2px;
 }
 .card .title:global(.mf-product-title) {
-  min-height: 2.5em;
+  min-block-size: 2lh;
   line-height: 1.25;
   word-break: normal;
   overflow-wrap: break-word;
@@ -76,6 +76,6 @@
 .card .description { margin: 0; min-width: 0; min-height: 0; font-size: 13px; overflow-wrap: break-word; text-wrap: pretty; }
 .detailHint { color: var(--mf-muted); font-size: .72rem; line-height: 1.25; }
 @media (max-width: 359px) {
-  .card .title:global(.mf-product-title) { display: block; min-height: auto; overflow: visible; -webkit-line-clamp: unset; }
+  .card .title:global(.mf-product-title) { display: block; overflow: visible; -webkit-line-clamp: unset; }
   .card .description { font-size: 12px; }
 }

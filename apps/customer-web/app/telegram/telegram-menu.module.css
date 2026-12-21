@@ -442,9 +442,13 @@
   .header nav button { padding-inline: 4px; }
 }
 
-.menuHeading {
-  margin: 2px 0 9px;
-  font-size: clamp(21px, 5vw, 26px);
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .actionRow {
@@ -1164,3 +1168,9 @@
 .app[data-keyboard-open] .actionDock { bottom: auto; }
 .app :is(.actionDock .primary, .productDockActions .primary) { border-radius: var(--mz-chrome-action-radius); }
 .productDockTotal { padding-inline: var(--mz-chrome-inset); }
+
+/* The sticky tab row already names the catalog. Keep room for the food
+   without shrinking search, tabs, or the profile touch target. */
+.app[data-catalog-view] > .header { margin-block-end: 8px; padding-block-end: 6px; }
+.app[data-catalog-view] .motionSearch { margin-block-end: 4px; }
+.app[data-catalog-view] .categories { margin-block-start: 4px; margin-block-end: 8px; }
