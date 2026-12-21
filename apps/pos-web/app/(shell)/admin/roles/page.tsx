@@ -7,7 +7,8 @@ import { hasPermission } from "../../../../lib/auth";
 
 export default function RolesPage() {
   const { user } = useAuth();
-  const canManage = hasPermission(user, "ROLE_MANAGE");
+  const canViewPermissions = hasPermission(user, "PERMISSION_VIEW");
+  const canManage = canViewPermissions && hasPermission(user, "ROLE_MANAGE");
   return (
     <>
       <AdminPageHeader
@@ -18,7 +19,7 @@ export default function RolesPage() {
         ]}
         description={canManage
           ? "Tizim rollarini ko‘ring yoki maxsus rol uchun ruxsatlarni belgilang."
-          : "Rollar va ularga berilgan ruxsatlarni ko‘ring."}
+          : canViewPermissions ? "Rollar va ularga berilgan ruxsatlarni ko‘ring." : "Rollarni ko‘ring. Matritsa uchun ruxsatlarni ko‘rish huquqi kerak."}
         title="Rollar va ruxsatlar"
       />
       <AdminRolesPage />
