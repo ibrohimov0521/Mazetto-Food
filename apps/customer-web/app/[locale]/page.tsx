@@ -25,7 +25,7 @@ export default async function HomePage({ params }: Props) {
   // Only the products the homepage renders travel in the RSC payload; the rest
   // of the catalog is fetched by /menu and by the client refresh.
   const initial = loaded
-    ? { categories: loaded.categories, ...prepareHomeContent(loaded.products, loaded.home) }
+    ? { categories: loaded.categories, ...prepareHomeContent(loaded.products, loaded.home), checkedAt: loaded.checkedAt }
     : undefined;
   return (
     <>

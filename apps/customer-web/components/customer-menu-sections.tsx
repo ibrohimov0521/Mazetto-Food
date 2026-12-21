@@ -10,6 +10,7 @@ import { useHorizontalDrag } from "@/lib/use-horizontal-drag";
 import { ProductCard } from "./product-card";
 import { MotionDiv, pageMotion } from "./motion-primitives";
 import { apiFetch } from "../lib/api";
+import { scheduleCatalogRefresh } from "../lib/catalog-refresh.mjs";
 import { displayCategory, displayProducts } from "../lib/customer-display";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import type { Category, Product } from "../lib/types";
@@ -27,7 +28,7 @@ export function CustomerMenuSections({
   compactTop?: boolean;
   intro?: boolean;
   title?: string;
-  initial?: { categories: Category[]; products: Product[] };
+  initial?: { categories: Category[]; products: Product[]; checkedAt?: number | null };
   initialLocation?: ReturnType<typeof readMenuLocation>;
 }) {
   const locale = useLocale();
@@ -89,8 +90,7 @@ export function CustomerMenuSections({
       return;
     }
 
-    const timeout = window.setTimeout(() => void load(), 2500);
-    return () => window.clearTimeout(timeout);
+    return scheduleCatalogRefresh(initial.checkedAt, () => void load());
   }, [initial, load]);
 
   const normalizedQuery = normalizeMenuSearch(query);
@@ -399,6 +399,7 @@ export function CustomerMenuSections({
                         {...(intro ? { anchorId: `menu-product-${product.id}` } : {})}
                         compact
                         eager={intro && sectionIndex === 0 && index < 4}
+                        deferImage={intro && (sectionIndex > 0 || index >= 6)}
                         key={product.id}
                         {...(context ? { menuContext: context } : {})}
                         product={product}

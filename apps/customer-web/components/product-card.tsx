@@ -13,10 +13,11 @@ import { formatStorefrontMoney } from "../lib/storefront-format.mjs";
 import type { Product } from "../lib/types";
 import { localizeMenuName } from "../lib/customer-display";
 
-export function ProductCard({ anchorId, compact = false, eager = false, menuContext, product }: {
+export function ProductCard({ anchorId, compact = false, eager = false, deferImage = false, menuContext, product }: {
   anchorId?: string;
   compact?: boolean;
   eager?: boolean;
+  deferImage?: boolean;
   menuContext?: string;
   product: Product;
 }) {
@@ -73,13 +74,14 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
       className={`${styles.card} mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
-        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
+        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
           <MediaImage
             alt={displayName}
             aspectClassName={compact ? "aspect-[1.22/1]" : "aspect-[4/3]"}
             className="mf-product-media"
             ref={imageRef}
             eager={eager}
+            deferUntilNear={deferImage}
             fit={product.category?.code === "DRINKS" ? "contain" : "cover"}
             src={product.imageUrl}
             sizes={compact ? "(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 20vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"}
@@ -126,7 +128,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, menuCont
 
         </div>
         <div className="relative min-w-0">
-          <Link className={styles.title + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={menuContext ? false : undefined}>
+          <Link className={styles.title + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
             {displayName}
           </Link>
           <span className={`${compact ? "hidden" : "inline-flex mt-1"} mf-product-badge shrink-0 rounded-full bg-white/12 px-2 py-1 text-[11px] font-black text-[#DDFCF3] sm:px-3 sm:text-xs`}>
