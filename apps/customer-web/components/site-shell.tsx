@@ -2,14 +2,14 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
-import { formatStorefrontProductCount } from "../lib/storefront-format.mjs";
+import { cartAriaLabel, isNavActive } from "../lib/storefront-navigation";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import styles from "./eclipse-theme.module.css";
-import { House, ReceiptText, ShoppingBag, UserRound, UtensilsCrossed } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children, bottomDock }: { children: React.ReactNode; bottomDock?: "product" | "cart" | undefined }) {
@@ -20,16 +20,6 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
   const isCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
   const { cartFlight, finishCartFlight, items, subtotal, toastMessage } = useCart();
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
-  const navItems = useMemo(
-    () => [
-      { href: "/", label: navigation("home"), shortLabel: navigation("homeShort"), icon: House },
-      { href: "/menu", label: navigation("menu"), shortLabel: navigation("menu"), icon: UtensilsCrossed },
-      { href: "/cart", label: navigation("cart"), shortLabel: navigation("cart"), icon: ShoppingBag },
-      { href: "/orders", label: navigation("orders"), shortLabel: navigation("orderShort"), icon: ReceiptText },
-      { href: "/profile", label: navigation("profile"), shortLabel: navigation("profile"), icon: UserRound },
-    ],
-    [navigation],
-  );
 
   return (
     <main className="mf-shell mf-app-shell min-h-screen" data-customer-surface={pathname === "/" ? "home" : pathname.startsWith("/menu") ? "menu" : "account"} data-checkout={isCheckout || undefined} data-bottom-dock={bottomDock}>
@@ -54,33 +44,6 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
           </div>
         </header>
         <div className="mf-route-content">{children}</div>
-        {!isCheckout && !bottomDock ? (
-          <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav md:hidden">
-            <div className="mf-bottom-nav-items">
-              {navItems.map((item) => {
-                const active = isNavActive(pathname, item.href);
-                const Icon = item.icon;
-                const cart = item.href === "/cart";
-                return (
-                  <Link
-                    aria-current={active ? "page" : undefined}
-                    aria-label={cart ? cartAriaLabel(itemCount, subtotal, locale) : item.label}
-                    className={cart ? "mf-mobile-nav-link mf-nav-cart" : "mf-mobile-nav-link"}
-                    data-cart-target={cart ? "true" : undefined}
-                    href={item.href}
-                    key={item.href}
-                  >
-                    <span className="mf-mobile-nav-icon">
-                      <Icon aria-hidden="true" size={20} />
-                      {cart && itemCount > 0 ? <span aria-hidden="true" className="mf-mobile-nav-count">{formatCartCount(itemCount)}</span> : null}
-                    </span>
-                    <span className="mf-mobile-nav-label">{item.shortLabel}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </nav>
-        ) : null}
         <CartFlightOverlay flight={cartFlight} onDone={finishCartFlight} />
         {toastMessage ? (
           <div
@@ -137,36 +100,6 @@ function ThemeToggle() {
       </span>
     </button>
   );
-}
-
-function formatCartCount(count: number): string {
-  return count > 99 ? "99+" : String(count);
-}
-
-function cartAriaLabel(itemCount: number, subtotal: number, locale: string): string {
-  if (!itemCount) return locale === "ru" ? "Корзина" : "Savat";
-  const total = formatMoney(subtotal, locale);
-  return (locale === "ru" ? "Корзина, итого " : "Savat, jami ") + total + ", " + formatStorefrontProductCount(itemCount, locale);
-}
-
-function isNavActive(pathname: string, href: string): boolean {
-  if (href === "/") {
-    return pathname === "/";
-  }
-
-  if (href === "/menu") {
-    return pathname.startsWith("/menu") || pathname.startsWith("/product");
-  }
-
-  if (href === "/orders") {
-    return pathname.startsWith("/orders") || pathname.startsWith("/order-success");
-  }
-
-  if (href === "/cart") {
-    return pathname.startsWith("/cart") || pathname.startsWith("/checkout");
-  }
-
-  return pathname.startsWith(href);
 }
 
 function topNavClass(active: boolean): string {
