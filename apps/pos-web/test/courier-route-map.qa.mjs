@@ -136,9 +136,9 @@ try {
     const sheet=map.getByRole("region",{name:"Yetkazish manzillari"});
     const sheetBounds=await sheet.boundingBox();
     assert.ok(sheetBounds.height < 250 && sheetBounds.x >= 7 && sheetBounds.x + sheetBounds.width <= width - 7);
-    await page.evaluate(()=>{document.documentElement.dataset.mzTheme="dark";});
-    assert.equal(await sheet.evaluate(element=>getComputedStyle(element).backgroundColor),"rgb(23, 43, 44)");
-    await page.evaluate(()=>{document.documentElement.dataset.mzTheme="light";});
+    await page.evaluate(()=>{globalThis.document.documentElement.dataset.mzTheme="dark";});
+    assert.equal(await sheet.evaluate(element=>globalThis.getComputedStyle(element).backgroundColor),"rgb(23, 43, 44)");
+    await page.evaluate(()=>{globalThis.document.documentElement.dataset.mzTheme="light";});
     const bounds=await map.boundingBox();
     assert.ok(bounds.width<=width && bounds.width>=width-2);
     await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
