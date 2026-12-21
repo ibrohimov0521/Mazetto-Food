@@ -1649,6 +1649,8 @@
   outline-offset: -7px;
 }
 .posProductStepper > button {
+  /* Keep the hit boxes joined to the count during repeated taps. */
+  --mz-control-travel: 0px;
   display: grid;
   place-items: center;
   width: 44px;

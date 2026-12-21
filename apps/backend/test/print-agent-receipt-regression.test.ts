@@ -162,7 +162,7 @@ test("production startup migrates the print queue and restores old unprinted rec
   );
   assert.match(
     receiptService,
-    /await this\.restoreMissingPrintJobs\(tenantId, scopedBranchId\)/,
+    /await this\.restoreMissingPrintJobsOnIdleClaim\(tenantId, scopedBranchId\)/,
   );
   assert.match(
     receiptService,

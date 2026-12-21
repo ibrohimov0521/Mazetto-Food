@@ -84,7 +84,12 @@ try {
       assert.equal(await minus.count(), 0);
       await tap(plus);
       await waitForQuantity("Lavash", 1);
-      const [left, count, right] = await Promise.all([minus.boundingBox(), quantity("Lavash").boundingBox(), plus.boundingBox()]);
+      // Read the three painted boxes in the same frame immediately after a tap.
+      const [left, count, right] = await page.getByRole("group", { name: "Lavash: savat miqdori" })
+        .evaluate(group => [...group.children].map(element => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        }));
       assert.ok(left && count && right);
       assert.equal(left.x + left.width, count.x);
       assert.equal(count.x + count.width, right.x);
