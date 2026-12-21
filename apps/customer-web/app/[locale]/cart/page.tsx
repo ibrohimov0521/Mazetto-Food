@@ -64,9 +64,8 @@ function CartReview() {
   } = useCart();
   const [catalog, setCatalog] = useState<{ branchId: string | null; products: Product[] } | null>(null);
   const selectedBranchId = fulfillmentConfirmed ? fulfillment?.branchId ?? null : null;
-  // Guest/legacy carts may still contain lines without an image snapshot.
-  const needsImageFallback = items.some((item) => !item.imageUrl);
-  const shouldLoadCatalog = items.length > 0 && Boolean(selectedBranchId || needsImageFallback);
+  // Pairings need the current catalog even when every line has an image.
+  const shouldLoadCatalog = items.length > 0;
   const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
   const [quoteRetry, setQuoteRetry] = useState(0);
   const accessToken = customer?.accessToken;
@@ -195,8 +194,8 @@ function CartReview() {
     [matchingCatalog],
   );
   const optionalProducts = useMemo(
-    () => selectedBranchId && matchingCatalog
-      ? displayProducts(selectCartSuggestions(matchingCatalog.products, items), locale)
+    () => matchingCatalog
+      ? displayProducts(selectCartSuggestions(matchingCatalog.products, items, selectedBranchId), locale)
       : [],
     [items, locale, matchingCatalog, selectedBranchId],
   );

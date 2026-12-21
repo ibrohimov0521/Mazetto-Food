@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const base = new URL(process.env.QA_WEB ?? "http://127.0.0.1:39790");
-assert.equal(base.hostname, "127.0.0.1", "Use an isolated preview");
+assert.match(base.origin, /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/, "Use an isolated preview");
 const customer = { id: "qa-suggest-customer", name: "QA", phone: "+998900000001", refreshToken: "ignored" };
 const accessToken = "qa-suggestion", tokenType = "Bearer";
 const selection = { selection: { type: "PICKUP", branchId: "qa-branch", branchName: "QA Branch", branchAddress: "QA", location: null }, confirmed: true };
-const starter = { key: "qa-burger-base--", productId: "qa-burger", productName: "Original Meal QA", imageUrl: null, unitPrice: "25000", quantity: 2, modifiers: [] };
-const makeProduct = (id, code, sellingPrice, variants = []) => ({ id: "qa-" + id, categoryId: code, category: { id: code, name: code, code }, name: id, sellingPrice, modifiers: [], variants });
+const meal = { key: "qa-burger-base--", productId: "qa-burger", productName: "Original Meal QA", imageUrl: null, unitPrice: "25000", quantity: 2, modifiers: [] };
+const makeProduct = (id, code, sellingPrice, variants = []) => ({ id: "qa-" + id, categoryId: code, category: { id: code, name: code, code }, name: id, sellingPrice,
+  imageUrl: code === "DRINKS" ? "/menu-media/source/categories/drinks.webp"
+    : code === "SAUCES" ? "/menu-media/source/products/ketchup.webp" : null,
+  modifiers: [], variants });
 const catalog = [
   makeProduct("burger", "BURGER", "25000"), makeProduct("fries", "FAST_FOOD", "4000"),
   makeProduct("cola", "DRINKS", "7000", [{ id: "qa-cola-default", name: "Standart", isDefault: true, sellingPrice: "8000" }]),
+  makeProduct("qa-water", "DRINKS", "3000"), makeProduct("qa-chili", "SAUCES", "4500"),
   makeProduct("sauce", "SAUCES", "4000", [{ id: "qa-sauce-small", name: "Small", isDefault: true, sellingPrice: "3000" }, { id: "qa-sauce-large", name: "Large", sellingPrice: "4000" }]),
 ];
 const browser = await chromium.launch();
@@ -18,15 +22,16 @@ try {
   for (const width of [320, 390, 430, 768, 1440]) {
     for (const locale of (process.env.QA_SUGGEST_LOCALES ?? "uz,ru").split(",")) {
       const ru = locale === "ru";
-      for (const signedIn of [false, true]) {
+      for (const [signedIn, confirmed] of [[false, false], [false, true], [true, true]]) {
+        const starter = confirmed ? meal : { ...meal, imageUrl: "/menu-media/source/products/chizburger.webp" };
         const ctx = await browser.newContext({ viewport: { width, height: 860 }, serviceWorkers: "block", reducedMotion: "reduce" });
         try {
-          await ctx.addInitScript(({ starter, selection, signedIn, customer }) => {
+          await ctx.addInitScript(({ starter, selection, signedIn, confirmed, customer }) => {
             localStorage.setItem("mazetto.customer.splash.seen", "1");
             localStorage.setItem("mazetto.customer.cart", JSON.stringify([starter]));
-            localStorage.setItem("mazetto.customer.fulfillment." + (signedIn ? customer.id : "guest"), JSON.stringify(selection));
+            if (confirmed) localStorage.setItem("mazetto.customer.fulfillment." + (signedIn ? customer.id : "guest"), JSON.stringify(selection));
             if (signedIn) localStorage.setItem("mazetto.customer.session", JSON.stringify(customer));
-          }, { starter, selection, signedIn, customer });
+          }, { starter, selection, signedIn, confirmed, customer });
           await ctx.routeWebSocket("**/socket.io/**", (socket) => socket.close());
           let catalogReads = 0, writes = 0;
           const quotes = [];
@@ -49,8 +54,10 @@ try {
             }
             if (!["GET", "HEAD"].includes(req.method())) { writes++; return route.abort(); }
             if (url.pathname === "/api/v1/customer/menu/products") {
-              catalogReads += Number(url.searchParams.has("branchId"));
-              const data = url.searchParams.get("branchId") === "qa-branch" ? catalog : catalog.slice(0,1);
+              catalogReads += Number(url.searchParams.has("branchId") === confirmed);
+              const data = !confirmed
+                ? [{ ...makeProduct("other-branch", "DRINKS", "7000"), branchId: "other" }, ...catalog]
+                : url.searchParams.get("branchId") === "qa-branch" ? catalog : catalog.slice(0,1);
               return result(data);
             }
             if (url.pathname === "/api/v1/customer/branches") return result([{ id: "qa-branch", name: "QA Branch", acceptsOrders: true }]);
@@ -66,7 +73,19 @@ try {
           const add = aside.getByRole("button", { name: ru ? "Добавить в корзину: cola" : "cola savatga qo'shish", exact: true });
           await add.waitFor();
           await aside.scrollIntoViewIfNeeded();
-          assert.equal(await aside.getByRole("article").count(), 2);
+          const labels = ru ? ["Напитки", "Соусы"] : ["Ichimliklar", "Souslar"];
+          assert.deepEqual(await aside.locator("h3").allTextContents(), labels);
+          assert.equal(await aside.getByRole("article").count(), 4);
+          if (!confirmed && width === 390) {
+            await page.waitForFunction(() => {
+              const photos = document.querySelectorAll("[data-cart-suggestions] article img");
+              return photos.length === 4 && [...photos].every((img) => img.complete && img.naturalWidth > 0);
+            });
+            if (process.env.MAZETTO_SCREENSHOT_DIR) {
+              await aside.screenshot({ path: process.env.MAZETTO_SCREENSHOT_DIR + "/cart-" + locale + ".jpg", animations: "disabled" });
+            }
+          }
+          assert.equal(await aside.getByText("other-branch").count(), 0);
           assert.equal(await aside.getByText("fries").count(), 0);
           assert.doesNotMatch(await aside.innerText(), /скидк|эконом|tejash|chegirma/i);
           const choose = aside.getByRole("link", { name: ru ? "Выбрать вариант: sauce" : "sauce: turini tanlash" });
@@ -84,6 +103,8 @@ try {
           assert.deepEqual(cart[0], starter);
           assert.equal(cart[1].variantId, "qa-cola-default");
           assert.equal(cart[1].unitPrice, "8000");
+          assert.deepEqual(await aside.locator("h3").allTextContents(), [labels[1]]);
+          assert.equal(await aside.getByRole("article").count(), 2);
           if (signedIn) {
             await page.getByText(/59\s999/).last().waitFor();
             assert.deepEqual(quotes.at(-1).items.map((item) => item.productId), ["qa-burger", "qa-cola"]);
@@ -107,7 +128,7 @@ try {
           assert.equal(catalogReads, 1, "quantity changes don't refetch the branch catalog");
           assert.equal(writes, 0, "no business write");
           assert.deepEqual(pageErrors, []);
-          console.log("PASS", width, locale, signedIn ? "account + canonical quote" : "guest");
+          console.log("PASS", width, locale, signedIn ? "account + canonical quote" : confirmed ? "guest" : "guest before branch selection");
         } finally { await ctx.close(); }
       }
     }

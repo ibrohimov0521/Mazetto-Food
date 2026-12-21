@@ -1120,20 +1120,23 @@
 }
 
 .cartSuggestions {
-  margin-block-start: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  margin-block-start: 16px;
+  border-block-start: 1px solid var(--line);
 }
-.cartSuggestions h2 { margin: 0 0 4px; font-size: .875rem; }
+.cartSuggestions h2 { margin: 14px 0 0; font-size: 1rem; }
+.cartSuggestions h3 { margin: 12px 0 4px; font-size: .875rem; }
 .cartSuggestions ul { margin: 0; padding: 0; list-style: none; }
 .cartSuggestions li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  gap: 8px;
+  grid-template-columns: 48px minmax(0, 1fr) 44px;
+  gap: 10px;
+  padding: 8px 0;
   align-items: center;
   overflow-wrap: anywhere;
 }
+.cartSuggestions .cartThumbnail { width: 48px; height: 48px; }
+.cartSuggestions .cartThumbnail img { object-fit: contain; }
+.cartSuggestions strong { font-size: .9375rem; }
 .cartSuggestions li + li { border-block-start: 1px solid var(--line); }
 .cartSuggestions small {
   display: block;

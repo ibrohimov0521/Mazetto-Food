@@ -21,10 +21,13 @@ const product = {
 const noImage = { ...product, id: "plain", name: "Oddiy lavash", imageUrl: null };
 const burger = { ...noImage, id: "burger", name: "Chizburger", imageUrl: "/menu-media/source/products/chizburger.webp", variants: [], modifiers: [], category: { id: "burger", name: "Burgerlar" } };
 const set = { ...burger, id: "set", name: "Lavash set", imageUrl: "/menu-media/source/products/set-lavash-canonical.webp", category: { id: "sets", name: "Setlar" } };
-const drink = { ...burger, id: "drink", name: "Sinov kola", category: {id:"drinks", name:"Ichimliklar"}, price: 7000 };
+const drink = { ...burger, imageUrl: "/menu-media/source/categories/drinks.webp", id: "drink", name: "Sinov kola", category: {id:"drinks", name:"Ichimliklar"}, price: 7000 };
+const water = { ...drink, id: "water", name: "Sinov suv", price: 3000 };
+const sauce = { ...burger, id: "sauce", name: "Sinov ketchup", price: 4000,
+  category: {id:"sauces",name:"Souslar"}, imageUrl: "/menu-media/source/products/ketchup.webp" };
 const fixtureCategories = [
   {...product.category, code:"LAVASH"}, {...burger.category, code:"BURGER"},
-  {...set.category, code:"SETS"}, {...drink.category, code:"DRINKS"},
+  {...set.category, code:"SETS"}, {...drink.category, code:"DRINKS"}, {...sauce.category, code:"SAUCES"},
 ];
 const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
 try {
@@ -47,7 +50,7 @@ try {
         const input = request.postDataJSON();
         assert.equal(input.initData, "local-only");
         const reply = (data) => route.fulfill({json:{success:true,data}});
-        if (action === "menu") return reply({ products: [product, burger, set, noImage, drink], categories: fixtureCategories, linked: true, cart });
+        if (action === "menu") return reply({ products: [product, burger, set, noImage, drink, water, sauce], categories: fixtureCategories, linked: true, cart });
         if (action === "profile") return reply({ name: "Sinov", phone: "", addresses: [], favorites: [] });
         if (action === "cart" && input.productId === drink.id) {
           assert.equal(input.quantity, 1);
@@ -55,6 +58,12 @@ try {
           assert.equal(cart.items[0]?.productId, product.id);
           paired++;
           cart = {total:"67000",items:[...cart.items,{id:"drink-line",productId:drink.id,name:drink.name,quantity:1,variant:null}]};
+          return reply(cart);
+        }
+        if (action === "cart" && input.productId === sauce.id) {
+          assert.equal(input.quantity, 1);
+          assert.deepEqual(cart.items.map(({productId}) => productId), [product.id, drink.id]);
+          cart = {total:"71000",items:[...cart.items,{id:"sauce-line",productId:sauce.id,name:sauce.name,quantity:1,variant:null}]};
           return reply(cart);
         }
         if (action === "cart" && input.productId === burger.id) {
@@ -167,6 +176,12 @@ try {
       await visible(page.getByRole("heading",{name:product.name}));
       const media = page.locator('[data-has-photo="true"]');
       const photo = media.locator("img");
+      // The optimizer can switch the source while the detail view is mounting.
+      // Wait for the final source to load before decoding it.
+      await page.waitForFunction(() => {
+        const img = document.querySelector('[data-has-photo="true"] img');
+        return img?.complete && img.naturalWidth > 0;
+      }, null, {timeout: 8000});
       await photo.evaluate(img=>img.decode());
       const back = button(/Menyuga/);
       const [b, p] = await Promise.all([back.boundingBox(), photo.boundingBox()]);
@@ -234,12 +249,26 @@ try {
       await button(/Savatni ochish/).click();
       const suggestions = page.getByRole("complementary", {name:"Taomingizga mos"});
       await visible(suggestions);
+      assert.deepEqual(await suggestions.locator("h3").allTextContents(), ["Ichimliklar", "Souslar"]);
+      assert.equal(await suggestions.getByRole("button").count(), 3);
+      assert.equal(await suggestions.locator("li img").count(), 3);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
       const goWithMeal = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov kola"});
       await assertCompact(goWithMeal,"Cart pairing");
+      await page.waitForFunction(() => {
+        const images = document.querySelectorAll('aside[aria-labelledby="telegram-cart-suggestions"] li img');
+        return images.length === 3 && [...images].every((img) => img.complete && img.naturalWidth > 0);
+      }, null, { timeout: 8000 });
+      await shot("02-Savat-tavsiyalari");
       await goWithMeal.tap();
       await visible(page.getByRole("status").filter({hasText:"Sinov kola"}));
       assert.equal(paired,1);
-      assert.equal(await suggestions.count(),0,"Already added drinks are never suggested again");
+      assert.deepEqual(await suggestions.locator("h3").allTextContents(), ["Souslar"]);
+      const addSauce = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov ketchup"});
+      await assertCompact(addSauce, "Sauce pairing");
+      await addSauce.tap();
+      await visible(page.getByRole("status").filter({hasText:"Sinov ketchup"}));
+      assert.equal(await suggestions.count(),0,"Already added groups are never suggested again");
       await page.getByRole("button",{name:"Menyu",exact:true}).click();
       await visible(search);
 

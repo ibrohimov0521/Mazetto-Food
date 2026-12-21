@@ -1,0 +1,69 @@
+/* The single 36px track sits inside two full, centred 44px tap targets. */
+.switcher {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  block-size: 36px;
+  padding-inline: 2px;
+  border-radius: 999px;
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 12%), transparent 60%);
+  box-shadow: inset 0 1px 2px rgb(0 40 44 / 7%), 0 1px 2px rgb(0 40 44 / 6%);
+}
+
+.switcher::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(50% - 2px);
+  border-radius: inherit;
+  background: linear-gradient(180deg, #ffe776, var(--mf-gold) 75%);
+  box-shadow: inset 0 1px rgb(255 255 255 / 55%), 0 1px 3px rgb(0 40 44 / 15%);
+  pointer-events: none;
+  transition: transform 190ms cubic-bezier(.2, .75, .3, 1);
+}
+
+.switcher[data-locale="ru"]::before {
+  transform: translateX(100%);
+}
+
+.switcher .option[aria-pressed] {
+  --mf-glass-raised: none;
+  --mf-glass-pressed: none;
+  position: relative;
+  flex: 1;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  cursor: pointer;
+}
+
+.switcher .option[aria-pressed="true"] {
+  color: #07373a;
+}
+
+.switcher .option:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) {
+  .switcher .option[aria-pressed="false"]:hover {
+    color: var(--mf-ink-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switcher::before { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .switcher .option[aria-pressed="true"] { text-decoration: underline; }
+}
