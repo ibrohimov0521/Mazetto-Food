@@ -64,6 +64,7 @@
     "cart_set_title": "Set narxini solishtirish",
     "cart_set_compare": "Mos setni tekshirish",
     "cart_set_error": "Set narxini tekshirib bo‘lmadi. Qayta urinib ko‘ring.",
+    "map_network_offline": "Internet aloqasi uzildi. Aloqa qaytgach xaritani qayta yuklang.",
     "cart_set_choose_variant": "Setni taqqoslash uchun savatdagi mahsulotning hajmi yoki variantini qayta tanlang.",
     "cart_set_none": "Savatdagi mahsulotlarga aynan mos arzonroq set topilmadi.",
     "cart_set_savings": "{name}: mahsulotlar narxidan {amount} kam.",
