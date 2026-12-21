@@ -1,79 +1,16 @@
-/* Search has a real layout lane for its icon, text, and optional clear action. */
-.mz-search {
-  --mz-search-height: var(--mz-admin-control-size, var(--mz-ops-filter-size, 2.125rem));
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: var(--mz-search-height);
-  padding-inline: 0.625rem;
-  border: 1px solid var(--color-mz-border-strong);
-  border-radius: var(--radius-mz-control);
-  background: var(--color-mz-surface);
-  color: var(--color-mz-text);
+/* Preserve existing toolbar widths and density; only the search interaction changes. */
+.mz-motion-search {
+  --mz-search-size: var(--mz-search-height, var(--mz-admin-control-size, var(--mz-ops-filter-size, 2.125rem)));
+  --mz-search-bg: var(--color-mz-surface);
+  --mz-search-ink: var(--color-mz-text);
+  --mz-search-muted: var(--color-mz-text-muted);
+  --mz-search-border: var(--color-mz-border-strong);
+  --mz-search-focus: var(--color-mz-focus);
 }
-
-.mz-search:focus-within {
-  outline: 2px solid var(--color-mz-focus);
-  outline-offset: 1px;
+.mz-admin-search-frame { --mz-search-size: var(--mz-design-touch); }
+@media (max-width: 767px), (pointer: coarse) {
+  .mz-motion-search button.mz-search-clear { min-inline-size: var(--mz-design-touch); }
 }
-
-.mz-search-icon {
-  flex: none;
-  color: var(--color-mz-text-muted);
-  pointer-events: none;
-}
-
-.mz-search > input[type="search"] {
-  flex: 1 1 0;
-  inline-size: 0;
-  min-inline-size: 0;
-  min-block-size: calc(var(--mz-search-height) - 2px);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  outline: none;
-  appearance: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.875rem;
-}
-
-.mz-search > input::placeholder {
-  color: var(--color-mz-text-muted);
-  opacity: 1;
-}
-
-.mz-search:has(.mz-search-clear) > input::-webkit-search-cancel-button {
-  appearance: none;
-}
-
-.mz-search-clear {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-inline-size: 2rem;
-  align-self: stretch;
-  margin-inline-end: -0.5rem;
-  border: 0;
-  border-radius: var(--radius-mz-control);
-  background: transparent;
-  color: var(--color-mz-text-muted);
-  cursor: pointer;
-}
-
-.mz-search-clear:focus-visible {
-  outline: 2px solid var(--color-mz-focus);
-  outline-offset: -2px;
-}
-
-.mz-search:has(input:disabled) {
-  opacity: 0.65;
-}
-
 .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters {
   align-items: start;
 }
@@ -83,9 +20,6 @@
     --mz-search-height: 2.75rem;
   }
 
-  .mz-search-clear {
-    min-inline-size: 2.75rem;
-  }
 }
 
 @media (max-width: 767px) {
@@ -99,10 +33,6 @@
 
   .mz-admin-workspace .mz-staff-directory-filters .mz-search {
     --mz-search-height: 2.75rem;
-  }
-
-  .mz-search > input[type="search"] {
-    font-size: 1rem; /* Avoid browser zoom on text focus. */
   }
 
   .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters {
@@ -140,9 +70,4 @@
   .mz-admin-workspace .mz-density-filter.mz-staff-directory-filters > details[open] > summary::before {
     content: "−";
   }
-}
-
-/* Keep the clear glyph unboxed but easy to reach on a real touch screen. */
-@media (max-width: 767px), (pointer: coarse) {
-  .mz-search-clear { min-inline-size: var(--mz-design-touch); }
 }

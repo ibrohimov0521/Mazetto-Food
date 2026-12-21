@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchFrame } from "@/components/shared-search-frame";
+
 import { usePageScrollChrome } from "./use-page-scroll-chrome";
 
 import Image from "next/image";
@@ -875,32 +877,26 @@ export function TelegramMenu() {
           ) : (
             <>
               <h1 className={styles.menuHeading}>{copy.menu}</h1>
-              <div className={styles.searchBox} data-mz-search="">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
-                </svg>
+              <SearchFrame className={styles.motionSearch} cancel={{
+                label: locale === "ru" ? "Отмена" : "Bekor",
+                accessibleLabel: copy.clear,
+                onClick: (event) => {
+                  setQuery("");
+                  searchRef.current?.blur();
+                  event.currentTarget.blur();
+                },
+              }}>
                 <input
                   aria-label={copy.search}
+                  autoComplete="off"
+                  enterKeyHint="search"
                   type="search"
                   placeholder={copy.search}
                   ref={searchRef}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-                {query && (
-                  <button
-                    className={styles.searchClear}
-                    aria-label={copy.clear}
-                    title={copy.clear}
-                    type="button"
-                    onClick={clearSearch}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                      <path d="m6 6 12 12M18 6 6 18" />
-                    </svg>
-                  </button>
-                )}
-              </div>
+              </SearchFrame>
               <nav
                 ref={categoriesRef}
                 className={styles.categories}

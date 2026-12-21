@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
+import { SearchFrame } from "../../../customer-web/components/shared-search-frame";
 import { useRef, type ComponentPropsWithoutRef } from "react";
 
 type SearchInputProps = Omit<ComponentPropsWithoutRef<"input">, "type" | "aria-label"> & {
@@ -14,8 +15,7 @@ export function SearchInput({ className, onClear, ...props }: SearchInputProps) 
   const input = useRef<HTMLInputElement>(null);
 
   return (
-    <div className={`mz-search ${className ?? ""}`}>
-      <Search aria-hidden="true" className="mz-search-icon" size={16} />
+    <SearchFrame className={`mz-search ${className ?? ""}`}>
       <input autoComplete="off" enterKeyHint="search" {...props} ref={input} type="search" />
       {onClear && props.value && !props.disabled ? (
         <button
@@ -30,6 +30,6 @@ export function SearchInput({ className, onClear, ...props }: SearchInputProps) 
           <X aria-hidden="true" size={16} />
         </button>
       ) : null}
-    </div>
+    </SearchFrame>
   );
 }

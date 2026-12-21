@@ -3,6 +3,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { getPathname, Link, useRouter } from "@/i18n/navigation";
 import { Search } from "lucide-react";
+import { SearchFrame } from "@/components/shared-search-frame";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
@@ -101,17 +102,28 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           method="get"
           role="search"
         >
-          <input
-            aria-label={t("menyudan_qidirish_6a70cb6e")}
-            className="mf-input min-h-11 min-w-0 flex-1 px-3"
-            maxLength={100}
-            name="q"
-            placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
-            type="search"
-          />
-          <button aria-label={t("menyudan_qidirish_6a70cb6e")} className="mf-button-primary grid min-h-11 min-w-11 place-items-center rounded-xl" type="submit">
-            <Search aria-hidden="true" size={20} />
-          </button>
+          <SearchFrame cancel={{
+            label: locale === "ru" ? "Отмена" : "Bekor",
+            accessibleLabel: t("qidiruvni_tozalash_03215a8f"),
+            onClick: (event) => {
+              event.currentTarget.closest("form")?.reset();
+              event.currentTarget.closest("form")?.querySelector("input")?.blur();
+              event.currentTarget.blur();
+            },
+          }}>
+            <input
+              aria-label={t("menyudan_qidirish_6a70cb6e")}
+              autoComplete="off"
+              enterKeyHint="search"
+              maxLength={100}
+              name="q"
+              placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
+              type="search"
+            />
+            <button aria-label={t("menyudan_qidirish_6a70cb6e")} className="mf-home-search-submit" type="submit">
+              <Search aria-hidden="true" size={19} />
+            </button>
+          </SearchFrame>
         </form>
 
         {hasCampaign ? (

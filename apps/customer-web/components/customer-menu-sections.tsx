@@ -1,4 +1,6 @@
 "use client";
+
+import { SearchFrame } from "@/components/shared-search-frame";
 import { storefrontProductNoun } from "@/lib/storefront-format.mjs";
 import { CatalogCategoryIcon } from "../../../packages/ui/src/catalog-category-icon";
 import { useLocale, useTranslations } from "next-intl";
@@ -276,7 +278,7 @@ export function CustomerMenuSections({
               <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{t("mazetto_food_menyusi_74b998f5")}</p>
               <h1 className="mt-1 text-[1.65rem] font-black leading-[1.02] text-white sm:text-4xl">{displayTitle}</h1>
             </div>
-            <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={changeSearch} />
+            <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} setQuery={changeSearch} />
           </div>
         </MotionDiv>
       ) : (
@@ -285,7 +287,7 @@ export function CustomerMenuSections({
             <p className="text-xs font-black uppercase text-[#F5CF00]">{t("to_liq_menyu_91432d5c")}</p>
             <h2 className="mt-1 text-2xl font-black text-white">{displayTitle}</h2>
           </div>
-          <SearchBox inputRef={searchInputRef} onClear={clearSearch} query={query} setQuery={changeSearch} />
+          <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} setQuery={changeSearch} />
         </div>
       )}
 
@@ -457,35 +459,29 @@ function SearchBox({
   setQuery: (value: string) => void;
 }) {
   const t = useTranslations("Customer");
+  const locale = useLocale();
   return (
-    <div className="mf-menu-search" data-mz-search="">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
-      </svg>
+    <SearchFrame className="mf-menu-search" cancelClassName="mf-menu-search-clear" cancel={{
+      label: locale === "ru" ? "Отмена" : "Bekor",
+      accessibleLabel: t("qidiruvni_tozalash_03215a8f"),
+      onClick: (event) => {
+        onClear();
+        inputRef.current?.blur();
+        event.currentTarget.blur();
+      },
+    }}>
       <input
         aria-label={t("menyudan_qidirish_6a70cb6e")}
         type="search"
         autoComplete="off"
+        enterKeyHint="search"
         maxLength={100}
         placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
         ref={inputRef}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {query ? (
-        <button
-          aria-label={t("qidiruvni_tozalash_03215a8f")}
-          className="mf-menu-search-clear"
-          title={t("qidiruvni_tozalash_03215a8f")}
-          onClick={onClear}
-          type="button"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="m6 6 12 12M18 6 6 18" />
-          </svg>
-        </button>
-      ) : null}
-    </div>
+    </SearchFrame>
   );
 }
 

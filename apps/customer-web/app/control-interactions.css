@@ -26,7 +26,7 @@
 :where([data-mz-action], [data-mz-aligned-select], .mz-button, .mf-button, .mf-btn, .mz-density-mobile-sort summary, [data-mz-disclosure-control], .mf-button-primary, .mf-button-secondary, .button, select:not([multiple], [size])):not(:where(:disabled, [aria-disabled="true"])):is(:active, [aria-expanded="true"]) {
   box-shadow: var(--mz-control-pressed);
 }
-:where([data-mz-search], .mz-search, .search, .search-field, .filter-label, .mf-search, .mf-search-box, input[type="search"]):not(:where(:disabled, [aria-disabled="true"])):focus-within {
+:where([data-mz-search], .mz-search, .search, .search-field, .filter-label, .mf-search, .mf-search-box, input[type="search"]):not(:where(:disabled, [aria-disabled="true"])):not(.mz-motion-search, .mz-motion-search input):focus-within {
   outline: 2px solid var(--mz-control-focus);
   outline-offset: 1px;
 }
