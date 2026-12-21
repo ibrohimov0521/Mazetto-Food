@@ -4,17 +4,24 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import styles from "./map-stage.module.css";
 
-export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, onConfirm, addressPicker = false }: {
+export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, openSignal = 0, onConfirm, addressPicker = false }: {
   map: ReactNode;
   sheet: ReactNode;
   title: string;
   locale: string;
   initiallyExpanded?: boolean;
+  openSignal?: number;
   onConfirm?: () => boolean;
   addressPicker?: boolean;
 }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const dialog = useRef<HTMLDialogElement>(null);
+  const handledSignal = useRef(openSignal);
+  useEffect(() => {
+    if (handledSignal.current === openSignal) return;
+    handledSignal.current = openSignal;
+    if (openSignal) setExpanded(true);
+  }, [openSignal]);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreTrigger = useRef(false);
   const ru = locale === "ru";

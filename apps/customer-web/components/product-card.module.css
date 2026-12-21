@@ -4,7 +4,7 @@
   margin-top: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: end;
   gap: 4px;
   min-height: var(--mf-control-height);
 }
@@ -63,23 +63,28 @@
   outline: 2px solid var(--mf-focus);
   outline-offset: -2px;
 }
-.card .title {
+.card .title:global(.mf-product-title) {
   min-height: 2.5em;
   line-height: 1.25;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
 }
 .card .description {
   margin: 0;
   min-width: 0;
   min-height: 0;
   font-size: 13px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
 }
 
 @media (max-width: 359px) {
-  .card .title {
+  .card .title:global(.mf-product-title) {
     display: block;
+    min-height: auto;
     overflow: visible;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     -webkit-line-clamp: unset;
   }
   .card .description { font-size: 12px; }

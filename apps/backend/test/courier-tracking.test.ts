@@ -472,4 +472,12 @@ test("a later customer sees only their ETA, not the earlier stop, path, or ident
   assert.equal(result.etaSeconds, 150);
   assert.equal(result.route, undefined);
   assert.doesNotMatch(JSON.stringify(result), /earlier-private-order|Other customer street|69\.21|41\.31/);
+  gps.updatedAt = new Date(Date.now()-31_000);
+  const stale = await read();
+  assert.deepEqual(stale, {
+    status:"stale", location:null, destination:{latitude:41.4,longitude:69.3},
+    lastFixAt:gps.updatedAt.toISOString(), navigationPilot:true,
+  });
+  await assert.rejects(() => CourierTrackingService.read(db, "later-order", "other-customer", "private-tenant"));
+
 });

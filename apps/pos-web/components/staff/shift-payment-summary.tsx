@@ -45,7 +45,7 @@ export function ShiftPaymentSummary({ totals, cached = false }: { totals: ShiftP
       {(cached || totals.pendingSync) && <p className={styles.muted} role="status">Oxirgi saqlangan nusxa. Jonli ma’lumot emas.</p>}
       <div className={styles.stats}>
         {displayValues.map(([label, value]) => (
-          <div className={styles.stat} key={label}>
+          <div className={styles.stat} key={label} data-shift-amount={value === null ? "unknown" : "known"}>
             <span>{label}</span>
             <strong>{value ?? "—"}</strong>
           </div>

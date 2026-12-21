@@ -18,7 +18,7 @@ import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
 import { selectCartSuggestions } from "@/lib/cart-suggestions.mjs";
 import { cartItemTotal } from "@/lib/cart-item-total.mjs";
-import { cartReviewPricing, customerOrderItemsPayload } from "@/lib/cart-review.mjs";
+import { cartReviewPricing, customerOrderItemsPayload, verifiedQuoteSetOffer } from "@/lib/cart-review.mjs";
 import {
   displayProducts,
   localizeMenuName,
@@ -32,7 +32,7 @@ import type { Product } from "@/lib/types";
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
 type QuoteRequest = { body: string; accessToken: string };
 type SetComparison = { productId: string; name: string; subtotal: string; savings: string };
-type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null; priceUpdated?: boolean };
+type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null; priceUpdated?: boolean; needsVariant?: boolean };
 
 type QuoteResult =
   | { request: QuoteRequest; quote: CartQuote; error: false }
@@ -88,54 +88,62 @@ function CartReview() {
   const currentQuote = quoteRequest && quoteResult?.request === quoteRequest ? quoteResult : null;
   const quotePending = Boolean(quoteRequest && !currentQuote);
   const pricing = cartReviewPricing(subtotal, currentQuote?.quote);
-  const comparisonController = useRef<AbortController | null>(null);
+  const comparisonController = useRef<{ request: QuoteRequest; signal: AbortController } | null>(null);
   const [comparison, setComparison] = useState<CompareResult | null>(null);
   const visibleComparison = comparison?.request === quoteRequest ? comparison : null;
   const canCompareSet = Boolean(quoteRequest && pricing.quoted && new Set(items.map(({ productId }) => productId)).size >= 2
     && items.every((item) => Number.isSafeInteger(item.quantity) && !item.notes?.trim() && !item.modifiers?.length));
 
-  useEffect(() => () => comparisonController.current?.abort(), [quoteRequest]);
+  useEffect(() => () => {
+    const pending = comparisonController.current;
+    if (pending?.request === quoteRequest) {
+      pending.signal.abort();
+      comparisonController.current = null;
+    }
+  }, [quoteRequest]);
 
   async function compareSet() {
-    if (!quoteRequest || visibleComparison?.loading) return;
-    comparisonController.current?.abort();
+    if (!quoteRequest || visibleComparison?.loading || comparisonController.current?.request === quoteRequest) return;
+    comparisonController.current?.signal.abort();
     const controller = new AbortController();
-    comparisonController.current = controller;
     const request = quoteRequest;
+    comparisonController.current = { request, signal: controller };
     setComparison({ request, loading: true, offer: null, error: false });
     try {
-      const response = await apiFetch<CartQuote & { setComparison?: SetComparison | null }>("/customer/checkout/quote", {
+      const response = await apiFetch<CartQuote & { setComparison?: SetComparison | null; setComparisonStatus?: "VARIANT_SELECTION_REQUIRED" }>("/customer/checkout/quote", {
         method: "POST",
         accessToken: request.accessToken,
         body: JSON.stringify({ ...JSON.parse(request.body), compareSet: true }),
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || comparisonController.current?.signal !== controller) return;
       const refreshed = cartReviewPricing(0, response);
       if (!refreshed.quoted) {
         setComparison({ request, loading: false, offer: null, error: true });
         return;
       }
       const offer = response.setComparison;
-      const verified = offer !== null && typeof offer === "object" &&
-        /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.savings) &&
-        /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.subtotal) &&
-        Number(offer.savings) > 0 && Number(offer.subtotal) > 0 &&
-        Math.abs(refreshed.subtotal - Number(offer.subtotal) - Number(offer.savings)) < 0.005 &&
-        typeof offer.productId === "string" && offer.productId.trim() !== "" &&
-        typeof offer.name === "string" && offer.name.trim() !== "";
+      const needsVariant = response.setComparisonStatus === "VARIANT_SELECTION_REQUIRED";
+      const verified = needsVariant ? null : verifiedQuoteSetOffer(response.subtotal, offer);
       setQuoteResult({ request, quote: response, error: false });
       setComparison({
-        request, loading: false, offer: verified ? offer : null,
-        error: offer !== null && !verified,
+        request, loading: false, offer: verified,
+        error: !needsVariant && offer !== null && !verified,
+        needsVariant,
         priceUpdated: pricing.subtotal !== refreshed.subtotal ||
           pricing.deliveryFee !== refreshed.deliveryFee || pricing.total !== refreshed.total,
       });
     } catch {
-      if (!controller.signal.aborted) setComparison({ request, loading: false, offer: null, error: true });
+      if (!controller.signal.aborted && comparisonController.current?.signal === controller) {
+        setComparison({ request, loading: false, offer: null, error: true });
+      }
+    } finally {
+      if (comparisonController.current?.signal === controller) comparisonController.current = null;
     }
   }
 
+  const quoteProcessing = quotePending || visibleComparison?.loading === true;
+  const checkoutBlocked = Boolean(accessToken && (quoteProcessing || currentQuote?.error));
   const feeText = pricing.deliveryFee !== null
     ? pricing.deliveryFee > 0
       ? formatStorefrontMoney(pricing.deliveryFee, locale)
@@ -407,7 +415,7 @@ function CartReview() {
                     {t("cart_set_details")}
                   </Link>
                 </>
-              ) : <p>{t("cart_set_none")}</p>
+              ) : <p>{t(visibleComparison.needsVariant ? "cart_set_choose_variant" : "cart_set_none")}</p>
               : null}
           </div>
         </section>
@@ -422,9 +430,11 @@ function CartReview() {
           label={destinationReady
             ? accessToken ? meta("checkout") : t("telefonni_tasdiqlang_517d50f6")
             : destinationAction}
-          {...(destinationReady
-            ? { href: accessToken ? "/checkout" : "/checkout?auth=1" }
-            : { onConfirm: openFulfillment })}
+          {...(checkoutBlocked
+            ? { disabled: true, busy: quoteProcessing }
+            : destinationReady
+              ? { href: accessToken ? "/checkout" : "/checkout?auth=1" }
+              : { onConfirm: openFulfillment })}
         />
       ) : null}
     </MotionDiv>

@@ -1,6 +1,7 @@
 "use client";
 
 import { compactAdmin } from "./density";
+import { posLink } from "./router-link";
 import { RowAction as SharedRowAction } from "@mazetto/ui";
 
 import type { ComponentProps } from "react";
@@ -25,4 +26,8 @@ export function DataTable<T>({
   );
 }
 
-export const RowAction = compactAdmin(SharedRowAction, "mz-density-row-action");
+export const RowAction = compactAdmin(
+  (props: Omit<ComponentProps<typeof SharedRowAction>, "LinkComponent">) =>
+    <SharedRowAction {...props} {...(props.href?.startsWith("/admin/") ? { LinkComponent: posLink } : {})} />,
+  "mz-density-row-action",
+);

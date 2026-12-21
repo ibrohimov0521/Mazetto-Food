@@ -1,5 +1,7 @@
 "use client";
 
+import { requestSignal } from "@mazetto/ui/request-deadline";
+
 import {
   createContext,
   useCallback,
@@ -292,7 +294,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           ? { refreshToken: legacyCustomer.refreshToken }
           : {},
       ),
-      signal: AbortSignal.timeout(15_000),
+      signal: requestSignal(15_000),
       credentials: "include",
     })
       .then(async (response) => {
@@ -391,7 +393,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           headers: { "Content-Type": "application/json" },
           method: "POST",
           credentials: "include",
-          signal: AbortSignal.timeout(15_000),
+          signal: requestSignal(15_000),
         },
       );
       const payload = (await response.json()) as {

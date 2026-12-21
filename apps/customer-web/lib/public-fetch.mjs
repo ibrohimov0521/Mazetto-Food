@@ -1,3 +1,5 @@
+import { requestSignal } from "@mazetto/ui/request-deadline";
+
 const transientStatuses = new Set([408, 425, 500, 502, 503, 504]);
 const safeErrorNames = new Set([
   "AbortError",
@@ -19,10 +21,8 @@ export async function fetchPublicDataWithRetry(
   const { signal: callerSignal, ...requestOptions } = options;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const signal = callerSignal
-      ? AbortSignal.any([callerSignal, timeoutSignal])
-      : timeoutSignal;
+    // Keep the per-attempt deadline active while the caller reads the body.
+    const signal = requestSignal(timeoutMs, callerSignal);
 
     try {
       const response = await fetchImpl(url, { ...requestOptions, signal });

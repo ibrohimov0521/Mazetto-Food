@@ -29,7 +29,7 @@ import { createModifierSnapshot as createOrderModifierSnapshot } from "../orders
 import { OrdersService } from "../orders/orders.service";
 import { ORDER_EVENTS, recordOrderEvent } from "../orders/order-events";
 import { customerVisibleProductWhere } from "./customer-catalog-visibility";
-import { exactSetComparison } from "./customer-set-comparison";
+import { comparableSetCandidate, exactSetComparison } from "./customer-set-comparison";
 import type {
   CustomerCheckoutQuoteDto,
   CreateOnlineOrderDto,
@@ -411,13 +411,15 @@ export class CustomerOrderEngineService {
     const pricing = this.composeCustomerOrderPricing(subtotal, deliveryFee);
     // Only a requested comparison reads bundle candidates; the existing automatic quote
     // does no extra work and neither path changes the cart or payment.
+    const needsSetVariant = Boolean(dto.compareSet && snapshots.some((item) => item.needsSetVariant));
     const setComparison = dto.compareSet
-      ? await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
+      ? needsSetVariant ? null : await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
       : undefined;
 
     return {
       subtotal: pricing.subtotal.toFixed(2),
       ...(setComparison !== undefined ? { setComparison } : {}),
+      ...(needsSetVariant ? { setComparisonStatus: "VARIANT_SELECTION_REQUIRED" as const } : {}),
       deliveryFee: pricing.deliveryFee.toFixed(2),
       total: pricing.total.toFixed(2),
       paymentMethods: this.customerPaymentMethods(),
@@ -477,11 +479,7 @@ export class CustomerOrderEngineService {
       orderBy: [{ sellingPrice: "asc" }, { id: "asc" }],
       take: 20,
     });
-    return exactSetComparison(lines, subtotal, candidates.flatMap((candidate) => {
-      const option = candidate.variants[0];
-      if (candidate.variants.length > 1 || (option && (!option.isDefault || !option.isAvailable))) return [];
-      return [{ ...candidate, price: option?.sellingPrice ?? candidate.sellingPrice }];
-    }));
+    return exactSetComparison(lines, subtotal, candidates.flatMap(comparableSetCandidate));
   }
 
   private async reserveCustomerOrderAttempt(
@@ -780,6 +778,8 @@ export class CustomerOrderEngineService {
       totalPrice: unitPrice.add(this.modifierTotal(modifiers)).mul(quantity),
       modifiers,
       variantId: variant?.id ?? null,
+      needsSetVariant: !product.isCombo && !dto.variantId && product.variants.length > 1 &&
+        product.variants.some((candidate) => candidate.isAvailable),
       setComparable: !product.isCombo && modifiers.length === 0 &&
         (product.variants.length === 0 || (Boolean(variant) &&
           (product.variants.length === 1 || Boolean(dto.variantId)))),

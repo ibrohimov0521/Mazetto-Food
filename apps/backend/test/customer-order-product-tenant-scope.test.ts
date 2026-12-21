@@ -61,6 +61,16 @@ test("an implicit default on a multi-variant item may price it but cannot sugges
   assert.equal(implicit.variantId,"small");
   assert.equal(implicit.totalPrice.toString(),"8000");
   assert.equal(implicit.setComparable,false);
+  assert.equal(implicit.needsSetVariant,true);
   const explicit = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"});
   assert.equal(explicit.setComparable,true);
+  assert.equal(explicit.needsSetVariant,false);
+  const explicitLarge = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"large"});
+  assert.equal(explicitLarge.totalPrice.toString(),"9500");
+  product.variants[0]!.isAvailable = false;
+  await assert.rejects(() => engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"}),
+    /Product variant not found or unavailable/);
+  const afterArchive = await engine.createItemSnapshot(tx,"branch-a",item);
+  assert.equal(afterArchive.setComparable,false);
+  assert.equal(afterArchive.needsSetVariant,true);
 });

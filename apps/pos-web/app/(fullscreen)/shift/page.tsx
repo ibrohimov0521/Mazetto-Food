@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStaffWholeMoney as money, formatStaffTransferMoney as transferMoney } from "../../../lib/staff-money";
+
 import { requestSignal } from "../../../lib/request-signal.mjs";
 
 
@@ -886,14 +888,6 @@ function ShiftConsole() {
       )}
     </StaffShell>
   );
-}
-
-function transferMoney(value: number | string) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(Number(value)) + " so\x27m";
-}
-
-function money(value: number | string) {
-  return `${new Intl.NumberFormat("uz-UZ").format(Math.round(Number(value || 0)))} so'm`;
 }
 
 function isCachedShift() {

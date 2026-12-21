@@ -1,5 +1,7 @@
 "use client";
 
+import { formatStaffWholeMoney as money } from "../../../lib/staff-money";
+
 import { requestSignal } from "../../../lib/request-signal.mjs";
 
 
@@ -152,7 +154,6 @@ type CurrentShift = {
   openedAt?: string;
   branch?: { name?: string | null } | null;
 };
-const formatter = new Intl.NumberFormat("uz-UZ");
 const createCheckoutKey = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 const cashMethodCode = "CASH";
@@ -1841,7 +1842,4 @@ function lineTotal(line: CartLine): number {
       )) *
     line.quantity
   );
-}
-function money(value: number | string): string {
-  return `${formatter.format(Math.round(Number(value || 0)))} so'm`;
 }

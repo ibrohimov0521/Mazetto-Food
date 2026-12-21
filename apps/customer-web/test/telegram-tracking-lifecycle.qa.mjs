@@ -79,6 +79,7 @@ try {
   await refresh.click();
   await map.waitFor();
   if (pilot) {
+    await page.getByRole("dialog",{name:"Kuryerni kuzatish"}).waitFor();
     await page.getByText("Taxminan 4 daqiqa", { exact: true }).waitFor();
     assert.equal(await page.locator('time[datetime="' + freshAt + '"]').count(), 0);
   } else {
@@ -107,7 +108,7 @@ try {
     assert.equal(await page.getByText("Taxminan 4 daqiqa", { exact: true }).count(), 0);
   } else assert.equal(await map.count(), 0);
   phase = "denied";
-  await refresh.click();
+  await (pilot ? page.getByRole("dialog",{name:"Kuryerni kuzatish"}).getByRole("button",{name:"Qayta tekshirish"}) : refresh).click();
   await page.getByText(/Joylashuvni hozir tekshirib/).waitFor();
   assert.equal(await page.locator('time[datetime="' + freshAt + '"]').count(), 0);
   assert.equal(await map.count(), 0);

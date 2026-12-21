@@ -27,6 +27,8 @@ import { writeAuditLog } from "../audit/audit-write";
 import { printableVariantLabel, receiptPrintContent } from "./receipt-variant";
 
 const AMBIGUOUS_RETRY_KEY = "__bestteamAllowAmbiguousRetry";
+const EMPTY_PRINT_REPAIR_COOLDOWN_MS = 5_000;
+const MAX_PRINT_REPAIR_SCOPES = 256;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -53,6 +55,9 @@ function setAmbiguousRetryFlag(
 
 @Injectable()
 export class ReceiptsService {
+  private readonly printRepairsInFlight = new Set<string>();
+  private readonly emptyPrintRepairUntil = new Map<string, number>();
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -261,6 +266,31 @@ export class ReceiptsService {
       });
       return { updatedCount: result.count };
     });
+  }
+
+  private async restoreMissingPrintJobsOnIdleClaim(tenantId: string, branchId: string) {
+    const key = JSON.stringify([tenantId, branchId]);
+    const now = Date.now();
+    if (this.printRepairsInFlight.has(key) || this.printRepairsInFlight.size >= MAX_PRINT_REPAIR_SCOPES ||
+        (this.emptyPrintRepairUntil.get(key) ?? 0) > now) return 0;
+
+    this.printRepairsInFlight.add(key);
+    try {
+      const restored = await this.restoreMissingPrintJobs(tenantId, branchId);
+      // Only empty scans get a cooldown. Backlogs remain repairable on the next
+      // idle claim, and errors are not treated as proof that the queue is empty.
+      if (restored === 0) {
+        this.emptyPrintRepairUntil.delete(key);
+        if (this.emptyPrintRepairUntil.size >= MAX_PRINT_REPAIR_SCOPES) {
+          const oldest = this.emptyPrintRepairUntil.keys().next().value;
+          if (oldest !== undefined) this.emptyPrintRepairUntil.delete(oldest);
+        }
+        this.emptyPrintRepairUntil.set(key, Date.now() + EMPTY_PRINT_REPAIR_COOLDOWN_MS);
+      }
+      return restored;
+    } finally {
+      this.printRepairsInFlight.delete(key);
+    }
   }
 
   private async restoreMissingPrintJobs(tenantId: string, branchId?: string) {
@@ -508,7 +538,9 @@ export class ReceiptsService {
         },
       });
       if (!job) {
-        if (repaired || await this.restoreMissingPrintJobs(tenantId, scopedBranchId) === 0) return null;
+        // Idle lanes share a branch-wide retroactive repair scan. Never make a
+        // different lane wait for this scan or change the normal ready-job path.
+        if (repaired || await this.restoreMissingPrintJobsOnIdleClaim(tenantId, scopedBranchId) === 0) return null;
         repaired = true;
         continue;
       }

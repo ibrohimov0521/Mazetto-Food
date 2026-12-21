@@ -759,6 +759,8 @@
   display: block;
   height: 100%;
 }
+.cardMedia[data-drink-photo] img { object-fit: contain; }
+.cardOpen > span { word-break: normal; overflow-wrap: break-word; text-wrap: pretty; }
 .cardMediaOverlay {
   position: absolute;
   inset: 0 0 auto;
@@ -964,7 +966,7 @@
   transition: transform 150ms ease-out, visibility 0s;
 }
 .app .actionDock .primary {
-  min-height: 44px;
+  min-height: var(--mz-design-primary-size, 48px);
   width: 100%;
   margin: 0;
   padding: 5px 8px;

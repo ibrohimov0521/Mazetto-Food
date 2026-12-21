@@ -19,6 +19,23 @@ type SetCandidate = {
   }[];
 };
 
+type CandidateProduct = Omit<SetCandidate, "price"> & {
+  sellingPrice: Prisma.Decimal;
+  variants: readonly {
+    sellingPrice: Prisma.Decimal;
+    isDefault: boolean;
+    isAvailable: boolean;
+  }[];
+};
+
+/** A checkout recommendation must resolve to one exact sellable price. */
+export function comparableSetCandidate(product: CandidateProduct): SetCandidate[] {
+  const option = product.variants[0];
+  if (product.variants.length > 1 || (option && (!option.isDefault || !option.isAvailable))) return [];
+  const { id, name, bundleItems } = product;
+  return [{ id, name, bundleItems, price: option?.sellingPrice ?? product.sellingPrice }];
+}
+
 function quantityMap(lines: readonly { id: string | null; quantity: number }[]) {
   const counts = new Map<string, number>();
   for (const { id, quantity } of lines) {

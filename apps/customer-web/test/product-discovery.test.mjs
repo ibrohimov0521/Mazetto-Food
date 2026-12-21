@@ -14,6 +14,13 @@ test("starts the card with actual specific text, keeping descriptions untouched"
   assert.equal(conciseProductDetail("Suv", null, [{name:"500 ml"}, {name:"1 litr"}]), "");
 });
 
+test("catalog copy keeps complete source clauses and never splits a single long word", () => {
+  assert.equal(conciseProductDetail("Lavash","Lavash. Tovuqli va pishloqli. Qolgan tafsilotlar mahsulot sahifasida."),"Tovuqli va pishloqli.");
+  const word="КлассическийОченьДлинныйНеРазбиваемыйНазвание";
+  assert.ok(conciseProductDetail("Fixture",word+" extra text").startsWith(word));
+  assert.equal(conciseProductDetail("Fixture","Kalit JudaUzunKeyingiSozQirqilmasligiKerakliginiTekshiradi."),"Kalit…");
+});
+
 test("related items use only the same category, favor the same mini-category and are capped", () => {
   const viewed = { id: "a", categoryId: "food", miniCategoryId: "lavash" };
   const other = { id: "drink", categoryId: "drink" };

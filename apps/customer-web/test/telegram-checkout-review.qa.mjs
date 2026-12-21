@@ -127,7 +127,7 @@ try {
     const heading = (name) => page.getByRole("heading", { name, exact: true });
     await page.goto(origin + "/telegram");
     await page.waitForFunction((language) => document.documentElement.lang === language, locale);
-    const assertDock = async (control) => {
+    const assertDock = async (control,minHeight=44) => {
       // Scrolling may transiently animate the fixed dock below the viewport.
       await page.locator("main[data-page-scrolling]").waitFor({ state: "detached" });
       await control.waitFor();
@@ -141,7 +141,7 @@ try {
         viewport: window.innerHeight,
       }));
       assert.equal(geometry.position, "fixed");
-      assert.ok(geometry.height >= 44);
+      assert.ok(geometry.height >= minHeight);
       assert.ok(geometry.bottom <= geometry.viewport);
     };
     await assertDock(button(/(?:Savatni ochish|Открыть корзину).*2/i));
@@ -202,7 +202,7 @@ try {
     assert.equal(await branch.inputValue(), "both");
     await button(labels.delivery).click();
     assert.equal(await branch.count(), 0);
-    await assertDock(button(labels.showQuote));
+    await assertDock(button(labels.showQuote),48);
     const street = page.getByRole("textbox", { name: labels.street });
     await street.focus();
     await page.setViewportSize({ width, height: 470 });
@@ -227,7 +227,7 @@ try {
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
     await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
-    await assertDock(button(labels.place));
+    await assertDock(button(labels.place),48);
     await page.evaluate(() => { window.qaNativeBack?.(); });
     await heading(labels.details).waitFor();
     assert.equal(await branch.count(), 0);

@@ -34,8 +34,10 @@ environment, not Git. The key alias defaults to `mazetto-preview`.
 ./apps/staff-android/build-preview.sh /path/to/Mazetto-Staff-preview.apk
 ```
 
-The build runs policy tests, aligns the APK, verifies its signature and prints
-a SHA-256 checksum. Set `ANDROID_BUILD_TOOLS` or `ANDROID_PLATFORM_JAR` only
+The build runs policy tests, aligns the APK, and verifies the package name,
+upgrade version code and pinned certificate of the currently installed preview
+before writing the output. If the original signing key is unavailable, do not
+publish an APK signed with a replacement key. The build prints its SHA-256 checksum. Set `ANDROID_BUILD_TOOLS` or `ANDROID_PLATFORM_JAR` only
 if your verified SDK is installed outside its standard layout.
 
 ## Before rollout

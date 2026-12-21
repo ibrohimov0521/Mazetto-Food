@@ -18,8 +18,19 @@
 .map { position: relative; min-height: 0; flex: 1; }
 .map > *, .map :global(.mf-delivery-map) { block-size: 100%; }
 .map :global(.mf-delivery-map) { display: flex; flex-direction: column; }
+.map :global(.mf-map-main) { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .map :global(.mf-map-surface) { min-height: 0; flex: 1; border-radius: 0; }
 .map :global(.mf-map-canvas) { height: 100%; min-height: 0; }
+.dialog .map :global(.mf-map-loading) { inset-block-start: 54px; }
+.dialog .map :global(.mf-map-notices) {
+  flex: 0 1 auto;
+  max-block-size: min(25dvh, 154px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px;
+  background: #e8f2ef;
+}
+.dialog .map :global(.mf-location-notice) { margin-block: 2px 0; color: #183f38; }
 .dialog .map :global(.mf-delivery-map) { position: relative; }
 .dialog .map :global(.mf-map-actions) {
   position: absolute; z-index: 3;
