@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { CartProvider } from "@/lib/cart";
 import { routing } from "../../i18n/routing";
 import "../globals.css";
@@ -107,7 +108,10 @@ export default async function LocaleLayout({
           __html: "try{var t=localStorage.getItem('mazetto.customer.theme');if(t==='light'||t==='dark')document.documentElement.dataset.mazeTheme=t}catch{}",
         }} />
         <NextIntlClientProvider>
-          <CartProvider>{children}</CartProvider>
+          <CartProvider>
+            {children}
+            <MobileBottomNav />
+          </CartProvider>
         </NextIntlClientProvider>
       </body>
     </html>
