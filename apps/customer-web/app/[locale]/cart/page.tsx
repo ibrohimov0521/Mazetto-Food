@@ -32,7 +32,7 @@ import type { Product } from "@/lib/types";
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
 type QuoteRequest = { body: string; accessToken: string };
 type SetComparison = { productId: string; name: string; subtotal: string; savings: string };
-type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null; priceUpdated?: boolean };
+type CompareResult = { request: QuoteRequest; loading: boolean; error: boolean; offer: SetComparison | null; priceUpdated?: boolean; needsVariant?: boolean };
 
 type QuoteResult =
   | { request: QuoteRequest; quote: CartQuote; error: false }
@@ -105,7 +105,7 @@ function CartReview() {
     const request = quoteRequest;
     setComparison({ request, loading: true, offer: null, error: false });
     try {
-      const response = await apiFetch<CartQuote & { setComparison?: SetComparison | null }>("/customer/checkout/quote", {
+      const response = await apiFetch<CartQuote & { setComparison?: SetComparison | null; setComparisonStatus?: "VARIANT_SELECTION_REQUIRED" }>("/customer/checkout/quote", {
         method: "POST",
         accessToken: request.accessToken,
         body: JSON.stringify({ ...JSON.parse(request.body), compareSet: true }),
@@ -118,7 +118,8 @@ function CartReview() {
         return;
       }
       const offer = response.setComparison;
-      const verified = offer !== null && typeof offer === "object" &&
+      const needsVariant = response.setComparisonStatus === "VARIANT_SELECTION_REQUIRED";
+      const verified = !needsVariant && offer !== null && typeof offer === "object" &&
         /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.savings) &&
         /^(?:\d+)(?:\.\d{1,2})?$/.test(offer.subtotal) &&
         Number(offer.savings) > 0 && Number(offer.subtotal) > 0 &&
@@ -128,7 +129,8 @@ function CartReview() {
       setQuoteResult({ request, quote: response, error: false });
       setComparison({
         request, loading: false, offer: verified ? offer : null,
-        error: offer !== null && !verified,
+        error: !needsVariant && offer !== null && !verified,
+        needsVariant,
         priceUpdated: pricing.subtotal !== refreshed.subtotal ||
           pricing.deliveryFee !== refreshed.deliveryFee || pricing.total !== refreshed.total,
       });
@@ -408,7 +410,7 @@ function CartReview() {
                     {t("cart_set_details")}
                   </Link>
                 </>
-              ) : <p>{t("cart_set_none")}</p>
+              ) : <p>{t(visibleComparison.needsVariant ? "cart_set_choose_variant" : "cart_set_none")}</p>
               : null}
           </div>
         </section>

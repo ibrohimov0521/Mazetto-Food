@@ -58,6 +58,7 @@ type Quote = {
   deliveryFee: string;
   address: string | null;
   items?: OrderLine[];
+  setComparisonStatus?: "VARIANT_SELECTION_REQUIRED";
   setComparison?: { productId: string; name: string; subtotal: string; savings: string } | null;
 };
 type CheckoutField = "branch" | keyof typeof deliveryFieldErrors;
@@ -364,7 +365,9 @@ export function TelegramCheckout({
                 </dl>
                 {allowSetComparison && compareSet ? (
                   <aside className={checkoutStyles.setComparison} aria-label={t("cart_set_title")}>
-                    {quote.setComparison ? (
+                    {quote.setComparisonStatus === "VARIANT_SELECTION_REQUIRED" ? (
+                      <span>{t("cart_set_choose_variant")}</span>
+                    ) : quote.setComparison ? (
                       <>
                         <strong>{t("cart_set_savings", { name: quote.setComparison.name, amount: orderMoney(quote.setComparison.savings, locale) })}</strong>
                         <small>{t("cart_set_shipping_note")}</small>

@@ -37,7 +37,8 @@ try {
         if (route.request().postDataJSON()?.compareSet) {
           compared++;
           data = { subtotal:"239000", deliveryFee:"10000", total:"249000",
-            setComparison:{productId:"set",name:"Fixture Set",subtotal:"226000",savings:"13000"} };
+            ...(width === 330 ? { setComparison:null, setComparisonStatus:"VARIANT_SELECTION_REQUIRED" } :
+              { setComparison:{productId:"set",name:"Fixture Set",subtotal:"226000",savings:"13000"} }) };
         } else data = { subtotal:"234000", deliveryFee:"10000", total:"244000" };
       }
       if (p.endsWith("/customer/catalog")) data={categories:[],products:[]};
@@ -50,7 +51,11 @@ try {
     await page.getByRole("button",{name:button,exact:true}).click();
     await page.getByText(banner,{exact:true}).waitFor();
     await page.getByText(/249[\s\u00a0\u202f]000/).first().waitFor();
-    await page.getByText(/Fixture Set.*13[\s\u00a0\u202f]000/).waitFor();
+    const offer = page.getByText(/Fixture Set.*13[\s\u00a0\u202f]000/);
+    if(width===330) {
+      await page.getByText(/hajmi yoki variantini qayta tanlang/).waitFor();
+      assert.equal(await offer.count(),0);
+    } else await offer.waitFor();
     assert.equal(await page.getByText(/244[\s\u00a0\u202f]000/).count(),0);
     assert.equal(compared,1);
     await context.close();

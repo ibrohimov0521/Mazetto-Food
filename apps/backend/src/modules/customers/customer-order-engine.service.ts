@@ -411,13 +411,15 @@ export class CustomerOrderEngineService {
     const pricing = this.composeCustomerOrderPricing(subtotal, deliveryFee);
     // Only a requested comparison reads bundle candidates; the existing automatic quote
     // does no extra work and neither path changes the cart or payment.
+    const needsSetVariant = Boolean(dto.compareSet && snapshots.some((item) => item.needsSetVariant));
     const setComparison = dto.compareSet
-      ? await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
+      ? needsSetVariant ? null : await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
       : undefined;
 
     return {
       subtotal: pricing.subtotal.toFixed(2),
       ...(setComparison !== undefined ? { setComparison } : {}),
+      ...(needsSetVariant ? { setComparisonStatus: "VARIANT_SELECTION_REQUIRED" as const } : {}),
       deliveryFee: pricing.deliveryFee.toFixed(2),
       total: pricing.total.toFixed(2),
       paymentMethods: this.customerPaymentMethods(),
@@ -780,6 +782,8 @@ export class CustomerOrderEngineService {
       totalPrice: unitPrice.add(this.modifierTotal(modifiers)).mul(quantity),
       modifiers,
       variantId: variant?.id ?? null,
+      needsSetVariant: !product.isCombo && !dto.variantId && product.variants.length > 1 &&
+        product.variants.some((candidate) => candidate.isAvailable),
       setComparable: !product.isCombo && modifiers.length === 0 &&
         (product.variants.length === 0 || (Boolean(variant) &&
           (product.variants.length === 1 || Boolean(dto.variantId)))),
