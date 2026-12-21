@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminListError } from "./admin-list-error";
+import { AdminFilterSheet } from "./admin-filter-sheet";
 import { OrderAuditPanel } from "./operations-audit-panel";
 import { SearchInput } from "../ui/search-input";
 
@@ -283,7 +285,6 @@ export function AdminOrdersPage() {
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -774,29 +775,191 @@ export function AdminOrdersPage() {
     },
   ];
 
+  const filterFields = (
+    <>
+      <div className="min-w-0">
+        <FormField label="Sanadan">
+          {(props) => (
+            <TextInput
+              {...props}
+              className="min-h-11 min-w-0"
+              max={to || undefined}
+              onChange={(event) =>
+                changeFilter(() => setFrom(event.target.value))
+              }
+              type="date"
+              value={from}
+            />
+          )}
+        </FormField>
+      </div>
+
+      <div className="min-w-0">
+        <FormField label="Sanagacha">
+          {(props) => (
+            <TextInput
+              {...props}
+              className="min-h-11 min-w-0"
+              min={from || undefined}
+              onChange={(event) =>
+                changeFilter(() => setTo(event.target.value))
+              }
+              type="date"
+              value={to}
+            />
+          )}
+        </FormField>
+      </div>
+
+      <div className="min-w-0">
+        <FormField label="Holat">
+          {(props) => (
+            <Select
+              {...props}
+              className="min-h-11 min-w-0"
+              onChange={(event) =>
+                changeFilter(() => {
+                  const value = event.target.value;
+                  const archive = canViewArchive && value === "archive";
+                  if (archivedView !== archive) {
+                    setArchiveFilter(archive);
+                    setSelectedOrderIds(new Set());
+                    setBulkChoice("");
+                    setBulkResult(null);
+                    setSaveError("");
+                  }
+                  if (value === "group:open" || value === "group:paid") {
+                    setStatusGroup(
+                      value.replace("group:", "") as StatusGroup,
+                    );
+                    setStatus("");
+                    return;
+                  }
+
+                  setStatusGroup("");
+                  setStatus(queryOrderStatus(value));
+                })
+              }
+              value={statusFilterValue}
+              disabled={archiveBusy || bulkBusy}
+            >
+              <option value="">Barcha holatlar</option>
+              {canViewArchive ? <option value="archive">Arxivlangan</option> : null}
+              <option value="group:open">Ochiq buyurtmalar</option>
+              <option value="group:paid">
+                Tushumga kirgan buyurtmalar
+              </option>
+              {Object.entries(orderStatusLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
+      </div>
+
+      <div className="min-w-0">
+        <FormField label="Tur">
+          {(props) => (
+            <Select
+              {...props}
+              className="min-h-11 min-w-0"
+              onChange={(event) =>
+                changeFilter(() =>
+                  setType(queryOrderType(event.target.value)),
+                )
+              }
+              value={type}
+            >
+              <option value="">Barcha turlar</option>
+              {Object.entries(orderTypeLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
+      </div>
+
+      <div className="min-w-0">
+        <FormField label="To'lov holati">
+          {(props) => (
+            <Select
+              {...props}
+              className="min-h-11 min-w-0"
+              onChange={(event) =>
+                changeFilter(() =>
+                  setPaymentStatus(queryPaymentStatus(event.target.value)),
+                )
+              }
+              value={paymentStatus}
+            >
+              <option value="">Barcha to'lovlar</option>
+              {Object.entries(paymentStatusLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
+      </div>
+
+      {/*
+       * Filial tanlagichi FAQAT global scope rollar uchun.
+       * Branch-scoped rol boshqa filialga o'ta olmaydi (RBAC core_rules).
+       */}
+      {showBranchFilter ? (
+        <div className="min-w-0">
+          <FormField label="Filial">
+            {(props) => (
+              <Select
+                {...props}
+                className="min-h-11 min-w-0"
+                onChange={(event) =>
+                  changeFilter(() => setBranchId(event.target.value))
+                }
+                value={branchId}
+              >
+                <option value="">Barcha filiallar</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
+        </div>
+      ) : null}
+      {activeFilters > 0 ? (
+        <Button className="min-h-11 justify-self-start" onClick={clearFilters} size="sm" variant="ghost">
+          Filtrni tozalash
+        </Button>
+      ) : null}    </>
+  );
+  const filtered = activeFilters > 0 || Boolean(search.trim());
+  const listUnavailable = Boolean(loadError) && orders.length === 0 && !isLoading;
+
   return (
     <div className="grid min-w-0 gap-3 sm:gap-5">
       {error ? (
-        <ErrorState message={error} onRetry={() => void load()} />
+        <AdminListError message={error} onRetry={() => void load()} />
       ) : null}
 
       <Card>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2 px-3 py-2 sm:px-4 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="admin-list-toolbar">
           <SearchInput
             aria-label="Buyurtmani topish"
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Raqam yoki ism"
             value={search}
           />
-          <Button
-            aria-controls="admin-order-filters"
-            aria-expanded={filtersOpen}
-            className="min-h-11 md:hidden"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            variant="ghost"
-          >
-            Filtr{activeFilters ? ` (${activeFilters})` : ""}
-          </Button>
+          <AdminFilterSheet count={activeFilters} title="Buyurtma filtrlari">
+            <div className="grid grid-cols-2 items-end gap-3 p-3">{filterFields}</div>
+          </AdminFilterSheet>
           <div className="flex justify-end [&_button]:min-h-11! [&_button]:min-w-11!">
             <StaffSync
               updatedAt={realtimeUpdatedAt}
@@ -808,172 +971,8 @@ export function AdminOrdersPage() {
           </div>
         </div>
 
-        <div
-          className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 items-end gap-2 border-t border-mz-border px-3 py-2 sm:grid-cols-3 sm:px-4 md:grid lg:grid-cols-4 xl:grid-cols-6`}
-          id="admin-order-filters"
-        >
-          <div className="min-w-0">
-            <FormField label="Sanadan">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  className="min-h-11 min-w-0"
-                  max={to || undefined}
-                  onChange={(event) =>
-                    changeFilter(() => setFrom(event.target.value))
-                  }
-                  type="date"
-                  value={from}
-                />
-              )}
-            </FormField>
-          </div>
-
-          <div className="min-w-0">
-            <FormField label="Sanagacha">
-              {(props) => (
-                <TextInput
-                  {...props}
-                  className="min-h-11 min-w-0"
-                  min={from || undefined}
-                  onChange={(event) =>
-                    changeFilter(() => setTo(event.target.value))
-                  }
-                  type="date"
-                  value={to}
-                />
-              )}
-            </FormField>
-          </div>
-
-          <div className="min-w-0">
-            <FormField label="Holat">
-              {(props) => (
-                <Select
-                  {...props}
-                  className="min-h-11 min-w-0"
-                  onChange={(event) =>
-                    changeFilter(() => {
-                      const value = event.target.value;
-                      const archive = canViewArchive && value === "archive";
-                      if (archivedView !== archive) {
-                        setArchiveFilter(archive);
-                        setSelectedOrderIds(new Set());
-                        setBulkChoice("");
-                        setBulkResult(null);
-                        setSaveError("");
-                      }
-                      if (value === "group:open" || value === "group:paid") {
-                        setStatusGroup(
-                          value.replace("group:", "") as StatusGroup,
-                        );
-                        setStatus("");
-                        return;
-                      }
-
-                      setStatusGroup("");
-                      setStatus(queryOrderStatus(value));
-                    })
-                  }
-                  value={statusFilterValue}
-                  disabled={archiveBusy || bulkBusy}
-                >
-                  <option value="">Barcha holatlar</option>
-                  {canViewArchive ? <option value="archive">Arxivlangan</option> : null}
-                  <option value="group:open">Ochiq buyurtmalar</option>
-                  <option value="group:paid">
-                    Tushumga kirgan buyurtmalar
-                  </option>
-                  {Object.entries(orderStatusLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
-          </div>
-
-          <div className="min-w-0">
-            <FormField label="Tur">
-              {(props) => (
-                <Select
-                  {...props}
-                  className="min-h-11 min-w-0"
-                  onChange={(event) =>
-                    changeFilter(() =>
-                      setType(queryOrderType(event.target.value)),
-                    )
-                  }
-                  value={type}
-                >
-                  <option value="">Barcha turlar</option>
-                  {Object.entries(orderTypeLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
-          </div>
-
-          <div className="min-w-0">
-            <FormField label="To'lov holati">
-              {(props) => (
-                <Select
-                  {...props}
-                  className="min-h-11 min-w-0"
-                  onChange={(event) =>
-                    changeFilter(() =>
-                      setPaymentStatus(queryPaymentStatus(event.target.value)),
-                    )
-                  }
-                  value={paymentStatus}
-                >
-                  <option value="">Barcha to'lovlar</option>
-                  {Object.entries(paymentStatusLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </FormField>
-          </div>
-
-          {/*
-           * Filial tanlagichi FAQAT global scope rollar uchun.
-           * Branch-scoped rol boshqa filialga o'ta olmaydi (RBAC core_rules).
-           */}
-          {showBranchFilter ? (
-            <div className="min-w-0">
-              <FormField label="Filial">
-                {(props) => (
-                  <Select
-                    {...props}
-                    className="min-h-11 min-w-0"
-                    onChange={(event) =>
-                      changeFilter(() => setBranchId(event.target.value))
-                    }
-                    value={branchId}
-                  >
-                    <option value="">Barcha filiallar</option>
-                    {branches.map((branch) => (
-                      <option key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </FormField>
-            </div>
-          ) : null}
-          {activeFilters > 0 ? (
-            <Button className="min-h-11 justify-self-start" onClick={clearFilters} size="sm" variant="ghost">
-              Filtrni tozalash
-            </Button>
-          ) : null}
+        <div className="hidden grid-cols-3 items-end gap-2 border-t border-mz-border px-4 py-2 md:grid lg:grid-cols-4 xl:grid-cols-6">
+          {filterFields}
         </div>
 
         {bulkResult ? (
@@ -1073,8 +1072,8 @@ export function AdminOrdersPage() {
           </label>
         ) : null}
         <div className="border-t border-mz-border md:hidden">
-          {isLoading ? <SkeletonRows rows={3} /> : orders.length === 0 ? (
-            <p className="px-3 py-5 text-sm text-mz-text-muted">Buyurtma topilmadi. Filtrlarni tekshiring.</p>
+          {isLoading ? <SkeletonRows rows={3} /> : listUnavailable ? null : orders.length === 0 ? (
+            <p className="px-3 py-5 text-sm text-mz-text-muted">{filtered ? "Qidiruv yoki filtrga mos buyurtma topilmadi." : "Hali buyurtmalar yo‘q."}</p>
           ) : (
             <ul aria-label="Buyurtmalar ro‘yxati" className="divide-y divide-mz-border">
               {orders.map((order) => (
@@ -1110,12 +1109,12 @@ export function AdminOrdersPage() {
             </ul>
           )}
         </div>
-        <div className="hidden md:block">
+        {!listUnavailable ? <div className="hidden md:block">
           <DataTable
             caption="Buyurtmalar ro'yxati"
             columns={columns}
-            emptyDescription="Filtrni o'zgartirib ko'ring yoki boshqa sahifaga o'ting."
-            emptyTitle="Buyurtma topilmadi"
+            {...(filtered ? { emptyDescription: "Qidiruvni o‘zgartiring yoki filtrlarni tozalang." } : {})}
+            emptyTitle={filtered ? "Buyurtma topilmadi" : "Hali buyurtmalar yo‘q"}
             getRowKey={(order) => order.id}
             isLoading={isLoading}
             rows={orders}
@@ -1127,7 +1126,7 @@ export function AdminOrdersPage() {
               clearBulkChoiceForNewSelection();
             }}
           />
-        </div>
+        </div> : null}
 
         {/*
          * Backend jami sonni qaytarmaydi, shuning uchun sahifa raqamlari emas,

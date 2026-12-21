@@ -2,6 +2,8 @@
 
 import { SearchInput } from "../ui/search-input";
 
+import { AdminListError } from "./admin-list-error";
+import { AdminFilterSheet } from "./admin-filter-sheet";
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { useEffect, useState } from "react";
@@ -18,8 +20,8 @@ import { Badge } from "../admin-ui/badge";
 import { Button } from "../admin-ui/button";
 import { Card, CardHeader } from "../admin-ui/card";
 import { DataTable, RowAction, type DataTableColumn } from "../admin-ui/data-table";
-import { ErrorState, Skeleton } from "../admin-ui/feedback";
-import { FilterBar, FormField, Select } from "../admin-ui/form";
+import { Skeleton } from "../admin-ui/feedback";
+import { FormField, Select } from "../admin-ui/form";
 import { Modal } from "../admin-ui/modal";
 import { Pagination } from "../admin-ui/pagination";
 import { InfoBox, StatGrid } from "../admin-ui/stat-box";
@@ -253,9 +255,40 @@ export function AdminCustomersPage() {
     );
   }
 
+  const channelField = (
+    <FormField label="Kanal">
+      {(props) => (
+        <Select
+          {...props}
+          onChange={(event) => {
+            setSelectedIds([]);
+            setOffset(0);
+            setChannel(event.target.value);
+          }}
+          value={channel}
+        >
+          <option value="">Barcha kanallar</option>
+          <option value="TELEGRAM">Telegram</option>
+          <option value="WEB">Sayt</option>
+        </Select>
+      )}
+    </FormField>
+  );
+  const resetFilters = () => {
+    result.clear();
+    setSelectedIds([]);
+    setOffset(0);
+    setQuery("");
+    setSearch("");
+    setChannel("");
+  };
+  const clearFilterButton = hasFilters ? (
+    <Button className="min-h-11" onClick={resetFilters} variant="ghost">Tozalash</Button>
+  ) : null;
+
   return (
     <div className="grid gap-5">
-      {error ? <ErrorState message={error} onRetry={load} /> : null}
+      {error ? <AdminListError message={error} onRetry={load} /> : null}
 
       <Card>
         <CardHeader
@@ -267,61 +300,30 @@ export function AdminCustomersPage() {
           title="Mijozlar bazasi"
         />
 
-        <FilterBar>
-          <div className="min-w-0 flex-1 basis-full md:basis-auto">
-            <SearchInput
-              aria-label="Mijozlar bazasidan qidirish"
-              maxLength={120}
-              onChange={(event) => {
-                setSelectedIds([]);
-                setQuery(event.target.value);
-              }}
-              placeholder="Ism, telefon yoki email"
-              value={query}
-            />
+        <div className="admin-list-toolbar border-b border-mz-border" data-single-action>
+          <SearchInput
+            aria-label="Mijozlar bazasidan qidirish"
+            maxLength={120}
+            onChange={(event) => {
+              setSelectedIds([]);
+              setQuery(event.target.value);
+            }}
+            placeholder="Ism, telefon yoki email"
+            value={query}
+          />
+          <AdminFilterSheet count={channel ? 1 : 0} title="Mijoz filtrlari">
+            <div className="grid gap-3 p-3">
+              {channelField}
+              {clearFilterButton}
+            </div>
+          </AdminFilterSheet>
+          <div className="hidden items-end gap-2 md:flex">
+            {channelField}
+            {clearFilterButton}
           </div>
-          <DirectoryDisclosure
-            className="w-full rounded-mz-control border border-mz-border bg-mz-surface md:w-auto"
-            title={channel ? "Kanal filtri · faol" : "Kanal filtri"}
-          >
-          <div className="min-w-0">
-            <FormField label="Kanal">
-              {(props) => (
-                <Select
-                  {...props}
-                  onChange={(event) => {
-                    setSelectedIds([]);
-                    setOffset(0);
-                    setChannel(event.target.value);
-                  }}
-                  value={channel}
-                >
-                  <option value="">Barcha kanallar</option>
-                  <option value="TELEGRAM">Telegram</option>
-                  <option value="WEB">Sayt</option>
-                </Select>
-              )}
-            </FormField>
-          </div>
-          </DirectoryDisclosure>
-          {hasFilters ? (
-            <Button
-              onClick={() => {
-                result.clear();
-                setSelectedIds([]);
-                setOffset(0);
-                setQuery("");
-                setSearch("");
-                setChannel("");
-              }}
-              variant="ghost"
-            >
-              Tozalash
-            </Button>
-          ) : null}
-        </FilterBar>
+        </div>
 
-        <DataTable
+        {!error ? <DataTable
           caption="Mijozlar ro'yxati"
           columns={columns}
           emptyDescription={
@@ -347,7 +349,7 @@ export function AdminCustomersPage() {
             />
           )}
           rows={customers}
-        />
+        /> : null}
 
         <Pagination
           count={customers.length}

@@ -44,7 +44,8 @@ try {
       });
       const queries = [];
       await context.route("**/api/v1/**", (route) => {
-        const { pathname, searchParams } = new URL(route.request().url());
+        const { origin, pathname, searchParams } = new URL(route.request().url());
+        if (origin !== base.origin || route.request().method() !== "GET") return route.abort();
         queries.push({ pathname, query: Object.fromEntries(searchParams) });
         let data = [];
         if (pathname.endsWith("/dashboard/summary")) data = summary;
@@ -93,7 +94,8 @@ try {
       await rowSelection.click();
       const orderWidth = await readWidth(page);
       assert.ok(orderWidth.bounds <= width + 1, `orders overflow at ${width}: ${JSON.stringify(orderWidth)}`);
-      const status = page.getByLabel("Holat", { exact: true });
+      const filterSheet = page.getByRole("dialog", { name: "Buyurtma filtrlari" });
+      const status = (width === 360 ? filterSheet : page).getByLabel("Holat", { exact: true });
       if (width === 360) {
         assert.equal(await status.isVisible(), false, "Advanced filters should be disclosed by default on phones");
         const refresh = await page.getByRole("button", { name: "Yangilash", exact: true }).boundingBox();
@@ -104,14 +106,26 @@ try {
           await page.screenshot({ path: join(process.env.MAZ_ADMIN_ARTIFACT_DIR, "Mazetto-admin-orders-360.png"), animations: "disabled" });
         }
         await page.getByRole("button", { name: "Filtr", exact: true }).click();
+        await filterSheet.waitFor();
+        const frame = await filterSheet.boundingBox();
+        assert.ok(frame && frame.width === width && Math.abs(frame.y + frame.height - 800) <= 1, "Mobile filters open at the bottom");
       }
       await status.click();
       await page.getByRole("option", { name: "Tayyor", exact: true }).click();
+      if (width === 360) {
+        await filterSheet.getByRole("button", { name: "Tayyor", exact: true }).click();
+        await filterSheet.waitFor({ state: "hidden" });
+      }
       await page.getByRole("link", { name: "#1049", exact: true }).waitFor();
       await first.waitFor({ state: "hidden" });
       await page.waitForURL((url) => url.searchParams.get("status") === "READY");
       if (width === 360) {
-        await page.getByRole("button", { name: "Filtr (1)", exact: true }).click();
+        const toggle = page.getByRole("button", { name: "Filtr (1)", exact: true });
+        assert.equal(await toggle.evaluate(node => node === document.activeElement), true);
+        await toggle.click();
+        await status.waitFor();
+        await page.keyboard.press("Escape");
+        await filterSheet.waitFor({state:"hidden"});
         assert.equal(await status.isVisible(), false);
       }
       console.log(`Admin dashboard and order list compact layout verified at ${width}px`);
