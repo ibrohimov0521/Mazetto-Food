@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, LocateFixed, MapPin, Navigation2, PackageCheck, Phone, Route, Truck } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, LocateFixed, MapPin, Navigation2, PackageCheck, Phone, Route, Truck } from "lucide-react";
 import type { LatLngTuple, Map as LeafletMap, LayerGroup } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type RoutePoint, useCourierRoutePlan } from "./use-courier-route-plan";
+import type { CourierGpsState } from "./courier-location-sharing";
 import styles from "./courier-route-map.module.css";
 import { courierCallHref, externalCourierDirections, nextCourierManeuver } from "./courier-route-guidance.mjs";
+import { gpsFreshnessRemaining } from "./courier-gps-freshness.mjs";
 import "leaflet/dist/leaflet.css";
 
 export type RouteOrder = { id: string; number: string; address: string; point: LatLngTuple | null; phone?: string | null; due?: number };
@@ -20,15 +22,18 @@ const statusText: Record<string, string> = {
 };
 const pair = ({ latitude, longitude }: RoutePoint): LatLngTuple => [latitude, longitude];
 
-export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, handover, busy}: {
+export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, handover, busy, localFix, gpsDenied}: {
   orders: RouteOrder[];
   selectedOrderId: string | null;
   selectOrder: (id: string) => void;
   close: () => void;
   handover: (id: string) => void;
   busy: boolean;
+  localFix: CourierGpsState;
+  gpsDenied: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const tileHost = useRef<HTMLDivElement>(null);
   const leaflet = useRef<typeof import("leaflet") | null>(null);
   const map = useRef<LeafletMap | null>(null);
@@ -37,6 +42,8 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
   const viewKey = useRef("");
   const manualViewport = useRef(false);
   const fittingViewport = useRef(false);
+  const [openPanel, setOpenPanel] = useState<"stops" | "details" | null>(null);
+  const [arrivedOrderId, setArrivedOrderId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
@@ -76,16 +83,28 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
       viewKey.current = "";
     };
   }, []);
+  const [, expireLocalFix] = useState(0);
+  useEffect(() => {
+    if (!localFix) return;
+    const remaining = gpsFreshnessRemaining(new Date(localFix.timestamp).toISOString());
+    if (!remaining) return;
+    const timer = window.setTimeout(() => expireLocalFix(n => n + 1), remaining + 1);
+    return () => window.clearTimeout(timer);
+  }, [localFix]);
+  const localPoint = !gpsDenied && localFix && gpsFreshnessRemaining(new Date(localFix.timestamp).toISOString())
+    ? localFix.position : null;
   const orderKey = useMemo(() => orders.map(order => order.id).sort().join("|"), [orders]);
   const { plan, refresh } = useCourierRoutePlan(orderKey);
   const byId = useMemo(() => new Map(orders.map(order => [order.id,order])),[orders]);
-  const ready = plan?.status === "ready" && !!plan.origin && !!plan.geometry?.length;
+  const ready = !gpsDenied && plan?.status === "ready" && !!plan.origin && !!plan.geometry?.length;
   const stops = useMemo(() => ready ? (plan?.stops ?? []).filter(stop => byId.has(stop.orderId)) : [],
     [byId, plan, ready]);
   const next = stops[0];
-  const selected = selectedOrderId ? byId.get(selectedOrderId) : next ? byId.get(next.orderId) : undefined;
+  const selected = (selectedOrderId ? byId.get(selectedOrderId) : undefined) ??
+    (next ? byId.get(next.orderId) : orders[0]);
+  const arrived = !!selected && arrivedOrderId === selected.id;
   const selectedStop = stops.find(stop => stop.orderId === selected?.id);
-  const maneuver = ready && next ? nextCourierManeuver(plan?.steps) : null;
+  const maneuver = ready && next?.orderId === selected?.id && !arrived ? nextCourierManeuver(plan?.steps) : null;
   const call = busy ? null : courierCallHref(selected?.phone);
   const external = busy ? null : externalCourierDirections(selected?.point);
   const collected = selected?.due;
@@ -102,6 +121,7 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
     ];
   }, [byId, orders, stops]);
   const routeKey = rows.map(row=>row.id).join("|");
+  const selectedIndex = rows.findIndex(row => row.id === selected?.id);
   useEffect(() => {
     const L = leaflet.current, target = path.current, instance = map.current;
     if (!mapReady || !target || !L || !instance) return;
@@ -111,42 +131,47 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
       L.polyline(line,{color:"#ffffff",weight:9,opacity:.9}).addTo(target);
       L.polyline(line,{color:"#006b65",weight:5,opacity:1}).addTo(target);
     }
-    const here = ready && plan?.origin ? pair(plan.origin) : null;
-    if (here) L.circleMarker(here,{radius:8,color:"#fff",weight:3,fillColor:"#008576",fillOpacity:1}).addTo(target);
+    const here = localPoint ?? (ready && plan?.origin ? pair(plan.origin) : null);
+    if (here) L.circleMarker(here,{className:"mazetto-courier-local-fix",radius:8,color:"#fff",weight:3,fillColor:"#008576",fillOpacity:1}).addTo(target);
     const markers: LatLngTuple[] = here ? [here] : [];
     rows.forEach((row,index)=>{
       if (!row.point) return;
       markers.push(row.point);
-      const badge = L.divIcon({className:styles.stopMarker ?? "",html:String(index+1),iconSize:[29,29],iconAnchor:[14,14]});
-      L.marker(row.point,{icon:badge,title:"Manzil "+String(index+1)}).addTo(target);
+      const badge = L.divIcon({className:[styles.stopMarker, row.id === selected?.id ? styles.activeMarker : ""].filter(Boolean).join(" "),html:String(index+1),iconSize:[29,29],iconAnchor:[14,14]});
+      L.marker(row.point,{icon:badge,title:"Manzil "+String(index+1)}).on("click", () => {
+        selectOrder(row.id);
+        setOpenPanel(null);
+      }).addTo(target);
     });
     bounds.current = line.length ? [...line,...markers] : markers;
-    const fitId = routeKey+"|"+(line.length>0);
+    const fitId = routeKey+"|"+(line.length>0)+"|"+Boolean(here);
     if (bounds.current.length && viewKey.current !== fitId) {
       if (!manualViewport.current) {
         fittingViewport.current = true;
-        instance.fitBounds(L.latLngBounds(bounds.current),{padding:[42,62],maxZoom:16,animate:false});
+        instance.fitBounds(L.latLngBounds(bounds.current),{
+          paddingTopLeft:[36,102], paddingBottomRight:[36,(sheetRef.current?.offsetHeight ?? 164)+20], maxZoom:16,animate:false,
+        });
         fittingViewport.current = false;
       }
       viewKey.current=fitId;
     }
-  }, [mapReady,plan,ready,routeKey,rows]);
+  }, [mapReady,plan,ready,routeKey,rows,selected?.id,selectOrder,localPoint]);
   const reframe = () => {
     const instance = map.current;
     if (!instance || !leaflet.current || !bounds.current.length) return;
     manualViewport.current = true;
     fittingViewport.current = true;
-    if (ready && plan?.origin) instance.setView(pair(plan.origin), instance.getZoom(), {animate:false});
+    if (localPoint || (ready && plan?.origin)) instance.setView(localPoint ?? pair(plan!.origin!), instance.getZoom(), {animate:false});
     else instance.fitBounds(leaflet.current.latLngBounds(bounds.current),{padding:[42,62],maxZoom:16,animate:false});
     fittingViewport.current = false;
   };
-  return <dialog ref={dialog} className={styles.dialog} aria-label="Kuryer marshruti" onCancel={(event)=>{event.preventDefault();close();}}>
+  return <dialog ref={dialog} className={styles.dialog} aria-label="Kuryer marshruti" onCancel={(event)=>{event.preventDefault(); if (openPanel) setOpenPanel(null); else if (arrived) setArrivedOrderId(null); else close();}}>
     <div className={styles.stage}>
       <div ref={tileHost} className={styles.map} aria-label="Yetkazish yo‘li xaritasi" />
       <div className={styles.bar}>
         <button type="button" className={styles.control} onClick={close} aria-label="Buyurtmalarga qaytish"><ArrowLeft size={22}/></button>
         <span className={styles.heading}><Truck size={18}/> Yo‘lda <small>{rows.length}</small></span>
-        <button type="button" className={styles.control} onClick={reframe} aria-label="Marshrutni markazlash" disabled={!mapReady||!rows.some(row=>row.point)}><LocateFixed size={22}/></button>
+        <button type="button" className={styles.control} onClick={reframe} aria-label="Marshrutni markazlash" disabled={!mapReady||(!localPoint&&!rows.some(row=>row.point))}><LocateFixed size={22}/></button>
       </div>
       {maneuver && <div className={styles.guidance} aria-label="Keyingi yo‘l ko‘rsatmasi">
         <Navigation2 size={19} aria-hidden="true" />
@@ -159,45 +184,58 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
       </div>}
       {(mapError||tilesUnavailable) && <p className={styles.notice} role="status">Ko‘chalar xaritasi vaqtincha yuklanmadi.</p>}
     </div>
-    <section className={styles.sheet} aria-label="Yetkazish manzillari">
+    <section ref={sheetRef} className={styles.sheet} aria-label="Yetkazish manzillari">
       <div className={styles.summary}>
-        <div>
-          <div className={styles.eyebrow}><Route size={15}/> {selected ? "Tanlangan manzil" : "Yetkazish marshruti"}</div>
-          <strong className={styles.eta}>{selected
-            ? "#" + selected.number + (selectedStop ? " · " + Math.max(1,Math.ceil(selectedStop.arrivalSeconds/60)) + " daqiqa" : "")
-            : "Yo‘ldagi buyurtmalar"}</strong>
+        <div className={styles.summaryText}>
+          <div className={styles.eyebrow}><Route size={15} aria-hidden="true"/> {arrived ? "Yetib keldingiz" : next && selected?.id === next.orderId ? "Keyingi manzil" : selected ? "Tanlangan manzil" : "Yetkazish marshruti"}</div>
+          <strong className={styles.eta}>{selected ? "#" + selected.number : "Yo‘ldagi buyurtmalar"}</strong>
         </div>
-        {typeof plan?.totalDistanceMeters === "number" && ready && <span className={styles.distance}>{(plan.totalDistanceMeters/1000).toLocaleString("uz-UZ",{maximumFractionDigits:1})} km jami</span>}
+        {selectedStop && !arrived && <span className={styles.distance}>~{Math.max(1, Math.ceil(selectedStop.arrivalSeconds / 60))} daq.</span>}
+        {rows.length > 1 && <button className={styles.queueButton} type="button"
+          aria-expanded={openPanel === "stops"} aria-controls="courier-map-stops"
+          aria-label="Yetkazish navbati" onClick={() => setOpenPanel(panel => panel === "stops" ? null : "stops")}>
+          {selectedIndex + 1}/{rows.length}<ChevronDown size={16} aria-hidden="true" />
+        </button>}
       </div>
-      {!ready && <p className={styles.status} role="status">{plan ? statusText[plan.status] ?? "Marshrut hozircha mavjud emas." : "Marshrut hisoblanmoqda…"}</p>}
-      <ol className={styles.stops}>
+      {selected && <div className={styles.destination}>
+        <MapPin size={18} aria-hidden="true" />
+        <button type="button" className={styles.addressButton} aria-controls="courier-map-details"
+          aria-expanded={openPanel === "details"} onClick={() => setOpenPanel(panel => panel === "details" ? null : "details")}>
+          {selected.address || "Manzil kiritilmagan"}
+        </button>
+        {call && <a className={styles.secondary} href={call} aria-label="Mijozga qo‘ng‘iroq"><Phone size={18} aria-hidden="true"/></a>}
+      </div>}
+      {paymentText && <p className={styles.payment}>{paymentText}</p>}
+      {!ready && <div className={styles.status} role="status">
+        <span>{gpsDenied ? "GPS ruxsati yo‘q. Telefon sozlamasida joylashuvga ruxsat bering." : plan ? statusText[plan.status] ?? "Marshrut hozircha mavjud emas." : "Marshrut hisoblanmoqda…"}</span>
+        {plan?.status === "offline" && <button type="button" className={styles.retry} onClick={refresh}>Qayta urinish</button>}
+      </div>}
+      {openPanel === "stops" && <ol className={styles.stops} id="courier-map-stops">
         {rows.map((row,index)=><li key={row.id}>
           <span className={styles.number}>{row.point ? index+1 : <MapPin size={14}/>}</span>
           <button type="button" className={styles.stopChoice} aria-pressed={selected?.id === row.id}
-            aria-label={"#" + row.order.number + " manzilini tanlash"} onClick={() => selectOrder(row.id)}>
+            aria-label={"#" + row.order.number + " manzilini tanlash"} onClick={() => { selectOrder(row.id); setOpenPanel(null); }}>
             <strong>{"#" + row.order.number}</strong>
-            <small>{row.order.address || "Yetkazish manzili"}</small>
+            <small>{row.order.address || "Yetkazish manzili"}{!row.point ? " · Xarita nuqtasi yo‘q" : ""}</small>
           </button>
-          {row.stop && <small>{row.id === next?.orderId ? "Tavsiya · " : ""}{Math.max(1,Math.ceil(row.stop.arrivalSeconds/60))} daq.</small>}
+          {row.stop && <small>{Math.max(1,Math.ceil(row.stop.arrivalSeconds/60))} daq.</small>}
         </li>)}
-      </ol>
-      {selected && <details className={styles.orderTools}>
-        <summary>Manzil va to‘lov</summary>
+      </ol>}
+      {selected && openPanel === "details" && <section className={styles.orderTools} id="courier-map-details" aria-label="Manzil tafsilotlari">
         {selected.address && <p>{selected.address}</p>}
-        {paymentText && <p>{paymentText}</p>}
+        {!selected.point && <p>Bu manzilning xarita nuqtasi yo‘q.</p>}
         <div className={styles.toolActions}>
-          {call && <a href={call}><Phone size={15} aria-hidden="true"/> Mijozga qo‘ng‘iroq</a>}
           {external && <a href={external} target="_blank" rel="noopener noreferrer"
             aria-label="Google Maps’da tanlangan manzilni ochish; manzil koordinatasi uzatiladi">
             <ExternalLink size={15} aria-hidden="true"/> Google Maps
           </a>}
         </div>
-      </details>}
-      <footer className={styles.actions}>
-        {plan?.status==="offline" ? <button type="button" className={styles.secondary} onClick={refresh}>Qayta urinish</button> :
-        <button type="button" className={styles.secondary} onClick={close}>Buyurtmalar</button>}
-        {selected && <button type="button" className={styles.primary} disabled={busy} onClick={()=>handover(selected.id)}><PackageCheck size={16}/> #{selected.number} topshirish</button>}
-      </footer>
+      </section>}
+      {selected && <button type="button" className={styles.primary} disabled={busy}
+        onClick={() => { if (arrived) handover(selected.id); else { setArrivedOrderId(selected.id); setOpenPanel(null); } }}>
+        {arrived ? <PackageCheck size={18} aria-hidden="true"/> : <MapPin size={18} aria-hidden="true"/>}
+        {arrived ? "#" + selected.number + " topshirish" : "Yetib keldim"}
+      </button>}
     </section>
   </dialog>;
 }

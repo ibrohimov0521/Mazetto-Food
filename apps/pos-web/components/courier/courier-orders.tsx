@@ -33,7 +33,7 @@ import {
 import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
-import { CourierLocationSharing } from "./courier-location-sharing";
+import { CourierLocationSharing, type CourierGpsState } from "./courier-location-sharing";
 import { CourierRouteMap, type RouteOrder } from "./courier-route-map";
 
 type DeliveryPoint = {
@@ -155,6 +155,8 @@ export function CourierOrdersPage() {
   const routeScope = user?.employeeId && user.branchId
     ? [user.id,user.employeeId,user.branchId].join(":") : "";
   const [allowedRouteScope, setAllowedRouteScope] = useState("");
+  const [localMapFix, setLocalMapFix] = useState<CourierGpsState>(null);
+  const [routeGpsDenied, setRouteGpsDenied] = useState(false);
   const [routeVisible, setRouteVisible] = useState(false);
   const [selectedRouteOrder, setSelectedRouteOrder] = useState<string | null>(null);
   const navigationEnabled = routeScope !== "" && allowedRouteScope === routeScope;
@@ -638,7 +640,7 @@ export function CourierOrdersPage() {
     <div
       className={`${styles.content} ${styles.narrowContent} ${styles.courierContent}`}
     >
-      {navigationEnabled && routeVisible && <CourierRouteMap orders={routeOrders} close={closeRoute}
+      {navigationEnabled && routeVisible && <CourierRouteMap orders={routeOrders} close={closeRoute} localFix={localMapFix} gpsDenied={routeGpsDenied}
         selectedOrderId={selectedRouteOrder} selectOrder={setSelectedRouteOrder}
         busy={!!busyOrderId || !routeOrdersCurrent} handover={(id)=>{
           const order=assignedRouteOrders.find((item)=>item.id===id);
@@ -677,7 +679,7 @@ export function CourierOrdersPage() {
           />
         </div>
       </div>
-      <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} />
+      <CourierLocationSharing user={user} eligibilityRevision={eligibilityRevision} onMapFix={setLocalMapFix} onPermissionDenied={setRouteGpsDenied} />
       <div className={`${styles.toolbar} ${styles.courierQueueTools}`}>
         <div className={styles.segments} aria-label="Yetkazish holati">
           {([
@@ -1185,10 +1187,7 @@ function CourierOrderCard({
               <Phone size={16} />
             </a>
           )}
-          {onRoute ? (
-            <button type="button" className={styles.iconButton} onClick={onRoute}
-              aria-label={`#${title} marshrutini ochish`} title="Ichki xarita"><Navigation size={16}/></button>
-          ) : destination && (
+          {!onRoute && destination && (
             <a
               className={styles.iconButton}
               href={`https://www.google.com/maps/dir/?api=1&destination=${destination}`}
@@ -1212,29 +1211,21 @@ function CourierOrderCard({
               className={styles.primary}
               data-mz-critical-action
               disabled={busy || !isReady || awaitingHandoff}
-              onClick={() =>
-                onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")
-              }
+              onClick={() => {
+                if (status === "SERVED" && onRoute) onRoute();
+                else onStatus(status === "SERVED" ? "COMPLETED" : "SERVED");
+              }}
+              aria-label={status === "SERVED" && onRoute ? `#${title} marshrutini ochish` : undefined}
               type="button"
             >
-              {status === "SERVED" ? <Check size={18} /> : <Truck size={18} />}
+              {status === "SERVED" ? onRoute ? <Navigation size={18} /> : <Check size={18} /> : <Truck size={18} />}
               {status === "SERVED"
-                ? "Topshirish"
+                ? onRoute ? "Marshrutni ochish" : "Topshirish"
                 : awaitingHandoff
                   ? "Oshxonadan topshirilishi kutilmoqda"
                   : isReady
                     ? "Yo'lga chiqish"
                     : "Oshxonada tayyorlanmoqda"}
-            </button>
-            <button
-              className={styles.iconButton}
-              disabled={busy}
-              aria-label={`#${title} buyurtmani bekor qilish`}
-              title="Buyurtmani bekor qilish"
-              onClick={() => onStatus("CANCELLED")}
-              type="button"
-            >
-              <X size={18} />
             </button>
           </div>
           </>
@@ -1271,6 +1262,10 @@ function CourierOrderCard({
                 Lokatsiya belgilanmagan. Manzilni mijozdan aniqlashtiring.
               </p>
             )}
+            {canUpdate && <button type="button" className={styles.button} disabled={busy}
+              aria-label={`#${title} buyurtmani bekor qilish`} onClick={() => onStatus("CANCELLED")}>
+              <X size={16} aria-hidden="true" /> Buyurtmani bekor qilish
+            </button>}
             <details className={styles.deliveryDetails}>
               <summary>
                 <ChevronDown size={16} />

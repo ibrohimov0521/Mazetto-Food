@@ -46,3 +46,74 @@
 .toolActions a { display:inline-flex; align-items:center; gap:5px; min-height:44px; padding-inline:4px; color:#145548; }
 .orderTools summary:focus-visible,.toolActions a:focus-visible { outline:2px solid #007065; outline-offset:2px; }
 .sheet { max-block-size:min(67dvh,540px); overflow:auto; overscroll-behavior:contain; }
+
+/* Map stays visible while the delivery card expands; controls share Mazetto's chrome. */
+.dialog {
+  --route-card: #f7faf8;
+  --route-ink: #103b37;
+  --route-soft: #e6efea;
+  --route-muted: #375f56;
+  --route-border: #c6d9d0;
+  color:var(--route-ink);
+}
+:global(html[data-mz-theme="dark"]) .dialog {
+  --route-card:#172b2c;
+  --route-ink:#f2fbf6;
+  --route-soft:#243e3d;
+  --route-muted:#b1cbc2;
+  --route-border:#4b6a65;
+}
+.dialog[open] { display:block; }
+.stage { position:absolute; inset:0; }
+.bar { top:calc(max(8px, env(safe-area-inset-top)) + 4px); }
+.control,.heading { min-height:var(--mz-chrome-control,44px); border-radius:var(--mz-chrome-control-radius,22px); color:var(--route-ink); background:var(--route-card); }
+.control { width:var(--mz-chrome-control,44px); }
+.heading small,.distance { color:var(--route-ink); background:var(--route-soft); }
+.guidance { color:var(--route-ink); background:var(--route-card); border-color:var(--route-border); border-radius:var(--mz-chrome-control-radius,22px); padding:8px 12px; }
+.guidance small { color:var(--route-muted); }
+.notice { bottom:auto; top:calc(max(8px,env(safe-area-inset-top)) + 112px); }
+.sheet {
+  position:absolute; z-index:810;
+  inset-inline:clamp(8px, 3vw, 12px);
+  inset-block-end:max(8px, env(safe-area-inset-bottom));
+  max-inline-size:440px; margin-inline:auto;
+  padding:8px; max-block-size:min(54dvh,420px);
+  background:var(--route-card); color:var(--route-ink);
+  border:1px solid var(--route-border);
+  border-radius:var(--mz-chrome-dock-radius,28px);
+  box-shadow:0 4px 18px #102b2b28;
+}
+.summary { padding:0 4px; gap:6px; }
+.summaryText { flex:1; min-width:0; }
+.eyebrow,.status,.payment { color:var(--route-muted); }
+.eta { font-size:20px; }
+.destination { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:4px; padding-inline-start:4px; }
+.addressButton { min-width:0; min-height:44px; text-align:start; border:0; border-radius:12px; background:transparent; color:var(--route-ink); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline:4px; font:inherit; font-weight:650; }
+.payment { margin:0 4px 5px; font-size:13px; font-weight:650; }
+.queueButton,.retry,.secondary {
+  min-height:var(--mz-chrome-control,44px); min-width:var(--mz-chrome-control,44px);
+  border-radius:var(--mz-chrome-control-radius,22px);
+  background:var(--route-soft); color:var(--route-ink);
+  border:1px solid var(--route-border); padding-inline:10px;
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  font-weight:700; font-size:13px;
+}
+.secondary { padding:0; text-decoration:none; }
+.queueButton[aria-expanded="true"] svg { transform:rotate(180deg); }
+.status { display:flex; align-items:center; justify-content:space-between; gap:6px; padding-inline:4px; }
+.primary {
+  display:flex; width:100%; min-height:var(--mz-design-critical-size,52px);
+  border-radius:calc(var(--mz-design-critical-size,52px) / 2);
+  color:#103b3a;
+}
+.stops { max-height:min(20dvh,146px); }
+.stops li,.orderTools { border-color:var(--route-border); }
+.stops li small,.orderTools p,.toolActions a { color:var(--route-muted); }
+.stopChoice[aria-pressed="true"] { background:var(--route-soft); border-color:var(--route-border); }
+.activeMarker { color:#103b3a; background:#ffd83d; }
+.queueButton:focus-visible,.retry:focus-visible,.addressButton:focus-visible { outline:2px solid #008576; outline-offset:-2px; }
+.dialog :global(.leaflet-bottom.leaflet-right) { bottom:min(31dvh,224px); }
+@media (min-width:760px) {
+  .sheet { margin-inline-start:auto; margin-inline-end:4px; }
+  .dialog :global(.leaflet-bottom.leaflet-right) { bottom:4px; right:auto; left:4px; }
+}
