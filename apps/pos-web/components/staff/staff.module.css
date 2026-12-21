@@ -4222,3 +4222,26 @@
   .shiftSummary .stat { padding: 8px 10px; }
   .shiftSummary .stat strong { font-size: 18px; }
 }
+
+/* Operational screens share chrome; unchanged dense table/payment internals. */
+.shell :is(.sidebarActions > button, .sidebarActions > a, .panelDrawerHeader button, .mobilePosNav .segment, .mobilePaybar button, .receiptFooter button),
+.shell[data-mz-staff-controls] .staffSidebar :is(.panelLink, .sidebarActions > button, .sidebarActions > a) {
+  min-block-size: var(--mz-chrome-control);
+  border-radius: var(--mz-chrome-control-radius);
+  background-image: none;
+  box-shadow: none;
+}
+.shell :is(.sidebarActions > button, .sidebarActions > a, .panelLink) { gap: 8px; }
+.shell .panelGroupItems { gap: var(--mz-chrome-inset); }
+.shell .panelDrawerHeader button {
+  inline-size: var(--mz-chrome-control); block-size: var(--mz-chrome-control);
+}
+.shell .staffSidebar :is(.panelLink[data-active="true"], .panelLink[aria-current="page"]) {
+  background: var(--mz-night-brand, #004f55); color: #fff;
+}
+@media (max-width: 767px) {
+  .shell :is(.mobilePosNav .segments, .mobilePaybar) {
+    border-radius: var(--mz-chrome-container-radius);
+    box-shadow: none;
+  }
+}

@@ -293,10 +293,10 @@ function CartReview() {
                     </p>
                   ) : null}
                   <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
-                    <div className="mf-cart-qty-cluster flex shrink-0 items-center">
+                    <div className="mf-cart-qty-cluster" role="group" aria-label={localizeMenuName(item.productName, locale)}>
                       <button
                         aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="mz-compact-control size-[44px] shrink-0"
+                        className="mz-compact-control"
                         data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);
@@ -307,14 +307,14 @@ function CartReview() {
                         −
                       </button>
                       <span
-                        className="mf-count-pop w-8 text-center font-bold text-[color:var(--mf-text)]"
+                        className="mf-count-pop mf-cart-qty-value"
                         key={item.quantity}
                       >
                         {item.quantity}
                       </span>
                       <button
                         aria-label={t("cart_increase_quantity", { product: localizeMenuName(item.productName, locale) })}
-                        className="mz-compact-control size-[44px] shrink-0"
+                        className="mz-compact-control"
                         data-compact-control="step"
                         onClick={() => {
                           hapticTap(8);

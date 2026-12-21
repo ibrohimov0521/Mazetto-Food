@@ -1162,3 +1162,64 @@
     align-self: center; flex-direction: column; align-items: flex-end; margin: 0;
   }
 }
+
+/* Same inset/radius pair as customer Web and staff. Opaque surfaces during
+   scroll keep product names from ghosting through the header. */
+.app > .header {
+  background: var(--panel);
+  box-shadow: none;
+}
+.app .tabs {
+  gap: var(--mz-chrome-inset);
+  padding: var(--mz-chrome-inset);
+  border-radius: var(--mz-chrome-container-radius);
+  background: var(--surface);
+}
+.app .tabs button,
+.app :is(.profileTrigger, .roundIcon) {
+  min-height: var(--mz-chrome-control);
+  border-radius: var(--mz-chrome-control-radius);
+}
+.app :is(.profileTrigger, .roundIcon) {
+  inline-size: var(--mz-chrome-control);
+  block-size: var(--mz-chrome-control);
+  color: var(--ink);
+}
+.app .profileTrigger { background: var(--surface); border-color: var(--line); }
+.app .profileTrigger::before { background: var(--surface); border-color: var(--line); }
+.app .cartList .cartLine { border-radius: var(--mz-chrome-container-radius); }
+.app :is(.cartActions, .productDockActions) .stepper {
+  display: inline-grid;
+  grid-template-columns: var(--mz-chrome-control) minmax(24px,auto) var(--mz-chrome-control);
+  align-items: center;
+  gap: var(--mz-chrome-inset);
+  padding: var(--mz-chrome-inset);
+  border: 0;
+  border-radius: var(--mz-chrome-container-radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+.app :is(.cartActions, .productDockActions) .stepper > button[data-compact-control] {
+  width: var(--mz-chrome-control); height: var(--mz-chrome-control);
+  border-radius: var(--mz-chrome-control-radius); border: 0;
+  background: var(--panel); color: var(--ink); box-shadow: none; font-weight: 750; font-size: 1.125rem;
+}
+.app :is(.cartActions, .productDockActions) .stepper > button::before { content: none; }
+.app .cartActions .cartRemove { border-radius: var(--mz-chrome-control-radius); }
+.app .cardStepper { color: var(--mz-photo-control-ink); }
+.app .cardStepper button[data-compact-control] { color: var(--mz-photo-control-ink); }
+.app .cardStepper button[data-compact-control]:disabled { color: var(--mz-photo-disabled-ink); opacity: 1; }
+.app .cardStepper button[data-compact-control]:disabled::before { background: var(--mz-photo-disabled-face); opacity: 1; }
+.app :is(.actionDock, .productPanel[data-floating-add="true"] > .productDock) {
+  bottom: var(--action-dock-inset, var(--product-dock-inset, 8px));
+  padding: var(--mz-chrome-inset) var(--mz-chrome-inset) 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--mz-chrome-dock-radius);
+  background: var(--panel);
+  box-shadow: 0 2px 6px #002e351c;
+}
+.app .productPanel[data-floating-add="true"] { padding-bottom: calc(var(--product-dock-height) + 14px); }
+.app .productPanel[data-floating-add="true"][data-add-error="true"] { padding-bottom: calc(var(--product-dock-height) + var(--product-dock-error-height) + 14px); }
+.app[data-keyboard-open] .actionDock { bottom: auto; }
+.app :is(.actionDock .primary, .productDockActions .primary) { border-radius: var(--mz-chrome-action-radius); }
+.productDockTotal { padding-inline: var(--mz-chrome-inset); }

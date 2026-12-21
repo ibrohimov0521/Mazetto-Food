@@ -151,7 +151,7 @@ export function PanelNavbar({
           aria-label={isCollapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
           title={isCollapsed ? "Menyuni kengaytirish" : "Menyuni yig'ish"}
           aria-pressed={isCollapsed}
-          className="hidden h-8 w-8 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg lg:grid"
+          className="mz-panel-collapse hidden h-8 w-8 shrink-0 place-items-center rounded-mz-control text-mz-shell-fg-muted transition hover:bg-mz-primary hover:text-mz-primary-fg lg:grid"
           onClick={onToggleCollapse}
           type="button"
         >
@@ -211,7 +211,7 @@ export function PanelNavbar({
           aria-expanded={isMenuOpen}
           aria-controls={isMenuOpen ? menuId : undefined}
           className={isDesktopShell ? "mz-desktop-round-control mz-desktop-profile-button" :
-            "flex h-8 items-center gap-1.5 rounded-mz-pill pl-1 pr-2 transition hover:bg-mz-shell-raised"}
+            "mz-panel-profile flex h-8 items-center gap-1.5 rounded-mz-pill pl-1 pr-2 transition hover:bg-mz-shell-raised"}
           onClick={() => setIsMenuOpen((previous) => !previous)}
           type="button"
         >

@@ -21,10 +21,10 @@
 }
 .card .stepper {
   display: grid;
-  grid-template-columns: 44px minmax(17px,auto) 44px;
+  grid-template-columns: var(--mz-chrome-control) minmax(17px,auto) var(--mz-chrome-control);
   align-items: center;
   max-width: 100%;
-  color: #103c34;
+  color: var(--mz-photo-control-ink);
   text-align: center;
   pointer-events: auto;
   font-size: 13px;
@@ -34,17 +34,17 @@
 .card .stepper output {
   border-radius: 99px;
   padding: 2px 3px;
-  background: #fff;
+  background: var(--mz-photo-control-face);
 }
 .card .stepper button {
   position: relative;
   isolation: isolate;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--mz-chrome-control);
+  min-height: var(--mz-chrome-control);
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  color: inherit;
+  border-radius: var(--mz-chrome-control-radius);
+  color: var(--mz-photo-control-ink);
   background: transparent;
   font-weight: 750;
   font-size: 19px;
@@ -55,13 +55,13 @@
   inset: 5px;
   z-index: -1;
   border-radius: 50%;
-  background: #f6fbf7;
+  background: var(--mz-photo-control-face);
   box-shadow: 0 2px 5px #0c302737;
   content: "";
 }
 .card .stepper button[data-compact-control="add"]::before { background: #f5cf00; }
-.card .stepper button:disabled { color: #697a74; }
-.card .stepper button:disabled::before { background: #e7edea; box-shadow: none; }
+.card .stepper button:disabled { color: var(--mz-photo-disabled-ink); opacity: 1; }
+.card .stepper button:disabled::before { background: var(--mz-photo-disabled-face); opacity: 1; box-shadow: none; }
 .card :is(.stepper button, .title):focus-visible {
   outline: 2px solid var(--mf-focus);
   outline-offset: -2px;

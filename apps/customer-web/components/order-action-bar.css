@@ -185,3 +185,16 @@
   }
   .mf-order-action .mf-order-action-fee { order: 1; }
 }
+
+.mf-app-shell .mf-order-action {
+  border-radius: var(--mz-chrome-dock-radius);
+  padding: var(--mz-chrome-inset) var(--mz-chrome-inset) 6px;
+  background: var(--mz-design-teal-deep);
+  box-shadow: 0 2px 6px #002e3524;
+}
+.mf-app-shell .mf-order-action .mf-order-action-total { padding-inline: var(--mz-chrome-inset); }
+.mf-app-shell .mf-order-action .mf-order-action-button {
+  border-radius: var(--mz-chrome-action-radius);
+  background-image: none;
+  box-shadow: none;
+}

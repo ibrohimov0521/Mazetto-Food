@@ -4,10 +4,10 @@
   isolation: isolate;
   display: inline-grid;
   place-items: center;
-  min-inline-size: 44px;
-  min-block-size: 44px;
+  min-inline-size: var(--mz-chrome-control, 44px);
+  min-block-size: var(--mz-chrome-control, 44px);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--mz-chrome-control-radius, 22px);
   background: transparent;
   color: var(--ink, var(--mf-text, #103c34));
   box-shadow: none;
@@ -20,7 +20,7 @@
   z-index: -1;
   inset: 6px;
   border: 1px solid var(--line, var(--mf-border, #cbdad4));
-  border-radius: 8px;
+  border-radius: calc(var(--mz-chrome-control-radius, 22px) - 6px);
   background: var(--panel, var(--mf-card, #fff));
   pointer-events: none;
 }
@@ -38,7 +38,7 @@
 }
 .mz-compact-control[data-compact-control="add"]::before {
   border-color: transparent;
-  background: var(--brand, var(--mz-design-yellow, #ffd83d));
+  background: var(--brand, var(--mz-design-gold, #ffd83d));
 }
 @media (hover: hover) {
   .mz-compact-control[data-compact-control]:not(:disabled):hover::before {
