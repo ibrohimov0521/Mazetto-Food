@@ -45,12 +45,16 @@ export function offlineShellUrl(uiUrl: string, statusUrl: string, failure: Deskt
 <title>MAZETTO Desktop</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f6f4;color:#073739;font:15px/1.5 system-ui,sans-serif;padding:18px}
-main{width:min(100%,500px);padding:24px;background:#fff;border:1px solid #d6e2e0;border-radius:14px}
+main{width:min(100%,500px);padding:clamp(16px,5vw,24px);background:#fff;border:1px solid #d6e2e0;border-radius:16px}
 .brand{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:800;letter-spacing:.04em}
 .brand-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#004f55;color:white}
-h1{margin:14px 0 5px;font-size:23px;line-height:1.25}p{margin:0;color:#415d59}
+h1{margin:16px 0 8px;font-size:23px;line-height:1.25}p{margin:0;color:#415d59}
+.payment-notice{margin:12px 0 16px;padding:12px;border-inline-start:3px solid #a86611;border-radius:8px;background:#fff4db;color:#4b3312}
+.payment-notice strong{display:block;font-weight:750}
+.payment-notice p{margin-top:4px;color:inherit}
+.support-code{margin-top:12px;font-size:13px}
 .actions{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
-.primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 12px;border-radius:7px;background:#004f55;color:#fff;text-decoration:none;font-weight:700}
+.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;background:#004f55;color:#fff;text-decoration:none;font-weight:700}
 details{margin-top:14px;border-top:1px solid #d6e2e0;padding-top:10px;color:#415d59}
 summary{cursor:pointer;font-weight:650}code{display:block;margin-top:7px;overflow-wrap:anywhere;font-size:12px}
 a:focus-visible,summary:focus-visible{outline:2px solid #126962;outline-offset:3px}
@@ -58,10 +62,13 @@ a:focus-visible,summary:focus-visible{outline:2px solid #126962;outline-offset:3
 <main aria-labelledby="offline-heading">
   <div class="brand"><span class="brand-mark" aria-hidden="true">M</span>MAZETTO DESKTOP</div>
   <h1 id="offline-heading">${label.title}</h1>
-  <p>Qayta urinib ko‘ring. Agar panel ochilmasa, ilovani yopib, qayta ishga tushiring.</p>
-  <p>Xato to‘lov vaqtida chiqqan bo‘lsa, qayta to‘lashdan oldin tarixni tekshiring.</p>
-  <p>Yordam kodi: ${label.code}</p>
+  <aside class="payment-notice" aria-label="To‘lov bo‘yicha ogohlantirish">
+    <strong>To‘lov natijasi noma’lum bo‘lsa</strong>
+    <p>Pulni qayta qabul qilmang. Panel ochilgach, avval buyurtma tarixini va to‘lov holatini tekshiring.</p>
+  </aside>
+  <p>Panel qayta ochilmasa, ilovani yoping va qayta ishga tushiring.</p>
   ${reloadLink ? `<div class="actions">${reloadLink}</div>` : ""}
+  <p class="support-code">Yordam kodi: ${label.code}</p>
   <details><summary>Diagnostika</summary><p>Mahalliy holat manzili:</p><code>${escapeHtml(statusUrl)}</code></details>
 </main></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;

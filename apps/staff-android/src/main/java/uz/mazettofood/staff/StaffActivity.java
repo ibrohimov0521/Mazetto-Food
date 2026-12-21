@@ -5,8 +5,12 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -30,6 +34,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -38,10 +43,12 @@ public final class StaffActivity extends Activity {
     private static final int DOCUMENT_REQUEST = 3102;
     private static final int SURFACE = Color.rgb(246, 248, 244);
     private static final int INK = Color.rgb(9, 61, 59);
+    private static final int MUTED = Color.rgb(64, 90, 85);
+    private static final int GOLD = Color.rgb(255, 216, 61);
 
     private WebView web;
     private ProgressBar progress;
-    private LinearLayout errorPanel;
+    private ScrollView errorPanel;
     private TextView errorText;
     private ValueCallback<Uri[]> uploadCallback;
     private String[] uploadTypes;
@@ -95,41 +102,73 @@ public final class StaffActivity extends Activity {
     }
 
     private void addErrorPanel(FrameLayout root) {
-        errorPanel = new LinearLayout(this);
-        errorPanel.setOrientation(LinearLayout.VERTICAL);
-        errorPanel.setGravity(Gravity.CENTER);
-        errorPanel.setPadding(dp(28), dp(24), dp(28), dp(24));
+        errorPanel = new ScrollView(this);
+        errorPanel.setFillViewport(true);
         errorPanel.setBackgroundColor(SURFACE);
+        errorPanel.setClickable(true);
         errorPanel.setVisibility(View.GONE);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(24), dp(28), dp(24), dp(28));
+        TextView brand = new TextView(this);
+        brand.setText("MAZETTO STAFF");
+        brand.setTextSize(13);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setTextColor(MUTED);
+        brand.setGravity(Gravity.CENTER);
+        content.addView(brand);
+
         TextView title = new TextView(this);
-        title.setText("Mazetto Staff");
-        title.setTextSize(25);
+        title.setText("Panel ochilmadi");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(INK);
         title.setGravity(Gravity.CENTER);
-        errorPanel.addView(title);
+        title.setPadding(0, dp(8), 0, 0);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        content.addView(title);
+
         errorText = new TextView(this);
-        errorText.setTextColor(INK);
+        errorText.setTextColor(MUTED);
         errorText.setGravity(Gravity.CENTER);
         errorText.setTextSize(16);
-        errorText.setPadding(0, dp(12), 0, dp(14));
-        errorPanel.addView(errorText);
+        errorText.setPadding(0, dp(12), 0, dp(16));
+        content.addView(errorText);
+
         Button retry = new Button(this);
         retry.setText("Qayta urinish");
+        retry.setAllCaps(false);
+        retry.setTextColor(INK);
+        retry.setMinHeight(dp(48));
+        retry.setPadding(dp(20), dp(8), dp(20), dp(8));
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(GOLD);
+        fill.setCornerRadius(dp(24));
+        retry.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(30, 9, 61, 59)), fill, null));
         retry.setOnClickListener(v -> {
             if (web == null) { recreate(); return; }
-            errorPanel.setVisibility(View.GONE);
+            hideError();
             didFail = false;
             if (StaffOrigin.trusted(web.getUrl())) web.reload();
             else web.loadUrl(StaffOrigin.HOME);
         });
-        errorPanel.addView(retry);
+        content.addView(retry);
+        errorPanel.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(errorPanel, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void hideError() {
+        errorPanel.setVisibility(View.GONE);
+        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     private void showError(String message) {
         didFail = true;
         if (progress != null) progress.setVisibility(View.GONE);
         errorText.setText(message);
+        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         errorPanel.setVisibility(View.VISIBLE);
         errorText.announceForAccessibility(message);
     }
@@ -165,7 +204,7 @@ public final class StaffActivity extends Activity {
                 return;
             }
             didFail = false;
-            errorPanel.setVisibility(View.GONE);
+            hideError();
             progress.setVisibility(View.VISIBLE);
         }
 
