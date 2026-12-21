@@ -14,6 +14,7 @@ import {
   isSuperAdminStaff,
   resolveStaffActionBlock,
 } from "../../lib/staff-guards";
+import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
 import { Badge as UiBadge } from "../admin-ui/badge";
 import { Button, ButtonLink, GuardedButton } from "../admin-ui/button";
@@ -150,12 +151,12 @@ export function AdminStaffPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const result = useAdminResultId("staffId");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("ALL");
-  const [branchFilter, setBranchFilter] = useState("ALL");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [query, setQuery] = useSavedListState<string>("staff.query", "", undefined, "memory");
+  const [search, setSearch] = useSavedListState<string>("staff.search", "", undefined, "memory");
+  const [status, setStatus] = useSavedListState<string>("staff.status", "ALL");
+  const [branchFilter, setBranchFilter] = useSavedListState<string>("staff.branchFilter", "ALL");
+  const [roleFilter, setRoleFilter] = useSavedListState<string>("staff.roleFilter", "");
+  const [offset, setOffset] = useSavedListState<number>("staff.offset", 0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const canDeleteStaff = hasPermission(user, "STAFF_DELETE");
   const canFilterByBranch = canSwitchBranch(user);
@@ -171,7 +172,7 @@ export function AdminStaffPage() {
       setSearch(normalizedQuery);
     }, 250);
     return () => window.clearTimeout(timeout);
-  }, [normalizedQuery, waitingForSearch]);
+  }, [normalizedQuery, waitingForSearch, setOffset, setSearch]);
 
   const params = result.id ? new URLSearchParams({ staffId: result.id, limit: "1" }) : new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
   if (!result.id) {
