@@ -18,6 +18,8 @@ const options: PositionOptions = {
   timeout: 10_000,
 };
 
+export type CourierGpsState = { position: [number, number]; timestamp: number } | null;
+
 type Phase = "checking" | "idle" | "locating" | "live" | "offline" | "denied" | "unsupported" | "hidden";
 
 const labels: Record<Phase, string> = {
@@ -40,9 +42,13 @@ function identity(user: AuthUser | null | undefined) {
 export function CourierLocationSharing({
   user,
   eligibilityRevision,
+  onMapFix,
+  onPermissionDenied,
 }: {
   user: AuthUser | null | undefined;
   eligibilityRevision: number;
+  onMapFix?: (fix: CourierGpsState) => void;
+  onPermissionDenied?: (denied: boolean) => void;
 }) {
   const scope = identity(user);
   const refreshCurrent = useRef<(() => void) | null>(null);
@@ -54,6 +60,7 @@ export function CourierLocationSharing({
     if (!scope) return;
     setCount(0);
     setUpdatedAt(null);
+    onMapFix?.(null);
     if (!window.isSecureContext || !navigator.geolocation || window.mazettoDesktop) {
       setPhase("unsupported");
       return;
@@ -142,6 +149,12 @@ export function CourierLocationSharing({
 
     function fix(position: GeolocationPosition) {
       if (!usable() || !group.count()) return;
+      const {latitude, longitude, accuracy} = position.coords;
+      if (Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+          Number.isFinite(longitude) && Math.abs(longitude) <= 180 &&
+          Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 100 &&
+          Date.now() - position.timestamp >= 0 && Date.now() - position.timestamp < 30_000 &&
+          position.timestamp >= lastFix) onMapFix?.({position:[latitude,longitude], timestamp:position.timestamp});
       lastFix = Math.max(lastFix, position.timestamp);
       group.publish(position);
     }
@@ -154,6 +167,7 @@ export function CourierLocationSharing({
       lastFix = 0;
       lastDelivery = 0;
       group.stop();
+      onMapFix?.(null);
     }
 
     function gpsError(error: GeolocationPositionError) {
@@ -352,9 +366,11 @@ export function CourierLocationSharing({
       poll?.abort();
       endWatcher();
     };
-  }, [scope]);
+  }, [scope, onMapFix]);
 
   useEffect(() => { refreshCurrent.current?.(); }, [eligibilityRevision]);
+
+  useEffect(() => { onPermissionDenied?.(phase === "denied"); }, [phase, onPermissionDenied]);
 
   if (!scope) return null;
   const lastUpdate = updatedAt ? Date.parse(updatedAt) : NaN;
