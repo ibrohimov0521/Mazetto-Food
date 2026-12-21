@@ -157,7 +157,40 @@ try {
     await queue.click();
     await choose("QA33").waitFor();
     assert.equal(await map.locator("li").count(),3);
+    await choose("QA32").click();
+    const secondStop=map.getByRole("button",{name:"Sergeli bozori",exact:true});
+    const detail=map.getByRole("region",{name:"Manzil tafsilotlari"});
+    const statusUpdatesBeforeBack=updates.length;
+    await secondStop.waitFor();
+    await map.locator("#courier-map-stops").waitFor({state:"hidden"});
+    const historyBack=()=>page.evaluate(()=>globalThis.history.back());
+    for (const goBack of [
+      ()=>map.getByRole("button",{name:"Xarita panelini yopish"}).click(),
+      ()=>page.keyboard.press("Escape"),
+      historyBack,
+    ]) {
+      await secondStop.click();
+      await detail.waitFor();
+      await goBack();
+      await detail.waitFor({state:"hidden"});
+      await secondStop.waitFor();
+    }
+    await arrive();
+    await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
+    await secondStop.click();
+    await detail.waitFor();
+    await historyBack();
+    await detail.waitFor({state:"hidden"});
+    await map.getByRole("button",{name:"#QA32 topshirish"}).waitFor();
+    await historyBack();
+    await map.getByRole("button",{name:"Yetib keldim"}).waitFor();
     await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
+    await map.waitFor({state:"hidden"});
+    await page.getByRole("button",{name:"Yetkazish marshrutini ochish"}).click();
+    await secondStop.waitFor();
+    await historyBack();
+    await map.waitFor({state:"hidden"});
+    assert.equal(updates.length,statusUpdatesBeforeBack,"Back, earlier layers and re-opening never change order status");
     const search=page.getByRole("searchbox",{name:/Buyurtma, mijoz yoki manzil/});
     await search.fill("QA32");
     await page.getByRole("heading",{name:"#QA31",exact:true}).waitFor({state:"hidden"});
@@ -185,6 +218,10 @@ try {
     assert.equal(updates[3].id,"QA32");
     assert.equal(updates[3].body.status,"COMPLETED");
     assert.equal("paymentMethodCode" in updates[3].body,false);
+    await map.getByRole("button",{name:"Buyurtmalarga qaytish"}).click();
+    await map.waitFor({state:"hidden"});
+    await page.getByRole("button",{name:"Yetkazish marshrutini ochish"}).click();
+    await map.getByRole("button",{name:"Sergeli metrosi",exact:true}).waitFor();
     await queue.click();
     assert.equal(await map.locator("li").count(),2);
     await choose("QA33").click();
