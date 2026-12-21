@@ -108,7 +108,10 @@ try {
     await selected.waitFor();
     await page.locator("[data-eclipse-theme]:visible").first().click();
     await page.locator('html[data-maze-theme="dark"]').waitFor();
-    assert.equal(await switcher.evaluate((node) => getComputedStyle(node).borderRadius), "999px");
+    assert.equal(await switcher.evaluate((node) => {
+      const size = node.getBoundingClientRect();
+      return Number.parseFloat(getComputedStyle(node).borderTopLeftRadius) >= Math.min(size.width, size.height) / 2 - 0.5;
+    }), true);
     assert.deepEqual(errors, []);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     console.log("Auth recovery, double submit, delivery states, language controls OK", route, width);
