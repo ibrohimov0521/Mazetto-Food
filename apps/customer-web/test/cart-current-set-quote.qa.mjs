@@ -6,12 +6,15 @@ const origin = new URL(process.env.CUSTOMER_WEB_QA_URL ?? "http://localhost:3946
 assert.match(origin, /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.MAZETTO_QA_CHROMIUM_PATH });
 try {
-  for (const [width, locale, button, banner] of [
-    [320, "uz", "Mos setni tekshirish", "Savat narxlari yangilandi."],
-    [390, "ru", "Проверить наборы", "Цены в корзине обновились."],
+  for (const [width, locale, button, banner, missing] of [
+    [320, "uz", "Mos setni tekshirish", "Savat narxlari yangilandi.", []],
+    [330, "uz", "Mos setni tekshirish", "Savat narxlari yangilandi.", ["any"]],
+    [360, "ru", "Проверить наборы", "Цены в корзине обновились.", ["timeout"]],
+    [390, "ru", "Проверить наборы", "Цены в корзине обновились.", ["any", "timeout"]],
   ]) {
     const context = await browser.newContext({ viewport: { width, height: 780 }, serviceWorkers: "block" });
-    await context.addInitScript(() => {
+    await context.addInitScript((missing) => {
+      for (const key of missing) delete AbortSignal[key];
       localStorage.setItem("mazetto.customer.cart", JSON.stringify(["A", "B"].map(productId => ({
         key: productId, productId, productName: "Fixture " + productId, unitPrice: "117000", quantity: 1, modifiers: [],
       }))));
@@ -19,7 +22,7 @@ try {
         type: "DELIVERY", branchId: "fixture", branchName: "Fixture branch", branchAddress: "",
         location: { source:"map", latitude:41.22, longitude:69.21, address:"Fixture street", house:"10", apartment:"", entrance:"", floor:"", landmark:"" },
       } }));
-    });
+    }, missing);
     const customer = { id: "qa-cart", name: "Fixture", phone: "+998000000000" };
     let compared = 0;
     await context.route("**/*", route => {
@@ -51,6 +54,6 @@ try {
     assert.equal(await page.getByText(/244[\s\u00a0\u202f]000/).count(),0);
     assert.equal(compared,1);
     await context.close();
-    console.log(locale,width,"fresh fee/total and savings share the comparison quote");
+    console.log(locale,width,{missing},"fresh fee/total and savings share the comparison quote");
   }
 } finally { await browser.close(); }

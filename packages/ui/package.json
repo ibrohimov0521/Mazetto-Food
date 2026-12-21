@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./form-error-scroll": "./src/form-error-scroll.mjs",
+    "./request-deadline": "./src/request-deadline.mjs",
     "./design-tokens.css": "./src/design-tokens.css"
   },
   "peerDependencies": {

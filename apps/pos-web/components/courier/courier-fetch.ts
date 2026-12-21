@@ -1,3 +1,4 @@
+import { createRequestDeadline } from "@mazetto/ui/request-deadline";
 import { apiFetch } from "../../lib/api";
 
 type CourierRequest = RequestInit & { timeoutMs?: number };
@@ -9,16 +10,11 @@ export async function withCourierDeadline<T>(
   timeoutMs: number,
   parent?: AbortSignal | null,
 ): Promise<T> {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (parent?.aborted) cancel();
-  else parent?.addEventListener("abort", cancel, { once: true });
-  const timer = window.setTimeout(cancel, timeoutMs);
+  const deadline = createRequestDeadline(timeoutMs, parent);
   try {
-    return await start(controller.signal);
+    return await start(deadline.signal);
   } finally {
-    window.clearTimeout(timer);
-    parent?.removeEventListener("abort", cancel);
+    deadline.dispose();
   }
 }
 

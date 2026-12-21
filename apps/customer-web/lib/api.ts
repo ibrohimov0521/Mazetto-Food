@@ -1,4 +1,5 @@
 "use client";
+import { createRequestDeadline } from "@mazetto/ui/request-deadline";
 import { customerServerErrorMessage } from "./api-error-reference.mjs";
 import {
   getMazettoFoodCustomerApiBaseUrl,
@@ -86,8 +87,8 @@ async function requestApi<T>(path: string, init?: ApiFetchInit): Promise<T> {
     requestHeaders.set("Content-Type", "application/json");
   }
   if (accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`);
-  const timeout = AbortSignal.timeout(15_000);
-  const signal = requestInit.signal ? AbortSignal.any([requestInit.signal, timeout]) : timeout;
+  const deadline = createRequestDeadline(15_000, requestInit.signal);
+  const { signal } = deadline;
   let response: Response;
   let payload: ApiEnvelope<T>;
   const isPublicCatalogRequest = init === undefined &&
@@ -135,8 +136,10 @@ async function requestApi<T>(path: string, init?: ApiFetchInit): Promise<T> {
     payload = await parseEnvelope<T>(response);
   } catch {
     if (requestInit.signal?.aborted) throw requestInit.signal.reason;
-    if (timeout.aborted) throw new Error(customerError("Server javobi kechikmoqda. Qayta urinib ko'ring.", "Ответ сервера задерживается. Попробуйте ещё раз."));
+    if (deadline.timedOut()) throw new Error(customerError("Server javobi kechikmoqda. Qayta urinib ko'ring.", "Ответ сервера задерживается. Попробуйте ещё раз."));
     throw new Error(customerError("Server bilan aloqa uzildi. Qayta urinib ko'ring.", "Соединение с сервером прервано. Попробуйте ещё раз."));
+  } finally {
+    deadline.dispose();
   }
 
   if (!response.ok || !payload.success || payload.data === undefined) {
