@@ -54,3 +54,16 @@ test("Telegram Mini App uses the storefront origin for every supported operation
     assert.equal(resolveCustomerApiRequestUrl(path, direct), direct + path);
   }
 });
+
+test("code requests avoid cross-origin preflight without moving the session cookie", () => {
+  const api = "https://api.mazettofood.uz/api/v1";
+  const request = "/customer/auth/request-code";
+  assert.equal(resolveCustomerApiRequestUrl(request, api), "/api/v1" + request);
+  assert.equal(resolveCustomerApiRequestUrl(request, "/api/v1"), "/api/v1" + request);
+  const isolated = "http://localhost:4000/api/v1";
+  assert.equal(resolveCustomerApiRequestUrl(request, isolated), isolated + request);
+  for (const suffix of ["verify-code", "refresh", "logout", "request-code/other"]) {
+    const path = "/customer/auth/" + suffix;
+    assert.equal(resolveCustomerApiRequestUrl(path, api), api + path);
+  }
+});

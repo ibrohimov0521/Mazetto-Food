@@ -56,6 +56,7 @@ export type ModifierLink = {
 
 export type Product = {
   id: string;
+  branchId?: string | null;
   code?: string;
   categoryId: string;
   miniCategoryId?: string | null;

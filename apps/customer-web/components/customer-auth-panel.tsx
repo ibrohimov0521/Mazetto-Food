@@ -33,8 +33,11 @@ export function CustomerAuthPanel({
   const [pendingVerification, setPendingVerification] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [telegramBotUrl, setTelegramBotUrl] = useState<string | null>(null);
-  const [requestingCode, setRequestingCode] = useState(false);
-  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [offerCodeEntry, setOfferCodeEntry] = useState(false);
+  const [operation, setOperation] = useState<"request" | "verify" | null>(null);
+  const requestingCode = operation === "request";
+  const verifyingCode = operation === "verify";
+  const inFlight = useRef(false);
   /*
    * `expiresAt` server javobida BOR edi, lekin hech qayerda
    * ko'rsatilmasdi: mijoz kodning qancha amal qilishini bilmasdi va
@@ -47,8 +50,10 @@ export function CustomerAuthPanel({
   const codeField = useRef<HTMLInputElement | null>(null);
 
   async function requestCode() {
-    if (requestingCode || phone.length !== 9) return;
-    setRequestingCode(true);
+    if (inFlight.current || phone.length !== 9 || (resendAt && Date.now() < resendAt)) return;
+    inFlight.current = true;
+    setOperation("request");
+    setOfferCodeEntry(false);
     setMessage(null);
 
     try {
@@ -59,25 +64,29 @@ export function CustomerAuthPanel({
         method: "POST",
         body: JSON.stringify({ phone: "+998" + phone }),
       });
+      if (result.delivery.status !== "SENT" && result.delivery.status !== "TELEGRAM_LINK_REQUIRED") {
+        setPendingVerification(false);
+        setTelegramBotUrl(null);
+        setExpiresAt(null);
+        setResendAt(null);
+        setMessage(
+          "Telegram orqali kod yuborish hozircha sozlanmagan. Keyinroq qayta urinib ko'ring.",
+        );
+        return;
+      }
       setPendingVerification(true);
       setCode("");
       setTelegramBotUrl(result.delivery.botUrl ?? null);
       const expiry = Date.parse(result.challenge.expiresAt);
       setExpiresAt(Number.isFinite(expiry) ? expiry : null);
-      // 30 soniya — server yangi kod yaratishidan oldingi eng qisqa oraliq.
-      setResendAt(Date.now() + 30_000);
+      // Start the countdown when the response arrives, not when the form mounted.
+      const receivedAt = Date.now();
+      setNow(receivedAt);
+      setResendAt(receivedAt + 30_000);
 
       if (result.delivery.status === "TELEGRAM_LINK_REQUIRED") {
         setMessage(
           "Telefon raqamingiz Telegram botga ulanmagan. Botga o'tib /start bosing, telefon raqamingizni yuboring va shu sahifaga qayting.",
-        );
-        return;
-      }
-
-      if (result.delivery.status === "PENDING_INTEGRATION") {
-        setPendingVerification(false);
-        setMessage(
-          "Telegram orqali kod yuborish hozircha sozlanmagan. Keyinroq qayta urinib ko'ring.",
         );
         return;
       }
@@ -89,15 +98,21 @@ export function CustomerAuthPanel({
       const text =
         error instanceof Error ? error.message : "Kod yuborib bo'lmadi.";
       setMessage(text);
-      showToast("Kod yuborilmadi");
+      // A dropped response does not mean Telegram did not deliver the code.
+      // Never replay the POST automatically: it invalidates the first code.
+      setOfferCodeEntry(!pendingVerification);
+      setExpiresAt(null);
+      setResendAt(null);
     } finally {
-      setRequestingCode(false);
+      inFlight.current = false;
+      setOperation(null);
     }
   }
 
   async function verifyCode() {
-    if (verifyingCode || phone.length !== 9) return;
-    setVerifyingCode(true);
+    if (inFlight.current || phone.length !== 9 || code.length !== 6) return;
+    inFlight.current = true;
+    setOperation("verify");
     setMessage(null);
 
     try {
@@ -133,7 +148,8 @@ export function CustomerAuthPanel({
       );
       showToast("Kod tasdiqlanmadi");
     } finally {
-      setVerifyingCode(false);
+      inFlight.current = false;
+      setOperation(null);
     }
   }
 
@@ -218,9 +234,10 @@ export function CustomerAuthPanel({
       </label>
       <PhoneInput
         value={phone}
-        disabled={requestingCode || verifyingCode}
+        disabled={operation !== null}
         onChange={(value) => {
           setPhone(value);
+          setOfferCodeEntry(false);
           setPendingVerification(false);
           setCode("");
           setMessage(null);
@@ -234,27 +251,34 @@ export function CustomerAuthPanel({
           <input
             aria-label={t("telegram_tasdiqlash_kodi_178fce51")}
             autoComplete="one-time-code"
+            disabled={operation !== null}
             className="mf-input px-4 py-3"
             inputMode="numeric"
+            aria-describedby="customer-code-help"
             maxLength={6}
             placeholder={t("telegram_tasdiqlash_kodi_178fce51")}
             ref={codeField}
             value={code}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
           />
+          <p id="customer-code-help" className="text-xs font-semibold text-[color:var(--mf-muted)]">
+            {locale === "ru" ? "Введите 6 цифр из Telegram." : "Telegramdan kelgan 6 xonali kodni kiriting."}
+          </p>
           {expiresInSeconds !== null ? (
             <p
               role="status"
               className="text-xs font-bold text-[color:var(--mf-muted)]"
             >
               {expiresInSeconds > 0
-                ? `Kod ${expiresInSeconds} soniya amal qiladi`
+                ? locale === "ru"
+                  ? `Код действует ещё ${expiresInSeconds} с`
+                  : `Kod ${expiresInSeconds} soniya amal qiladi`
                 : t("kod_muddati_tugadi_yangi_kod_oling_6d33b9ca")}
             </p>
           ) : null}
           <button
             className="pressable ripple mf-button-primary px-5 py-4 font-black disabled:opacity-50"
-            disabled={phone.length !== 9 || !code || verifyingCode}
+            disabled={phone.length !== 9 || code.length !== 6 || operation !== null}
             type="submit"
           >
             {verifyingCode ? t("tekshirilmoqda_3188ab9c") : t("kodni_tasdiqlash_f6d4a11c")}
@@ -275,7 +299,7 @@ export function CustomerAuthPanel({
           <button
             className="pressable ripple mf-button-secondary px-5 py-3 text-sm font-black disabled:opacity-50"
             disabled={
-              phone.length !== 9 || requestingCode || resendInSeconds > 0
+              phone.length !== 9 || operation !== null || resendInSeconds > 0
             }
             onClick={() => void requestCode()}
             type="button"
@@ -283,7 +307,7 @@ export function CustomerAuthPanel({
             {requestingCode
               ? t("yuborilmoqda_4b39854a")
               : resendInSeconds > 0
-                ? `Qayta yuborish (${resendInSeconds})`
+                ? localizeCustomerCopy(`Qayta yuborish (${resendInSeconds})`, locale)
                 : t("kodni_qayta_yuborish_cbe3b9d4")}
           </button>
         </>
@@ -296,6 +320,19 @@ export function CustomerAuthPanel({
           {requestingCode ? t("yuborilmoqda_4b39854a") : t("kod_olish_f7d391dc")}
         </button>
       )}
+      {offerCodeEntry && !pendingVerification ? (
+        <button
+          className="pressable ripple mf-button-secondary min-h-11 px-4 py-3 text-sm font-bold"
+          onClick={() => {
+            setPendingVerification(true);
+            setOfferCodeEntry(false);
+            setMessage(null);
+          }}
+          type="button"
+        >
+          {locale === "ru" ? "Код уже пришёл? Ввести код" : "Kod keldimi? Kodni kiriting"}
+        </button>
+      ) : null}
       {message ? (
         <p
           role="status"

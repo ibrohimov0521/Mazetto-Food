@@ -1,8 +1,9 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { usePathname, useRouter } from "../i18n/navigation";
-import type { CustomerLocale } from "../i18n/config";
+import { getPathname, usePathname, useRouter } from "../i18n/navigation";
+import { defaultLocale, type CustomerLocale } from "../i18n/config";
+import styles from "./locale-switcher.module.css";
 
 export function LocaleSwitcher() {
   const locale = useLocale();
@@ -12,23 +13,32 @@ export function LocaleSwitcher() {
 
   function changeLocale(nextLocale: CustomerLocale) {
     if (nextLocale === locale) return;
-    router.replace(`${pathname}${window.location.search}${window.location.hash}`, {
-      locale: nextLocale,
-    });
+    const { search, hash } = window.location;
+    // The app router drops fragments when /uz/... redirects to its canonical
+    // unprefixed URL. A browser redirect keeps the fragment and locale cookie.
+    if (hash && nextLocale === defaultLocale) {
+      const url = getPathname({ href: pathname, locale: nextLocale, forcePrefix: true });
+      window.location.replace(url + search + hash);
+      return;
+    }
+    router.replace(pathname + search + hash, { locale: nextLocale });
   }
 
   return (
     <div
       aria-label={t("ariaLabel")}
-      className="mf-locale-switch inline-flex shrink-0 items-center rounded-lg p-0.5"
+      className={`mf-locale-switch ${styles.switcher}`}
+      data-locale={locale}
       role="group"
     >
       {(["uz", "ru"] as const).map((option) => (
         <button
           aria-pressed={locale === option}
-          className="min-h-11 min-w-11 rounded-md px-2 text-xs font-bold transition-colors"
+          className={styles.option}
           key={option}
+          lang={option}
           onClick={() => changeLocale(option)}
+          title={option === "uz" ? "O‘zbekcha" : "Русский"}
           type="button"
         >
           {option.toUpperCase()}

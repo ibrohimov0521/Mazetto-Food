@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
-import { selectTelegramCartSuggestions, telegramSuggestionPrice } from "@/lib/cart-suggestions.mjs";
+import { groupCartSuggestions, selectTelegramCartSuggestions, telegramSuggestionPrice } from "@/lib/cart-suggestions.mjs";
 import { useTelegramLanguage } from "./telegram-locale";
 import { telegramCategoryName, telegramMenuCopy, telegramMenuTextAtEvent, telegramQuantityLabel } from "./telegram-menu-copy";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
@@ -823,19 +823,25 @@ export function TelegramMenu() {
                   {cartSuggestions.length > 0 && (
                     <aside className={styles.cartSuggestions} aria-labelledby="telegram-cart-suggestions">
                       <h2 id="telegram-cart-suggestions">{copy.cartSuggestions}</h2>
-                      <ul>
-                        {cartSuggestions.map((product) => (
-                          <li key={product.id}>
-                            <div>
-                              <strong>{product.name}</strong>
-                              <small>{money(telegramSuggestionPrice(product) ?? 0)}</small>
-                            </div>
-                            <button type="button" className="mz-compact-control" data-compact-control="add"
-                              disabled={cartBusy} aria-label={copy.add + ": " + product.name}
-                              onClick={() => void quickAdd(product, undefined, "cart")}>+</button>
-                          </li>
-                        ))}
-                      </ul>
+                      {groupCartSuggestions(cartSuggestions).map(({ category, products: options }) => (
+                        <section key={category.id}>
+                          <h3>{telegramCategoryName(categories.find(({ id }) => id === category.id) ?? category, locale)}</h3>
+                          <ul>
+                            {options.map((product) => (
+                              <li key={product.id}>
+                                <CartThumbnail key={product.imageUrl} src={product.imageUrl} />
+                                <div>
+                                  <strong>{product.name}</strong>
+                                  <small>{money(telegramSuggestionPrice(product)!)}</small>
+                                </div>
+                                <button type="button" className="mz-compact-control" data-compact-control="add"
+                                  disabled={cartBusy} aria-label={copy.add + ": " + product.name}
+                                  onClick={() => void quickAdd(product, undefined, "cart")}>+</button>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ))}
                     </aside>
                   )}
                   <div className={`${styles.actionDock} ${styles.actionDockWithTotal}`}>

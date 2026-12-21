@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { MediaImage } from "./media-image";
 import { hapticTap } from "./motion-primitives";
 import { formatMoney, useCart } from "../lib/cart";
-import { readCartSuggestionPrice } from "../lib/cart-suggestions.mjs";
+import { groupCartSuggestions, readCartSuggestionPrice } from "../lib/cart-suggestions.mjs";
 import type { Product } from "../lib/types";
 
 export function CartUpsell({ products }: { products: Product[] }) {
@@ -20,11 +20,16 @@ export function CartUpsell({ products }: { products: Product[] }) {
     <aside aria-labelledby="cart-suggestions-heading" className="mf-cart-recommendations min-w-0" data-cart-suggestions>
       <h2 className="font-black text-[color:var(--mf-text)]" id="cart-suggestions-heading">{t("cart_suggestions_title")}</h2>
       <p className="mt-1 text-sm text-[color:var(--mf-muted)]">{t("cart_suggestions_optional")}</p>
-      <div className="mf-upsell-grid mt-3">
-        {products.map((product) => (
-          <UpsellCard addItem={addItem} key={product.id} product={product} triggerCartFlight={triggerCartFlight} />
-        ))}
-      </div>
+      {groupCartSuggestions(products).map(({ category, products: options }) => (
+        <section key={category.id} className="pt-3">
+          <h3 className="mb-1 text-sm font-bold text-[color:var(--mf-ink-accent)]">{category.name}</h3>
+          <div className="mf-upsell-grid">
+            {options.map((product) => (
+              <UpsellCard addItem={addItem} key={product.id} product={product} triggerCartFlight={triggerCartFlight} />
+            ))}
+          </div>
+        </section>
+      ))}
     </aside>
   );
 }
@@ -48,16 +53,17 @@ function UpsellCard({
   const canQuickAdd = product.variants.length <= 1 && product.modifiers.length === 0;
 
   return (
-    <article className="mf-cart-upsell-card grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2.5 overflow-hidden rounded-2xl p-2.5">
+    <article className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2 rounded-2xl border border-[color:var(--mf-border)] bg-[color:var(--mf-raised)] p-2">
       <MediaImage
         alt=""
         aspectClassName="h-14 rounded-lg"
+        fit="contain"
         ref={imageRef}
         sizes="56px"
         src={product.imageUrl}
       />
       <div className="min-w-0">
-        <h3 className="break-words text-sm font-bold leading-tight text-[color:var(--mf-text)]">{product.name}</h3>
+        <h4 className="[overflow-wrap:anywhere] text-sm font-bold leading-tight text-[color:var(--mf-text)]">{product.name}</h4>
         <p className="mt-1 text-xs font-bold text-[color:var(--mf-ink-accent)]">
           {canQuickAdd ? formatMoney(price, locale) : t("cart_suggestion_catalog_price", { price: formatMoney(price, locale) })}
         </p>
