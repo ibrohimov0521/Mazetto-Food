@@ -24,6 +24,7 @@ import {
   tashkentDateEndUtc,
   tashkentDateStartUtc,
 } from "../../lib/tashkent-date-range.mjs";
+import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
 import { Badge } from "../admin-ui/badge";
 import { Button, ButtonLink } from "../admin-ui/button";
@@ -128,12 +129,12 @@ export function AdminPaymentsPage() {
   const canRefund = hasPermission(user, "PAYMENT_REFUND");
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [status, setStatus] = useState("");
-  const [branchId, setBranchId] = useState("");
-  const [methodCode, setMethodCode] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [status, setStatus] = useSavedListState<string>("payments.status", "");
+  const [branchId, setBranchId] = useSavedListState<string>("payments.branchId", "");
+  const [methodCode, setMethodCode] = useSavedListState<string>("payments.methodCode", "");
+  const [from, setFrom] = useSavedListState<string>("payments.from", "");
+  const [to, setTo] = useSavedListState<string>("payments.to", "");
+  const [offset, setOffset] = useSavedListState<number>("payments.offset", 0);
   const [detail, setDetail] = useState<Payment | null>(null);
   const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
   const [refundAmount, setRefundAmount] = useState("");

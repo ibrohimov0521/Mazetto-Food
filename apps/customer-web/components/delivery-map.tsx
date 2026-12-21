@@ -57,6 +57,17 @@ export default function DeliveryMap({
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const syncNetwork = () => setOffline(!navigator.onLine);
+    syncNetwork();
+    window.addEventListener("online", syncNetwork);
+    window.addEventListener("offline", syncNetwork);
+    return () => {
+      window.removeEventListener("online", syncNetwork);
+      window.removeEventListener("offline", syncNetwork);
+    };
+  }, []);
   /*
    * Nuqta uch yo'l bilan tanlanadi: bosish, xaritani surish va GPS. Zona
    * tekshiruvi UCHALASI uchun ham shu yagona joyda — aks holda yangi manba
@@ -343,13 +354,14 @@ export default function DeliveryMap({
 
   return (
     <div className="mf-delivery-map">
+      <div className="mf-map-main">
       <div className="mf-map-surface">
         <div
           className="mf-map-canvas"
           ref={container}
           aria-label={t("yetkazish_manzili_xaritasi_90bc6c05")}
         />
-        {!ready && !mapError ? (
+        {!ready && !mapError && !offline ? (
           <div className="mf-map-loading" role="status">
             {t("xarita_yuklanmoqda_096f31db")}</div>
         ) : null}
@@ -398,6 +410,16 @@ export default function DeliveryMap({
           {point ? t("nuqta_belgilandi_4b0cbd7d") : t("nuqta_tanlanmagan_dd2c1006")}
         </span>
       </div>
+      </div>
+      {(locating || offline || zoneError || gpsError || mapError ||
+        (point?.source === "gps" && (point.accuracyMeters ?? 0) > 100)) ? (
+        <div className="mf-map-notices">
+      {locating ? (
+        <p className="mf-location-notice mf-map-gps-progress" role="status">{t("aniqlanmoqda_619e2559")}</p>
+      ) : null}
+      {offline ? (
+        <p className="mf-location-notice" role="status">{t("map_network_offline")}</p>
+      ) : null}
       {point?.source === "gps" && (point.accuracyMeters ?? 0) > 100 ? (
         <p className="mf-location-notice">
           {t("gps_aniqligi_past_bino_joyini_xaritada_d617e0fe")}</p>
@@ -418,10 +440,13 @@ export default function DeliveryMap({
           <button
             type="button"
             className="mf-text-command"
+            disabled={offline}
             onClick={() => setAttempt((value) => value + 1)}
           >
             <RotateCw size={16} />
             {t("qayta_yuklash_16bddda2")}</button>
+        </div>
+      ) : null}
         </div>
       ) : null}
     </div>

@@ -26,6 +26,7 @@ import { Modal } from "../admin-ui/modal";
 import { StatGrid, InfoBox } from "../admin-ui/stat-box";
 import { useToast } from "../admin-ui/toast";
 import { roleCodeLabel } from "./people-branch-labels";
+import { permissionGroupLabel, permissionLabel } from "./permission-copy.mjs";
 
 /*
  * Tizim rollari seed bilan boshqariladi va o'zgartirilmaydi. SUPER_ADMIN
@@ -73,10 +74,15 @@ function permissionGroup(code: string): string {
   return code.split("_")[0] ?? code;
 }
 
+function visibleRoleLabel(role: Role) {
+  return role.isSystem ? roleCodeLabel(role.code) : role.name;
+}
+
 export function AdminRolesPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const canManage = hasPermission(user, "ROLE_MANAGE");
+  const canViewPermissions = hasPermission(user, "PERMISSION_VIEW");
+  const canManage = canViewPermissions && hasPermission(user, "ROLE_MANAGE");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
   const [editing, setEditing] = useState<Role | null>(null);
@@ -102,9 +108,9 @@ export function AdminRolesPage() {
     () =>
       Promise.all([
         apiFetch<Role[]>("/roles"),
-        apiFetch<Permission[]>("/permissions"),
+        canViewPermissions ? apiFetch<Permission[]>("/permissions") : Promise.resolve([]),
       ]),
-    [],
+    [canViewPermissions],
     "Rollarni yuklab bo'lmadi.",
   );
 
@@ -161,7 +167,7 @@ export function AdminRolesPage() {
           !group || permissionGroup(permission.code) === group;
         const matchesQuery =
           !needle ||
-          [permission.code, permission.name, permission.description]
+          [permission.code, permissionLabel(permission.code, permission.name), permissionGroupLabel(permissionGroup(permission.code)), permission.name, permission.description]
             .filter(Boolean)
             .join(" ")
             .toLowerCase()
@@ -178,7 +184,7 @@ export function AdminRolesPage() {
       const needle = editorQuery.trim().toLowerCase();
       return (
         !needle ||
-        [permission.name, permission.code, permission.description]
+        [permissionLabel(permission.code, permission.name), permission.code, permission.name, permission.description]
           .filter(Boolean)
           .join(" ")
           .toLowerCase()
@@ -354,7 +360,7 @@ export function AdminRolesPage() {
           {roles.map((role) => {
             const isWildcard = roleHasWildcard.get(role.id) ?? false;
             const isRoleBranchScoped = role.isBranchScoped || branchScopedRoleCodes.has(role.code);
-            const label = role.isSystem ? roleCodeLabel(role.code) : role.name;
+            const label = visibleRoleLabel(role);
             const editable = canManage && !role.isSystem;
             return (
               <li className="flex min-w-0 items-start gap-1 py-1" key={role.id}>
@@ -374,15 +380,15 @@ export function AdminRolesPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-mz-text" title={label}>{label}</span>
                       <span className="block truncate text-xs text-mz-text-muted">
-                        {isRoleBranchScoped ? "Filial" : "Global"} · {isWildcard ? "Barcha huquqlar" : `${role.permissions.length} ta huquq`}
+                        {isRoleBranchScoped ? "Filial" : "Barcha filiallarga"} · {isWildcard ? "Barcha huquqlar" : `${role.permissions.length} ta huquq`}
                       </span>
                     </span>
-                    {role.isSystem ? <Badge tone="warning">Tizim</Badge> : null}
+                    {role.isSystem ? <Badge tone="warning">Tizim roli</Badge> : <Badge tone="info">Maxsus rol</Badge>}
                     <Icon aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" name="chevronDown" />
                   </summary>
                   <div className="px-1.5 pb-2 pt-1">
-                    <p className="mb-1 break-all font-mono text-xs text-mz-text-faint">{role.code}</p>
-                    {role.description ? <p className="break-words text-sm text-mz-text-muted">{role.description}</p> : null}
+                    {role.isSystem ? <p className="text-sm text-mz-text-muted">Tizim roli tahrirlanmaydi.</p> :
+                      role.description ? <p className="break-words text-sm text-mz-text-muted">{role.description}</p> : null}
                     {editable ? (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <Button className="min-h-11" onClick={() => openEdit(role)} variant="ghost">
@@ -427,7 +433,7 @@ export function AdminRolesPage() {
               <p className="mt-1 text-[13px] text-mz-text-muted">
                 {canManage
                   ? "Kassir va oshxona kabi tizim rollari o'zgarmaydi. Aniq vazifa uchun kerakli huquqlardan maxsus rol tuzing va uni xodim kartasida biriktiring."
-                  : "Rol matritsasini ko'rishingiz mumkin. Maxsus rol yaratish va tahrirlash faqat bosh administratorga ochiq."}
+                  : "Maxsus rol yaratish va tahrirlash uchun tegishli boshqaruv huquqi kerak."}
               </p>
             </div>
             <ButtonLink href="/admin/staff" variant="ghost">
@@ -514,7 +520,7 @@ export function AdminRolesPage() {
                   <option value="">Barcha modullar</option>
                   {groups.map((value) => (
                     <option key={value} value={value}>
-                      {value}
+                      {permissionGroupLabel(value)}
                     </option>
                   ))}
                 </Select>
@@ -534,7 +540,7 @@ export function AdminRolesPage() {
                 : "Ruxsatlar ro‘yxatini yuklab bo‘lmadi."
             }
             icon={hasFilters ? "search" : "inbox"}
-            title={hasFilters ? "Ruxsat topilmadi" : "Ruxsatlar mavjud emas"}
+            title={!canViewPermissions ? "Matritsani ko‘rish uchun ruxsat kerak" : hasFilters ? "Ruxsat topilmadi" : "Ruxsatlar mavjud emas"}
           />
         ) : (
           /*
@@ -560,16 +566,16 @@ export function AdminRolesPage() {
                     key={permission.id}
                   >
                     <p className="break-words text-sm font-semibold text-mz-text">
-                      {permission.name}
+                      {permissionLabel(permission.code, permission.name)}
                     </p>
-                    <p className="break-all font-mono text-[13px] text-mz-text-faint">
-                      {permission.code}
+                    <p className="text-[13px] text-mz-text-muted">
+                      {permissionGroupLabel(permissionGroup(permission.code))}
                     </p>
                     <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
                       {grantedRoles.length ? (
                         grantedRoles.map((role) => (
                           <Badge key={role.id} tone="success">
-                            {roleCodeLabel(role.code)}
+                            {visibleRoleLabel(role)}
                           </Badge>
                         ))
                       ) : (
@@ -602,7 +608,7 @@ export function AdminRolesPage() {
                       scope="col"
                     >
                       <span className="block max-w-24 truncate">
-                        {roleCodeLabel(role.code)}
+                        {visibleRoleLabel(role)}
                       </span>
                     </th>
                   ))}
@@ -619,10 +625,10 @@ export function AdminRolesPage() {
                       scope="row"
                     >
                       <span className="block text-sm font-semibold text-mz-text">
-                        {permission.name}
+                        {permissionLabel(permission.code, permission.name)}
                       </span>
-                      <span className="block font-mono text-[13px] text-mz-text-faint">
-                        {permission.code}
+                      <span className="block text-[13px] text-mz-text-muted">
+                        {permissionGroupLabel(permissionGroup(permission.code))}
                       </span>
                       {permission.description ? (
                         <span className="block text-[13px] text-mz-text-muted">
@@ -646,7 +652,7 @@ export function AdminRolesPage() {
                           {granted ? (
                             <span
                               className="inline-grid h-6 w-6 place-items-center rounded-mz-control bg-mz-success-bg text-mz-success"
-                              title={`${roleCodeLabel(role.code)}: ${permission.name} — bor`}
+                              title={`${visibleRoleLabel(role)}: ${permissionLabel(permission.code, permission.name)} — bor`}
                             >
                               <Icon className="h-4 w-4" name="check" />
                               <span className="sr-only">Bor</span>
@@ -654,7 +660,7 @@ export function AdminRolesPage() {
                           ) : (
                             <span
                               className="text-mz-text-faint"
-                              title={`${roleCodeLabel(role.code)}: ${permission.name} — yo'q`}
+                              title={`${visibleRoleLabel(role)}: ${permissionLabel(permission.code, permission.name)} — yo'q`}
                             >
                               <span aria-hidden="true">·</span>
                               <span className="sr-only">Yo&apos;q</span>
@@ -712,7 +718,7 @@ export function AdminRolesPage() {
           <SearchInput
             aria-label="Huquqlarni qidirish"
             onChange={(event) => setEditorQuery(event.target.value)}
-            placeholder="Nomi yoki kodi"
+            placeholder="Huquq nomi"
             value={editorQuery}
           />
           <Checkbox
@@ -727,16 +733,15 @@ export function AdminRolesPage() {
               <Checkbox
                 boxed
                 checked={selectedPermissionIds.includes(permission.id)}
-                description={permission.code}
+                description={permissionGroupLabel(permissionGroup(permission.code))}
                 key={permission.id}
-                label={permission.name}
+                label={permissionLabel(permission.code, permission.name)}
                 onChange={() => togglePermission(permission.id)}
               />
             ))}
           </div>
           <p className="text-[13px] text-mz-text-muted">
-            {selectedPermissionIds.length} ta huquq tanlandi. Barcha huquqlar
-            jokeri maxsus rolga berilmaydi.
+            {selectedPermissionIds.length} ta huquq tanlandi. Maxsus rolga huquqlar alohida beriladi.
           </p>
         </div>
       </Modal>

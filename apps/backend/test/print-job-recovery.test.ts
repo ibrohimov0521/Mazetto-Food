@@ -530,3 +530,68 @@ test("empty eligible scope repairs once before reclaiming without duplicate prin
   assert.equal(result?.id, "restored");
   assert.deepEqual(events, ["find", "repair", "find", "attempt"]);
 });
+
+test("idle printer claims coalesce missing-job scans per branch without delaying ready work", async (t) => {
+  let now = 100_000;
+  t.mock.method(Date, "now", () => now);
+  const scanned: Record<string, number> = {};
+  let releaseFirst!: () => void;
+  const holdFirst = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let entered!: () => void;
+  const inFirst = new Promise<void>(resolve => { entered = resolve; });
+  const job = { id: "new-receipt", status: "PENDING", payload: {}, attempts: [] };
+  let ready = false;
+  const service = new ReceiptsService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    receipt: { findMany: async ({ where }: { where: { branchId: string } }) => {
+      const branch = where.branchId;
+      scanned[branch] = (scanned[branch] ?? 0) + 1;
+      if (branch === "branch-1" && scanned[branch] === 1) {
+        entered();
+        await holdFirst;
+      }
+      return [];
+    } },
+    printJob: {
+      findFirst: async () => ready ? job : null,
+      updateMany: async () => ({ count: 1 }),
+      findUnique: async () => job,
+    },
+    printAttempt: { create: async () => undefined },
+  } as never);
+  const claim = (route: string, branchId = "branch-1") =>
+    service.claimPrintJob(undefined, route, { ...actor, branchId }, [], true, [route]);
+  const first = claim("KITCHEN");
+  await inFirst;
+  try {
+    assert.equal(await claim("RECEIPT"), null);
+    assert.equal(await claim("KITCHEN", "branch-2"), null);
+    assert.deepEqual(scanned, { "branch-1": 1, "branch-2": 1 });
+    ready = true;
+    assert.equal((await claim("RECEIPT"))?.id, job.id);
+    ready = false;
+  } finally {
+    releaseFirst();
+    await first;
+  }
+  await Promise.all(Array.from({ length: 48 }, (_, i) => claim(i % 2 ? "RECEIPT" : "KITCHEN")));
+  assert.equal(scanned["branch-1"], 1);
+  now += 5_000;
+  assert.equal(await claim("RECEIPT"), null);
+  assert.equal(scanned["branch-1"], 2);
+});
+
+test("a failed missing-job scan is not cached as an empty scan", async () => {
+  let scans = 0;
+  const service = new ReceiptsService({
+    branch: { findUnique: async () => ({ tenantId: "tenant-a" }) },
+    receipt: { findMany: async () => {
+      if (++scans === 1) throw new Error("temporary database fault");
+      return [];
+    } },
+    printJob: { findFirst: async () => null },
+  } as never);
+  await assert.rejects(service.claimPrintJob(undefined, "desktop", actor, ["printer-1"]), /temporary database fault/);
+  assert.equal(await service.claimPrintJob(undefined, "desktop", actor, ["printer-1"]), null);
+  assert.equal(scans, 2);
+});

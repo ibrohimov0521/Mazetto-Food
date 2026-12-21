@@ -34,7 +34,11 @@ mkdir -p "$work/classes" "$work/dex" "$work/unit" "$(dirname "$output")"
 "$tools/zipalign" -f -P 16 4 "$work/base.apk" "$work/aligned.apk"
 "$tools/apksigner" sign --ks "$MAZETTO_APK_KEYSTORE" --ks-key-alias "${MAZETTO_APK_KEY_ALIAS:-mazetto-preview}" \
   --ks-pass env:MAZETTO_APK_STOREPASS --key-pass env:MAZETTO_APK_STOREPASS \
-  --v4-signing-enabled false --out "$output" "$work/aligned.apk"
-"$tools/zipalign" -c -P 16 4 "$output"
-"$tools/apksigner" verify --verbose --print-certs "$output"
+  --v4-signing-enabled false --out "$work/candidate.apk" "$work/aligned.apk"
+"$tools/zipalign" -c -P 16 4 "$work/candidate.apk"
+bash "$root/verify-preview-apk.sh" "$work/candidate.apk" "$tools"
+staged="$(mktemp "$output.XXXXXXXX")"
+trap 'rm -rf "$work"; rm -f "$staged"' EXIT
+cat "$work/candidate.apk" > "$staged"
+mv -f -- "$staged" "$output"
 sha256sum "$output"

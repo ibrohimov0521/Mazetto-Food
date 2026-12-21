@@ -116,7 +116,8 @@ export function AdminProductsPage() {
   const [bulkMode, setBulkMode] = useState<PendingAction["mode"] | "">("");
   const [bulkPending, setBulkPending] = useState<{ mode: PendingAction["mode"]; ids: string[] } | null>(null);
   const [showFilters, setShowFilters] = useState(false);
-  const [mobilePage, setMobilePage] = useState({ key: "", limit: 24 });
+  const [mobilePageKey, setMobilePageKey] = useSavedListState<string>("products.mobilePageKey", "", undefined, "memory");
+  const [mobilePageLimit, setMobilePageLimit] = useSavedListState<number>("products.mobilePageLimit", 24, undefined, "memory");
 
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [isMutating, setIsMutating] = useState(false);
@@ -363,7 +364,7 @@ export function AdminProductsPage() {
   ];
 
   const mobileFilterKey = filterKey;
-  const mobileLimit = mobilePage.key === mobileFilterKey ? mobilePage.limit : 24;
+  const mobileLimit = mobilePageKey === mobileFilterKey ? mobilePageLimit : 24;
   const secondaryFilterCount = Number(visibility !== "ALL") + Number(status !== "ALL");
   const emptyAction = isFiltered ? (
     <Button onClick={resetFilters} variant="ghost">Filtrni tozalash</Button>
@@ -562,7 +563,7 @@ export function AdminProductsPage() {
                 ))}
               </ul>
               {filtered.length > mobileLimit ? (
-                <Button className="mt-2 w-full" variant="secondary" onClick={() => setMobilePage({ key: mobileFilterKey, limit: mobileLimit + 24 })}>
+                <Button className="mt-2 w-full" variant="secondary" onClick={() => { setMobilePageKey(mobileFilterKey); setMobilePageLimit(mobileLimit + 24); }}>
                   Yana ko‘rsatish ({Math.min(filtered.length - mobileLimit, 24)} ta)
                 </Button>
               ) : null}

@@ -25,6 +25,19 @@ $download = Join-Path $env:RUNNER_TEMP "MAZETTO-Desktop-$PreviousVersion-x64.exe
 $candidate = Join-Path $desktop "release\MAZETTO-Desktop-$next-x64.exe"
 $base = "https://github.com/ibrohimov0521/Mazetto-Food/releases/download/desktop-v$PreviousVersion"
 
+$candidateMetadata = Get-Content -LiteralPath (Join-Path $desktop 'release\latest.yml') -Raw
+$candidateVersion = [regex]::Match($candidateMetadata, '(?m)^version:\s*(\S+)').Groups[1].Value
+$candidateSha512 = [regex]::Match($candidateMetadata, '(?m)^sha512:\s*(\S+)').Groups[1].Value
+$expectedName = [IO.Path]::GetFileName($candidate)
+$candidatePath = [regex]::Match($candidateMetadata, '(?m)^path:\s*(\S+)').Groups[1].Value
+if ($candidateVersion -cne $next -or $candidatePath -cne $expectedName -or !$candidateSha512) {
+  throw 'Installer and candidate updater metadata do not describe the same release.'
+}
+$candidateHex = (Get-FileHash -LiteralPath $candidate -Algorithm SHA512).Hash
+if ([Convert]::ToBase64String([Convert]::FromHexString($candidateHex)) -cne $candidateSha512) {
+  throw 'Candidate installer does not match its own published updater digest.'
+}
+
 function Invoke-Installer([string]$File) {
   $process = Start-Process -FilePath $File -ArgumentList @('/S','/currentuser') -WindowStyle Hidden -PassThru
   if (!$process.WaitForExit(150000)) {
@@ -42,6 +55,8 @@ function Assert-Version([string]$Executable, [string]$Expected) {
 }
 
 function Assert-AppData {
+  node (Join-Path $desktop 'test/windows-upgrade-fixture.mjs') --verify $appData
+  if ($LASTEXITCODE -ne 0) { throw 'Printer settings or pending offline sale did not survive the update.' }
   if ((Get-Content -LiteralPath $fixture -Raw) -cne 'legacy-settings-marker' -or
       (Get-Content -LiteralPath $offlineFixture -Raw) -cne 'offline-sales-marker') {
     throw 'Existing settings or offline data was not preserved'
@@ -72,11 +87,11 @@ if ($LASTEXITCODE -ne 0) { throw "In-app upgrade from $PreviousVersion failed" }
 Assert-Version $installedExe $next
 Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
 Assert-AppData
-Write-Host "Windows in-app upgrade $PreviousVersion -> $next passed; app data retained."
+Write-Host "Windows in-app upgrade $PreviousVersion -> $next passed; app data, printer settings and the pending offline sale retained."
 
 Invoke-Installer $candidate
 Assert-Version $installedExe $next
 Assert-Version (Join-Path $previousCopy 'MAZETTO Desktop.exe') $PreviousVersion
 Assert-Version (Join-Path "$previousCopy-1" 'MAZETTO Desktop.exe') $next
 Assert-AppData
-Write-Host "Windows manual in-place reinstall of $next passed; both rollback folders and app data retained."
+Write-Host "Windows manual in-place reinstall of $next passed; both rollback folders and app data, printer settings and the pending offline sale retained."

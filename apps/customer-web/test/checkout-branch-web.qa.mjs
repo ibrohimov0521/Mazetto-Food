@@ -33,7 +33,7 @@ try {
   await dialog.waitFor({ state: "detached" });
   const dock = web.getByRole("region").filter({ has: web.getByRole("button", { name: /^Buyurtma berish · / }) });
   assert.equal(await dock.evaluate((element) => window.getComputedStyle(element).position), "fixed");
-  assert.equal(await dock.getByRole("button", { name: /^Buyurtma berish · / }).evaluate((button) => button.getBoundingClientRect().height >= 44), true);
+  assert.equal(await dock.getByRole("button", { name: /^Buyurtma berish · / }).evaluate((button) => button.getBoundingClientRect().height >= 48), true);
   console.log("Web fulfillment preview: one branch, no picker, floating confirmation");
   await web.close();
 } finally {

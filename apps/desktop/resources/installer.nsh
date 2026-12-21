@@ -3,10 +3,31 @@
 !ifndef BUILD_UNINSTALLER
 Var MAZETTO_PREVIOUS_INSTALL_DIR
 
+; Optional CI diagnostics: fixed file in the installer TEMP directory, no
+; account details, registry values, paths or application data in the trace.
+!macro mazettoInstallTrace MESSAGE
+  Push $R0
+  Push $R1
+  ReadEnvStr $R0 "MAZETTO_INSTALLER_DIAGNOSTICS"
+  ${If} $R0 == "1"
+    ClearErrors
+    FileOpen $R1 "$TEMP\mazetto-desktop-installer-ci.log" a
+    ${IfNot} ${Errors}
+      FileSeek $R1 0 END
+      FileWrite $R1 "${MESSAGE}$\r$\n"
+      FileClose $R1
+    ${EndIf}
+  ${EndIf}
+  Pop $R1
+  Pop $R0
+  ClearErrors
+!macroend
+
 ; electron-builder's normal retry uses the system TEMP drive. A second retry on the old
 ; installation's own volume can recover updates when those drives differ.
 !macro retryFailedUninstall INSTALL_DIR RETRY_LABEL
   ${If} $R0 != 0
+    !insertmacro mazettoInstallTrace "Previous uninstaller failed ($R0)."
     StrCpy $R1 "${INSTALL_DIR}"
     ${If} $R1 == ""
       MessageBox MB_OK|MB_ICONEXCLAMATION "Eski MAZETTO Desktop joylashuvi topilmadi. Sozlamalar saqlanadi, o'rnatish to'xtatildi."
@@ -90,6 +111,7 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
   !ifndef BUILD_UNINSTALLER
     ; Desktop opens the installer after draining its runtime, just before exiting.
     ; Give Windows a moment to release the executable before offering Retry.
+    !insertmacro mazettoInstallTrace "Initial Desktop process status: $R6."
     StrCpy $R5 0
     ${While} $R6 == 0
       ${If} $R5 >= 60
@@ -101,12 +123,18 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
     ${EndWhile}
   !endif
   ${While} $R6 == 0
+    !ifndef BUILD_UNINSTALLER
+      !insertmacro mazettoInstallTrace "Desktop process still running after wait."
+    !endif
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +3
     SetErrorLevel 2
     Quit
     ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R6
   ${EndWhile}
   ${If} $R6 != 603
+    !ifndef BUILD_UNINSTALLER
+      !insertmacro mazettoInstallTrace "Unable to verify Desktop process status ($R6)."
+    !endif
     DetailPrint "Cannot verify whether MAZETTO Desktop is running."
     SetErrorLevel 2
     Quit
@@ -120,6 +148,7 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
     ${AndIf} $INSTDIR == $R6
     ${AndIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     ${AndIf} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
+      !insertmacro mazettoInstallTrace "Standard per-user installation found; preserving rollback."
       System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .s'
       Pop $R9
       IntOp $R9 $R9 & 0x400
@@ -145,17 +174,23 @@ Var MAZETTO_PREVIOUS_INSTALL_DIR
         ClearErrors
         Rename "$INSTDIR" "$R8"
         ${IfNot} ${Errors}
+          !insertmacro mazettoInstallTrace "Previous program directory moved after $R5 retries."
           DetailPrint "Previous MAZETTO Desktop files preserved in $R8."
           ${Break}
         ${EndIf}
         IntOp $R5 $R5 + 1
-        ${If} $R5 >= 20
+        ; File handles from the old bundled runtime or Windows scanning can
+        ; outlive the app process. Stop after 20 seconds without touching AppData.
+        ${If} $R5 >= 80
+          !insertmacro mazettoInstallTrace "Program directory still locked after $R5 attempts."
           MessageBox MB_OK|MB_ICONEXCLAMATION "Windows eski MAZETTO fayllarini band qilib turibdi. Windows'ni qayta ishga tushirib, MAZETTO'ni ochmasdan o'rnatgichni qayta ishga tushiring." /SD IDOK
           SetErrorLevel 2
           Quit
         ${EndIf}
         Sleep 250
       ${Loop}
+    ${Else}
+      !insertmacro mazettoInstallTrace "Using standard Electron installer handling for this location."
     ${EndIf}
   !endif
 !macroend

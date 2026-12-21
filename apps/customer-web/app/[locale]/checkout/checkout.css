@@ -287,7 +287,7 @@
 .mf-map-placeholder {
   display: grid;
   place-items: center;
-  color: var(--mf-muted);
+  color: var(--mf-text);
   font-size: 13px;
 }
 .mf-map-loading {
@@ -303,6 +303,7 @@
   background: var(--mf-raised);
   border-radius: 12px;
 }
+.mf-map-main { display: contents; }
 .mf-map-actions,
 .mf-address-bottom {
   display: flex;
@@ -1109,4 +1110,5 @@
   background: #e8f2ef;
   color: #183f38;
 }
-.mf-location-map-error .mf-text-command { color: #145548; }
+.mf-location-map-error .mf-text-command { color: #145548; min-block-size: 44px; }
+.mf-location-map-error .mf-text-command:focus-visible { outline: 2px solid #145548; outline-offset: 1px; }

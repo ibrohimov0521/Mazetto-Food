@@ -159,6 +159,9 @@ export function CourierOrdersPage() {
   const [selectedRouteOrder, setSelectedRouteOrder] = useState<string | null>(null);
   const navigationEnabled = routeScope !== "" && allowedRouteScope === routeScope;
   const routeAutoOpened = useRef("");
+  const routeRequest = useRef<AbortController | null>(null);
+  const [assignedRouteOrders, setAssignedRouteOrders] = useState<CourierOrder[]>([]);
+  const [routeOrdersCurrent, setRouteOrdersCurrent] = useState(false);
   useEffect(() => {
     setAllowedRouteScope("");
     setRouteVisible(false);
@@ -217,6 +220,7 @@ export function CourierOrdersPage() {
   const [confirmation, setConfirmation] = useState<{
     order: CourierOrder;
     status: DeliveryAction;
+    fromRoute?: boolean;
   } | null>(null);
   const [chosenTender, setChosenTender] = useState<CourierTender | "">("");
   const [tenderOptions, setTenderOptions] = useState<CourierTender[] | null>(null);
@@ -226,6 +230,9 @@ export function CourierOrdersPage() {
   const version = useRef(0);
   const actionLock = useRef(false);
   const statusIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+  const routeTargetChanged = Boolean(confirmation?.fromRoute && (!routeOrdersCurrent ||
+    !assignedRouteOrders.some(order => order.id === confirmation.order.id &&
+      order.order?.version === confirmation.order.order?.version)));
   const transferIdempotency = useRef<{
     fingerprint: string;
     key: string;
@@ -347,10 +354,50 @@ export function CourierOrdersPage() {
     }
   }, [filter, page, query]);
 
+  // The map belongs to the courier, not to the currently filtered queue page.
+  const loadRouteOrders = useCallback(async (force = false) => {
+    if (!navigationEnabled || !user?.employeeId || (!force && (routeRequest.current || actionLock.current))) return;
+    routeRequest.current?.abort();
+    const controller = new AbortController();
+    routeRequest.current = controller;
+    try {
+      const data = await courierFetch<CourierOrder[]>("/courier/orders?status=SERVED&limit=100&offset=0", {
+        cache: "no-store", signal: controller.signal, timeoutMs: 12000,
+      });
+      if (controller.signal.aborted) return;
+      if (!isCourierOrderList(data)) throw new Error("invalid route orders");
+      setAssignedRouteOrders(data.filter(order => (order.order?.status ?? order.status) === "SERVED" &&
+        order.order?.servedById === user.employeeId));
+      setRouteOrdersCurrent(true);
+    } catch {
+      if (!controller.signal.aborted) setRouteOrdersCurrent(false);
+    } finally {
+      if (routeRequest.current === controller) routeRequest.current = null;
+    }
+  }, [navigationEnabled, user?.employeeId]);
+
+  useEffect(() => {
+    setAssignedRouteOrders([]);
+    setRouteOrdersCurrent(false);
+    if (!navigationEnabled) return;
+    const refresh = () => { if (document.visibilityState === "visible") void loadRouteOrders(); };
+    refresh();
+    const timer = window.setInterval(refresh, 12000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      routeRequest.current?.abort();
+      routeRequest.current = null;
+    };
+  }, [loadRouteOrders, navigationEnabled, routeScope]);
+
   const realtimeState = useStaffRealtime({
     accessToken: session?.tokens.accessToken,
     cursorScope: `${user?.id ?? "staff"}:courier`,
-    onEvent: () => load(),
+    onEvent: () => { void loadRouteOrders(); return load(); },
   });
 
   const loadHistory = useCallback(async () => {
@@ -428,17 +475,17 @@ export function CourierOrdersPage() {
     });
   }, [orders]);
 
-  const routeOrders = useMemo<RouteOrder[]>(()=>orders
-    .filter((order)=>(order.order?.status ?? order.status)==="SERVED" && order.order?.servedById===user?.employeeId)
-    .map((order)=>{
+  const routeOrders = useMemo<RouteOrder[]>(()=>assignedRouteOrders.map((order)=>{
       const point=resolvePoint(order.deliveryLocation);
       return {
         id:order.id,
         number:order.order?.displayOrderNumber ?? order.order?.orderNumber ?? "Buyurtma",
         address:order.deliveryAddress ?? point?.label ?? point?.address ?? "",
+        phone:order.customer?.phone ?? null,
+        due:paymentDue(order),
         point:point ? [point.lat,point.lng] : null,
       };
-    }),[orders,user?.employeeId]);
+    }),[assignedRouteOrders]);
   useEffect(()=>{
     if (!navigationEnabled || !routeOrders.length || routeAutoOpened.current === routeScope) return;
     routeAutoOpened.current = routeScope;
@@ -464,11 +511,12 @@ export function CourierOrdersPage() {
   }, [historyOrders, historySearch, historyStatus]);
 
   async function updateStatus() {
-    if (!confirmation || actionLock.current || !canUpdate) return;
+    if (!confirmation || actionLock.current || !canUpdate || routeTargetChanged) return;
     if (collectionOrderId && !canConfirmCollection) return;
     actionLock.current = true;
     version.current++;
     request.current?.abort();
+    routeRequest.current?.abort();
     const { order, status } = confirmation;
     setBusyOrderId(order.id);
     setError("");
@@ -498,16 +546,18 @@ export function CourierOrdersPage() {
       statusIdempotency.current = null;
       if (status !== "SERVED") {
         setOrders((current) => current.filter((item) => item.id !== order.id));
+        setAssignedRouteOrders((current) => current.filter((item) => item.id !== order.id));
+        setSelectedRouteOrder((current) => current === order.id ? null : current);
       }
       setConfirmation(null);
       if (status === "SERVED" && navigationEnabled) {
         routeAutoOpened.current = routeScope;
         openRoute(order.id);
       }
-      await load(true);
+      await Promise.all([load(true), loadRouteOrders(true)]);
       await loadCourierShift();
     } catch (caught) {
-      await load(true);
+      await Promise.all([load(true), loadRouteOrders(true)]);
       if (caught instanceof SessionExpiredError) return;
       setError(mutationOutcomeUnknown(caught)
         ? "Natija tasdiqlanmadi. Buyurtma holatini tekshiring yoki shu amalni qayta urinib ko'ring."
@@ -590,16 +640,16 @@ export function CourierOrdersPage() {
     >
       {navigationEnabled && routeVisible && <CourierRouteMap orders={routeOrders} close={closeRoute}
         selectedOrderId={selectedRouteOrder} selectOrder={setSelectedRouteOrder}
-        busy={!!busyOrderId} handover={(id)=>{
-          const order=orders.find((item)=>item.id===id);
-          if (!order || !canUpdate || (order.order?.status ?? order.status)!=="SERVED" ||
+        busy={!!busyOrderId || !routeOrdersCurrent} handover={(id)=>{
+          const order=assignedRouteOrders.find((item)=>item.id===id);
+          if (!order || !canUpdate || !routeOrdersCurrent || actionLock.current ||
+              (order.order?.status ?? order.status)!=="SERVED" ||
               order.order?.servedById!==user?.employeeId) return;
-          closeRoute();
           setError("");
           setChosenTender("");
           setTenderOptions(null);
           setTenderError("");
-          setConfirmation({order,status:"COMPLETED"});
+          setConfirmation({order,status:"COMPLETED",fromRoute:true});
         }}/>}
       <div className={`${styles.overview} ${styles.opsOverview} ${styles.courierOverview}`}>
         <h2 className={styles.pageHeading}>Yetkazib berishlar</h2>
@@ -956,6 +1006,8 @@ export function CourierOrdersPage() {
             </strong>{" "}
             · {confirmation.order.customer?.name}
           </p>
+          {confirmation.status === "COMPLETED" && confirmation.order.deliveryAddress &&
+            <p>{confirmation.order.deliveryAddress}</p>}
           <p className={styles.muted}>
             {confirmation.status === "COMPLETED"
               ? "Buyurtma mijozga topshirilganini tasdiqlang."
@@ -1006,9 +1058,9 @@ export function CourierOrdersPage() {
               </p>
             )
           ) : null}
-          {error && (
+          {(routeTargetChanged || error) && (
             <div className={styles.error} role="alert">
-              {error}
+              {routeTargetChanged ? "Buyurtma holatini tasdiqlab bo‘lmadi. Xaritadan manzilni qayta tanlang." : error}
             </div>
           )}
           <div className={styles.dialogActions} data-keyboard-actions>
@@ -1027,7 +1079,8 @@ export function CourierOrdersPage() {
                   : styles.primary
               }
               data-keyboard-primary
-              disabled={!!busyOrderId || Boolean(collectionOrderId && !canConfirmCollection)}
+              data-mz-critical-action
+              disabled={!!busyOrderId || routeTargetChanged || Boolean(collectionOrderId && !canConfirmCollection)}
               onClick={() => void updateStatus()}
               type="button"
             >
@@ -1157,6 +1210,7 @@ function CourierOrderCard({
           <div className={styles.deliveryFooter}>
             <button
               className={styles.primary}
+              data-mz-critical-action
               disabled={busy || !isReady || awaitingHandoff}
               onClick={() =>
                 onStatus(status === "SERVED" ? "COMPLETED" : "SERVED")

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { EmptyState, SkeletonRows } from "./feedback";
 import { Icon, type IconName } from "./icon";
+import type { UiLinkComponent } from "./link";
 
 /*
  * Jadval.
@@ -51,6 +52,7 @@ export function RowAction({
   label,
   onClick,
   href,
+  LinkComponent,
   tone = "neutral",
   className: customClassName = "",
 }: {
@@ -59,6 +61,7 @@ export function RowAction({
   label: string;
   onClick?: () => void;
   href?: string;
+  LinkComponent?: UiLinkComponent;
   tone?: "neutral" | "danger";
   className?: string;
 }) {
@@ -69,10 +72,11 @@ export function RowAction({
   } ${customClassName}`;
 
   if (href) {
+    const Link = LinkComponent ?? "a";
     return (
-      <a aria-label={label} className={className} href={href} title={label}>
+      <Link aria-label={label} className={className} href={href} title={label}>
         <Icon className="h-4 w-4" name={icon} />
-      </a>
+      </Link>
     );
   }
 

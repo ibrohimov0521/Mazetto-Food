@@ -57,8 +57,8 @@ function routeAssignments(prisma: Pick<PrismaService, "customerOrder">, { tenant
 }
 
 type TrackingView =
-  | { status: "waiting"; location: null; destination?: RoutePoint }
-  | { status: "stale"; location: null; destination?: RoutePoint; lastFixAt: string }
+  | { status: "waiting"; location: null; destination?: RoutePoint; navigationPilot?: true }
+  | { status: "stale"; location: null; destination?: RoutePoint; lastFixAt: string; navigationPilot?: true }
   | { status: "ended"; location: null }
   | {
       status: "active";
@@ -186,7 +186,9 @@ export class CourierTrackingService {
       return { status: "ended", location: null };
     }
     const point = readRoutePoint(order.deliveryLocation);
-    const target = point ? { destination: point } : {};
+    const scopedPilot = customerTenantId && order.branchId && order.order.status === OrderStatus.SERVED &&
+      order.order.servedById && hasCourierNavigationPilot(order.branchId, order.order.servedById);
+    const target = { ...(point ? { destination: point } : {}), ...(scopedPilot ? { navigationPilot: true as const } : {}) };
     const value = order.courierTracking;
     if (
       order.order.status !== OrderStatus.SERVED ||
@@ -241,8 +243,6 @@ export class CourierTrackingService {
       ...target,
       ...(route ? { route } : {}),
       ...(etaSeconds !== undefined ? { etaSeconds } : {}),
-      ...(customerTenantId && order.branchId && hasCourierNavigationPilot(order.branchId, value.courierId)
-        ? { navigationPilot: true as const } : {}),
       location: {
         latitude: value.latitude,
         longitude: value.longitude,

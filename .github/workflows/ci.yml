@@ -132,6 +132,9 @@ jobs:
       - name: Manual release guard tests
         run: node --test scripts/manual-release-guard.test.mjs scripts/desktop-release-ci.test.mjs
 
+      - name: Staff Android upgrade verification guard
+        run: bash apps/staff-android/test/verify-preview-apk.test.sh
+
       # pnpm versiyasi package.json dagi `packageManager` dan olinadi —
       # Dockerfile'lar bilan bir xil, ya'ni versiya ikki joyda yozilmaydi.
       - name: Enable pnpm
@@ -186,7 +189,10 @@ jobs:
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$CUSTOMER_WEB_QA_URL/api/health"
           node apps/pos-web/test/staff-old-webview.qa.mjs
           node apps/pos-web/test/courier-route-map.qa.mjs
+          POS_WEB_QA_URL="$POS_WEB_URL" MAZETTO_QA_THEMES=light,dark node apps/pos-web/test/admin-routes-matrix.qa.mjs
+          POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/admin-aligned-select.qa.mjs
           node apps/customer-web/test/cart-current-set-quote.qa.mjs
+          node apps/customer-web/test/telegram-set-comparison.qa.mjs "$CUSTOMER_WEB_QA_URL"
 
       - name: Load-test target safety
         run: node --test scripts/load-test-target.test.mjs scripts/release-targets.test.mjs

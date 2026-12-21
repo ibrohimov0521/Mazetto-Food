@@ -22,9 +22,27 @@
 .stopMarker { border:2px solid #fff; box-shadow:0 1px 4px #123a; }
 .actions { justify-content:flex-end; flex-wrap:wrap; }
 .secondary,.primary { display:inline-flex; justify-content:center; align-items:center; gap:6px; padding:0 11px; min-height:44px; border-radius:11px; border:1px solid #cadcd3; font-weight:750; font-size:13px; color:#103b3a; background:#edf4ef; }
-.primary { background:#ffd83d; border-color:#e8bf2b; }
+.primary { min-height:var(--mz-design-critical-size,52px); background:var(--mz-design-gold,#ffd83d); border-color:#e8bf2b; border-radius:var(--mz-design-control-radius,14px); }
+.primary:not(:disabled):hover { background:var(--mz-design-gold-hover,#ffe15c); }
+.primary:not(:disabled):active { background:#edbe2a; }
+.primary:disabled { opacity:.65; cursor:not-allowed; }
 .control:focus-visible,.secondary:focus-visible,.primary:focus-visible { outline:3px solid #007065; outline-offset:2px; }
 
 .stopChoice { display:block; min-width:0; min-height:44px; padding:4px 7px; text-align:start; border:1px solid transparent; border-radius:8px; background:transparent; color:inherit; }
 .stopChoice[aria-pressed="true"] { background:#deeee6; border-color:#8ab8a8; }
 .stopChoice:focus-visible { outline:3px solid #007065; outline-offset:-2px; }
+
+.guidance {
+  position:absolute; z-index:799; inset-block-start:max(62px, calc(env(safe-area-inset-top) + 52px)); inset-inline:12px;
+  display:flex; align-items:center; gap:8px; max-inline-size:26rem; padding:7px 10px;
+  color:#123d37; background:#f6faf7; border:1px solid #a5c3b8; border-radius:12px; font-size:14px;
+}
+.guidance small { display:block; color:#315f58; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.guidance > div { min-width:0; }
+.orderTools { margin-block:2px 5px; border-top:1px solid #d5e4db; }
+.orderTools summary { display:list-item; min-height:44px; padding:9px 4px; color:#1e5349; font-size:14px; cursor:pointer; }
+.orderTools p { margin:0 4px 4px; color:#315f58; overflow-wrap:break-word; }
+.toolActions { display:flex; gap:5px 12px; flex-wrap:wrap; }
+.toolActions a { display:inline-flex; align-items:center; gap:5px; min-height:44px; padding-inline:4px; color:#145548; }
+.orderTools summary:focus-visible,.toolActions a:focus-visible { outline:2px solid #007065; outline-offset:2px; }
+.sheet { max-block-size:min(67dvh,540px); overflow:auto; overscroll-behavior:contain; }

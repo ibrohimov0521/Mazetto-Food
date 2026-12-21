@@ -1,5 +1,7 @@
 "use client";
 
+import { hasResolvedBundleVariant } from "./admin-bundle-variant";
+
 import { SearchInput } from "../ui/search-input";
 
 import { Plus, Trash2 } from "lucide-react";
@@ -272,16 +274,12 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
   const productOptions = (data?.products ?? []).filter(option => option.id !== effectiveId);
   const usedBundleCodes = new Set(bundleItems.map(item => item.componentCode.trim().toUpperCase()));
   const productOptionById = new Map(productOptions.map(option => [option.id, option]));
-  const unlinkedBundleCount = bundleItems.filter((item) => {
-    const option = item.componentProductId ? productOptionById.get(item.componentProductId) : undefined;
-    if (!option) return true;
-    const variants = option.variants ?? [];
-    if (item.componentVariantId) return !variants.some(variant => variant.id === item.componentVariantId && variant.isAvailable !== false);
-    return variants.length > 1 || (variants.length === 1 && (!variants[0]?.isDefault || variants[0]?.isAvailable === false));
-  }).length;
+  const unlinkedBundleCount = bundleItems.filter(item =>
+    !hasResolvedBundleVariant(item, item.componentProductId ? productOptionById.get(item.componentProductId) : undefined),
+  ).length;
+  const usedBundleIds = new Set(bundleItems.map(item => item.componentProductId));
   const bundleChoices = productOptions.filter(option =>
-    !usedBundleCodes.has(option.code.trim().toUpperCase()) &&
-    !bundleItems.some(item => item.componentProductId === option.id),
+    !usedBundleCodes.has(option.code.trim().toUpperCase()) && !usedBundleIds.has(option.id),
   );
   const bundleChoicesById = new Map(bundleChoices.map(option => [option.id, option]));
   const branches = data?.branches ?? [];

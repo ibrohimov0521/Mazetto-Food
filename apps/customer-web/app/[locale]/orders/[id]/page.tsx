@@ -102,6 +102,7 @@ function OrderDetail() {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [order, setOrder] = useState<CustomerOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [openMapSignal, setOpenMapSignal] = useState(0);
   const [notFound, setNotFound] = useState(false);
 
   const load = useCallback(async (silent = false) => {
@@ -247,7 +248,7 @@ function OrderDetail() {
           <OrderProgress value={order} events={order.order.statusHistory ?? []} />
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             {enRoute ? (
-              <a className="pressable mf-button-primary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold" href="#courier-tracking">
+              <a className="pressable mf-button-primary inline-flex min-h-11 items-center gap-2 px-4 py-3 text-sm font-bold" href="#courier-tracking" onClick={() => setOpenMapSignal(signal => signal + 1)}>
                 <MapPin aria-hidden="true" size={17} />
                 {t("buyurtmani_kuzatish_909196a4")}
               </a>
@@ -318,7 +319,18 @@ function OrderDetail() {
 
         {enRoute ? (
           <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
-            <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id} locale={locale} load={loadCourierTracking} />
+            <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id}
+              locale={locale} load={loadCourierTracking} openMapSignal={openMapSignal}
+              overlayInfo={<details>
+                <summary>{t("buyurtma_tafsiloti_d70f85a0")}</summary>
+                <p>{meta("total")}: {formatMoney(order.order.total, locale)}</p>
+                <ul>{order.order.items.map(item => <li key={item.id}>
+                  {Number(item.quantity)} × {localizeMenuName(item.productName, locale)}
+                </li>)}</ul>
+              </details>}
+              primaryAction={isSupportPhoneValid ? <a className="mf-location-button" href={ "tel:" + supportPhone.href }>
+                <Phone aria-hidden="true" size={16} />{t("yordam_2e430e2e")}
+              </a> : null} />
           </div>
         ) : null}
         <OrderTimeline value={order} events={order.order.statusHistory ?? []} />

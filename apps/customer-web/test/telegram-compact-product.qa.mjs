@@ -108,6 +108,7 @@ try {
       const sb = await search.boundingBox();
       assert.ok(sb?.height === 44, "Search remains smaller than the primary action but touch-friendly");
       await page.locator("main img").evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await page.locator("#telegram-product-drink img").evaluate(node=>getComputedStyle(node).objectFit),"contain");
       await shot("02-Ingichka-qidiruv");
       const groupForBurger = page.getByRole("group",{name:"Chizburger miqdori"});
       const step = groupForBurger.locator("output");

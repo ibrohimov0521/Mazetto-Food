@@ -7,6 +7,7 @@ import { ToastProvider } from "../admin-ui/toast";
 import { AdminGlobalSearch, canUseAdminGlobalSearch } from "./admin-global-search";
 import { AdminNavbar } from "./admin-navbar";
 import { useMobileDrawer } from "../../lib/use-mobile-drawer";
+import { useAdminListScroll } from "../../lib/use-admin-list-scroll";
 import { KitchenOrderAlert } from "../kitchen/kitchen-order-alert";
 import { AdminSidebar } from "./admin-sidebar";
 
@@ -25,6 +26,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdminWorkspace = pathname === "/admin" || pathname.startsWith("/admin/");
   const { user, logout } = useAuth();
+  useAdminListScroll(pathname, user ? JSON.stringify([user.id,user.tenantId,user.membershipId,user.branchId,user.credentialVersion]) : "");
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 

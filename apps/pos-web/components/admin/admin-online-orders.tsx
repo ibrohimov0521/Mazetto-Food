@@ -17,6 +17,7 @@ import {
   orderStatusTone,
   type OrderStatus,
 } from "../../lib/order-display";
+import { useSavedListState } from "../../lib/use-saved-list-state";
 import { useAuth } from "../auth/auth-provider";
 import { StaffSync } from "../staff/staff-shell";
 import { Badge } from "../admin-ui/badge";
@@ -120,11 +121,11 @@ export function AdminOnlineOrdersPage() {
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [couriers, setCouriers] = useState<Courier[]>([]);
-  const [branchId, setBranchId] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [status, setStatus] = useState("");
+  const [branchId, setBranchId] = useSavedListState<string>("online-orders.branchId", "");
+  const [offset, setOffset] = useSavedListState<number>("online-orders.offset", 0);
+  const [query, setQuery] = useSavedListState<string>("online-orders.query", "", undefined, "memory");
+  const [appliedQuery, setAppliedQuery] = useSavedListState<string>("online-orders.appliedQuery", "", undefined, "memory");
+  const [status, setStatus] = useSavedListState<string>("online-orders.status", "");
   const [pending, setPending] = useState<PendingAction | null>(null);
   const pendingStatusKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const [reason, setReason] = useState("");
@@ -132,13 +133,14 @@ export function AdminOnlineOrdersPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (query.trim() === appliedQuery) return;
     const timer = window.setTimeout(() => {
       setAppliedQuery(query.trim());
       setOffset(0);
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, appliedQuery, setAppliedQuery, setOffset]);
 
   useEffect(() => {
     if (!showBranchFilter) {
