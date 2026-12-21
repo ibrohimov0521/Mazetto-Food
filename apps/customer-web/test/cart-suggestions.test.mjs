@@ -10,16 +10,19 @@ const xs = [
   product("set", "SETS", { isCombo: true }), product("unknown-cohort", "OTHER"),
 ];
 const suggest = (...ids) => selectCartSuggestions(xs, ids.map((productId) => ({ productId })));
-test("offer alternatives for each missing group and stop suggesting it after an add", () => {
-  assert.deepEqual(ids(suggest("burger")), ["kefir", "cola", "bbq"]);
-  assert.deepEqual(ids(suggest("burger", "cola")), ["bbq"]);
-  assert.deepEqual(ids(suggest("burger", "bbq")), ["kefir", "cola"]);
-  assert.deepEqual(ids(suggest("burger", "cola", "bbq")), []);
+test("offer optional alternatives for each group and stop suggesting it after an add", () => {
+  assert.deepEqual(ids(suggest("burger")), ["kefir", "cola", "bbq", "fries"]);
+  assert.deepEqual(ids(suggest("burger", "cola")), ["bbq", "fries"]);
+  assert.deepEqual(ids(suggest("burger", "bbq")), ["kefir", "cola", "fries"]);
+  assert.deepEqual(ids(suggest("burger", "fries")), ["kefir", "cola", "bbq"]);
+  assert.deepEqual(suggest("burger", "cola", "bbq", "fries"), []);
 });
-test("no unsolicited suggestions with no known meal, bundle ambiguity, or unrecognized cart lines", () => {
-  for (const cart of [[], ["sherbet"], ["kefir"], ["set"], ["burger", "set"], ["burger", "stale-id"]]) {
+test("a mixed meal and set can have extras, but a standalone set or stale line is not a pairing anchor", () => {
+  for (const cart of [[], ["sherbet"], ["kefir"], ["set"], ["burger", "stale-id"]]) {
     assert.deepEqual(suggest(...cart), []);
   }
+  assert.deepEqual(ids(suggest("burger", "set")), ["kefir", "cola", "bbq", "fries"]);
+  assert.deepEqual(ids(suggest("burger", "set", "cola")), ["bbq", "fries"]);
 });
 test("uses current default selling price; missing or invalid options never become offers", () => {
   const variants = [{ sellingPrice: "18000" }, { sellingPrice: "16500.50", isDefault: true }];
@@ -41,7 +44,8 @@ test("Telegram suggestions use existing category IDs and never add an ambiguous 
   const suggest = (...cart) => ids(selectTelegramCartSuggestions(catalog, cart.map(productId=>({productId})), groups));
   assert.deepEqual(suggest("l"), ["cola","dip"]);
   assert.deepEqual(suggest("l","cola"), ["dip"]);
-  assert.deepEqual(suggest("l","combo"), []);
+  assert.deepEqual(suggest("l","combo"), ["cola","dip"]);
+  assert.deepEqual(suggest("combo"), []);
   assert.deepEqual(suggest("l",undefined), []);
   assert.deepEqual(suggest("l","stale"), []);
   assert.equal(telegramSuggestionPrice(catalog[3]),6500);
@@ -61,7 +65,7 @@ test("guests get global offers only; selected branch never leaks offers from ano
   assert.deepEqual(offers("b"), ["south", "water", "bbq"]);
 });
 
-test("up to two per group, distinct families before sizes, no unavailable, duplicate, or combo offers", () => {
+test("distinct families before sizes, no unavailable, duplicate, or combo offers", () => {
   const catalog = [
     xs[0], product("sold-out", "DRINKS", { isAvailable: false }),
     product("bad-size", "DRINKS", { variants: [{ isAvailable: false, sellingPrice: "1000" }] }),
@@ -74,15 +78,38 @@ test("up to two per group, distinct families before sizes, no unavailable, dupli
   const offers = selectCartSuggestions(catalog, [{ productId: "burger" }]);
   const groups = groupCartSuggestions(offers);
   assert.deepEqual(groups.map(({ category, products }) => [category.id, ...ids(products)]), [
-    ["DRINKS", "small", "juice"], ["SAUCES", "bbq", "chili"],
+    ["DRINKS", "small", "juice", "large"], ["SAUCES", "bbq", "chili", "garlic"],
   ]);
 });
 
-test("Telegram displays two per group and never silently falls back from a missing variant price", () => {
+test("Telegram displays verified sides and never falls back from a missing variant price", () => {
   const catalog = [...xs, product("chili", "SAUCES")].map((p) => ({ ...p, price: 5000 }));
   const categories = catalog.map(({ category }) => category);
   const badDrink = { ...catalog[3], id: "broken", variants: [{ price: null }] };
   const offered = selectTelegramCartSuggestions([badDrink, ...catalog], [{ productId: "burger" }], categories);
   assert.equal(telegramSuggestionPrice(badDrink), null);
-  assert.deepEqual(ids(offered), ["kefir", "cola", "bbq", "chili"]);
+  assert.deepEqual(ids(offered), ["kefir", "cola", "bbq", "chili", "fries"]);
+});
+
+
+test("bounds both surfaces to 12 while prioritizing distinct drink families", () => {
+  const catalog = [xs[0], ...Array.from({ length: 8 }, (_, index) =>
+    product("cola-" + index, "DRINKS", { miniCategoryId: "cola" })), ...[
+    "water", "tea", "juice", "coffee", "lemonade", "soda",
+  ].map((id) => product(id, "DRINKS", { miniCategoryId: id })),
+  ...["fry", "nuggets", "wings", "onions"].map((id) => product(id, "FAST_FOOD")),
+  ...["bbq", "mayo", "garlic", "chili"].map((id) => product(id, "SAUCES"))];
+  const expected = ["cola-0", "water", "tea", "juice", "coffee", "lemonade", "bbq", "mayo", "garlic", "fry", "nuggets", "wings"];
+  const cart = [{ productId: "burger" }];
+  assert.deepEqual(ids(selectCartSuggestions(catalog, cart)), expected);
+  assert.deepEqual(ids(selectTelegramCartSuggestions(
+    catalog.map((item) => ({ ...item, price: 7000 })), cart, catalog.map(({ category }) => category),
+  )), expected);
+});
+
+test("never uses a meal from a different branch to generate suggestions", () => {
+  const catalog = [{ ...xs[0], branchId: "one" }, xs[4]];
+  const cart = [{ productId: "burger" }];
+  assert.deepEqual(selectCartSuggestions(catalog, cart, "two"), []);
+  assert.deepEqual(ids(selectCartSuggestions(catalog, cart, "one")), ["cola"]);
 });

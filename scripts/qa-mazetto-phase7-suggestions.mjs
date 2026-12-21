@@ -9,7 +9,8 @@ const selection = { selection: { type: "PICKUP", branchId: "qa-branch", branchNa
 const meal = { key: "qa-burger-base--", productId: "qa-burger", productName: "Original Meal QA", imageUrl: null, unitPrice: "25000", quantity: 2, modifiers: [] };
 const makeProduct = (id, code, sellingPrice, variants = []) => ({ id: "qa-" + id, categoryId: code, category: { id: code, name: code, code }, name: id, sellingPrice,
   imageUrl: code === "DRINKS" ? "/menu-media/source/categories/drinks.webp"
-    : code === "SAUCES" ? "/menu-media/source/products/ketchup.webp" : null,
+    : code === "SAUCES" ? "/menu-media/source/products/ketchup.webp"
+    : code === "FAST_FOOD" ? "/menu-media/source/products/kartoshka-fri-kichik-100gr.webp" : null,
   modifiers: [], variants });
 const catalog = [
   makeProduct("burger", "BURGER", "25000"), makeProduct("fries", "FAST_FOOD", "4000"),
@@ -73,20 +74,20 @@ try {
           const add = aside.getByRole("button", { name: ru ? "Добавить в корзину: cola" : "cola savatga qo'shish", exact: true });
           await add.waitFor();
           await aside.scrollIntoViewIfNeeded();
-          const labels = ru ? ["Напитки", "Соусы"] : ["Ichimliklar", "Souslar"];
+          const labels = ru ? ["Напитки", "Соусы", "Закуски"] : ["Ichimliklar", "Souslar", "Gazaklar"];
           assert.deepEqual(await aside.locator("h3").allTextContents(), labels);
-          assert.equal(await aside.getByRole("article").count(), 4);
+          assert.equal(await aside.getByRole("article").count(), 5);
           if (!confirmed && width === 390) {
             await page.waitForFunction(() => {
               const photos = document.querySelectorAll("[data-cart-suggestions] article img");
-              return photos.length === 4 && [...photos].every((img) => img.complete && img.naturalWidth > 0);
+              return photos.length === 5 && [...photos].every((img) => img.complete && img.naturalWidth > 0);
             });
             if (process.env.MAZETTO_SCREENSHOT_DIR) {
               await aside.screenshot({ path: process.env.MAZETTO_SCREENSHOT_DIR + "/cart-" + locale + ".jpg", animations: "disabled" });
             }
           }
           assert.equal(await aside.getByText("other-branch").count(), 0);
-          assert.equal(await aside.getByText("fries").count(), 0);
+          assert.equal(await aside.getByText("fries").count(), 1);
           assert.doesNotMatch(await aside.innerText(), /скидк|эконом|tejash|chegirma/i);
           const choose = aside.getByRole("link", { name: ru ? "Выбрать вариант: sauce" : "sauce: turini tanlash" });
           for (const target of [add, choose]) {
@@ -103,8 +104,8 @@ try {
           assert.deepEqual(cart[0], starter);
           assert.equal(cart[1].variantId, "qa-cola-default");
           assert.equal(cart[1].unitPrice, "8000");
-          assert.deepEqual(await aside.locator("h3").allTextContents(), [labels[1]]);
-          assert.equal(await aside.getByRole("article").count(), 2);
+          assert.deepEqual(await aside.locator("h3").allTextContents(), labels.slice(1));
+          assert.equal(await aside.getByRole("article").count(), 3);
           if (signedIn) {
             await page.getByText(/59\s999/).last().waitFor();
             assert.deepEqual(quotes.at(-1).items.map((item) => item.productId), ["qa-burger", "qa-cola"]);
