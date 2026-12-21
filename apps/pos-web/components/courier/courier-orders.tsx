@@ -34,7 +34,7 @@ import { useAuth } from "../auth/auth-provider";
 import { StaffDialog, StaffEmpty, StaffNotice, StaffSync } from "../staff/staff-shell";
 import styles from "../staff/staff.module.css";
 import { CourierLocationSharing, type CourierGpsState } from "./courier-location-sharing";
-import { CourierRouteMap, type RouteOrder } from "./courier-route-map";
+import { CourierRouteMap, courierRouteHash, enterCourierRouteView, type RouteOrder } from "./courier-route-map";
 
 type DeliveryPoint = {
   lat?: number;
@@ -160,6 +160,7 @@ export function CourierOrdersPage() {
   const [routeVisible, setRouteVisible] = useState(false);
   const [selectedRouteOrder, setSelectedRouteOrder] = useState<string | null>(null);
   const navigationEnabled = routeScope !== "" && allowedRouteScope === routeScope;
+  const canNavigate = hasPermission(user,"COURIER_DELIVERY_UPDATE");
   const routeAutoOpened = useRef("");
   const routeRequest = useRef<AbortController | null>(null);
   const [assignedRouteOrders, setAssignedRouteOrders] = useState<CourierOrder[]>([]);
@@ -169,7 +170,7 @@ export function CourierOrdersPage() {
     setRouteVisible(false);
     setSelectedRouteOrder(null);
     routeAutoOpened.current = "";
-    if (!routeScope || !hasPermission(user,"COURIER_DELIVERY_UPDATE")) return;
+    if (!routeScope || !canNavigate) return;
     const controller = new AbortController();
     void courierFetch<{enabled:boolean}>("/courier/navigation/access", {
       cache:"no-store", signal: controller.signal, timeoutMs: 8000,
@@ -177,19 +178,19 @@ export function CourierOrdersPage() {
       if (payload.enabled && !controller.signal.aborted) setAllowedRouteScope(routeScope);
     }).catch(()=>{});
     return () => controller.abort();
-  }, [routeScope,user]);
+  }, [routeScope,canNavigate]);
   const openRoute = useCallback((orderId: string | null = null) => {
-    if (window.location.hash !== "#marshrut") window.history.pushState(null,"","#marshrut");
-    setSelectedRouteOrder(orderId);
+    enterCourierRouteView();
+    if (orderId !== null) setSelectedRouteOrder(orderId);
     setRouteVisible(true);
   }, []);
   const closeRoute = useCallback(() => {
-    if (window.location.hash === "#marshrut")
+    if (window.location.hash === courierRouteHash)
       window.history.replaceState(null,"",window.location.pathname+window.location.search);
     setRouteVisible(false);
   }, []);
   useEffect(() => {
-    const handleBack = () => setRouteVisible(window.location.hash === "#marshrut");
+    const handleBack = () => setRouteVisible(window.location.hash === courierRouteHash);
     window.addEventListener("popstate",handleBack);
     return () => window.removeEventListener("popstate",handleBack);
   }, []);
@@ -368,8 +369,10 @@ export function CourierOrdersPage() {
       });
       if (controller.signal.aborted) return;
       if (!isCourierOrderList(data)) throw new Error("invalid route orders");
-      setAssignedRouteOrders(data.filter(order => (order.order?.status ?? order.status) === "SERVED" &&
-        order.order?.servedById === user.employeeId));
+      const assigned = data.filter(order => (order.order?.status ?? order.status) === "SERVED" &&
+        order.order?.servedById === user.employeeId);
+      setAssignedRouteOrders(assigned);
+      setSelectedRouteOrder(id => id !== null && assigned.some(order => order.id === id) ? id : null);
       setRouteOrdersCurrent(true);
     } catch {
       if (!controller.signal.aborted) setRouteOrdersCurrent(false);

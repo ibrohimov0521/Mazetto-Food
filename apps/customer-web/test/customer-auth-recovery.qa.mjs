@@ -12,7 +12,9 @@ try {
     });
     await ctx.addInitScript(() => localStorage.setItem("mazetto.customer.splash.seen", "1"));
     await ctx.routeWebSocket("**/*", (socket) => socket.close());
-    let sends = 0, verifies = 0;
+    let sends = 0, verifies = 0, refreshes = 0;
+    let releaseRefresh;
+    const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; });
     const errors = [];
     await ctx.route("**/*", async (r) => {
       const req = r.request();
@@ -33,8 +35,11 @@ try {
         assert.equal(req.postDataJSON().code.length, 6);
         return r.fulfill({ status: 401, json: { success: false, error: { message: "Invalid or expired verification code" } } });
       }
-      if (url.pathname === "/api/v1/customer/auth/refresh")
+      if (url.pathname === "/api/v1/customer/auth/refresh") {
+        refreshes++;
+        if (locale === "ru") await refreshGate;
         return r.fulfill({ status: 401, json: { success: false } });
+      }
       if (url.origin !== origin || req.method() !== "GET") return r.abort();
       if (url.pathname.startsWith("/api/v1/")) return r.fulfill({ json: { success: true, data: [] } });
       return r.continue();
@@ -54,6 +59,17 @@ try {
       assert.ok(box.width >= 44 && box.height >= 44);
     }
     await phone.fill("990000001");
+    if (locale === "ru") {
+      // Typing is available before session refresh, but neither a click nor
+      // a synthetic form submission may dispatch a Telegram OTP early.
+      assert.equal(await submit.isDisabled(), true);
+      await form.evaluate((el) => el.requestSubmit());
+      assert.equal(sends, 0);
+      releaseRefresh();
+      await form.getByRole("button", { name: "Получить код", exact: true }).waitFor();
+      assert.equal(await phone.inputValue(), "990000001");
+      assert.equal(refreshes, 1);
+    }
     await submit.click();
     const recover = form.getByRole("button", { name: locale === "uz" ? /Kod keldimi/ : /Код уже пришёл/ });
     await recover.click();
@@ -92,7 +108,10 @@ try {
     await selected.waitFor();
     await page.locator("[data-eclipse-theme]:visible").first().click();
     await page.locator('html[data-maze-theme="dark"]').waitFor();
-    assert.equal(await switcher.evaluate((node) => getComputedStyle(node).borderRadius), "999px");
+    assert.equal(await switcher.evaluate((node) => {
+      const size = node.getBoundingClientRect();
+      return Number.parseFloat(getComputedStyle(node).borderTopLeftRadius) >= Math.min(size.width, size.height) / 2 - 0.5;
+    }), true);
     assert.deepEqual(errors, []);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     console.log("Auth recovery, double submit, delivery states, language controls OK", route, width);

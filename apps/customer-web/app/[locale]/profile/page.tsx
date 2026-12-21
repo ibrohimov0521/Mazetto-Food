@@ -58,12 +58,11 @@ type Dashboard = {
   favorites: { product: { id: string; name: string; imageUrl?: string | null; sellingPrice: string } }[];
 };
 export default function ProfilePage() {
-  const { customerReady } = useCart();
   return (
     <SiteShell>
       <div className="mf-page-gutter bg-[var(--mf-ivory)]">
         <Profile />
-        <div className={`px-4 pb-4 ${customerReady ? "" : "invisible"}`}>
+        <div className="px-4 pb-4">
           <ContactFooter />
         </div>
       </div>
@@ -72,6 +71,28 @@ export default function ProfilePage() {
 }
 
 function Profile() {
+  const meta = useTranslations("CustomerMeta");
+  const t = useTranslations("Customer");
+  const { customer, customerReady } = useCart();
+
+  if (customerReady && customer?.accessToken) {
+    return <AuthenticatedProfile key={customer.id} />;
+  }
+
+  return (
+    <section className="mx-auto max-w-xl px-4 py-6">
+      <div className="mf-card p-5 sm:p-6">
+        <CustomerAuthPanel
+          description={meta("verifyFavorites")}
+          showWhileChecking
+          title={t("telefon_orqali_profil_eadc1cfb")}
+        />
+      </div>
+    </section>
+  );
+}
+
+function AuthenticatedProfile() {
   const locale = useLocale();
   const meta = useTranslations("CustomerMeta");
   const t = useTranslations("Customer");
@@ -184,18 +205,7 @@ function Profile() {
     }
   }
 
-  if (!customer?.accessToken) {
-    return (
-      <section className="mx-auto max-w-xl px-4 py-6">
-        <div className="mf-card p-5 sm:p-6">
-          <CustomerAuthPanel
-            description={meta("verifyFavorites")}
-            title={t("telefon_orqali_profil_eadc1cfb")}
-          />
-        </div>
-      </section>
-    );
-  }
+  if (!customer?.accessToken) return null;
 
   const activeOrder = dashboard?.customerOrders.find((order) => !isFinishedOrder(order));
   const recentOrders = dashboard?.customerOrders.filter((order) => order.id !== activeOrder?.id);

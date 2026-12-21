@@ -18,17 +18,20 @@ type CustomerAuthDelivery = {
 export function CustomerAuthPanel({
   description = "Telefon raqamingizni kiriting, keyin MAZETTO Telegram boti yuborgan kodni tasdiqlang.",
   onAuthenticated,
+  showWhileChecking = false,
   title = "Telefon orqali kirish",
 }: {
   description?: string;
   onAuthenticated?: () => void;
+  showWhileChecking?: boolean;
   title?: string;
 }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const { customer, customerReady, setCustomer, showToast } = useCart();
-  const [name, setName] = useState(customer?.name ?? "");
-  const [phone, setPhone] = useState(nationalPhoneValue(customer?.phone ?? ""));
+  // An early form is public: never seed it with the unverified browser profile.
+  const [name, setName] = useState(showWhileChecking ? "" : customer?.name ?? "");
+  const [phone, setPhone] = useState(showWhileChecking ? "" : nationalPhoneValue(customer?.phone ?? ""));
   const [code, setCode] = useState("");
   const [pendingVerification, setPendingVerification] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function CustomerAuthPanel({
   const codeField = useRef<HTMLInputElement | null>(null);
 
   async function requestCode() {
-    if (inFlight.current || phone.length !== 9 || (resendAt && Date.now() < resendAt)) return;
+    if (!customerReady || inFlight.current || phone.length !== 9 || (resendAt && Date.now() < resendAt)) return;
     inFlight.current = true;
     setOperation("request");
     setOfferCodeEntry(false);
@@ -110,7 +113,7 @@ export function CustomerAuthPanel({
   }
 
   async function verifyCode() {
-    if (inFlight.current || phone.length !== 9 || code.length !== 6) return;
+    if (!customerReady || inFlight.current || phone.length !== 9 || code.length !== 6) return;
     inFlight.current = true;
     setOperation("verify");
     setMessage(null);
@@ -177,7 +180,7 @@ export function CustomerAuthPanel({
   const resendInSeconds = resendAt
     ? Math.max(0, Math.ceil((resendAt - now) / 1000))
     : 0;
-  if (!customerReady) {
+  if (!customerReady && !showWhileChecking) {
     return (
       <div aria-busy="true" aria-label="Sessiya tekshirilmoqda" className="mf-card-soft min-h-24 p-4" role="status">
         <div className="h-4 w-36 animate-pulse rounded bg-[#17314A]/10" />
@@ -186,7 +189,7 @@ export function CustomerAuthPanel({
     );
   }
 
-  if (customer?.accessToken) {
+  if (customerReady && customer?.accessToken) {
     return (
       <div className="mf-card-soft p-4">
         <p className="text-sm font-black text-[color:var(--mf-text)]">{t("profil_ulangan_817fff34")}</p>
@@ -314,10 +317,14 @@ export function CustomerAuthPanel({
       ) : (
         <button
           className="pressable ripple mf-button-primary px-5 py-4 font-black disabled:opacity-50"
-          disabled={phone.length !== 9 || requestingCode}
+          disabled={!customerReady || phone.length !== 9 || requestingCode}
           type="submit"
         >
-          {requestingCode ? t("yuborilmoqda_4b39854a") : t("kod_olish_f7d391dc")}
+          {!customerReady
+            ? t("tekshirilmoqda_3188ab9c")
+            : requestingCode
+              ? t("yuborilmoqda_4b39854a")
+              : t("kod_olish_f7d391dc")}
         </button>
       )}
       {offerCodeEntry && !pendingVerification ? (
