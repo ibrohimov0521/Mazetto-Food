@@ -8,6 +8,8 @@ test("offline recovery keeps a single accessible retry and hides diagnostics beh
   const html = read(offlineShellUrl("http://127.0.0.1:4321/pos?q=1&v=2", "http://127.0.0.1:7359/desktop/status"));
   assert.match(html, /<a class="primary" href="http:\/\/127\.0\.0\.1:4321\/pos\?q=1&amp;v=2">Qayta urinish<\/a>/);
   assert.match(html, /<details><summary>Diagnostika<\/summary>/);
+  assert.ok(html.indexOf("Pulni qayta qabul qilmang") < html.indexOf("Qayta urinish"));
+  assert.match(html, /buyurtma tarixini va to‘lov holatini tekshiring/);
   assert.doesNotMatch(html, /<script|onclick|file:\/\//i);
 });
 
