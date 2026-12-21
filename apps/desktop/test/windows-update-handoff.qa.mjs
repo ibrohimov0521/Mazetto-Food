@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { _electron } from "playwright";
+import { seedUpgradeFixture } from "./windows-upgrade-fixture.mjs";
 
 const [installedExe, candidate, version, userData] = process.argv.slice(2);
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
@@ -50,6 +51,7 @@ try {
   desktopProcess = desktop.process();
   const page = await desktop.firstWindow();
   await page.waitForURL("http://127.0.0.1:7360/login", { timeout: 45_000 });
+  seedUpgradeFixture(userData);
   const update = await page.evaluate(() => window.mazettoDesktop.updates.check());
   assert.equal(update.state, "available", JSON.stringify(update));
   assert.equal(update.version, version);
