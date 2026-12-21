@@ -4,6 +4,7 @@ import { ArrowLeft, LocateFixed, MapPin, PackageCheck, Route, Truck } from "luci
 import type { LatLngTuple, Map as LeafletMap, LayerGroup } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { courierFetch } from "./courier-fetch";
+import { gpsFreshnessRemaining, isCurrentGpsFix } from "./courier-gps-freshness.mjs";
 import styles from "./courier-route-map.module.css";
 import "leaflet/dist/leaflet.css";
 
@@ -28,13 +29,6 @@ const statusText: Record<string, string> = {
   offline: "Marshrut ulanmayapti. Qayta urinib ko‘ring.",
 };
 const pair = ({ latitude, longitude }: Point): LatLngTuple => [latitude, longitude];
-
-const GPS_FRESHNESS_MS = 30_000;
-
-function freshnessRemaining(updatedAt?: string) {
-  const time = Date.parse(updatedAt ?? "");
-  return Number.isFinite(time) ? Math.min(GPS_FRESHNESS_MS, time + GPS_FRESHNESS_MS - Date.now()) : 0;
-}
 
 export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, handover, busy}: {
   orders: RouteOrder[];
@@ -94,40 +88,61 @@ export function CourierRouteMap({orders, selectedOrderId, selectOrder, close, ha
     let disposed = false;
     let timer: number | undefined;
     let pending: AbortController | undefined;
-    const foreground = () => document.visibilityState !== "hidden";
+    let newestFixAt = 0;
+    const canPoll = () => document.visibilityState === "visible" && navigator.onLine;
     const refresh = async () => {
-      if (disposed || pending || !foreground()) return;
+      if (disposed || pending || !canPoll()) return;
       const request = new AbortController();
       pending = request;
       try {
         const response = await courierFetch<Plan>("/courier/navigation/plan", {
           cache:"no-store", signal: request.signal, timeoutMs: 9500,
         });
-        if (!disposed && foreground()) {
-          setPlan(response.status === "ready" && freshnessRemaining(response.updatedAt) <= 0
-            ? { status: "expired-gps" } : response);
+        if (disposed || pending !== request || request.signal.aborted || !canPoll()) return;
+        if (response.status === "ready") {
+          if (!gpsFreshnessRemaining(response.updatedAt)) {
+            setPlan(current => current?.status === "ready" && gpsFreshnessRemaining(current.updatedAt)
+              ? current : {status:"expired-gps"});
+            return;
+          }
+          if (!isCurrentGpsFix(response.updatedAt, newestFixAt)) return;
+          newestFixAt = Date.parse(response.updatedAt ?? "");
         }
+        setPlan(response);
       } catch {
-        if (!disposed && foreground()) setPlan({status:"offline"});
+        if (!disposed && pending === request && !request.signal.aborted && canPoll()) setPlan({status:"offline"});
       } finally {
-        if (pending === request) pending = undefined;
-        if (!disposed) timer = window.setTimeout(refresh,8000);
+        if (pending === request) {
+          pending = undefined;
+          if (!disposed && canPoll()) timer = window.setTimeout(refresh,8000);
+        }
       }
     };
-    const visible = () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-      if (document.visibilityState === "visible") void refresh();
-      else { pending?.abort(); setPlan(null); }
+    const connectivity = () => {
+      window.clearTimeout(timer);
+      pending?.abort();
+      pending = undefined;
+      setPlan(navigator.onLine ? null : {status:"offline"});
+      if (canPoll()) void refresh();
     };
-    document.addEventListener("visibilitychange", visible);
-    void refresh();
-    return () => { disposed = true; pending?.abort(); window.clearTimeout(timer); document.removeEventListener("visibilitychange",visible); };
+    document.addEventListener("visibilitychange", connectivity);
+    window.addEventListener("online", connectivity);
+    window.addEventListener("offline", connectivity);
+    connectivity();
+    return () => {
+      disposed = true;
+      pending?.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange",connectivity);
+      window.removeEventListener("online",connectivity);
+      window.removeEventListener("offline",connectivity);
+    };
   }, [orderKey,revision]);
   useEffect(() => {
     if (plan?.status !== "ready") return;
     const timer = window.setTimeout(() => {
       setPlan(current => current === plan ? { status: "expired-gps" } : current);
-    }, Math.max(0, freshnessRemaining(plan.updatedAt)));
+    }, Math.max(0, gpsFreshnessRemaining(plan.updatedAt)));
     return () => window.clearTimeout(timer);
   }, [plan]);
   const byId = useMemo(() => new Map(orders.map(order => [order.id,order])),[orders]);

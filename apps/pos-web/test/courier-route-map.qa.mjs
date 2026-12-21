@@ -87,6 +87,15 @@ try {
     await map.getByText("Sergeli bozori").waitFor();
     await map.locator(".leaflet-overlay-pane path").first().waitFor();
     assert.equal(await map.locator("li").count(),2);
+    if (!realStreetTiles) {
+      await ctx.setOffline(true);
+      await map.getByRole("button",{name:"Qayta urinish"}).waitFor();
+      assert.equal(await map.locator(".leaflet-overlay-pane path").count(),0);
+      assert.equal(await map.locator("li").count(),2);
+      await ctx.setOffline(false);
+      await map.getByText("#QA32 · 6 daqiqa",{exact:true}).waitFor();
+      await map.locator(".leaflet-overlay-pane path").first().waitFor();
+    }
     if (realStreetTiles) {
       await page.waitForFunction(() => [...globalThis.document.querySelectorAll("dialog img.leaflet-tile-loaded")]
         .some((image) => image.complete && image.naturalWidth >= 256));
