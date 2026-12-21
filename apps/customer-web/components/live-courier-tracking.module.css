@@ -145,3 +145,50 @@
   clip-path:polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
   transform:rotate(var(--tracking-heading));
 }
+
+/* Contrast is resolved against the host sheet, including on old WebViews. */
+.panel :global(dialog[open]) .status {
+  color: var(--tracking-ink, #07373a);
+}
+.panel :global(dialog[open]) .info {
+  color: var(--tracking-muted, #4d6867);
+}
+.panel :global(dialog[open]) .info :is(summary, a, strong) {
+  color: var(--tracking-ink, #07373a);
+}
+.panel :global(dialog[open]) .retry {
+  color: var(--tracking-ink, #07373a);
+  background: var(--tracking-control, #e8f0ec);
+}
+.panel :global(dialog[open]) :is(.retry, .info summary, .info a):focus-visible {
+  outline: 2px solid var(--tracking-focus, #087b73);
+  outline-offset: -2px;
+}
+.panel :global(dialog[open]) .recenter {
+  color: #07373a;
+  background: #fff;
+  filter: none;
+  box-shadow: 0 1px 6px #123c3730;
+}
+
+.panel :global(dialog[open]) .info summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.panel :global(dialog[open]) .primaryAction > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tracking-ink, #07373a);
+  background: var(--tracking-control, #e8f0ec);
+}
+.panel :global(dialog[open]) .primaryAction > a:focus-visible {
+  outline: 2px solid var(--tracking-focus, #087b73);
+  outline-offset: -2px;
+}

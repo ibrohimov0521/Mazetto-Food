@@ -90,3 +90,27 @@
 }
 
 .preview[data-address-preview] .expand { border-radius: 50%; }
+
+/* A tracking sheet is app chrome, not a map tile or promotional teal surface.
+   Web owns its day/night aliases; Telegram keeps its existing light fallback. */
+.dialog:not([data-address-map]) .sheet {
+  --tracking-ink: var(--mf-text, #07373a);
+  --tracking-muted: var(--mf-muted, #4d6867);
+  --tracking-control: var(--mf-raised, #e8f0ec);
+  --tracking-focus: var(--mf-focus, #087b73);
+  max-height: min(35dvh, 340px);
+  padding-block-start: 12px;
+  color: var(--tracking-ink);
+  background: var(--mf-card, #fff);
+}
+.dialog:not([data-address-map]) .sheetTitle {
+  margin-block-end: 4px;
+  color: inherit;
+}
+.dialog:not([data-address-map]) .back,
+.preview:not([data-address-preview]) .expand {
+  color: #07373a;
+  background: #fff;
+  filter: none;
+  box-shadow: 0 1px 6px #123c3730;
+}
