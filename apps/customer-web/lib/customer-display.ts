@@ -349,6 +349,12 @@ export function displayCustomerHome(
   };
 }
 
+/** Catalog placeholder names are not options. Leave actual size names intact. */
+export function customerCartVariantLabel(value: string | null | undefined, locale = "uz"): string {
+  const name = localizeMenuName(value, locale).trim();
+  return /^(?:standart|asosiy|standard|стандарт(?:ный|ная|ное)?|основно[йе])$/iu.test(name) ? "" : name;
+}
+
 export function localizeMenuName(
   value: string | null | undefined,
   locale = "uz",

@@ -1,4 +1,4 @@
-/* global document, innerWidth, localStorage, window */
+/* global document, getComputedStyle, innerWidth, localStorage, window */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -73,7 +73,14 @@ try {
       const header = page.locator('header[data-desktop="true"]');
       await header.waitFor();
       await page.getByRole("region", { name: "Asosiy ko‘rsatkichlar" }).getByText("Tushum", { exact: true }).waitFor();
-      assert.equal(Math.round((await header.boundingBox()).height), 46);
+      assert.equal(Math.round((await header.boundingBox()).height), 52);
+      const profile = header.getByRole("button", { name: "Profil menyusi" });
+      const size = await profile.evaluate((node) => ({
+        height: Math.round(node.getBoundingClientRect().height),
+        width: Math.round(node.getBoundingClientRect().width),
+        radius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+      }));
+      assert.deepEqual(size, { height: 44, width: 44, radius: 22 });
       const metrics = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth }));
       assert.ok(metrics.width <= metrics.viewport + 1);
       const nav = header.getByRole("navigation", { name: "Ruxsat berilgan panellar" });

@@ -26,6 +26,19 @@
   --mz-design-touch: 2.75rem;
   --mz-design-primary-size: 3rem;
   --mz-design-critical-size: 3.25rem;
+  /* Shared concentric radii: 44px controls inside a 4px shell inset. */
+  --mz-chrome-control: var(--mz-design-touch);
+  --mz-chrome-inset: .25rem;
+  --mz-chrome-control-radius: calc(var(--mz-chrome-control) / 2);
+  --mz-chrome-container-radius: calc(var(--mz-chrome-control-radius) + var(--mz-chrome-inset));
+  --mz-chrome-row-size: calc(var(--mz-chrome-control) + 2 * var(--mz-chrome-inset));
+  --mz-chrome-action-radius: calc(var(--mz-design-primary-size) / 2);
+  --mz-chrome-dock-radius: calc(var(--mz-chrome-action-radius) + var(--mz-chrome-inset));
+  --mz-chrome-icon: 1.125rem;
+  --mz-photo-control-ink: #103c34;
+  --mz-photo-control-face: #f4faf6;
+  --mz-photo-disabled-ink: #465953;
+  --mz-photo-disabled-face: #dce8e2;
   --mz-design-text: .875rem;
   --mz-design-input-touch-text: 1rem;
   --mz-design-space-1: .25rem;
