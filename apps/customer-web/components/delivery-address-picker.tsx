@@ -560,6 +560,8 @@ export function DeliveryAddressPicker({
       {editing ? (
         <div className="mf-address-editor">
           <MapStage addressPicker locale={locale} title={t("manzilni_tasdiqlash_a5ab403c")}
+            addressSummary={point ? [details.address, details.house].filter(Boolean).join(", ") || (locale === "ru" ? "Указать на карте" : "Xaritada belgilash") : locale === "ru" ? "Указать на карте" : "Xaritada belgilash"}
+            addressInvalid={invalidField === "point"}
             map={
           <div
             className="mf-address-map-field"

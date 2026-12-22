@@ -373,3 +373,37 @@
 .savedAddressFields p { grid-column:1/-1;margin:0;font-size:13px;font-weight:650; }
 .savedAddressFields label { display:grid;min-width:0;font-size:12px;gap:2px; }
 .savedAddressFields input { width:100%;min-height:44px;border-width:0 0 1px;border-radius:0;padding-inline:4px; }
+
+/* Compact flat fields: labels stay legible, input targets remain 44px. */
+.formSections { gap:7px; }
+.formSections label { margin:0; gap:0; }
+.formSections .typeOptions { margin:0; }
+.formSections .addressCard, .formSections .paymentCard { border:0; padding:8px 0; border-radius:0; background:transparent; }
+.formSections .addressCard h2, .formSections .paymentCard h2 { font-size:16px; line-height:1.25; margin:0 0 4px; }
+.formSections .addressSelect { border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:0 2px; gap:8px; }
+.formSections .addressSelect select, .formSections .branchSelect select {
+  display:block; min-height:44px; width:100%; padding:4px 2px; border:0; border-radius:0;
+  background:transparent; box-shadow:none; font-size:16px; font-weight:500;
+}
+.formSections .branchSelect { font-size:12px; color:var(--ink); }
+.formSections .branchSelect select { border-bottom:1px solid var(--line); }
+.formSections .addressSelect select:focus-visible, .formSections .branchSelect select:focus-visible { outline-offset:1px; }
+.formSections .mapAddressFields, .formSections .savedAddressFields { margin:5px 0 0; gap:4px 12px; }
+.formSections .mapAddressFields label, .formSections .savedAddressFields label {
+  display:grid; min-width:0; margin:0; gap:0; color:var(--ink); font-size:12px; font-weight:550; line-height:1.25;
+}
+.formSections .mapAddressFields label > span:first-child { font-size:12px; font-weight:550; gap:4px; color:var(--ink); }
+.formSections .mapAddressFields label > span:first-child svg { width:13px;height:13px;flex:none; }
+.formSections .mapAddressFields input, .formSections .savedAddressFields input {
+  min-height:44px; height:44px; padding:2px 3px; border:0; border-bottom:1px solid var(--line);
+  border-radius:0; background:transparent; box-shadow:none; color:var(--ink); font-size:16px; font-weight:500; line-height:1.2;
+}
+.formSections .mapAddressFields input[aria-invalid="true"], .formSections .savedAddressFields input[aria-invalid="true"] { border-bottom-color:var(--danger,#a3231d); }
+.formSections .mapAddressFields input:focus-visible, .formSections .savedAddressFields input:focus-visible {
+  border-bottom:2px solid #087b73; outline:0; box-shadow:none;
+}
+.formSections .mapAddressFields label:last-child { grid-column:1 / -1; }
+.formSections .singleBranch { min-height:44px; align-items:center; padding:5px 0; font-size:13px; }
+.formSections .paymentCard .paymentNote { min-height:44px; padding:5px 2px; background:transparent; border-bottom:1px solid var(--line); border-radius:0; }
+.formSections .paymentNote div { gap:0; }
+.formSections .paymentNote div span { font-size:12px; }

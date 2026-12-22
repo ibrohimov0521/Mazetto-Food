@@ -64,6 +64,15 @@ for (const width of [320,390,430,1440]) for(const locale of ["uz","ru"]) {
  await page.locator(".mz-tracking-destination").waitFor();
  assert.equal(await page.locator(".mz-tracking-courier").count(),0);
  assert.equal(confirmations,1);
+ const mapLayout=await page.locator("dialog[data-customer-tracking]").evaluate(node=>{
+   const dialog=node.getBoundingClientRect(),sheet=node.querySelector('[class*="sheet"]').getBoundingClientRect();
+   const icons=[...node.querySelectorAll('[class*="journeyActions"] svg')].map(e=>e.getBoundingClientRect());
+   return {height:dialog.height,width:dialog.width,map:node.querySelector(".leaflet-container").getBoundingClientRect().height,sheet:sheet.height,left:sheet.left,icons:icons.map(r=>({width:r.width,height:r.height,y:r.y}))};
+ });
+ assert.ok(mapLayout.map>=mapLayout.height-1);
+ assert.ok(mapLayout.sheet<=mapLayout.height*.44+1 && mapLayout.left>=7);
+ assert.equal(mapLayout.icons.length,3);
+ assert.ok(mapLayout.icons.every(r=>r.width===44&&r.height===44&&Math.abs(r.y-mapLayout.icons[0].y)<1));
  await shot(page,"tg-tracking-new-"+width+"-"+locale);
  const edit=page.getByRole("button",{name:ru?"Детали адреса":"Manzil tafsilotlari",exact:true});
  await edit.click();
@@ -72,6 +81,7 @@ for (const width of [320,390,430,1440]) for(const locale of ["uz","ru"]) {
  await page.getByRole("button",{name:ru?"Сохранить адрес":"Manzilni saqlash",exact:true}).click();
  await page.locator(".mf-edit-order-address[open]").waitFor({state:"detached"});
  assert.equal(addressEdits,1);
+ assert.equal(await page.locator("#telegram-order-details").count(),0,"Address-only action returns to compact list");
  await page.getByRole("button",{name:ru?"Назад":"Orqaga",exact:true}).first().click();
  const activeCard=page.getByRole("button").filter({hasText:"TG-42"});
  await activeCard.waitFor();

@@ -117,3 +117,30 @@
 
 .compactAddress { display:grid; grid-template-columns: 22px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 12px; border:1px solid var(--mf-border,var(--line,#cfded7)); background:var(--mf-raised,var(--surface,#eef5f1)); color:var(--mf-text,var(--ink,#123e3f)); border-radius:14px; text-align:start; font:inherit; font-weight:650; }
 .compactAddress span { overflow-wrap:anywhere; }
+
+/* Customer tracking is intentionally map-first; the compact card floats over it. */
+.dialog[data-customer-tracking] { --journey-sheet-inset: 184px; }
+.dialog[data-customer-tracking] .map { position:absolute; inset:0; }
+.dialog[data-customer-tracking] .sheet {
+  margin: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  width:auto; border-radius:24px; padding:12px 14px 10px; max-height:min(44dvh,300px);
+  box-shadow:0 4px 22px #173c3729;
+}
+.trackingTitle { position:absolute; z-index:5; inset-block-start:max(12px, env(safe-area-inset-top)); inset-inline:0; width:max-content; max-width:calc(100% - 128px); margin-inline:auto; padding-inline:12px; text-align:center; pointer-events:none; color:#07373a; font-size:14px; font-weight:750; line-height:32px; border-radius:999px; background:#fffffff2; }
+.dialog[data-customer-tracking] .sheet::before { content:""; display:block; width:28px; height:3px; border-radius:99px; background:var(--mf-border,#cbdcda); margin:-3px auto 8px; flex:none; }
+.dialog[data-customer-tracking] .map :global(.leaflet-bottom) { bottom:var(--journey-sheet-inset); }
+@media (min-width:768px) {
+  .dialog[data-customer-tracking] .sheet { align-self:center; width:min(460px, calc(100% - 32px)); }
+  .trackingTitle { width:220px; inset-inline:0; margin-inline:auto; }
+}
+
+/* A location row is one short action, not a permission explanation card. */
+.compactAddress[data-address-trigger] {
+  min-height:44px; padding:6px 2px; grid-template-columns:22px minmax(0,1fr) 18px;
+  gap:8px; border:0; border-bottom:1px solid var(--mf-border,var(--line,#cfded7));
+  background:transparent; border-radius:0; box-shadow:none; color:var(--mf-text,var(--ink,#123e3f));
+  font-size:14px; font-weight:600; text-align:start;
+}
+.compactAddress[data-address-trigger] span { min-width:0; line-height:1.3; }
+.compactAddress[data-address-trigger][aria-invalid="true"] { border-color:var(--mf-danger,#a3231d); }
+.compactAddress[data-address-trigger]:focus-visible { outline:2px solid var(--mf-focus,#087b73); outline-offset:2px; border-radius:8px; }

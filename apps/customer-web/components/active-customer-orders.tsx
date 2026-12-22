@@ -8,17 +8,17 @@ import { apiFetch } from "@/lib/api";
 import { isFinishedOrder, trackingLabel, trackingStatus } from "@/lib/order-tracking";
 import { orderStatusIcon } from "./order-status-icon";
 
-type CustomerOrder = { id: string; status: string; type: string; order: { status?: string; orderNumber: string; displayOrderNumber?: string | null } };
+export type CompactCustomerOrder = { id: string; status: string; type: string; order: { status?: string; orderNumber: string; displayOrderNumber?: string | null } };
 
 export function ActiveCustomerOrders() {
   const { customer } = useCart();
   const locale = useLocale();
   const token = customer?.accessToken;
-  const [snapshot, setSnapshot] = useState<{ token: string; orders: CustomerOrder[] } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ token: string; orders: CompactCustomerOrder[] } | null>(null);
   const load = useCallback(async (signal: AbortSignal) => {
     if (!token) return;
     try {
-      const orders = await apiFetch<CustomerOrder[]>("/customer/me/orders/active", { accessToken: token, signal, cache: "no-store" });
+      const orders = await apiFetch<CompactCustomerOrder[]>("/customer/me/orders/active", { accessToken: token, signal, cache: "no-store" });
       if (!signal.aborted) setSnapshot({ token, orders: orders.filter(order => !isFinishedOrder(order) && order.id) });
     } catch {
       // A failed refresh must not invent an order or leak it across accounts.
@@ -49,14 +49,16 @@ export function ActiveCustomerOrders() {
   const current = snapshot?.token === token ? snapshot?.orders : undefined;
   if (!current?.length) return null;
   return <section className="mf-active-order-strip mf-page-gutter" aria-label={locale === "ru" ? "Активные заказы" : "Faol buyurtmalar"}>
-    {current.map(order => {
-      const status = trackingStatus(order);
-      const Icon = orderStatusIcon(status, order.type) ?? PackageCheck;
-      return <Link key={order.id} href={"/orders/" + encodeURIComponent(order.id) + (order.type === "DELIVERY" ? "?map=1" : "")} className="mf-active-order-card">
-        <span className="mf-active-order-icon"><Icon size={22} aria-hidden="true" /></span>
-        <span><strong>{trackingLabel(status, order.type, locale)}</strong><small>{locale === "ru" ? "Заказ" : "Buyurtma"} {order.order.displayOrderNumber ?? order.order.orderNumber}</small></span>
-        <ChevronRight size={18} aria-hidden="true" />
-      </Link>;
-    })}
+    {current.map(order => <CompactCustomerOrderCard key={order.id} order={order} locale={locale} />)}
   </section>;
+}
+
+export function CompactCustomerOrderCard({order, locale}: {order:CompactCustomerOrder;locale:string}) {
+  const status = trackingStatus(order);
+  const Icon = orderStatusIcon(status, order.type) ?? PackageCheck;
+  return <Link href={"/orders/" + encodeURIComponent(order.id) + (order.type === "DELIVERY" && !isFinishedOrder(order) ? "?map=1" : "")} className="mf-active-order-card">
+    <span className="mf-active-order-icon"><Icon size={22} aria-hidden="true" /></span>
+    <span><strong>{trackingLabel(status, order.type, locale)}</strong><small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.order.displayOrderNumber ?? order.order.orderNumber}</span></small></span>
+    <ChevronRight size={18} aria-hidden="true" />
+  </Link>;
 }

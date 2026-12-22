@@ -198,3 +198,27 @@
 .journeyActions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:8px; padding:8px 0; }
 .journeyActions > :is(button,a) { min-width:0; min-height:68px; display:grid; justify-items:center; align-content:start; gap:5px; border:0; background:transparent; color:inherit; text-align:center; font-size:12px; line-height:1.2; overflow-wrap:anywhere; }
 .journeyActions svg { width:44px;height:44px;padding:11px;border-radius:50%;background:var(--mf-raised,var(--surface,#eef5f1)); }
+
+.controls[data-journey] { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:8px; align-items:center; }
+.controls[data-journey] .status { font-size:clamp(15px, 4vw, 19px); line-height:1.25; max-width:none; font-weight:800; gap:6px; }
+.controls[data-journey] .retry { justify-self:end; border-radius:50%; width:44px; height:44px; background:var(--tracking-control,#eef3f1); }
+.journeyActions { width:min(100%, 340px); margin:9px auto 0; padding:12px 0 0; border-top:1px solid var(--mf-border,#e5e9e7); gap:4px; }
+.journeyActions > :is(button,a) { min-height:66px; padding:0 2px; font-size:11px; line-height:1.25; font-weight:550; gap:6px; overflow-wrap:normal; }
+.journeyActions svg { width:44px; height:44px; padding:11px; background:var(--tracking-control,#f4f6f5); box-shadow:0 2px 7px #173c3710; }
+.journeyActions > :is(button,a):focus-visible { outline:2px solid var(--tracking-focus,#087b73); outline-offset:2px; border-radius:12px; }
+.panel :global(dialog[data-customer-tracking]) .recenter { bottom:calc(var(--journey-sheet-inset,184px) + 24px); right:12px; width:46px; height:46px; }
+.panel :global(dialog[data-customer-tracking]) .failure { bottom:calc(var(--journey-sheet-inset,184px) + 24px); }
+.placePin { border-radius:12px 12px 12px 12px; display:grid!important; place-items:center; padding-bottom:5px; border:none; clip-path:polygon(0 0,100% 0,100% 77%,62% 77%,50% 100%,38% 77%,0 77%); }
+.placePin.homePin { background:#ffda35; color:#173d3e; }
+.placePin.restaurantPin { background:#173d3e; color:#fff; }
+.scooterPin { background:transparent; border:0; box-shadow:none; filter:drop-shadow(0 2px 2px #173c3760); }
+.scooterPin.directional svg { display:block; transform:rotate(var(--tracking-heading)); transform-origin:center; }
+.scooterPin.directional::before { display:none; }
+
+.controls[data-journey] { grid-template-areas:"status refresh" "hint refresh"; column-gap:10px; row-gap:2px; }
+.controls[data-journey] .status { grid-area:status; align-self:center; }
+.controls[data-journey] .retry { grid-area:refresh; background:#ffda35; color:#173d3e; }
+.journeyHint { grid-area:hint; font-size:11px; line-height:1.3; color:var(--tracking-muted,#4d6867); }
+
+.panel :global(dialog[data-customer-tracking]) .retry { background:#ffda35; color:#173d3e; }
+.journeyActions > :is(button,a) { text-decoration:none; }
