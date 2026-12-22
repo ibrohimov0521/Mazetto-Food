@@ -121,7 +121,7 @@ export function DesktopEnrollmentBadge({
     <>
       <button
         aria-label="Qurilmani ulash"
-        className={`flex h-8 shrink-0 items-center gap-1 rounded-mz-control border px-2 text-[11px] font-bold transition ${isEnrolled ? "border-emerald-300/60 bg-emerald-400/15 text-emerald-100" : "border-mz-info/50 bg-mz-surface-sunken text-mz-info hover:bg-white hover:text-mz-info"}`}
+        className={`flex h-8 shrink-0 items-center gap-1 rounded-mz-control border px-2 text-[11px] font-bold transition ${isEnrolled ? "border-emerald-300/60 bg-emerald-400/15 text-emerald-100" : "border-mz-info/50 bg-mz-surface-sunken text-mz-info hover:bg-mz-surface hover:text-mz-info"}`}
         onClick={() => setOpen(true)}
         title={
           isEnrolled === true
