@@ -23,14 +23,29 @@ $files = @(Get-ChildItem "$src/java/uz/mazettofood/tv/*.java" | ForEach-Object F
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('mazetto-tv-build-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path "$work/classes","$work/dex","$work/unit" -Force | Out-Null
 try {
-    Run-Native $javac @('-encoding','UTF-8','--release','8','-d',"$work/unit","$src/java/uz/mazettofood/tv/ReadyChime.java","$PSScriptRoot/test/ReadyChimeTest.java")
-    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.ReadyChimeTest')
+    Run-Native $javac @('-encoding','UTF-8','--release','8','-d',"$work/unit","$src/java/uz/mazettofood/tv/ReadyChime.java","$src/java/uz/mazettofood/tv/ReadyVoice.java","$src/java/uz/mazettofood/tv/ReadySoundPolicy.java","$PSScriptRoot/test/ReadyChimeTest.java")
+    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.ReadyChimeTest',"$src/res/raw/ready_uz.pcm")
+    Run-Native $javac @('-encoding','UTF-8','--release','8','-d',"$work/unit",
+        "$src/java/uz/mazettofood/tv/ReadyRepeat.java","$PSScriptRoot/test/ReadyRepeatTest.java")
+    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.ReadyRepeatTest')
+    Run-Native $javac @('-encoding','UTF-8','--release','8','-d',"$work/unit",
+        "$src/java/uz/mazettofood/tv/BoardDisplay.java","$PSScriptRoot/test/BoardDisplayTest.java")
+    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.BoardDisplayTest')
+    $audioModel = @(Get-ChildItem "$PSScriptRoot/test/audio-model" -Recurse -File -Filter '*.java' |
+        ForEach-Object FullName)
+    Run-Native $javac (@('-encoding','UTF-8','--release','8','-d',"$work/unit",
+        "$src/java/uz/mazettofood/tv/TvSound.java",
+        "$src/java/uz/mazettofood/tv/ReadyVoice.java","$src/java/uz/mazettofood/tv/ReadyRepeat.java") + $audioModel)
+    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.TvVoiceLoadTest',"$src/res/raw/ready_uz.pcm")
     if ($JsonTestJar) {
         $json = (Resolve-Path -LiteralPath $JsonTestJar).Path
         Run-Native $javac @('-encoding','UTF-8','--release','8','-classpath',$json,'-d',"$work/unit",
             "$src/java/uz/mazettofood/tv/TvApi.java","$PSScriptRoot/test/TvApiEnvelopeTest.java")
         Run-Native $java @('-cp',"$work/unit;$json",'uz.mazettofood.tv.TvApiEnvelopeTest')
     }
+    Run-Native $javac @('-encoding','UTF-8','--release','8','-classpath',"$work/unit",'-d',"$work/unit",
+        "$src/java/uz/mazettofood/tv/BoardTicket.java","$PSScriptRoot/test/BoardTicketTest.java")
+    Run-Native $java @('-cp',"$work/unit",'uz.mazettofood.tv.BoardTicketTest')
     Run-Native "$tools/aapt2.exe" @('compile','--dir',"$src/res",'-o',"$work/resources.zip")
     Run-Native "$tools/aapt2.exe" @('link','-o',"$work/base.apk",'-I',$platform,'--manifest',"$src/AndroidManifest.xml","$work/resources.zip")
     Run-Native $javac (@('-encoding','UTF-8','--release','8','-Xlint:all','-classpath',$platform,'-d',"$work/classes") + $files)

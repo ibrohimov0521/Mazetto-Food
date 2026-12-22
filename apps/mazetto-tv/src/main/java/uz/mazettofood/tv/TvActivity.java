@@ -3,6 +3,9 @@ package uz.mazettofood.tv;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.os.*;
 import android.util.TypedValue;
 import android.view.*;
@@ -15,14 +18,19 @@ import java.util.concurrent.*;
 public final class TvActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final ExecutorService voiceLoader = Executors.newSingleThreadExecutor();
     private final ReadyChime chime = new ReadyChime();
-    private final TvSound sound = new TvSound();
+    private final ReadyRepeat repeat = new ReadyRepeat();
+    private final TvSound sound = new TvSound(handler, repeat::completed, id ->
+            repeat.failed(id, SystemClock.elapsedRealtime()));
     private final Runnable poll = this::poll;
     private String token, pairing, code, scope = "", shown = "";
     private long expires, updated;
-    private int life;
+    private int life, boardFailures;
     private boolean active;
-    private List<String> preparing = Collections.emptyList(), ready = Collections.emptyList();
+    private List<BoardTicket> preparing = Collections.emptyList(), ready = Collections.emptyList();
+    private List<BoardTicket> visiblePreparing = Collections.emptyList(), visibleReady = Collections.emptyList();
+    private CourierMark courierMark;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!active) return;
@@ -30,7 +38,7 @@ public final class TvActivity extends Activity {
                 long now = SystemClock.elapsedRealtime();
                 if (now - updated > 18000) {
                     updated = 0;
-                    chime.reset();
+                    sound.suspend();
                     message("Ulanish tiklanmoqda", "");
                 } else board(now);
             }
@@ -46,6 +54,8 @@ public final class TvActivity extends Activity {
     }
     @Override protected void onStart() {
         super.onStart();
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        sound.start(this, voiceLoader);
         active = true;
         rebase();
         handler.post(poll);
@@ -57,12 +67,12 @@ public final class TvActivity extends Activity {
         handler.removeCallbacks(poll);
         handler.removeCallbacks(tick);
         rebase();
-        sound.release();
         message(token == null ? "Mazetto TV" : "Ulanmoqda", "");
         super.onStop();
     }
     @Override protected void onDestroy() {
         network.shutdownNow();
+        voiceLoader.shutdownNow();
         super.onDestroy();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -76,8 +86,15 @@ public final class TvActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
     private void rebase() {
+        boardFailures = 0;
         updated = 0;
+        resetAnnouncements();
+    }
+
+    private void resetAnnouncements() {
         chime.reset();
+        repeat.reset();
+        sound.stop();
     }
     private void poll() {
         if (!active) return;
@@ -88,6 +105,7 @@ public final class TvActivity extends Activity {
         String device = token, secret = pairing;
         int generation = life;
         network.execute(() -> {
+            long started = SystemClock.elapsedRealtime();
             TvApi.Reply result = null;
             try {
                 if (device != null) result = TvApi.request("/board", null, device);
@@ -95,11 +113,12 @@ public final class TvActivity extends Activity {
                 else result = TvApi.request("/pairing/start", new JSONObject(), null);
             } catch (Exception ignored) {}
             TvApi.Reply reply = result;
-            handler.post(() -> { if (active && life == generation) accept(device, secret, reply); });
+            handler.post(() -> { if (active && life == generation) accept(device, secret, reply, started); });
         });
     }
-    private void accept(String device, String secret, TvApi.Reply reply) {
-        int delay = 3200;
+    private void accept(String device, String secret, TvApi.Reply reply, long started) {
+        int delay = device == null ? BoardDisplay.PAIR_POLL_MS
+                : BoardDisplay.healthyDelay(SystemClock.elapsedRealtime() - started);
         try {
             if (reply == null) throw new IllegalStateException();
             if (device != null && reply.status == 401) {
@@ -117,19 +136,23 @@ public final class TvActivity extends Activity {
                 if (data == null) throw new IllegalStateException();
                 if (device != null) {
                     List<String> ids = new ArrayList<>();
-                    List<String> nextReady = numbers(data.getJSONArray("ready"), ids);
-                    List<String> nextPreparing = numbers(data.getJSONArray("preparing"), new ArrayList<>());
-                    boolean enabled = data.getBoolean("soundEnabled");
+                    Map<String, String> audible = new LinkedHashMap<>();
+                    Object selectiveSound = data.opt("selectiveSound");
+                    boolean legacyEnabled = !Boolean.TRUE.equals(selectiveSound) && data.getBoolean("soundEnabled");
+                    List<BoardTicket> nextReady = numbers(data.getJSONArray("ready"), ids, audible, selectiveSound, legacyEnabled);
+                    List<BoardTicket> nextPreparing = numbers(data.getJSONArray("preparing"), null, null, null, false);
                     String nextScope = data.optString("scopeVersion");
                     if (!scope.equals(nextScope)) {
                         scope = nextScope;
-                        chime.reset();
+                        resetAnnouncements();
                     }
+                    boardFailures = 0;
                     preparing = nextPreparing;
                     ready = nextReady;
                     updated = SystemClock.elapsedRealtime();
                     board(updated);
-                    if (chime.update(ids, enabled)) sound.play();
+                    List<String> firstAnnouncements = chime.update(ids, audible.keySet());
+                    sound.update(audible, repeat.due(audible.keySet(), firstAnnouncements, updated), repeat::isFirst);
                 } else if (secret != null) {
                     String status = data.getString("status");
                     if ("paired".equals(status)) {
@@ -154,9 +177,10 @@ public final class TvActivity extends Activity {
                 }
             }
         } catch (Exception ignored) {
-            chime.reset();
+            sound.suspend();
             if ((token == null && pairing == null) || (token != null && updated == 0)) message("Ulanish tiklanmoqda", "");
-            delay = 7000;
+            boardFailures = Math.min(boardFailures + 1, 3);
+            delay = BoardDisplay.errorDelay(device != null, reply == null ? 0 : reply.status, boardFailures);
         }
         handler.postDelayed(poll, delay);
     }
@@ -165,14 +189,19 @@ public final class TvActivity extends Activity {
         if (!value.matches("[A-Za-z0-9_.~-]{24,512}")) throw new IllegalArgumentException();
         return value;
     }
-    private List<String> numbers(JSONArray rows, List<String> ids) throws JSONException {
-        List<String> values = new ArrayList<>();
+    private List<BoardTicket> numbers(JSONArray rows, List<String> ids, Map<String, String> audible,
+                                 Object selectiveSound, boolean legacyEnabled) throws JSONException {
+        List<BoardTicket> values = new ArrayList<>();
         for (int i = 0; i < rows.length() && i < 500; i++) {
             JSONObject row = rows.getJSONObject(i);
-            String number = row.getString("number").trim();
-            if (number.matches("[A-Za-z0-9# /-]{1,20}")) {
-                values.add(number);
-                ids.add(row.getString("id"));
+            BoardTicket ticket = BoardTicket.fromWire(row.getString("number"), row.opt("delivery"));
+            if (ticket != null) {
+                values.add(ticket);
+                String id = row.getString("id");
+                if (ids != null) ids.add(id);
+                if (audible != null && ReadySoundPolicy.shouldAnnounce(selectiveSound, legacyEnabled, row.opt("announce"))) {
+                    audible.put(id, ticket.number);
+                }
             }
         }
         return values;
@@ -196,10 +225,12 @@ public final class TvActivity extends Activity {
         fullscreen();
     }
     private void board(long now) {
-        List<String> p = page(preparing, now, 4), r = page(ready, now, 8);
-        String key = "b:" + p + ":" + r;
-        if (shown.equals(key)) return;
-        shown = key;
+        List<BoardTicket> p = BoardDisplay.page(preparing, now, 4, false);
+        List<BoardTicket> r = BoardDisplay.page(ready, now, 8, true);
+        if ("board".equals(shown) && visiblePreparing.equals(p) && visibleReady.equals(r)) return;
+        shown = "board";
+        visiblePreparing = p;
+        visibleReady = r;
         LinearLayout root = new LinearLayout(this);
         root.setBaselineAligned(false);
         root.addView(panel("Tayyorlanmoqda", 0xff801f32, p, 1), new LinearLayout.LayoutParams(0, -1, 1));
@@ -207,12 +238,7 @@ public final class TvActivity extends Activity {
         setContentView(root);
         fullscreen();
     }
-    private static List<String> page(List<String> values, long now, int capacity) {
-        int count = Math.max(1, (values.size() + capacity - 1) / capacity);
-        int start = (int) ((now / 6500) % count) * capacity;
-        return values.subList(start, Math.min(start + capacity, values.size()));
-    }
-    private LinearLayout panel(String title, int color, List<String> numbers, int columns) {
+    private LinearLayout panel(String title, int color, List<BoardTicket> numbers, int columns) {
         LinearLayout panel = vertical();
         panel.setBackgroundColor(color);
         int safe = dp(18);
@@ -223,14 +249,32 @@ public final class TvActivity extends Activity {
             line.setBaselineAligned(false);
             for (int col = 0; col < columns; col++) {
                 int index = row * columns + col;
-                line.addView(text(index < numbers.size() ? numbers.get(index) : "", 92),
+                line.addView(numberCell(index < numbers.size() ? numbers.get(index) : null),
                         new LinearLayout.LayoutParams(0, -1, 1));
             }
             panel.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         return panel;
     }
-    private TextView text(String value, int maxSp) {
+    private TextView numberCell(BoardTicket ticket) {
+        if (ticket == null) return text("", 92);
+        if (!ticket.delivery) return text(ticket.number, 92);
+        if (courierMark == null) {
+            int iconId = getResources().getIdentifier("tv_courier", "drawable", getPackageName());
+            Drawable icon = iconId == 0 ? null : getDrawable(iconId);
+            if (icon != null) courierMark = new CourierMark(icon, dp(46), dp(8));
+        }
+        CharSequence value = ticket.number;
+        if (courierMark != null) {
+            SpannableString tagged = new SpannableString("\uFFFC" + ticket.number);
+            tagged.setSpan(courierMark, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            value = tagged;
+        }
+        TextView cell = text(value, 92);
+        cell.setContentDescription("Yetkazib berish, " + ticket.number);
+        return cell;
+    }
+    private TextView text(CharSequence value, int maxSp) {
         TextView view = new TextView(this);
         view.setGravity(Gravity.CENTER);
         view.setText(value);

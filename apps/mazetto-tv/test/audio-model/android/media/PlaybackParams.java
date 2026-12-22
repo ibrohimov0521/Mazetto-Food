@@ -1,0 +1,1 @@
+package android.media; public class PlaybackParams{public PlaybackParams allowDefaults(){return this;}public PlaybackParams setSpeed(float speed){if(speed!=0.9f)throw new AssertionError(speed);return this;}public PlaybackParams setPitch(float pitch){return this;}}
