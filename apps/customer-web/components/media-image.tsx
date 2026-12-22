@@ -17,6 +17,7 @@ type MediaImageProps = {
   priority?: boolean;
   eager?: boolean;
   deferUntilNear?: boolean;
+  stableHydration?: boolean;
   fit?: "cover" | "contain";
   fallbackLabel?: string;
 };
@@ -41,10 +42,12 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
   priority = false,
   eager = false,
   deferUntilNear = false,
+  stableHydration = false,
   fit = "cover",
   fallbackLabel = "Rasm tayyorlanmoqda",
 }: MediaImageProps, ref) {
   const container = useRef<HTMLDivElement | null>(null);
+  const imageElement = useRef<HTMLImageElement | null>(null);
   const [near, setNear] = useState(false);
   const defer = deferUntilNear && !priority && !eager;
   const setContainer = useCallback((node: HTMLDivElement | null) => {
@@ -71,7 +74,7 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
     ? getImageProps({ alt, fill: true, sizes: mobileSizes ?? sizes, src: resolvedMobile }).props.srcSet ?? resolvedMobile
     : resolvedMobile;
 
-  function handleImageError() {
+  const handleImageError = useCallback(() => {
     if (hasMobileSource && window.matchMedia(mobileMedia).matches) {
       setMobileFailed(true);
       return;
@@ -84,7 +87,19 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
     }
 
     setFailed(true);
-  }
+  }, [hasMobileSource, sourceFallbackSrc, useSourceFallback]);
+
+  // Next Image reassigns src on hydration when an onError prop is present.
+  // For already visible SSR images, recover missed errors via native state
+  // instead of restarting a successful image request.
+  useEffect(() => {
+    if (!stableHydration || !canUseNextImage || failed || (defer && !near)) return;
+    const img = imageElement.current;
+    if (!img) return;
+    img.addEventListener("error", handleImageError);
+    if (img.complete && img.currentSrc && img.naturalWidth === 0) handleImageError();
+    return () => img.removeEventListener("error", handleImageError);
+  }, [stableHydration, canUseNextImage, failed, defer, near, activeSrc, handleImageError]);
 
   const image = canUseNextImage ? (
     <Image
@@ -93,7 +108,8 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
       fetchPriority={priority ? "high" : "auto"}
       fill
       loading={priority || eager ? "eager" : "lazy"}
-      onError={handleImageError}
+      onError={stableHydration ? undefined : handleImageError}
+      ref={stableHydration ? imageElement : undefined}
       onLoad={() => setLoaded(true)}
       priority={priority && !hasMobileSource}
       sizes={sizes}
