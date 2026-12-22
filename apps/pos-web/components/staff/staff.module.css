@@ -950,7 +950,7 @@
 }
 .ticketHeader {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   gap: 6px;
 }
@@ -966,8 +966,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--mz-night-divider, #bfd4ce);
   border-radius: 5px;
@@ -2187,7 +2187,7 @@
     min-width: 0;
   }
   .mobilePaybar small {
-    color: var(--mz-night-divider, #c0dad0);
+    color: #eff6f3;
     display: block;
     font-size: 11px;
   }
