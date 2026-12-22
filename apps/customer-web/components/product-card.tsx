@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useId, useRef } from "react";
 import styles from "./product-card.module.css";
-import { conciseProductDetail, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
+import { conciseLocalizedProductDetail, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
 import { MediaImage } from "./media-image";
 import { hapticTap } from "./motion-primitives";
 import { cartItemKey, useCart } from "../lib/cart";
@@ -26,7 +26,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
   const drinkTitle = splitDrinkTitleVolume(displayName, product.category?.code);
-  const description = conciseProductDetail(displayName, product.description, product.variants);
+  const description = conciseLocalizedProductDetail(displayName, product.description, product.variants, locale);
   const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
   const preserveMenuHistory = menuContext ? () => {
     window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);

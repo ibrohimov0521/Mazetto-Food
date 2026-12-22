@@ -24,6 +24,17 @@ export function conciseProductDetail(name, description, variants = []) {
 }
 
 /**
+ * Optional compact preview only: do not present untranslated Latin/Uzbek copy
+ * as Russian. The full source description remains available in product detail.
+ * @param {string} name @param {string | null | undefined} description
+ * @param {{name: string}[]} variants @param {string} locale
+ */
+export function conciseLocalizedProductDetail(name, description, variants = [], locale = "uz") {
+  const preview = conciseProductDetail(name, description, variants);
+  return locale === "ru" && preview && !/\p{Script=Cyrillic}/u.test(preview) ? "" : preview;
+}
+
+/**
  * Split only a volume explicitly named at the end of a drink's catalog title.
  * Keep every original character, including its separator and number format.
  * @param {string} name

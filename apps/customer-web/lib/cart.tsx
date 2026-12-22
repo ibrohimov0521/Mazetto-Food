@@ -354,9 +354,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const timeout = window.setTimeout(() => setToastMessage(null), 2400);
+    const isCartNotice = / savatga qo['‘’]shildi$/u.test(toastMessage);
+    const timeout = window.setTimeout(() => setToastMessage(null), isCartNotice ? 1600 : 2400);
     return () => window.clearTimeout(timeout);
-  }, [toastMessage]);
+  }, [toastMessage, cartPulseId]);
 
   const setCustomer = useCallback(function setCustomer(
     customer: CustomerSession | null,

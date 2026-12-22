@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 // Preview with CUSTOMER_SEO_API_URL and API_INTERNAL_URL pointed to this
 // fixture port; QA_UZ_PREFIX=/uz is only for explicit-locale loopback builds.
 const base = new URL(process.env.QA_WEB ?? "http://127.0.0.1:39883");
-assert.equal(base.hostname, "127.0.0.1", "Use an isolated loopback preview.");
+assert.ok(["127.0.0.1","localhost"].includes(base.hostname), "Use an isolated loopback preview.");
 const apiPort = Number(process.env.QA_HOME_API_PORT ?? "39882");
 const category = { id: "category", code: "LAVASH", name: "Lavashlar" };
 const product = { id: "product", categoryId: category.id, category, name: "QA lavash", sellingPrice: "20000", isRecommended: true, variants: [], modifiers: [], imageUrl: "/menu-media/source/categories/lavash.webp" };
@@ -16,6 +16,7 @@ const secondPromo = { ...promotion, id: "configured-promo-two", title: "QA secon
 const caseData = {
   active: { heroSlides: [slide], promotions: [promotion, secondPromo] },
   photos: { heroSlides: [slide], promotions: [] },
+  two: { heroSlides: [slide], promotions: [promotion] },
   none: { heroSlides: [{ ...slide, id: "product-" + product.id, product }], promotions: [] },
 };
 let current = "active";
@@ -53,7 +54,7 @@ async function open(width, locale, scheme, variant) {
   const search = page.getByRole("searchbox");
   await search.waitFor();
   assert.equal(await page.locator("html").getAttribute("lang"), locale);
-  const first = page.locator(".mf-home-category-card").first();
+  const first = page.locator(".mf-studio-category").first();
   await first.waitFor();
   return { page, context };
 }
@@ -69,18 +70,19 @@ try {
           const promo = campaign.getByRole("link", { name: /QA campaign/ });
           await promo.waitFor();
           assert.match(await promo.getAttribute("href"), /\/menu\?category=category$/);
+          assert.equal(await campaign.locator(".mf-studio-campaign-card").count(), 2);
+          const more = campaign.locator(".mf-studio-campaign-all");
+          await more.click();
+          assert.equal(await campaign.locator(".mf-studio-campaign-card").count(), 3);
           const second = campaign.getByRole("link", { name: /QA second offer/ });
           assert.match(await second.getAttribute("href"), /\/product\/product$/);
-          assert.deepEqual(await campaign.locator(".mf-offer h3").allTextContents(), ["QA campaign", "QA second offer"]);
-          assert.equal(await promo.locator("img").getAttribute("loading"), "eager");
-          assert.equal(await promo.locator("img").getAttribute("fetchpriority"), "high");
-          assert.equal(await second.locator("img").getAttribute("loading"), "lazy");
-          assert.equal(await campaign.locator(".mf-story-track img").first().getAttribute("loading"), "lazy");
+          assert.deepEqual(await campaign.locator(".mf-studio-campaign-copy strong").allTextContents(), ["QA campaign", "QA photo", "QA second offer"]);
           const y = async (selector) => (await page.locator(selector).first().boundingBox()).y;
-          assert.ok(await y("form[role=search]") < await y("[data-home-campaign]"));
-          assert.ok(await y("[data-home-campaign]") < await y(".mf-home-category-card"));
-          assert.ok(await y(".mf-home-category-card") < await y(".mf-home-products"));
-          assert.equal(await page.locator(".mf-story-track").count(), 1);
+          if (width < 768) assert.ok(await y("form[role=search]") < await y("[data-home-campaign]"));
+          assert.ok(await y("[data-home-campaign]") < await y(".mf-studio-category"));
+          assert.ok(await y(".mf-studio-category") < await y(".mf-home-products"));
+          assert.equal(await campaign.locator(".mf-studio-campaign-grid").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+          await page.keyboard.press("Tab");
           await promo.focus();
           assert.equal(await promo.evaluate((el) => el.matches(":focus-visible")), true);
           const photo = campaign.getByRole("button", { name: /QA photo/ });
@@ -121,17 +123,17 @@ try {
       }
     }
   }
-  for (const variant of ["photos", "none"]) {
+  for (const variant of ["photos", "two", "none"]) {
     const { page, context } = await open(390, process.env.QA_LOCALE || "uz", "light", variant);
     try {
-      if (variant === "photos") {
-        const campaignStory = page.locator("[data-home-campaign] .mf-story-track");
-        await page.locator(".mf-offer").first().waitFor({ state: "hidden" });
-        await campaignStory.waitFor();
-        assert.equal(await campaignStory.locator("img").first().getAttribute("fetchpriority"), "high");
+      if (variant === "photos" || variant === "two") {
+        const campaignStory = page.locator("[data-home-campaign] .mf-studio-campaign-card");
+        await campaignStory.first().waitFor();
+        assert.equal(await campaignStory.count(),variant==="two"?2:1);
+        assert.equal(await page.locator("[data-home-campaign] .mf-studio-campaign-all").count(),0);
       } else {
         await page.locator("[data-home-campaign]").waitFor({ state: "hidden" });
-        const regular = page.locator(".mf-story-track");
+        const regular = page.locator("[data-home-gallery]");
         await regular.waitFor();
         assert.equal(await regular.locator("img").first().getAttribute("loading"), "lazy");
         assert.ok((await page.locator(".mf-home-products").first().boundingBox()).y < (await regular.boundingBox()).y);

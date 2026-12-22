@@ -10,7 +10,7 @@ import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import styles from "./eclipse-theme.module.css";
 import { ActiveCustomerOrders } from "./active-customer-orders";
-import { ShoppingBag, UserRound, ReceiptText } from "lucide-react";
+import { ShoppingBag, UserRound, ReceiptText, Check } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children, bottomDock }: { children: React.ReactNode; bottomDock?: "product" | "cart" | undefined }) {
@@ -20,6 +20,7 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
   const pathname = usePathname();
   const isCheckout = pathname === "/checkout" || pathname.startsWith("/checkout/");
   const { cartFlight, finishCartFlight, items, subtotal, toastMessage } = useCart();
+  const compactCartNotice = Boolean(toastMessage && / savatga qo['‘’]shildi$/u.test(toastMessage));
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
 
   return (
@@ -54,9 +55,12 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
         {toastMessage ? (
           <div
             role="status"
-            className="mf-toast mf-shell-toast mf-toast-enter fixed inset-x-4 bottom-[calc(var(--mf-bottom-nav-space)+env(safe-area-inset-bottom)+0.5rem)] z-50 mx-auto max-w-sm rounded-xl px-4 py-3 text-sm font-bold md:bottom-5"
+            className={"mf-toast mf-shell-toast mf-toast-enter fixed inset-x-4 bottom-[calc(var(--mf-bottom-nav-space)+env(safe-area-inset-bottom)+0.5rem)] z-50 mx-auto max-w-sm rounded-xl px-4 py-3 text-sm font-bold md:bottom-5" + (compactCartNotice ? " mf-cart-added-toast" : "")}
           >
-            {localizeCustomerCopy(toastMessage, locale)}
+            {compactCartNotice ? <>
+              <span className="sr-only">{localizeCustomerCopy(toastMessage, locale)}</span>
+              <span aria-hidden="true" className="mf-cart-added-copy"><Check size={17} strokeWidth={2.5} />{locale === "ru" ? "Добавлено в корзину" : "Savatga qo‘shildi"}</span>
+            </> : localizeCustomerCopy(toastMessage, locale)}
           </div>
         ) : null}
       </main>

@@ -44,3 +44,10 @@ test("only display a named drink volume and preserve the exact catalog title", (
     assert.equal(splitDrinkTitleVolume(title, "DRINKS"), null);
   }
 });
+
+import {conciseLocalizedProductDetail} from "../lib/product-discovery.mjs";
+test("Russian compact product cards omit untranslated preview text, retaining known Russian and Uzbek descriptions",()=>{
+ assert.equal(conciseLocalizedProductDetail("Большой лаваш","Katta porsiyadagi achchiq lavash.",[],"ru"),"");
+ assert.equal(conciseLocalizedProductDetail("Лаваш","Лаваш с сыром.",[],"ru"),"с сыром.");
+ assert.equal(conciseLocalizedProductDetail("Lavash","Katta porsiya.",[],"uz"),"Katta porsiya.");
+});
