@@ -867,7 +867,7 @@ export function TelegramOrders({
                     {order.total !== undefined && Number.isFinite(Number(order.total)) && <strong>{orderMoney(order.total,locale)}</strong>}</div>
                   <div className={orderStyles.detailStatus}><strong>{trackingLabel(trackStatus(order),type,locale)}</strong>{displayTime && <time dateTime={displayTime}>{formatStorefrontTimestamp(displayTime,locale)}</time>}</div>
                   {!receipt ? <p role="status">{copy.loadDetails}</p>
-                    : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} />{view==="active" && type==="DELIVERY" && <button type="button" className={styles.secondary} onClick={()=>{addressFromMap.current=false;setEditAddressId(order.id??null);}}>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</>
+                    : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} onEditAddress={view==="active" && type==="DELIVERY" ? ()=>{addressFromMap.current=false;setEditAddressId(order.id??null);} : undefined}/></>
                     : <div role="alert" className={checkoutStyles.error}>
                         <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
                         <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>
@@ -899,7 +899,7 @@ function OrderTimeline({ order }: { order: TrackedOrder }) {
   </ol>;
 }
 
-function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
+function CustomerOrderReceipt({ order,onEditAddress }: { order: OrderDetails;onEditAddress?: (()=>void)|undefined }) {
   const locale = useOrderLocale();
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
   const phone = order.supportPhone?.replace(/[\s()-]/g, "");
@@ -916,7 +916,8 @@ function CustomerOrderReceipt({ order }: { order: OrderDetails }) {
     </dl>
     <div className={orderStyles.help}>
       <strong>{copy.orderHelp}</strong>
-      {callable ? <a className={styles.secondary} href={"tel:" + callable}>{copy.callBranch}</a> : <p>{copy.helpUnavailable}</p>}
+      <div className={orderStyles.receiptActions}>{callable ? <a className={styles.secondary} href={"tel:" + callable}><Phone size={18} aria-hidden="true"/>{copy.callBranch}</a> : <p>{copy.helpUnavailable}</p>}
+      {onEditAddress && <button type="button" className={styles.secondary} onClick={onEditAddress}><MapPin size={18} aria-hidden="true"/>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</div>
     </div>
   </div>;
 }

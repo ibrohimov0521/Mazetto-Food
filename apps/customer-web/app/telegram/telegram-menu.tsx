@@ -837,7 +837,7 @@ export function TelegramMenu() {
                       {groupCartSuggestions(cartSuggestions).map(({ category, products: options }) => (
                         <section key={category.id}>
                           <h3>{telegramCategoryName(categories.find(({ id }) => id === category.id) ?? category, locale)}</h3>
-                          <ul>
+                          <ul data-suggestion-columns={options.length===2?"2":options.length===1?"1":"3"}>
                             {options.map((product) => (
                               <li key={product.id}>
                                 <div className={styles.suggestionPhoto}>

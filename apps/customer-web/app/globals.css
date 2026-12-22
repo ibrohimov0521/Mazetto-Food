@@ -2680,3 +2680,26 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 .mf-order-detail-history[open] > summary svg { transform:rotate(180deg); }
 .mf-order-detail-history [data-order-timeline] { border:0;box-shadow:none; }
 .mf-order-detail-history [data-order-timeline] h2 { display:none; }
+
+/* Campaign thumbnails fill the entire artwork cell. The photo dialog still contains the full image. */
+.mf-counter-campaign-card[data-campaign-kind="photo"], .mf-counter-campaign-card[data-artwork] {
+  grid-template-columns:minmax(0,1fr) minmax(92px,32%);
+}
+.mf-counter-campaign-art { min-width:0; align-self:stretch; width:100%; min-height:94px; background:var(--mf-raised); }
+.mf-counter-campaign-art img { width:100%; height:100%; object-fit:cover; object-position:center; }
+@media(min-width:950px) {
+ .mf-counter-campaign-card[data-campaign-kind="photo"], .mf-counter-campaign-card[data-artwork] { grid-template-columns:minmax(0,1fr) minmax(100px,39%); }
+}
+/* Original food illustrations, not circular crops of product photography. */
+.mf-home-category-card[data-category-art] {
+ display:grid; grid-template-rows:64px minmax(42px,auto); align-content:start; justify-items:center; align-items:center;
+ width:clamp(100px,26vw,128px); min-height:116px; padding:4px 5px; gap:2px; border-radius:16px;
+ line-height:1.16; font-size:12px; font-weight:700; flex:none; text-align:center; box-shadow:none;
+}
+.mf-home-category-art { display:grid; place-items:center; width:84px; height:64px; }
+.mf-home-category-card[data-category-art] .mf-home-category-art img { width:80px; max-width:100%; height:64px; max-height:100%; object-fit:contain; border-radius:0; box-shadow:none; background:transparent; }
+.mf-home-category-fallback { width:42px;height:42px;color:var(--mf-ink-accent); }
+.mf-home-category-card .mf-home-category-label { display:block; min-width:0; width:100%; overflow-wrap:break-word; }
+.mf-home-category-card-skeleton { width:clamp(100px,26vw,128px);height:116px;border-radius:16px; }
+
+.mf-app-shell .mf-counter-campaign-card { background-image:none; box-shadow:none; }

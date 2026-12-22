@@ -125,14 +125,14 @@ export function HomepageCampaignRail({ promotions, photos }: { promotions: Homep
             return <button
               key={"photo-" + item.id}
               type="button"
-              className="mf-counter-campaign-card"
+              className="mf-counter-campaign-card" data-campaign-kind="photo"
               aria-label={t("openPhoto", { title: item.title })}
               aria-haspopup="dialog"
               onClick={() => setOpened(item)}
             >
               <span className="mf-counter-campaign-copy"><strong>{item.title}</strong><span>{t("ko_rish_daae90c2")}</span></span>
-              <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="contain" fallbackLabel={item.title}
-                mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 96px, 180px"
+              <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="cover" fallbackLabel={item.title}
+                mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 30vw, 190px"
                 src={item.imageUrl || item.mobileImageUrl || item.product?.imageUrl} />
             </button>;
           }
@@ -149,8 +149,8 @@ export function HomepageCampaignRail({ promotions, photos }: { promotions: Homep
               {item.description?.trim() ? <span className="mf-counter-campaign-description">{item.description.trim()}</span> : null}
               <span>{item.ctaLabel || t("ko_rish_daae90c2")} <ArrowRight aria-hidden="true" size={14} /></span>
             </span>
-            {media ? <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="contain"
-              mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 96px, 180px" src={media} /> : null}
+            {media ? <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="cover"
+              mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 30vw, 190px" src={media} /> : null}
           </Link>;
         })}
       </ScrollCarousel>
