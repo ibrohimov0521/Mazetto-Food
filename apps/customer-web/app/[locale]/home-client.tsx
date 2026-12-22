@@ -165,7 +165,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
         <HomeRepeatPicks />
 
-        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} firstSection />}
 
         {!hasCampaign || home.heroSlides.length > campaignSlides.length ? (
           <MotionDiv {...pageMotion} className="mf-catalog-inset mf-studio-gallery pb-4">
@@ -243,7 +243,7 @@ function getCategoryRank(category: Category): number {
   return 0;
 }
 
-function ProductSection({ products, title, eager = false }: { products: Product[]; title: string; eager?: boolean }) {
+function ProductSection({ products, title, firstSection = false }: { products: Product[]; title: string; firstSection?: boolean }) {
   if (!products.length) {
     return null;
   }
@@ -252,7 +252,7 @@ function ProductSection({ products, title, eager = false }: { products: Product[
     <MotionDiv {...sectionMotion} className="mf-home-products mf-studio-products mf-catalog-inset pb-7">
       <h2 className="mf-section-heading mf-studio-section-title">{title}</h2>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
-        {products.map((product, index) => <ProductCard compact eager={eager && index < 4} key={product.id} product={product} />)}
+        {products.map((product, index) => <ProductCard compact deferImage={!firstSection || index >= 2} key={product.id} product={product} />)}
       </div>
     </MotionDiv>
   );
