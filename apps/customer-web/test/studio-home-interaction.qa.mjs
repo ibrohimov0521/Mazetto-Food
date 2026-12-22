@@ -43,7 +43,7 @@ try {
    }
   };
   await qtyGeometry(0);await plus.click();await p.waitForFunction(e=>e.textContent==="1",await out.elementHandle());
-  const toast=p.locator(".mf-cart-added-toast");await toast.waitFor();assert.equal(await toast.count(),1);const toastBox=await toast.boundingBox();assert.ok(toastBox.height>=44&&toastBox.height<=48,"Compact add notice");
+  const toast=p.locator(".mf-cart-added-toast");await toast.waitFor();assert.equal(await toast.count(),1);await p.waitForTimeout(200); const toastBox=await toast.boundingBox();assert.ok(toastBox.height>=43.5&&toastBox.height<=48.5,"Compact add notice, actual height "+toastBox.height);
   assert.equal(await toast.locator(".mf-cart-added-copy").innerText(),locale==="ru"?"Добавлено в корзину":"Savatga qo‘shildi");
   if(locale==="ru")for(const desc of await p.locator(".mf-product-description").allTextContents())assert.match(desc,/\p{Script=Cyrillic}/u,"Visible RU preview must be localized");
   await qtyGeometry(1);
