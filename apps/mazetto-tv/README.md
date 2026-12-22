@@ -27,7 +27,7 @@ Physical TV audio volume and display, signed APK installation, and real branch-p
 For the non-Play Store pilot, the APK can be transferred privately. For the
 permanent admin link, publish the verified signed APK over HTTPS, then pass
 the URL as the POS web Docker build argument NEXT_PUBLIC_MAZETTO_TV_APK_URL.
-The URL must end in .apk; the button stays hidden when no URL is set. If using
+The URL pathname must end in .apk (a version query is allowed); the button stays hidden when no URL is set. If using
 GitHub Releases, mark the TV release as a prerelease/non-latest and link its
 specific asset, so it cannot change the Windows latest installer endpoint.
 
