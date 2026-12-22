@@ -1,5 +1,6 @@
 "use client";
 
+import { splitDrinkTitleVolume } from "@/lib/product-discovery.mjs";
 import { SearchFrame } from "@/components/shared-search-frame";
 
 import { usePageScrollChrome } from "./use-page-scroll-chrome";
@@ -936,6 +937,7 @@ export function TelegramMenu() {
                   ))}
                 </nav>
               )}
+              {query.trim() && products.length ? <p className={styles.searchResultCount} aria-live="polite">{locale === "ru" ? "Найдено:" : "Topildi:"} {products.length}</p> : null}
               {!products.length && (
                 <div className={styles.contactPrompt}>
                   <p role="status">
@@ -969,6 +971,8 @@ export function TelegramMenu() {
                   const productPrice = money(product.variants.length
                     ? Math.min(...product.variants.map((variant) => variant.price))
                     : product.price);
+                  const drinkCategory = categories.find(category => category.id === product.category.id)?.code;
+                  const drinkTitle = splitDrinkTitleVolume(product.name, drinkCategory);
                   return (
                     <article className={styles.card} key={product.id}>
                       <button
@@ -978,8 +982,7 @@ export function TelegramMenu() {
                         aria-disabled={cartBusy}
                         onClick={() => openProduct(product)}
                       >
-                        <div className={styles.cardMedia} data-drink-photo={menu.categories?.some(category =>
-                          category.id === product.category.id && category.code === "DRINKS") || undefined}>
+                        <div className={styles.cardMedia} data-drink-photo={drinkCategory === "DRINKS" || undefined}>
                           {product.imageUrl && (
                             <CatalogPhoto key={product.imageUrl} src={product.imageUrl} />
                           )}
@@ -987,7 +990,9 @@ export function TelegramMenu() {
                         <strong>
                           {product.variants.length > 1 ? (locale === "ru" ? "от " + productPrice : productPrice + "dan") : productPrice}
                         </strong>
-                        <span>{product.name}</span>
+                        <span className={styles.cardName}>
+                          {drinkTitle ? <>{drinkTitle.name}{drinkTitle.separator}<span className={styles.cardVolume}>{drinkTitle.volume}</span></> : product.name}
+                        </span>
                         {!hasPlain && <small id={detailsId} className={styles.cardDetailHint}>
                           {locale === "ru" ? "Нажмите на товар, чтобы настроить" : "Sozlash uchun mahsulotni bosing"}
                         </small>}

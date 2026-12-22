@@ -272,11 +272,11 @@ export function CustomerMenuSections({
   return (
     <div className={`mf-page-gutter w-full pb-8 ${compactTop ? "pt-1" : "pt-3 md:pt-5"}`}>
       {intro ? (
-        <MotionDiv {...pageMotion} className="mf-menu-intro mf-organic px-4 pb-4 pt-3 sm:p-5">
+        <MotionDiv {...pageMotion} className="mf-menu-intro mf-counter-menu-head px-4 pb-4 pt-3 sm:p-5">
           <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,360px)] lg:items-end">
             <div className="min-w-0">
-              <p className="text-[11px] font-black uppercase tracking-wide text-[#F5CF00]">{t("mazetto_food_menyusi_74b998f5")}</p>
-              <h1 className="mt-1 text-[1.65rem] font-black leading-[1.02] text-white sm:text-4xl">{displayTitle}</h1>
+              <p className="text-xs font-semibold text-[color:var(--mf-ink-accent)]">{t("mazetto_food_menyusi_74b998f5")}</p>
+              <h1 className="mt-1 text-[1.65rem] font-extrabold leading-[1.08] text-white sm:text-4xl">{displayTitle}</h1>
             </div>
             <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} setQuery={changeSearch} />
           </div>
@@ -292,7 +292,7 @@ export function CustomerMenuSections({
       )}
 
       {!loading && menuSections.length ? (
-        <div className="mf-menu-sticky sticky z-10 -mx-4 mt-3 min-w-0 px-4 pb-2" data-menu-category-nav="true" ref={categoryNavRef}>
+        <div className="mf-counter-category-nav mf-menu-sticky sticky z-10 -mx-4 mt-3 min-w-0 px-4 pb-2" data-menu-category-nav="true" ref={categoryNavRef}>
           <div className="no-scrollbar mf-category-strip flex w-full min-w-0 max-w-full gap-2 overflow-x-auto py-1" ref={tabScrollerRef} {...drag}>
             {menuSections.map(({ category }) => (
               <button

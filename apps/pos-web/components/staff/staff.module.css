@@ -46,7 +46,7 @@
   min-height: var(--workspace-height);
   background: var(--mz-night-canvas, #f0f5f4);
   color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--mz-signature-ui, Arial, Helvetica, sans-serif);
   font-size: 14px;
   line-height: 1.45;
   letter-spacing: 0;
@@ -4249,4 +4249,169 @@
 
 @media (min-width: 1024px) {
   .staffLayout:not([data-sidebar-hidden="true"]) .kitchenHistoryShortcut { display: none; }
+}
+
+/* Mazetto Counter: tone and geometry scoped to staff working surfaces. */
+.shell[data-mz-staff-controls] .staffSidebar {
+  border-inline-end: 1px solid var(--border);
+  background-image: none;
+  box-shadow: none;
+}
+
+.posBody .catalogCount {
+  color: var(--muted);
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.posBody .receipt {
+  border-inline-start: 1px solid var(--border);
+  border-left: 0;
+}
+.posBody :is(.receiptHeader, .receiptFooter) {
+  flex-shrink: 0;
+  padding: 10px 14px;
+}
+.posBody .receiptHeader {
+  min-block-size: 48px;
+  background: var(--mz-night-subtle, #f3f7f4);
+  border-block-end: 1px solid var(--border);
+}
+.posBody .receiptHeader h2 { font-size: 1rem; }
+.posBody .receiptFooter {
+  border-block-start-color: var(--border);
+  background: var(--mz-night-subtle, #f3f7f4);
+}
+.posBody .cartLines { padding-inline: 12px; }
+.posBody .cartLine { padding-block: 8px; }
+.posBody .cartLineHeader { align-items: center; }
+.posBody .cartLineHeader > .iconButton {
+  margin: 0;
+  flex-shrink: 0;
+  inline-size: 44px;
+  min-block-size: 44px;
+  color: var(--muted);
+}
+.posBody .cartLineHeader > .iconButton:hover { color: var(--mz-night-bad, #96393e); }
+.posBody .cartLineBottom { margin-block-start: 2px; }
+.posBody .cartEditPrice {
+  min-block-size: 44px;
+  border-radius: var(--mz-chrome-control-radius);
+}
+.posBody .quantity { border-radius: var(--mz-chrome-control-radius); }
+.posBody .quantity button { inline-size: 44px; block-size: 44px; }
+.posBody .quantity button:hover { background: var(--mz-night-subtle, #e7efeb); }
+.posBody .receiptFooter .checkoutTrigger {
+  min-block-size: var(--mz-design-critical-size, 52px);
+  background-image: none;
+  box-shadow: none;
+}
+.posBody .checkoutTrigger > strong { font-variant-numeric: tabular-nums; }
+.posBody .categoryNav button { border-radius: var(--mz-chrome-control-radius); }
+.posBody .catalog :is(.product, .product:hover) {
+  box-shadow: none;
+  border-radius: var(--mz-chrome-container-radius);
+}
+@media (min-width: 768px) {
+  .posBody .receipt { grid-area: 1 / 2 / -1 / 3; }
+  .posBody .posCatalogControls { grid-area: 1 / 1; }
+}
+@media (max-width: 420px) {
+  .posBody .catalogCount { display: none; }
+}
+@media (max-width: 767px) {
+  .posBody .receipt { border-inline-start: 0; }
+}
+
+.kitchenContent .board .columnHeading {
+  border-start-start-radius: var(--mz-chrome-control-radius);
+  border-start-end-radius: var(--mz-chrome-control-radius);
+  padding-inline: 10px;
+}
+.kitchenContent .board .ticket {
+  box-shadow: none;
+  border-radius: var(--mz-chrome-container-radius);
+}
+.kitchenContent .board .ticketTime { font-variant-numeric: tabular-nums; }
+.kitchenContent .board .ticketTime[data-urgency="critical"] {
+  background: var(--mz-night-bad-bg, #ffe7e4);
+  color: var(--mz-night-bad, #8e1f27);
+  outline: 1px solid currentColor;
+}
+.kitchenContent .board .kdsChannel {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+.kitchenContent .board .itemName { font-weight: 700; }
+.kitchenContent .board .modifierSummary {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  color: var(--mz-night-link, #075c58);
+  font-weight: 650;
+}
+.kitchenContent .board .ticketActions > .ticketPrimary {
+  min-block-size: var(--mz-design-critical-size, 52px);
+  background-image: none;
+  box-shadow: none;
+}
+.kitchenContent .board .ticketCancel {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.courierContent .deliveryCard {
+  box-shadow: none;
+  border-radius: var(--mz-chrome-container-radius);
+}
+.courierContent .deliveryTop {
+  align-items: center;
+  border-top: 0;
+  padding-block: 6px;
+}
+.courierContent .deliveryTop .ticketNumber { font-size: 0.875rem; }
+.courierContent .deliveryBody { padding: 10px 12px; }
+.courierContent .addressRow h3 { font-size: clamp(1rem, 2vw, 1.125rem); }
+.courierContent .deliveryQuickActions .iconButton,
+.courierContent .detailsButton {
+  min-block-size: 44px;
+}
+.courierContent .deliveryQuickActions .iconButton { min-inline-size: 44px; }
+.courierContent .deliveryFooter .primary {
+  min-block-size: var(--mz-design-critical-size, 52px);
+  background-image: none;
+  box-shadow: none;
+}
+.deliveryPayment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0 8px;
+  border-radius: var(--mz-chrome-control-radius);
+  padding: 5px 8px;
+  background: var(--mz-night-subtle, #edf4ef);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.deliveryPayment svg { flex-shrink: 0; }
+.deliveryPayment[data-payment-due="true"] {
+  background: var(--mz-warning-bg, #ffefce);
+  color: var(--mz-warning, #664307);
+}
+
+.shell[data-mz-staff-controls] .mobilePaybar button[data-mz-critical-action] {
+  min-block-size: var(--mz-design-critical-size, 52px);
+}
+
+/* Keep three scan lanes when a 1200px station still has ~300px per lane. */
+@media (min-width: 1200px) {
+  @container kitchen-workspace (min-width: 930px) {
+    .content.kitchenContent .board {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
 }

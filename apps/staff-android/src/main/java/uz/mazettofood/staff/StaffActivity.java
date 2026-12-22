@@ -34,6 +34,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -79,6 +80,9 @@ public final class StaffActivity extends Activity {
         }
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setProgressTintList(ColorStateList.valueOf(GOLD));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(Color.rgb(222, 232, 226)));
+        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(progress, new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP));
         addErrorPanel(root);
         web.setBackgroundColor(SURFACE);
@@ -112,6 +116,13 @@ public final class StaffActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
         content.setPadding(dp(24), dp(28), dp(24), dp(28));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(getApplicationInfo().icon);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams markSize = new LinearLayout.LayoutParams(dp(56), dp(56));
+        markSize.bottomMargin = dp(12);
+        content.addView(mark, markSize);
+
         TextView brand = new TextView(this);
         brand.setText("MAZETTO STAFF");
         brand.setTextSize(13);
@@ -122,7 +133,7 @@ public final class StaffActivity extends Activity {
 
         TextView title = new TextView(this);
         title.setText("Panel ochilmadi");
-        title.setTextSize(24);
+        title.setTextSize(26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(INK);
         title.setGravity(Gravity.CENTER);
@@ -134,15 +145,17 @@ public final class StaffActivity extends Activity {
         errorText.setTextColor(MUTED);
         errorText.setGravity(Gravity.CENTER);
         errorText.setTextSize(16);
-        errorText.setPadding(0, dp(12), 0, dp(16));
+        errorText.setPadding(0, dp(8), 0, dp(20));
+        errorText.setMaxWidth(dp(340));
         content.addView(errorText);
 
         Button retry = new Button(this);
         retry.setText("Qayta urinish");
         retry.setAllCaps(false);
+        retry.setTypeface(Typeface.DEFAULT_BOLD);
         retry.setTextColor(INK);
         retry.setMinHeight(dp(48));
-        retry.setPadding(dp(20), dp(8), dp(20), dp(8));
+        retry.setPadding(dp(24), dp(8), dp(24), dp(8));
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(GOLD);
         fill.setCornerRadius(dp(24));

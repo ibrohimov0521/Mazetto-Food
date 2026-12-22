@@ -2,13 +2,14 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { getPathname, Link, useRouter } from "@/i18n/navigation";
-import { Search } from "lucide-react";
+import { ArrowUpRight, Search } from "lucide-react";
+import Image from "next/image";
 import { SearchFrame } from "@/components/shared-search-frame";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
 import { HomeRepeatPicks } from "@/components/home-repeat-picks";
-import { HomepagePhotoRail, PromotionSlider } from "@/components/homepage-sliders";
+import { HomepageCampaignRail, HomepagePhotoRail } from "@/components/homepage-sliders";
 import { MediaImage } from "@/components/media-image";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
@@ -80,17 +81,40 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   );
   // The public endpoint excludes inactive promotions/slides. Generated menu
   // fallback slides use the API's product-{id} identity and are not campaigns.
-  const hasCampaign = home.promotions.length > 0 || home.heroSlides.some(
+  const campaignSlides = home.heroSlides.filter(
     (slide) => (slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl)
       && (!slide.product || slide.id !== "product-" + slide.product.id),
   );
+  const hasCampaign = home.promotions.length > 0 || campaignSlides.length > 0;
   const primaryHero = home.heroSlides[0];
   const heroProduct = products.find((product) => product.id === primaryHero?.product?.id) ?? recommended[0] ?? popular[0] ?? products[0];
 
   return (
     <SiteShell>
       <div className="mf-page-gutter">
-        <h1 className="sr-only">Mazetto Food</h1>
+        <div className="mf-catalog-inset mf-counter-front" data-has-campaign={hasCampaign || undefined}>
+        <section className="mf-counter-hero" aria-labelledby="mazetto-counter-title">
+          <div className="mf-counter-hero-copy">
+            <span className="mf-counter-hero-name">Mazetto Food</span>
+            <h1 id="mazetto-counter-title">{locale === "ru" ? "Время для лаваша" : "Lavash vaqti"}</h1>
+            <p>{locale === "ru" ? "Лаваши, бургеры и сеты" : "Lavash, burger va setlar"}</p>
+            <Link className="mf-counter-hero-action" href="/menu">
+              {locale === "ru" ? "Открыть меню" : "Menyuni ochish"}<ArrowUpRight aria-hidden="true" size={16} />
+            </Link>
+          </div>
+          <div className="mf-counter-hero-photo">
+            <Image
+              alt=""
+              fill
+              fetchPriority="high"
+              loading="eager"
+              sizes="(max-width: 479px) 42vw, (max-width: 900px) 50vw, 620px"
+              src="/menu-media/source/products/tandir-lavash.webp"
+            />
+          </div>
+        </section>
+        {hasCampaign ? <HomepageCampaignRail photos={campaignSlides} promotions={home.promotions} /> : null}
+        </div>
         <form
           action={getPathname({ href: "/menu", locale })}
           className="mf-catalog-inset flex items-center gap-2 pb-3 pt-4 lg:pt-5"
@@ -121,13 +145,6 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           </SearchFrame>
         </form>
 
-        {hasCampaign ? (
-          <section aria-label={t("homepageCampaign")} className="mf-catalog-inset" data-home-campaign>
-            <PromotionSlider compact prioritizeFirst promotions={home.promotions} />
-            <HomepagePhotoRail compact fallbackProduct={heroProduct} loading={false} prioritizeFirst={home.promotions.length === 0} slides={home.heroSlides} />
-          </section>
-        ) : null}
-
         {loading || orderedCategories.length ? (
           <MotionDiv {...sectionMotion} className="pb-4 md:pb-6">
             <CategoryLoop categories={orderedCategories} loading={loading} />
@@ -157,11 +174,15 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
         <HomeRepeatPicks />
 
-        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection eager products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
 
-        {!hasCampaign ? (
+        {!hasCampaign || home.heroSlides.length > campaignSlides.length ? (
           <MotionDiv {...pageMotion} className="pb-4">
-            <HomepagePhotoRail fallbackProduct={heroProduct} loading={loading} slides={home.heroSlides} />
+            <HomepagePhotoRail
+              fallbackProduct={hasCampaign ? undefined : heroProduct}
+              loading={loading}
+              slides={hasCampaign ? home.heroSlides.filter((slide) => !campaignSlides.includes(slide)) : home.heroSlides}
+            />
           </MotionDiv>
         ) : null}
 
@@ -236,10 +257,10 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
       <>
         <MediaImage
           alt=""
-          aspectClassName="h-20 w-20"
+          aspectClassName="h-12 w-12 sm:h-14 sm:w-14"
           className="rounded-md"
           fallbackLabel={category.name}
-          sizes="80px"
+          sizes="56px"
           src={categoryImage(category)}
         />
         <span className="inline-flex items-center justify-center gap-1.5">

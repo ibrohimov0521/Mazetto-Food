@@ -1044,7 +1044,7 @@ function PosTerminal() {
                 onChange={(event) => setQuery(event.target.value)}
                 onClear={() => setQuery("")}
               />
-              <span className={styles.muted}>
+              <span className={styles.catalogCount}>
                 {filteredProducts.length} ta mahsulot
               </span>
               <button className={`${styles.button} ${styles.posCartToggle}`} type="button"
@@ -1176,7 +1176,7 @@ function PosTerminal() {
             aria-label="Joriy buyurtma"
           >
             <div className={styles.receiptHeader}>
-              <h2>Yangi buyurtma</h2>
+              <h2>Joriy buyurtma</h2>
               <span className={styles.badge}>{itemCount} ta</span>
             </div>
             <div className={styles.cartLines}>
@@ -1186,12 +1186,12 @@ function PosTerminal() {
                     <div className={styles.cartLineHeader}>
                       <div>
                         <strong>{line.product.name}</strong>
-                        <p className={styles.muted}>
-                          {line.variant?.name ?? "Standart"}
+                        {(line.variant?.name || line.modifiers.length > 0) && <p className={styles.muted}>
+                          {line.variant?.name}
                           {line.modifiers.length
-                            ? ` · ${line.modifiers.map((item) => `${item.modifier.name}${(item.quantity ?? 1) > 1 ? ` ×${item.quantity}` : ""}`).join(", ")}`
+                            ? `${line.variant?.name ? " · " : ""}${line.modifiers.map((item) => `${item.modifier.name}${(item.quantity ?? 1) > 1 ? ` ×${item.quantity}` : ""}`).join(", ")}`
                             : ""}
-                        </p>
+                        </p>}
                       </div>
                       <button
                         className={styles.iconButton}
@@ -1249,6 +1249,7 @@ function PosTerminal() {
             <div className={styles.receiptFooter}>
               <button
                 className={styles.checkoutTrigger}
+                data-mz-critical-action
                 disabled={isSubmitting || !cart.length}
                 onClick={openCheckout}
                 type="button"
@@ -1544,6 +1545,7 @@ function PosTerminal() {
           </div>
           <button
             className={styles.primary}
+            data-mz-critical-action
             disabled={isSubmitting || !cart.length}
             onClick={openCheckout}
             type="button"

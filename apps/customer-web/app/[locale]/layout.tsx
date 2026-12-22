@@ -7,6 +7,7 @@ import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { CartProvider } from "@/lib/cart";
 import { routing } from "../../i18n/routing";
 import "../globals.css";
+import "../../components/signature-type/signature-type.css";
 import "../../components/compact-order-controls.css";
 
 export async function generateMetadata({
@@ -94,7 +95,7 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body>
+      <body className="mz-signature-type">
         <FormErrorScroll />
         <script dangerouslySetInnerHTML={{
           __html: `
