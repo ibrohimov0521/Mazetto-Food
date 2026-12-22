@@ -106,3 +106,20 @@ html[data-mz-theme="dark"] :is(input, textarea)::placeholder {
 @media (pointer: coarse) {
   .mz-appearance select { min-height: 44px; font-size: 16px; }
 }
+
+/* Authentication also uses the saved staff theme; Chromium autofill must not
+ * reintroduce a light surface under night ink (or the reverse). */
+.mz-staff-login input:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-mz-text);
+  caret-color: var(--color-mz-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-mz-surface-sunken) inset;
+}
+.mz-staff-login input::placeholder {
+  color: var(--color-mz-text-muted);
+  opacity: 1;
+}
+.mz-staff-login-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
