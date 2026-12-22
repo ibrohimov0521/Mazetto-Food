@@ -179,7 +179,7 @@ function OrdersDashboard() {
             <p>{localizeCustomerCopy(error, locale)}</p>
             <button type="button" className="mf-button-secondary mt-3 min-h-11 px-4" onClick={()=>void load()}>{t("qayta_urinish_422d2790")}</button>
           </div> : loading ? <div className="skeleton h-16 rounded-2xl" /> : visible.length ? visible.map(order=>
-            <CompactCustomerOrderCard key={order.id} order={order} locale={locale}/>
+            <CompactCustomerOrderCard key={order.id} order={order} locale={locale} showTime={view==="history"||visible.length>1}/>
           ) : <div className="mf-card-soft p-4 text-sm">
             <p>{view==="active"?t("hozir_faol_buyurtma_yo_q_fc800e1f"):t("webOrderHistoryEmpty")}</p>
             <Link className="mf-button-primary mt-3 inline-flex min-h-11 items-center px-4" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>

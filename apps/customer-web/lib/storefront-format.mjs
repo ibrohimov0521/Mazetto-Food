@@ -46,3 +46,11 @@ export function formatStorefrontTimestamp(value, locale = "uz") {
   const time = hour.padStart(2, "0") + ":" + minute.padStart(2, "0");
   return lang === "ru" ? dayNumber + " " + monthName + " " + year + " г., " + time : dayNumber + "-" + monthName + ", " + year + ", " + time;
 }
+
+/** Compact numeric Tashkent date/time for order history cards. */
+export function formatStorefrontShortTimestamp(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  const {day,month,year,hour,minute}=Object.fromEntries(tashkentParts.formatToParts(date).map(({type,value:part})=>[type,part]));
+  return day.padStart(2,"0")+"."+month.padStart(2,"0")+"."+year.slice(-2)+" "+hour.padStart(2,"0")+":"+minute.padStart(2,"0");
+}

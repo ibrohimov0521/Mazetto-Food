@@ -80,3 +80,17 @@
 .compactOrder > button { width:100%; margin:0; }
 .listRefresh { display:grid; place-items:center; margin-inline-start:auto; width:44px; min-width:44px; height:44px; border:0; border-radius:50%; background:var(--surface,#eef5f1); color:var(--ink,#07373a); }
 .listRefresh:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
+.orderCardText { min-width:0; grid-template-columns:minmax(0,1fr) auto; gap:3px 6px; align-items:baseline; }
+.orderCardText > strong { min-width:0; grid-column:1; overflow-wrap:normal; font-size:14px; line-height:1.2; }
+.orderCardText > small { grid-column:1/-1; grid-row:2; font-size:12px; line-height:1.35; }
+.orderCardText .cardAmount { grid-column:2; grid-row:1; white-space:nowrap; font-size:12px; font-weight:750; font-variant-numeric:tabular-nums; }
+@media(max-width:360px) { .orderCardText > strong { grid-column:1/-1; } .orderCardText > small {grid-column:1;grid-row:2;} .orderCardText .cardAmount {grid-column:2;grid-row:2;} }
+.detailHeader { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; }
+.detailHeader > strong { white-space:nowrap; font-size:16px; }
+.detailStatus { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; color:var(--ink); font-size:13px; }
+.detailStatus time { font-size:12px; opacity:.8; }
+.timelineDisclosure { border-top:1px solid var(--line); }
+.timelineDisclosure > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; cursor:pointer; font-size:13px; font-weight:650; list-style:none; }
+.timelineDisclosure > summary::-webkit-details-marker { display:none; }
+.timelineDisclosure[open] > summary svg { transform:rotate(180deg); }

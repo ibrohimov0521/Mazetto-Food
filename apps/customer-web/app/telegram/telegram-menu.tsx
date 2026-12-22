@@ -396,7 +396,15 @@ export function TelegramMenu() {
     if (tab === "checkout" || (tab === "menu" && !selected)) return;
     const button = telegram()?.BackButton;
     if (!button) return;
-    const goBack = selected ? closeProduct : showMenu;
+    const goBack = () => {
+      if (tab === "orders") {
+        const openDialog = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog[open]")).at(-1);
+        if (openDialog) { openDialog.dispatchEvent(new Event("cancel",{cancelable:true})); return; }
+        const detailBack=document.querySelector<HTMLButtonElement>("[data-order-detail-back]");
+        if (detailBack) { detailBack.click(); return; }
+      }
+      if (selected) closeProduct(); else showMenu();
+    };
     button.onClick(goBack);
     button.show();
     return () => {
@@ -781,6 +789,8 @@ export function TelegramMenu() {
                               ))}
                             </ul>
                           )}
+                        </div>
+                        <div className={styles.cartLineFooter}>
                           {item.lineTotal != null &&
                             Number.isFinite(Number(item.lineTotal)) && (
                               <span className={styles.linePrice}>
@@ -852,7 +862,7 @@ export function TelegramMenu() {
                   )}
                   <div className={`${styles.actionDock} ${styles.actionDockWithTotal}`}>
                     <div className={styles.actionTotal}>
-                      <span>{copy.total}</span>
+                      <span>{locale === "ru" ? "Товары" : "Mahsulotlar jami"}</span>
                       <strong>{money(cart?.total ?? 0)}</strong>
                     </div>
                     <button

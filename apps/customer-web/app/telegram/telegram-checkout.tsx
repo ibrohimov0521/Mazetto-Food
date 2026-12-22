@@ -5,6 +5,8 @@ import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
   formatStorefrontTimestamp,
+  formatStorefrontProductCount,
+  formatStorefrontShortTimestamp,
 } from "@/lib/storefront-format.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
@@ -152,6 +154,7 @@ export function TelegramCheckout({
       ? missingDeliveryField(point, address, house)
       : null;
   const shownError = missing === invalidField ? invalidField : null;
+  const missingAction = missing === "branch" ? copy.missingBranchAction : missing === "point" ? copy.missingPointAction : missing === "address" ? copy.missingStreetAction : copy.missingHouseAction;
 
   function fieldError(field: CheckoutField) {
     if (shownError !== field) return null;
@@ -496,7 +499,7 @@ export function TelegramCheckout({
                 </div>
               </section>
           </div>
-          {quote && (              <details className={checkoutStyles.summary}><summary>{locale === "ru" ? "Состав и стоимость" : "Tarkib va narx"}</summary>
+          {quote && (              <details className={checkoutStyles.summary}><summary aria-label={locale === "ru" ? "Состав и стоимость" : "Tarkib va narx"}><span><span>{locale === "ru" ? "Состав и стоимость" : "Tarkib va narx"}</span>{quote.items?.length ? <small>{formatStorefrontProductCount(quote.items.reduce((sum,item)=>sum+item.quantity,0),locale)}</small> : null}</span><ChevronDown size={20} aria-hidden="true" /></summary>
                 <p><strong>{type === "pickup" ? copy.pickup : copy.delivery}</strong>
                   {" · "}{selectedBranch?.name}</p>
                 {type === "delivery" && quote.address && <p>{quote.address}</p>}
@@ -528,7 +531,7 @@ export function TelegramCheckout({
             </label>
           )}
           <div className={styles.actionDock}>
-            {quote && <p className={checkoutStyles.dockTotal}><span>{copy.total}</span><strong>{orderMoney(quote.total, locale)}</strong></p>}
+            {quote && type === "delivery" && <p className={checkoutStyles.dockTotal}><span>{copy.shipping}</span><strong>{orderMoney(quote.deliveryFee, locale)}</strong></p>}
             <button
               className={styles.primary}
               type="button"
@@ -537,9 +540,9 @@ export function TelegramCheckout({
               data-form-error-trigger
               onClick={submit}
             >
-              {busy ? copy.sending : quoteLoading ? copy.loading : quote ? (
+              {busy ? copy.sending : missing ? missingAction : quoteLoading ? copy.calculating : quote ? (
                 <>{copy.placeOrder}{" · "}<span className={checkoutStyles.money}>{orderMoney(quote.total, locale)}</span></>
-              ) : missing ? copy.placeOrder : copy.showQuote}
+              ) : copy.showQuote}
             </button>
           </div>
         </fieldset>
@@ -780,19 +783,25 @@ export function TelegramOrders({
     }
   }, [detailOrderId]);
 
+  const detailOnly = Boolean(detailOrderId && !currentOrderId && !addressFromMap.current);
+  const displayed = detailOnly ? visible.filter(order=>order.id===detailOrderId) : visible;
+  function closeOrderDetails() {
+    setDetailsId(null); setDetails(null); setEditAddressId(null); addressFromMap.current=false;
+  }
+
   return (
     <section className={styles.panel}>
-      <div className={checkoutStyles.headingRow}>{onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse} aria-label={locale==="ru"?"Назад":"Orqaga"}><ArrowLeft size={20} aria-hidden="true"/></button>}<h1>{copy.orders}</h1>
+      <div className={checkoutStyles.headingRow}>{(onBrowse || detailOnly) && <button className={styles.secondary} type="button" data-order-detail-back={detailOnly || undefined} onClick={detailOnly ? closeOrderDetails : onBrowse} aria-label={locale==="ru"?"Назад":"Orqaga"}><ArrowLeft size={20} aria-hidden="true"/></button>}<h1>{detailOnly ? copy.detailsHeading : copy.orders}</h1>
         <button className={orderStyles.listRefresh} type="button" aria-disabled={refreshing} aria-label={refreshing ? copy.updating : copy.refresh} title={updatedAt ? copy.updated + " " + formatStorefrontTimestamp(updatedAt, locale) : copy.refresh} onClick={() => { if (!refreshing) { setRefreshSignal(value => value + 1); void load(); } }}><RotateCw size={20} aria-hidden="true"/></button>
       </div>
-      {newest && <div className={checkoutStyles.confirmed} role="status">
+      {!detailOnly && newest && <div className={checkoutStyles.confirmed} role="status">
         <strong>{copy.submitted}</strong>
         <span>{newest.number} · {copy.submittedHint}</span>
       </div>}
-      <div className={checkoutStyles.switcher} role="group" aria-label={copy.orderSection}>
+      {!detailOnly && <div className={checkoutStyles.switcher} role="group" aria-label={copy.orderSection}>
         <button type="button" aria-pressed={view === "active"} onClick={() => {setView("active");setDetailsId(null);setTrackingOrderId(null);setEditAddressId(null);addressFromMap.current=false;}}>{copy.active}</button>
         <button type="button" aria-pressed={view === "history"} onClick={() => {setView("history");setDetailsId(null);setTrackingOrderId(null);setEditAddressId(null);addressFromMap.current=false;}}>{copy.history}</button>
-      </div>
+      </div>}
       {error !== "" && <p className={checkoutStyles.error} role="alert">{error ?? (locale === "ru" ? "Не удалось загрузить заказы." : "Buyurtmalar yuklanmadi.")}</p>}
       {!orders && error === "" && <p role="status">{copy.loadOrders}</p>}
       {orders && visible.length === 0 && (
@@ -802,17 +811,18 @@ export function TelegramOrders({
           {view === "active" && onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse}>{copy.openMenu}</button>}
         </div>
       )}
-      {visible.length > 0 && <ul className={checkoutStyles.orderCards}>
-        {visible.map((order) => {
+      {displayed.length > 0 && <ul className={checkoutStyles.orderCards}>
+        {displayed.map((order) => {
           const type = order.type ?? "PICKUP";
           const Icon = orderStatusIcon(trackStatus(order), type) ?? PackageCheck;
           const selected = order.id !== undefined && order.id === detailOrderId;
           const receipt = selected && details?.id === order.id ? details : null;
           const changeTime = receipt?.result?.statusCode === order.statusCode ? receipt?.result?.statusUpdatedAt : undefined;
           const validChangeTime = changeTime && Number.isFinite(Date.parse(changeTime)) ? changeTime : undefined;
+          const displayTime = validChangeTime ?? (order.createdAt && Number.isFinite(Date.parse(order.createdAt)) ? order.createdAt : undefined);
           return (
             <li key={order.id ?? order.number} className={orderStyles.compactOrder}>
-              <button type="button" className={styles.liveOrderCard} disabled={!order.id}
+              {!detailOnly && <button type="button" className={styles.liveOrderCard} disabled={!order.id}
                 ref={trackable.includes(order) && currentOrderId === order.id ? mapTrigger : selected ? detailsTrigger : undefined}
                 aria-expanded={selected || currentOrderId === order.id}
                 onClick={() => {
@@ -826,10 +836,11 @@ export function TelegramOrders({
                   }
                 }}>
                 <span className={styles.liveOrderIcon}><Icon size={23} aria-hidden="true" /></span>
-                <span><strong>{order.statusCode ? trackingLabel(order.statusCode, type, locale) : locale === "ru" ? trackingLabel(order.status, type, locale) : order.status}</strong>
-                  <small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.number}</span></small></span>
+                <span className={orderStyles.orderCardText}><strong>{order.statusCode ? trackingLabel(order.statusCode, type, locale) : locale === "ru" ? trackingLabel(order.status, type, locale) : order.status}</strong>
+                  <small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.number}</span>{(view==="history"||visible.length>1) && order.createdAt && Number.isFinite(Date.parse(order.createdAt)) && <time dateTime={order.createdAt}> · {formatStorefrontShortTimestamp(order.createdAt)}</time>}</small>
+                  {order.total !== undefined && Number.isFinite(Number(order.total)) && <span className={orderStyles.cardAmount}>{orderMoney(order.total, locale)}</span>}</span>
                 <ChevronRight size={18} aria-hidden="true"/>
-              </button>
+              </button>}
               {currentOrderId && currentOrderId === order.id && (
                   <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
                     compact customerJourney hideRefresh initiallyExpanded refreshSignal={refreshSignal} onMapDismiss={() => { setTrackingOrderId(null); mapTrigger.current?.focus(); }}
@@ -848,21 +859,20 @@ export function TelegramOrders({
                 <section className={orderStyles.expanded} id="telegram-order-details" aria-labelledby="telegram-order-details-title"
                   onKeyDown={(event) => {
                     if (event.key === "Escape" && !event.defaultPrevented) {
-                      setDetailsId(null);
+                      closeOrderDetails();
                       detailsTrigger.current?.focus();
                     }
                   }}>
-                  <h2 ref={detailsHeading} id="telegram-order-details-title" tabIndex={-1}>{copy.detailsHeading} · {order.number}</h2>
-                  {validChangeTime && <p className={orderStyles.statusTime}>{copy.statusUpdated}{" "}
-                    <time dateTime={validChangeTime}>{formatStorefrontTimestamp(validChangeTime, locale)}</time>
-                  </p>}
-                  <OrderTimeline order={order} />
+                  <div className={orderStyles.detailHeader}><h2 ref={detailsHeading} id="telegram-order-details-title" tabIndex={-1}>{detailOnly ? order.number : copy.detailsHeading}</h2>
+                    {order.total !== undefined && Number.isFinite(Number(order.total)) && <strong>{orderMoney(order.total,locale)}</strong>}</div>
+                  <div className={orderStyles.detailStatus}><strong>{trackingLabel(trackStatus(order),type,locale)}</strong>{displayTime && <time dateTime={displayTime}>{formatStorefrontTimestamp(displayTime,locale)}</time>}</div>
                   {!receipt ? <p role="status">{copy.loadDetails}</p>
                     : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} />{view==="active" && type==="DELIVERY" && <button type="button" className={styles.secondary} onClick={()=>{addressFromMap.current=false;setEditAddressId(order.id??null);}}>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</>
                     : <div role="alert" className={checkoutStyles.error}>
                         <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
                         <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>
                       </div>}
+                  <details className={orderStyles.timelineDisclosure}><summary>{copy.timeline}<ChevronDown size={18} aria-hidden="true" /></summary><OrderTimeline order={order}/></details>
                 </section>
               )}
             </li>

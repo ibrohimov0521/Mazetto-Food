@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatStorefrontMoney, formatStorefrontProductCount, formatStorefrontTimestamp } from "../lib/storefront-format.mjs";
+import { formatStorefrontMoney, formatStorefrontProductCount, formatStorefrontTimestamp, formatStorefrontShortTimestamp } from "../lib/storefront-format.mjs";
 
 test("the same price retains decimal precision and uses the website's UZ/RU unit", () => {
   assert.equal(formatStorefrontMoney("1234.5", "uz"), "1\u00a0234,5\u00a0so‘m");
@@ -20,4 +20,10 @@ test("order timestamps cross into the new year at Tashkent midnight, not device 
     assert.match(formatStorefrontTimestamp("2026-12-31T19:02:00Z", locale), /2027.*00:02/);
     assert.equal(formatStorefrontTimestamp("invalid", locale), "—");
   }
+});
+
+test("compact order-card date crosses Tashkent midnight without device timezone", () => {
+  assert.equal(formatStorefrontShortTimestamp("2026-12-31T18:59:00Z"), "31.12.26 23:59");
+  assert.equal(formatStorefrontShortTimestamp("2026-12-31T19:02:00Z"), "01.01.27 00:02");
+  assert.equal(formatStorefrontShortTimestamp("invalid"), "—");
 });

@@ -44,6 +44,12 @@ try {
     await panel.getByText(locale==="ru"?"Примерно 4 мин":"Taxminan 4 daqiqa",{exact:true}).waitFor();
     await panel.locator(".mz-tracking-courier").waitFor();
     assert.ok(await panel.locator(".mz-tracking-courier").evaluate(node=>node.style.getPropertyValue("--tracking-heading")!=="0deg"));
+    const actions=await panel.locator('[class*="journeyActions"] > :is(button,a)').evaluateAll(nodes=>nodes.map(node=>{
+      const css=window.getComputedStyle(node),icon=node.querySelector("svg").getBoundingClientRect();
+      return {background:css.backgroundImage,shadow:css.boxShadow,iconWidth:icon.width,iconHeight:icon.height};
+    }));
+    assert.equal(actions.length,3);
+    assert.ok(actions.every(a=>a.background==="none"&&a.shadow==="none"&&a.iconWidth===44&&a.iconHeight===44),"Web/Telegram buttons share the same flat icon appearance");
     const full=await panel.boundingBox();
     assert.ok(full.width>=width-1);
     const status=panel.getByRole("status").filter({hasText:locale==="ru"?"Примерно 4 мин":"Taxminan 4 daqiqa"});

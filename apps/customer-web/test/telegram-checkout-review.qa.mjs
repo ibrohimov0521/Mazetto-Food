@@ -158,6 +158,12 @@ try {
     assert.equal(await thumb.getAttribute("height"), "56");
     await thumb.evaluate((img) => img.decode());
     assert.equal(await heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("../..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    const cartTotal=page.locator('[class*="actionTotal"] strong');
+    await cartTotal.waitFor();
+    assert.ok(await cartTotal.isVisible(),"Actual cart total visible before checkout");
+    const rowPrice=page.locator('[class*="linePrice"]').first();
+    assert.equal(await rowPrice.evaluate(el=>window.getComputedStyle(el).whiteSpace),"nowrap");
+    assert.ok(await rowPrice.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Cart price fits on one line");
     await button(/^(?:To‘lovga|К оплате)$/).click();
     const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
       button(labels.back).boundingBox(), heading(labels.details).boundingBox(),
@@ -170,11 +176,13 @@ try {
     await page.getByText(labels.cash, { exact: true }).waitFor();
     const branch = page.getByRole("combobox", { name: labels.branch, exact: true });
     assert.equal(await branch.inputValue(), "");
+    await button(ru?"Выберите филиал":"Filialni tanlang").waitFor();
     await branch.selectOption("pickup");
     await button(labels.delivery).click();
     assert.equal(await branch.count(), 0);
     await page.getByText("Ikkala usul", { exact: true }).waitFor();
     assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
+    await button(ru?"Укажите адрес":"Manzilni belgilang").waitFor();
     const openFullMap = button(ru ? "Изменить адрес на карте" : "Xaritada manzilni belgilash");
     assert.equal((await openFullMap.innerText()).trim(),ru?"Указать на карте":"Xaritada belgilash");
     const locationRect=await openFullMap.boundingBox();
@@ -231,7 +239,12 @@ try {
     assert.equal(requests.includes("checkout/confirm"), false);
     await button(labels.showQuote).click();
     await button(labels.place).waitFor();
+    const quoteSummary=page.locator('details[class*="summary"]');
+    const shipping=page.locator('[class*="dockTotal"]');
+    assert.ok(await shipping.isVisible(),"Delivery fee is visible before expanding billing");
+    assert.match(await shipping.innerText(),/10\s*000/);
     await page.getByText(ru?"Состав и стоимость":"Tarkib va narx",{exact:true}).click();
+    assert.equal(await quoteSummary.getAttribute("open"),"");
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
     await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
@@ -250,10 +263,22 @@ try {
     await activeCard.click();
     const reopened=page.getByRole("dialog",{name:ru?"Отследить курьера":"Kuryerni kuzatish"});
     await reopened.waitFor();
+    await page.evaluate(()=>window.qaNativeBack());
+    await reopened.waitFor({state:"detached"});
+    await activeCard.waitFor();
+    await activeCard.click();
+    await reopened.waitFor();
     await reopened.getByRole("button",{name:ru?"Детали":"Tafsilotlar",exact:true}).click();
     await page.getByText("Sinov filial", { exact: false }).waitFor();
+    const timeline=page.locator('[class*="timelineDisclosure"]');
+    assert.equal(await timeline.getAttribute("open"),null,"Timeline doesn't crowd receipt until opened");
+    await timeline.locator("summary").click();
+    assert.equal(await timeline.getAttribute("open"),"");
     assert.equal(await page.getByRole("link", { name: /^(?:Filialga qo‘ng‘iroq|Позвонить в филиал)$/ }).getAttribute("href"), "tel:+998900000000");
     assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button",{name:/^(?:Tarix|История)$/}).count(),0,"Detail has its own compact screen");
+    await page.evaluate(()=>window.qaNativeBack());
+    await heading(/^(?:Buyurtmalar|Заказы)$/).waitFor();
     await button(/^(?:Tarix|История)$/).click();
     await page.getByText("#41", { exact: true }).waitFor();
     assert.equal(await page.getByText("#42", { exact: true }).count(), 0);

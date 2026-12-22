@@ -407,3 +407,12 @@
 .formSections .paymentCard .paymentNote { min-height:44px; padding:5px 2px; background:transparent; border-bottom:1px solid var(--line); border-radius:0; }
 .formSections .paymentNote div { gap:0; }
 .formSections .paymentNote div span { font-size:12px; }
+
+.summary > summary { justify-content:space-between; list-style:none; gap:10px; border-bottom:1px solid var(--line); padding:4px 0; }
+.summary > summary::-webkit-details-marker { display:none; }
+.summary > summary > span { display:grid; gap:2px; }
+.summary > summary small { font-size:12px; font-weight:550; }
+.summary[open] > summary svg { transform:rotate(180deg); }
+.formSections .mapAddressFields input,.formSections .savedAddressFields input,.formSections .addressSelect,.formSections .branchSelect select { border-bottom-color:#7d9691; }
+.formSections .mapAddressFields input:focus-visible,.formSections .savedAddressFields input:focus-visible { border-bottom-color:#087b73; }
+.formSections .mapAddressFields input[aria-invalid="true"],.formSections .savedAddressFields input[aria-invalid="true"] { border-bottom-color:var(--danger,#a3231d); }
