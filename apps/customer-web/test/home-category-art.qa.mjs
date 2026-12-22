@@ -43,7 +43,7 @@ try {
   const hero=page.locator(".mf-studio-hero");await hero.locator("img").evaluate(el=>el.decode());
   const heroData=await hero.evaluate(el=>{const a=el.querySelector("a"),h=el.querySelector("h1"),r=el.getBoundingClientRect(),ar=a.getBoundingClientRect(),hr=h.getBoundingClientRect(),pic=el.querySelector("img");return {height:r.height,cta:ar.height,contained:ar.right<=r.right&&ar.bottom<=r.bottom&&hr.right<=r.right&&hr.top>=r.top,src:pic.currentSrc,animation:getComputedStyle(pic).animationName,ink:getComputedStyle(h).color,bg:getComputedStyle(el).backgroundColor,buttonInk:getComputedStyle(a).color,buttonBg:getComputedStyle(a).backgroundColor}});
   assert.ok(heroData.contained&&heroData.cta>=44&&heroData.animation==="none");
-  assert.ok(heroData.src.includes(width<768?"hero-small.webp":"hero-wide.webp"));
+  assert.ok(heroData.src.includes(width<480?"hero-compact.webp":width<768?"hero-small.webp":"hero-wide.webp"));
   assert.ok(contrast(heroData.ink,heroData.bg)>=4.5&&contrast(heroData.buttonInk,heroData.buttonBg)>=4.5);
   const campaign=page.locator(".mf-studio-intro [data-home-campaign]"); await campaign.waitFor();
   const campaignCards=campaign.locator(".mf-studio-campaign-card");

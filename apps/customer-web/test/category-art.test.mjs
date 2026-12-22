@@ -17,5 +17,6 @@ test("Studio photoreal category cutouts have alpha, distinct imagery and strict 
  assert.ok(images.reduce((total,x)=>total+x.length,0)<=176000);
 });
 test("Studio hero variants are transparent, responsive and budgeted",()=>{
- assert.ok(readArt("hero-small",90000).length<readArt("hero-wide",200000).length);
+ const compact=readArt("hero-compact",32000),small=readArt("hero-small",90000),wide=readArt("hero-wide",200000);
+ assert.ok(compact.length<small.length&&small.length<wide.length);
 });

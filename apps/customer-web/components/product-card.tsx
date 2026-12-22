@@ -13,11 +13,12 @@ import { formatStorefrontMoney } from "../lib/storefront-format.mjs";
 import type { Product } from "../lib/types";
 import { localizeMenuName } from "../lib/customer-display";
 
-export function ProductCard({ anchorId, compact = false, eager = false, deferImage = false, menuContext, product }: {
+export function ProductCard({ anchorId, compact = false, eager = false, deferImage = false, stableImage = false, menuContext, product }: {
   anchorId?: string;
   compact?: boolean;
   eager?: boolean;
   deferImage?: boolean;
+  stableImage?: boolean;
   menuContext?: string;
   product: Product;
 }) {
@@ -83,6 +84,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
             ref={imageRef}
             eager={eager}
             deferUntilNear={deferImage}
+            stableHydration={stableImage}
             fit={product.category?.code === "DRINKS" ? "contain" : "cover"}
             src={product.imageUrl}
             sizes={compact ? "(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 20vw" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"}

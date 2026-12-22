@@ -102,6 +102,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           </div>
           <picture className="mf-studio-hero-art" aria-hidden="true">
             <source media="(min-width: 768px)" srcSet="/studio-art/hero-wide.webp" />
+            <source media="(max-width: 479px)" srcSet="/studio-art/hero-compact.webp" />
             <Image alt="" width={560} height={318} unoptimized fetchPriority="high" loading="eager" src="/studio-art/hero-small.webp" />
           </picture>
         </section>
@@ -252,7 +253,7 @@ function ProductSection({ products, title, firstSection = false }: { products: P
     <MotionDiv {...sectionMotion} className="mf-home-products mf-studio-products mf-catalog-inset pb-7">
       <h2 className="mf-section-heading mf-studio-section-title">{title}</h2>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
-        {products.map((product, index) => <ProductCard compact deferImage={!firstSection || index >= 2} key={product.id} product={product} />)}
+        {products.map((product, index) => <ProductCard compact eager={firstSection && index < 2} stableImage={firstSection && index < 2} deferImage={!firstSection || index >= 2} key={product.id} product={product} />)}
       </div>
     </MotionDiv>
   );
