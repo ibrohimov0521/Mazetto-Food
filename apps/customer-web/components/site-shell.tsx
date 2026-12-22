@@ -9,7 +9,8 @@ import { cartAriaLabel, isNavActive } from "../lib/storefront-navigation";
 import { BrandLogo } from "./brand-logo";
 import { LocaleSwitcher } from "./locale-switcher";
 import styles from "./eclipse-theme.module.css";
-import { ShoppingBag } from "lucide-react";
+import { ActiveCustomerOrders } from "./active-customer-orders";
+import { ShoppingBag, UserRound, ReceiptText } from "lucide-react";
 import { formatMoney, useCart, type CartFlight } from "../lib/cart";
 
 export function SiteShell({ children, bottomDock }: { children: React.ReactNode; bottomDock?: "product" | "cart" | undefined }) {
@@ -30,8 +31,6 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
             </Link>
             <nav className="hidden min-w-0 flex-1 items-center justify-end gap-1 text-xs font-bold md:flex md:gap-2 md:text-sm">
               <Link aria-current={isNavActive(pathname, "/menu") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/menu"))} href="/menu">{navigation("menu")}</Link>
-              <Link aria-current={isNavActive(pathname, "/orders") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/orders"))} href="/orders">{navigation("orders")}</Link>
-              <Link aria-current={isNavActive(pathname, "/profile") ? "page" : undefined} className={topNavClass(isNavActive(pathname, "/profile"))} href="/profile">{navigation("profile")}</Link>
               <Link aria-current={isNavActive(pathname, "/cart") ? "page" : undefined} aria-label={cartAriaLabel(itemCount, subtotal, locale)} data-cart-target="true" className="pressable ripple mf-button-primary grid min-w-[9.75rem] shrink-0 grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-2 whitespace-nowrap px-4 py-2" href="/cart">
                 <ShoppingBag aria-hidden="true" size={20} />
                 <span className="block min-w-0 text-center">{items.length ? formatMoney(subtotal, locale) : navigation("cart")}</span>
@@ -40,10 +39,17 @@ export function SiteShell({ children, bottomDock }: { children: React.ReactNode;
             <div className="flex shrink-0 items-center gap-2">
               <ThemeToggle />
               <LocaleSwitcher />
+              <details className="mf-account-menu">
+                <summary aria-label={navigation("profile")}><UserRound size={20} aria-hidden="true" /></summary>
+                <nav aria-label={navigation("profile")}>
+                  <Link href="/profile"><UserRound size={18} aria-hidden="true" />{navigation("profile")}</Link>
+                  <Link href="/orders"><ReceiptText size={18} aria-hidden="true" />{navigation("orders")}</Link>
+                </nav>
+              </details>
             </div>
           </div>
         </header>
-        <div className="mf-route-content">{children}</div>
+        <div className="mf-route-content">{(pathname === "/" || pathname === "/menu") && <ActiveCustomerOrders />}{children}</div>
         <CartFlightOverlay flight={cartFlight} onDone={finishCartFlight} />
         {toastMessage ? (
           <div

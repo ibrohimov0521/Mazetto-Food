@@ -2642,3 +2642,23 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
   .mf-counter-campaign-copy strong { font-size: clamp(1rem, 1.75vw, 1.55rem); }
   .mf-counter-campaign-copy .mf-counter-campaign-description { -webkit-line-clamp: 3; }
 }
+
+/* Customer journey: three main tabs, account tools in a single top icon. */
+.mf-sliding-nav .mf-bottom-nav-items { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.mf-sliding-nav .mf-nav-indicator { width: calc((100% - 2 * var(--mz-chrome-inset)) / 3); }
+.mf-account-menu { position: relative; flex: none; }
+.mf-account-menu summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--mf-raised); color: var(--mf-text); }
+.mf-account-menu summary::-webkit-details-marker { display: none; }
+.mf-account-menu nav { position: absolute; inset: calc(100% + 6px) 0 auto auto; min-width: 168px; border-radius: 18px; padding: 6px; border: 1px solid var(--mf-border); background: var(--mf-card); color: var(--mf-text); box-shadow: 0 8px 24px #002e3526; z-index: 40; }
+.mf-account-menu nav a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: 12px; font-size: 14px; }
+.mf-account-menu nav a:hover { background: var(--mf-raised); }
+.mf-active-order-strip { display: grid; gap: 6px; padding-block: 8px; }
+.mf-active-order-card { display: grid; grid-template-columns: 44px minmax(0,1fr) 20px; align-items: center; gap: 10px; padding: 9px 12px; background: var(--mf-raised); color: var(--mf-text); border: 1px solid var(--mf-border); border-radius: 18px; }
+.mf-active-order-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #07373a; background: var(--mf-gold); }
+.mf-active-order-card strong,.mf-active-order-card small { display: block; }
+.mf-active-order-card small { color: var(--mf-muted); font-size: 12px; }
+@media(max-width: 359px) { .mf-header-inner { gap: 4px; } .mf-header-inner > div:last-child { gap: 3px; } .mf-header-logo { max-width: 108px; } }
+
+@media(max-width: 767px) {
+  .mf-app-shell[data-checkout="true"] > .mf-topbar { display:none; }
+}

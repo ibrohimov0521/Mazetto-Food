@@ -50,7 +50,6 @@ export default function CartPage() {
 
 function CartReview() {
   const locale = useLocale();
-  const meta = useTranslations("CustomerMeta");
   const t = useTranslations("Customer");
   const {
     customer,
@@ -428,7 +427,7 @@ function CartReview() {
           {...(!pickup ? { feeLabel: t("yetkazib_berish_199c427a"), fee: feeText } : {})}
           totalLabel={t(pricing.quoted ? "jami_52cea6a5" : "cart_subtotal")}
           label={destinationReady
-            ? accessToken ? meta("checkout") : t("telefonni_tasdiqlang_517d50f6")
+            ? locale === "ru" ? "К оплате" : "To‘lovga"
             : destinationAction}
           {...(checkoutBlocked
             ? { disabled: true, busy: quoteProcessing }

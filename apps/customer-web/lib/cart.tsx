@@ -76,6 +76,8 @@ export type CartFlight = {
 type CartContextValue = {
   customer: CustomerProfileSession | null;
   customerReady: boolean;
+  /** Local cart has been restored; independent of network authentication. */
+  cartReady: boolean;
   items: CartItem[];
   favoriteIds: string[];
   toastMessage: string | null;
@@ -456,6 +458,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const value: CartContextValue = {
     customer,
     customerReady,
+    cartReady: hydrated,
     items,
     favoriteIds,
     toastMessage,

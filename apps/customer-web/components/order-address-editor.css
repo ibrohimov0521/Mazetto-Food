@@ -1,0 +1,14 @@
+
+.mf-edit-order-address { color:var(--mf-text,var(--ink,#133e3e));background:var(--mf-card,var(--panel,#fff));width:min(100% - 20px,540px);max-height:92dvh;padding:12px;border-radius:22px;border:1px solid var(--mf-border,var(--line,#cfded7));margin:auto;overflow:auto; }
+.mf-edit-order-address::backdrop { background:#001c24a0; }
+.mf-edit-order-address header { display:flex;justify-content:space-between;align-items:center;gap:8px; }
+.mf-edit-order-address h2 { display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800; }
+.mf-edit-order-address header button { min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:50%; }
+.mf-edit-order-address [data-over-limit="true"] { color:#d94242;font-weight:800; }
+.mf-edit-order-address .mf-map-surface { height:220px; }
+.mf-edit-address-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;margin:8px 0; }
+.mf-edit-address-fields label { font-size:12px;font-weight:650;min-width:0;display:grid; }
+.mf-edit-address-fields label:first-child,.mf-edit-address-fields label:last-child { grid-column:1/-1; }
+.mf-edit-address-fields input { width:100%;min-height:44px;border:0;border-bottom:1px solid var(--mf-border,var(--line,#cfded7));background:transparent;color:inherit;padding:5px;font-size:16px; }
+.mf-edit-address-confirm { width:100%;min-height:48px;border-radius:16px;background:#ffd83d;color:#07373a;font-weight:800; }
+.mf-edit-address-confirm:disabled { opacity:.5; }

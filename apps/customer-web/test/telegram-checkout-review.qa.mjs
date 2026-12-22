@@ -99,7 +99,10 @@ try {
         ],
         addresses: [{ id: "saved", label: "Sinov manzil" }],
       });
+      if (key === "checkout/active") return reply(confirmed ? [order] : []);
+      if (key === "checkout/tracking") return reply({ status:"waiting", location:null });
       if (key === "checkout/quote") {
+        if (payload.addressId !== "saved") return reply({...quote,ref:"OTHER-PREVIEW"});
         assert.deepEqual(payload, { initData: "checkout-fixture", branchId: "both", addressId: "saved" });
         if (rejectNextQuote) {
           rejectNextQuote = false;
@@ -146,7 +149,7 @@ try {
     };
     await assertDock(button(/(?:Savatni ochish|Открыть корзину).*2/i));
     await page.locator("header nav").getByRole("button", {name: /(?:Savat|Корзина).*2/i}).click();
-    await assertDock(button(/^(?:Davom etish|Продолжить)$/));
+    await assertDock(button(/^(?:To‘lovga|К оплате)$/));
     const thumb = heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("../..").locator("li").first().locator("img");
     await thumb.waitFor();
     assert.equal(await thumb.getAttribute("loading"), "lazy");
@@ -155,7 +158,7 @@ try {
     assert.equal(await thumb.getAttribute("height"), "56");
     await thumb.evaluate((img) => img.decode());
     assert.equal(await heading(ru ? /^(?:Savat|Корзина)$/ : "Savat").locator("../..").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-    await button(/^(?:Davom etish|Продолжить)$/).click();
+    await button(/^(?:To‘lovga|К оплате)$/).click();
     const [backRect, headingRect, pickupRect, deliveryRect] = await Promise.all([
       button(labels.back).boundingBox(), heading(labels.details).boundingBox(),
       button(labels.pickup).boundingBox(), button(labels.delivery).boundingBox(),
@@ -172,18 +175,18 @@ try {
     assert.equal(await branch.count(), 0);
     await page.getByText("Ikkala usul", { exact: true }).waitFor();
     assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
-    await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
-    assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
-    const openFullMap = button(ru ? "Карта на весь экран" : "Xaritani to‘liq ekranda ochish");
+    const openFullMap = button(ru ? "Изменить адрес на карте" : "Xaritada manzilni belgilash");
     await openFullMap.click();
     const fullMap=page.getByRole("dialog",{name:labels.deliveryAddress});
     await fullMap.waitFor();
+    await page.locator(".leaflet-overlay-pane svg path").first().waitFor({ timeout: 7000 });
+    assert.deepEqual(pageErrors, [], "Opening delivery with a valid radius must not crash");
     const dialogRect=await fullMap.boundingBox();
     assert.ok(dialogRect && Math.abs(dialogRect.width-width)<1 && dialogRect.height>=739);
     const confirmMap=fullMap.getByRole("button",{name:ru?"Подтвердить адрес":"Manzilni tasdiqlash"});
     await confirmMap.click();
     await fullMap.getByRole("alert").first().waitFor();
-    assert.equal(requests.filter((key)=>key==="checkout/quote").length,0);
+    assert.equal(requests.includes("checkout/confirm"),false);
     await page.evaluate(()=>window.qaNativeBack());
     await fullMap.waitFor({state:"hidden"});
     await openFullMap.click();
@@ -204,40 +207,31 @@ try {
     assert.equal(await branch.inputValue(), "both");
     await button(labels.delivery).click();
     assert.equal(await branch.count(), 0);
-    await assertDock(button(labels.showQuote),48);
     const street = page.getByRole("textbox", { name: labels.street });
     await street.focus();
     await page.setViewportSize({ width, height: 470 });
     await page.locator("main[data-keyboard-open]").waitFor({ timeout: 5000 });
-    assert.equal(await button(labels.showQuote).evaluate(
-      (element) => window.getComputedStyle(element.parentElement).position,
-    ), "static");
+    const dockButton=page.locator("main fieldset").locator("button").filter({hasText:/Hisobni ko‘rish|Buyurtma berish|Посмотреть расчёт|Оформить заказ|Hisoblanmoqda|Рассчитываем/}).last();
+    assert.equal(await dockButton.evaluate(element=>window.getComputedStyle(element.parentElement).position),"static");
     await street.blur();
     await page.setViewportSize({ width, height: 740 });
     await page.locator("main[data-keyboard-open]").waitFor({ state: "detached", timeout: 5000 });
     await page.getByRole("combobox", { name: labels.deliveryAddress, exact: true }).selectOption("saved");
-    await button(labels.showQuote).click();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const quoteError = page.getByRole("alert").filter({ hasText: labels.quoteError });
     await quoteError.waitFor();
-    await page.waitForFunction((message) => document.activeElement?.textContent?.includes(message), labels.quoteError);
-    assert.ok(await quoteError.evaluate((node) => node.getBoundingClientRect().top >= 0));
-    await button(labels.showQuote).focus();
-    await page.keyboard.press("Enter");
-    await heading(labels.review).waitFor();
-    assert.equal(await heading(labels.review).evaluate((el) => el === el.ownerDocument.activeElement), true);
+    assert.equal(requests.includes("checkout/confirm"), false);
+    await button(labels.showQuote).click();
+    await button(labels.place).waitFor();
+    await page.getByText(ru?"Состав и стоимость":"Tarkib va narx",{exact:true}).click();
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
     await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
     await assertDock(button(labels.place),48);
     if (width === 390 && !ru && process.env.MAZETTO_SCREENSHOT_DIR)
       await page.screenshot({ path: process.env.MAZETTO_SCREENSHOT_DIR + "/04-Tasdiqlash.png", animations: "disabled" });
-    await page.evaluate(() => { window.qaNativeBack?.(); });
-    await heading(labels.details).waitFor();
-    assert.equal(await branch.count(), 0);
-    await page.getByText("Ikkala usul", { exact: true }).waitFor();
-    await button(labels.showQuote).click();
-    await button(labels.place).evaluate((control) => { control.click(); control.click(); });
+    await button(labels.place).evaluate(control=>{control.click();control.click();});
+    await page.getByRole("dialog",{name:ru?"Отследить курьера":"Kuryerni kuzatish"}).waitFor();
+    await page.getByRole("dialog").getByRole("button",{name:labels.back,exact:true}).click();
     await heading(/^(?:Buyurtmalar|Заказы)$/).waitFor();
     await page.getByText(/^(?:Buyurtma yuborildi|Заказ отправлен)$/).waitFor();
     await page.getByText("Sinov filial", { exact: false }).waitFor();

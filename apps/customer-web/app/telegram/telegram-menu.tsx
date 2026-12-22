@@ -6,7 +6,7 @@ import { SearchFrame } from "@/components/shared-search-frame";
 import { usePageScrollChrome } from "./use-page-scroll-chrome";
 
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, PackageCheck, ShoppingBag } from "lucide-react";
 import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
 import { groupCartSuggestions, selectTelegramCartSuggestions, telegramSuggestionPrice } from "@/lib/cart-suggestions.mjs";
 import { useTelegramLanguage } from "./telegram-locale";
@@ -21,7 +21,7 @@ import { useCheckoutKeyboard } from "@/lib/use-checkout-keyboard";
 import { createMediaRemotePattern } from "@/lib/media-remote-pattern.mjs";
 import { loadTelegramBridge } from "@/lib/telegram-sdk.mjs";
 import type { DeliveryPoint } from "@/lib/delivery-location";
-import { trackingLabel } from "@/lib/order-tracking";
+import { trackingLabel, trackingStatus } from "@/lib/order-tracking";
 import {
   TelegramCheckout,
   TelegramOrders,
@@ -232,6 +232,7 @@ export function TelegramMenu() {
     "menu",
   );
   const [newest, setNewest] = useState<TrackedOrder | null>(null);
+  const [focusOrder, setFocusOrder] = useState<TrackedOrder | null>(null);
   const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(null);
   const [category, setCategory] = useState("");
   const [miniCategory, setMiniCategory] = useState("");
@@ -309,10 +310,38 @@ export function TelegramMenu() {
     [],
   );
 
-  function openOrderHistory() {
+  useEffect(() => {
+    if (!menu?.linked || tab === "orders") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | undefined;
+    function refresh() {
+      clearTimeout(timer);
+      controller?.abort();
+      if (stopped || document.visibilityState !== "visible" || !navigator.onLine) return;
+      const attempt = new AbortController();
+      controller = attempt;
+      void request<TrackedOrder[]>("active", {}, attempt.signal).then(orders => {
+        if (!stopped && !attempt.signal.aborted) setActiveOrder(orders.find(order => {
+          const status = trackingStatus({ status: order.statusCode ?? "", type: order.type ?? "PICKUP" });
+          return ["NEW", "PREPARING", "READY", "SERVED"].includes(status);
+        }) ?? null);
+      }).catch(() => { if (!stopped && !attempt.signal.aborted) setActiveOrder(null); }).finally(() => {
+        if (!stopped && !attempt.signal.aborted) timer = setTimeout(refresh, 15_000);
+      });
+    }
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return () => { stopped = true; clearTimeout(timer); controller?.abort(); document.removeEventListener("visibilitychange", refresh); window.removeEventListener("online", refresh); window.removeEventListener("offline", refresh); };
+  }, [menu?.linked, request, tab]);
+
+  function openOrderHistory(order?: TrackedOrder) {
     if (cartBusy) return;
     rememberMenu();
     setMenuMessage("");
+    setFocusOrder(order ?? null);
     setTab("orders");
     setSelected(null);
   }
@@ -578,6 +607,7 @@ export function TelegramMenu() {
 
   return (
     <main ref={appRef}
+      data-journey-stage={tab}
       data-keyboard-open={keyboardOpen || undefined}
       data-catalog-view={tab === "menu" && !selected || undefined}
       data-catalog-docked={tab === "menu" && !selected && itemCount > 0}
@@ -610,18 +640,10 @@ export function TelegramMenu() {
             >
               {copy.cart} · {itemCount}
             </button>
-            <button
-              type="button"
-              disabled={cartBusy}
-              aria-pressed={tab === "orders"}
-              onClick={openOrderHistory}
-            >
-              {copy.orders}
-            </button>
           </nav>
         )}
         {menu && (
-          <TelegramProfile linked={menu.linked} botLink={menu.botLink} onOpenOrders={openOrderHistory} ordersDisabled={cartBusy} loadProfile={loadProfile} />
+          <TelegramProfile linked={menu.linked} botLink={menu.botLink} onOpenOrders={()=>openOrderHistory()} ordersDisabled={cartBusy} loadProfile={loadProfile} />
         )}
       </header>
 
@@ -664,16 +686,12 @@ export function TelegramMenu() {
               </button>
             </p>
           )}
-          {menu.linked && activeOrder && ((tab === "menu" && !selected) || tab === "cart") && (
-            <button type="button" className={styles.liveOrderCard} onClick={openOrderHistory} disabled={cartBusy}>
-              <span>
-                <strong>{locale === "ru" ? "Ваш заказ" : "Buyurtmangiz"} · {activeOrder.number}</strong>
-                <small>{locale === "ru" ? "Последний известный статус" : "Oxirgi ma’lum holat"}</small>
-                <span>{activeOrder.statusCode || locale === "ru"
-                  ? trackingLabel(activeOrder.statusCode ?? activeOrder.status, activeOrder.type ?? "PICKUP", locale)
-                  : activeOrder.status}</span>
-              </span>
-              <span aria-hidden="true">›</span>
+          {menu.linked && activeOrder && tab === "menu" && !selected && (
+            <button type="button" className={styles.liveOrderCard} onClick={()=>openOrderHistory(activeOrder)} disabled={cartBusy}>
+              <span className={styles.liveOrderIcon}><PackageCheck size={23} aria-hidden="true" /></span>
+              <span><strong>{trackingLabel(activeOrder.statusCode ?? activeOrder.status, activeOrder.type ?? "PICKUP", locale)}</strong>
+                <small>{locale === "ru" ? "Заказ" : "Buyurtma"} · {activeOrder.number}</small></span>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
           )}
           {tab === "checkout" ? (
@@ -685,6 +703,7 @@ export function TelegramMenu() {
               onBack={openCart}
               onComplete={(order) => {
                 setNewest(order);
+                setFocusOrder(order);
                 setActiveOrder(order);
                 setCart(null);
                 setTab("orders");
@@ -692,7 +711,7 @@ export function TelegramMenu() {
             />
           ) : tab === "orders" ? (
             menu.linked ? (
-              <TelegramOrders request={request} newest={newest} onBrowse={showMenu} onActiveOrderChange={setActiveOrder} />
+              <TelegramOrders request={request} newest={newest} focusOrder={focusOrder} onBrowse={showMenu} onActiveOrderChange={setActiveOrder} />
             ) : (
               <section className={styles.panel}>
                 <h1>{copy.orders}</h1>
@@ -842,7 +861,7 @@ export function TelegramMenu() {
                       disabled={cartBusy}
                       onClick={() => setTab("checkout")}
                     >
-                      <span>{copy.continueOrder}</span><ArrowRight size={19} aria-hidden="true" />
+                      <span>{locale === "ru" ? "К оплате" : "To‘lovga"}</span><ArrowRight size={19} aria-hidden="true" />
                     </button>
                   </div>
                 </>
@@ -1032,9 +1051,9 @@ export function TelegramMenu() {
                       className={styles.primary}
                       type="button"
                       onClick={openCart}
+                      aria-label={copy.openCart + " · " + formatStorefrontProductCount(itemCount, locale) + " · " + money(cart?.total ?? 0)}
                     >
-                      <span>{copy.openCart} · {formatStorefrontProductCount(itemCount, locale)}</span>
-                      <strong>{money(cart?.total ?? 0)}</strong>
+                      <strong>{money(cart?.total ?? 0)}</strong><ShoppingBag size={20} aria-hidden="true" />
                     </button>
                   )}
                 </div>

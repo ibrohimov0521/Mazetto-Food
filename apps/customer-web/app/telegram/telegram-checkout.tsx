@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, ChevronDown, DoorOpen, House, MapPin, Truck } from "lucide-react";
+import { ArrowLeft, Banknote, ChevronDown, DoorOpen, House, List, MapPin, Phone, Truck } from "lucide-react";
 import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import DeliveryMap from "@/components/delivery-map";
 import { MapStage } from "@/components/map-stage";
 import type { DeliveryMapCenter, DeliveryMapTier } from "@/lib/delivery-radius.mjs";
+import { OrderAddressEditor } from "@/components/order-address-editor";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import { apiFetch } from "@/lib/api";
 import { verifiedQuoteSetOffer } from "@/lib/cart-review.mjs";
@@ -27,6 +28,7 @@ import {
   deliveryFieldErrors,
   missingDeliveryField,
   type DeliveryPoint,
+  isDeliveryLocation,
 } from "@/lib/delivery-location";
 import styles from "./telegram-menu.module.css";
 import checkoutStyles from "./telegram-checkout.module.css";
@@ -42,8 +44,9 @@ type Options = {
     deliveryTiers?: DeliveryMapTier[] | null;
     deliveryMaxKm?: number | null;
   }[];
-  addresses: { id: string; label: string }[];
+  addresses: { id: string; label: string; location?: unknown }[];
   delivery: boolean;
+  recipientPhone?: string;
 };
 type Quote = {
   ref: string;
@@ -76,6 +79,7 @@ type OrderDetails = TrackedOrder & {
   statusUpdatedAt?: string;
   branchName?: string;
   address?: string | null;
+  deliveryLocation?: unknown;
   paymentMethod?: string | null;
   supportPhone?: string | null;
   deliveryFee?: string;
@@ -112,11 +116,19 @@ export function TelegramCheckout({
   const [type, setType] = useState<OrderType>("pickup");
   const [chosenBranch, setChosenBranch] = useState("");
   const [saved, setSaved] = useState("");
+  const [savedEdited,setSavedEdited] = useState(false);
   const [point, setPoint] = useState<DeliveryPoint | null>(null);
   const [address, setAddress] = useState("");
   const [house, setHouse] = useState("");
   const [apartment, setApartment] = useState("");
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [entrance,setEntrance] = useState("");
+  const [floor,setFloor] = useState("");
+  const [landmark,setLandmark] = useState("");
+  const [quoted, setQuoted] = useState<{ key: string; quote: Quote } | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const quoteKey = JSON.stringify([type, chosenBranch, saved, savedEdited, point, address, house, apartment, entrance, floor, landmark, compareSet]);
+  const quote = quoted?.key === quoteKey ? quoted.quote : null;
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const verifiedSetOffer = verifiedQuoteSetOffer(quote?.subtotal, quote?.setComparison);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ kind: "branches" | "quote" | "confirm"; message?: string } | null>(null);
@@ -134,9 +146,11 @@ export function TelegramCheckout({
     ) ?? [];
   const selectedBranch = resolveCheckoutBranch(branches, chosenBranch);
   const branch = selectedBranch?.id ?? "";
+  const savedLocation = options?.addresses.find(item=>item.id===saved)?.location;
+  const savedAddress = isDeliveryLocation(savedLocation) ? savedLocation : null;
   const missing: CheckoutField | null = !branch
     ? "branch"
-    : type === "delivery" && !saved
+    : type === "delivery" && (!saved || savedEdited)
       ? missingDeliveryField(point, address, house)
       : null;
   const shownError = missing === invalidField ? invalidField : null;
@@ -169,9 +183,6 @@ export function TelegramCheckout({
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (quote) quoteHeading.current?.focus();
-  }, [quote]);
 
   const goBack = useCallback(() => {
     if (pending.current) return;
@@ -181,9 +192,8 @@ export function TelegramCheckout({
       return;
     }
     setError(null);
-    if (quote) setQuote(null);
-    else onBack();
-  }, [onBack, quote]);
+    onBack();
+  }, [onBack]);
   useEffect(() => {
     const app = (window as Window & { Telegram?: { WebApp?: { BackButton?: NativeBackButton } } }).Telegram?.WebApp;
     const button = app?.BackButton;
@@ -208,7 +218,7 @@ export function TelegramCheckout({
   const houseEdited = useRef(false);
 
   useEffect(() => {
-    if (!point || type !== "delivery" || saved || quote) return;
+    if (!point || type !== "delivery" || saved) return;
     const requestController = new AbortController();
     const timer = setTimeout(() => {
       const query = new URLSearchParams({
@@ -241,7 +251,7 @@ export function TelegramCheckout({
       clearTimeout(timer);
       requestController.abort();
     };
-  }, [point, type, saved, quote, locale]);
+  }, [point, type, saved, locale]);
 
   function choosePoint(next: DeliveryPoint) {
     if (
@@ -254,39 +264,37 @@ export function TelegramCheckout({
     setPoint(next);
   }
 
-  async function submit() {
-    if (pending.current) return;
+  // Quote is bound to every input and expires on any edit. It is never an order.
+  useEffect(() => {
+    if (!options || missing) { setQuoteLoading(false); return; }
+    const controller = new AbortController();
+    setQuoteLoading(true);
     setError(null);
-    if (!quote && missing) {
-      setInvalidField(missing);
-      return;
-    }
+    const timer = setTimeout(() => {
+      const compare = allowSetComparison && compareSet ? { compareSet: true } : {};
+      const payload = type === "pickup" ? { branchId: branch, ...compare }
+        : saved && !savedEdited ? { branchId: branch, addressId: saved, ...compare }
+        : { branchId: branch, location: { ...point, address, house, apartment, entrance, floor, landmark }, ...compare };
+      void request<Quote>("quote", payload, controller.signal)
+        .then(result => { if (!controller.signal.aborted) setQuoted({ key: quoteKey, quote: result }); })
+        .catch(cause => { if (!controller.signal.aborted) { setQuoted(null); setError({ kind: "quote", message: cause instanceof Error ? cause.message : "" }); } })
+        .finally(() => { if (!controller.signal.aborted) setQuoteLoading(false); });
+    }, 450);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [options, missing, branch, type, saved, savedEdited, point, address, house, apartment, entrance, floor, landmark, compareSet, allowSetComparison, quoteKey, request, quoteRetry]);
+
+  async function submit() {
+    if (pending.current || quoteLoading) return;
+    setError(null);
+    if (missing) { setInvalidField(missing); return; }
+    if (!quote) { setQuoteRetry(value => value + 1); return; }
     setInvalidField(null);
     pending.current = true;
     setBusy(true);
     try {
-      if (quote) {
-        onComplete(await request<TrackedOrder>("confirm", { ref: quote.ref }));
-        return;
-      }
-      const compare = allowSetComparison && compareSet ? { compareSet: true } : {};
-      if (type === "pickup") {
-        setQuote(await request<Quote>("quote", { branchId: branch, ...compare }));
-      } else if (saved) {
-        setQuote(
-          await request<Quote>("quote", { branchId: branch, addressId: saved, ...compare }),
-        );
-      } else if (point) {
-        setQuote(
-          await request<Quote>("quote", {
-            branchId: branch,
-            ...compare,
-            location: { ...point, address, house, apartment },
-          }),
-        );
-      }
+      onComplete(await request<TrackedOrder>("confirm", { ref: quote.ref }));
     } catch (cause) {
-      setError({ kind: quote ? "confirm" : "quote", message: cause instanceof Error ? cause.message : "" });
+      setError({ kind: "confirm", message: cause instanceof Error ? cause.message : "" });
     } finally {
       pending.current = false;
       setBusy(false);
@@ -308,7 +316,7 @@ export function TelegramCheckout({
             <path d="m14 6-6 6 6 6" />
           </svg>
         </button>
-        <h1 ref={quoteHeading} tabIndex={-1}>{quote ? copy.review : copy.details}</h1>
+        <h1 ref={quoteHeading} tabIndex={-1}>{copy.details}</h1>
       </div>
       {shownErrorMessage && <p role="alert" className={checkoutStyles.error}>{shownErrorMessage}</p>}
       {!options &&
@@ -321,35 +329,7 @@ export function TelegramCheckout({
         ))}
       {options && (
         <fieldset className={styles.checkoutFields} disabled={busy}>
-          {quote ? (
-            <>
-              <div className={checkoutStyles.summary}>
-                <p><strong>{type === "pickup" ? copy.pickup : copy.delivery}</strong>
-                  {" · "}{selectedBranch?.name}</p>
-                {type === "delivery" && quote.address && <p>{quote.address}</p>}
-                {quote.items && quote.items.length > 0 ? <OrderLines items={quote.items} /> : null}
-                <dl className={checkoutStyles.amounts}>
-                  {quote.subtotal !== undefined && <div><dt>{copy.meals}</dt><dd>{orderMoney(quote.subtotal, locale)}</dd></div>}
-                  {type === "delivery" && <div><dt>{copy.shipping}</dt><dd>{orderMoney(quote.deliveryFee, locale)}</dd></div>}
-                  <div><dt>{copy.paymentMethod}</dt><dd>{copy.cash}</dd></div>
-                  <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{orderMoney(quote.total, locale)}</dd></div>
-                </dl>
-                {allowSetComparison && compareSet ? (
-                  <aside className={checkoutStyles.setComparison} aria-label={t("cart_set_title")}>
-                    {quote.setComparisonStatus === "VARIANT_SELECTION_REQUIRED" ? (
-                      <span>{t("cart_set_choose_variant")}</span>
-                    ) : verifiedSetOffer ? (
-                      <>
-                        <strong>{t("cart_set_savings", { name: verifiedSetOffer.name, amount: orderMoney(verifiedSetOffer.savings, locale) })}</strong>
-                        <small>{t("cart_set_shipping_note")}</small>
-                      </>
-                    ) : <span>{t(quote.setComparison === null ? "cart_set_none" : "cart_set_error")}</span>}
-                  </aside>
-                ) : null}
-              </div>
-            </>
-          ) : (
-            <>
+          <div className={checkoutStyles.formSections}>
               <div className={`${styles.options} ${checkoutStyles.typeOptions}`} role="group" aria-label={copy.orderType}>
                 <button
                   type="button"
@@ -400,7 +380,15 @@ export function TelegramCheckout({
                     <select
                       aria-label={copy.deliveryAddress}
                       value={saved}
-                      onChange={(event) => setSaved(event.target.value)}
+                      onChange={(event) => {
+                        const id=event.target.value;
+                        setSaved(id);setSavedEdited(false);
+                        const loc=options.addresses.find(item=>item.id===id)?.location;
+                        if(isDeliveryLocation(loc)){
+                          setPoint(loc);setAddress(loc.address);setHouse(loc.house);setApartment(loc.apartment);setEntrance(loc.entrance);setFloor(loc.floor);setLandmark(loc.landmark);
+                          addressEdited.current=true;houseEdited.current=true;
+                        } else if (!id) { setPoint(null);setAddress("");setHouse("");setApartment("");setEntrance("");setFloor("");setLandmark("");addressEdited.current=false;houseEdited.current=false; }
+                      }}
                     >
                       <option value="">{copy.newAddress}</option>
                       {options.addresses.map((item) => (
@@ -411,10 +399,14 @@ export function TelegramCheckout({
                     </select>
                     <ChevronDown size={17} aria-hidden="true" />
                   </label>
+                  {saved && savedAddress && <div className={checkoutStyles.savedAddressFields}>
+                    <p>{savedAddress.address} {savedAddress.house}</p>
+                    {([[locale==="ru"?"Подъезд":"Kirish",entrance,setEntrance,20],[locale==="ru"?"Этаж":"Qavat",floor,setFloor,20],[locale==="ru"?"Квартира / офис":"Xonadon / ofis",apartment,setApartment,20],[locale==="ru"?"Домофон / ориентир":"Domofon / mo‘ljal",landmark,setLandmark,120]] as const).map(([label,value,change,max])=><label key={label}>{label}<input maxLength={max} value={value} onChange={event=>{setSavedEdited(true);change(event.target.value);}}/></label>)}
+                  </div>}
                   {!saved && (
                     <>
-                      <p className={checkoutStyles.hint}>{copy.mapHint}</p>
                       <MapStage addressPicker locale={locale} title={copy.deliveryAddress}
+                        addressSummary={point ? [address, house].filter(Boolean).join(", ") || copy.deliveryAddress : copy.mapHint}
                         onConfirm={()=>{
                           const invalid=missingDeliveryField(point,address,house);
                           setInvalidField(invalid);
@@ -488,12 +480,14 @@ export function TelegramCheckout({
                           onChange={(event) => setApartment(event.target.value)}
                         />
                       </label>
+                      {([[locale==="ru"?"Подъезд":"Kirish",entrance,setEntrance,20],[locale==="ru"?"Этаж":"Qavat",floor,setFloor,20],[locale==="ru"?"Домофон / комментарий":"Domofon / mo‘ljal",landmark,setLandmark,120]] as const).map(([label,value,change,max])=><label key={label}><span>{label}</span><input maxLength={max} value={value} onChange={event=>change(event.target.value)}/></label>)}
                         </div>}
                       />
                     </>
                   )}
                 </section>
               )}
+              {options.recipientPhone && <p className={checkoutStyles.singleBranch}><span>{locale==="ru"?"Телефон получателя":"Qabul qiluvchi telefoni"}</span><strong>{options.recipientPhone}</strong></p>}
               <section className={checkoutStyles.paymentCard} aria-label={copy.paymentMethod}>
                 <h2>{copy.paymentMethod}</h2>
                 <div className={checkoutStyles.paymentNote}>
@@ -502,26 +496,51 @@ export function TelegramCheckout({
                     <span>{type === "pickup" ? copy.payAtBranch : copy.payOnDelivery}</span></div>
                 </div>
               </section>
-            </>
+          </div>
+          {quote && (              <details className={checkoutStyles.summary}><summary>{locale === "ru" ? "Состав и стоимость" : "Tarkib va narx"}</summary>
+                <p><strong>{type === "pickup" ? copy.pickup : copy.delivery}</strong>
+                  {" · "}{selectedBranch?.name}</p>
+                {type === "delivery" && quote.address && <p>{quote.address}</p>}
+                {quote.items && quote.items.length > 0 ? <OrderLines items={quote.items} /> : null}
+                <dl className={checkoutStyles.amounts}>
+                  {quote.subtotal !== undefined && <div><dt>{copy.meals}</dt><dd>{orderMoney(quote.subtotal, locale)}</dd></div>}
+                  {type === "delivery" && <div><dt>{copy.shipping}</dt><dd>{orderMoney(quote.deliveryFee, locale)}</dd></div>}
+                  <div><dt>{copy.paymentMethod}</dt><dd>{copy.cash}</dd></div>
+                  <div className={checkoutStyles.grandTotal}><dt>{copy.total}</dt><dd>{orderMoney(quote.total, locale)}</dd></div>
+                </dl>
+                {allowSetComparison && compareSet ? (
+                  <aside className={checkoutStyles.setComparison} aria-label={t("cart_set_title")}>
+                    {quote.setComparisonStatus === "VARIANT_SELECTION_REQUIRED" ? (
+                      <span>{t("cart_set_choose_variant")}</span>
+                    ) : verifiedSetOffer ? (
+                      <>
+                        <strong>{t("cart_set_savings", { name: verifiedSetOffer.name, amount: orderMoney(verifiedSetOffer.savings, locale) })}</strong>
+                        <small>{t("cart_set_shipping_note")}</small>
+                      </>
+                    ) : <span>{t(quote.setComparison === null ? "cart_set_none" : "cart_set_error")}</span>}
+                  </aside>
+                ) : null}
+              </details>
           )}
-          {!quote && allowSetComparison && (
+          {allowSetComparison && (
             <label className={checkoutStyles.compareSetOption}>
               <input type="checkbox" checked={compareSet} onChange={(event) => setCompareSet(event.target.checked)} />
               <span>{t("cart_set_compare")}</span>
             </label>
           )}
           <div className={styles.actionDock}>
+            {quote && <p className={checkoutStyles.dockTotal}><span>{copy.total}</span><strong>{orderMoney(quote.total, locale)}</strong></p>}
             <button
               className={styles.primary}
               type="button"
-              disabled={busy || branches.length === 0}
-              aria-busy={busy || undefined}
+              disabled={busy || quoteLoading || branches.length === 0}
+              aria-busy={busy || quoteLoading || undefined}
               data-form-error-trigger
               onClick={submit}
             >
-              {busy ? (quote ? copy.sending : copy.loading) : quote ? (
+              {busy ? copy.sending : quoteLoading ? copy.loading : quote ? (
                 <>{copy.placeOrder}{" · "}<span className={checkoutStyles.money}>{orderMoney(quote.total, locale)}</span></>
-              ) : copy.showQuote}
+              ) : missing ? copy.placeOrder : copy.showQuote}
             </button>
           </div>
         </fieldset>
@@ -618,11 +637,13 @@ function revealOrderPanel(heading: HTMLElement | null) {
 export function TelegramOrders({
   request,
   newest,
+  focusOrder,
   onBrowse,
   onActiveOrderChange,
 }: {
   request: CheckoutRequest;
   newest: TrackedOrder | null;
+  focusOrder?: TrackedOrder | null;
   onBrowse?: () => void;
   onActiveOrderChange?: (order: TrackedOrder | null) => void;
 }) {
@@ -630,10 +651,11 @@ export function TelegramOrders({
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
   const [orders, setOrders] = useState<TrackedOrder[] | null>(null);
   const [view, setView] = useState<"active" | "history">("active");
-  const [detailsId, setDetailsId] = useState<string | null>(newest?.id ?? null);
+  const [detailsId, setDetailsId] = useState<string | null>(focusOrder?.id ?? newest?.id ?? null);
   const [details, setDetails] = useState<{ id: string; result?: OrderDetails; error?: string } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
-  const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(undefined);
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(focusOrder?.type === "DELIVERY" ? focusOrder.id : undefined);
+  const [editAddressId, setEditAddressId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
@@ -718,8 +740,9 @@ export function TelegramOrders({
   }, [orders, onActiveOrderChange]);
 
   const listed = orders ?? [];
-  const allOrders = newest && !listed.some((order) => order.id && newest.id ? order.id === newest.id : order.number === newest.number)
-    ? [newest, ...listed] : listed;
+  const provisional=focusOrder ?? newest;
+  const allOrders = provisional && orders === null && !listed.some((order) => order.id && provisional.id ? order.id === provisional.id : order.number === provisional.number)
+    ? [provisional, ...listed] : listed;
   const active = allOrders.filter((order) => !isHistoryOrder(order)).sort((a, b) => activeOrderPriority(a) - activeOrderPriority(b));
   const history = allOrders.filter(isHistoryOrder);
   const visible = view === "active" ? active : history;
@@ -744,7 +767,7 @@ export function TelegramOrders({
     return () => controller.abort();
   }, [detailOrderId, detailAttempt, statusInDetail, request]);
 
-  const trackable = active.filter((order) => order.id && order.type === "DELIVERY" && trackStatus(order) === "SERVED");
+  const trackable = active.filter((order) => order.id && order.type === "DELIVERY" && ["NEW","PREPARING","READY","SERVED"].includes(trackStatus(order)));
   const current = view === "active" ? trackable.find((order) => order.id === trackingOrderId) : undefined;
   const currentOrderId = current?.id;
   const loadCourierTracking = useCallback(
@@ -767,7 +790,7 @@ export function TelegramOrders({
 
   return (
     <section className={styles.panel}>
-      <h1>{copy.orders}</h1>
+      <div className={checkoutStyles.headingRow}>{onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse} aria-label={locale==="ru"?"Назад":"Orqaga"}><ArrowLeft size={20} aria-hidden="true"/></button>}<h1>{copy.orders}</h1></div>
       {newest && <div className={checkoutStyles.confirmed} role="status">
         <strong>{copy.submitted}</strong>
         <span>{newest.number} · {copy.submittedHint}</span>
@@ -854,22 +877,19 @@ export function TelegramOrders({
                   }}>
                   <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {order.number}</h2>
                   <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
-                    compact hideRefresh initiallyExpanded refreshSignal={refreshSignal}
-                    overlayInfo={<details onToggle={(event) => {
-                      if (event.currentTarget.open && detailsId !== order.id) {
-                        setDetails(null);
-                        setDetailsId(order.id ?? null);
-                      }
-                    }}>
-                      <summary>{copy.detailsHeading}</summary>
-                      {receipt?.result ? <CustomerOrderReceipt order={{...receipt.result,...order}} /> :
-                        receipt?.error ? <button className={styles.secondary} type="button" onClick={() => {
-                          setDetails(null);
-                          setDetailAttempt(value=>value+1);
-                        }}>{copy.retry}</button> : <p>{copy.loadDetails}</p>}
-                    </details>} />
+                    compact customerJourney hideRefresh initiallyExpanded refreshSignal={refreshSignal}
+                    orderStatusLabel={trackingLabel(trackStatus(order), type, locale)}
+                    contactFallback={<button type="button" data-close-map-stage onClick={() => { setDetailsId(order.id ?? null); revealDetails.current = true; requestAnimationFrame(()=>document.getElementById("telegram-order-details")?.scrollIntoView({block:"start"})); }}><Phone aria-hidden="true" />{locale==="ru"?"Связь с рестораном":"Restoran bilan aloqa"}</button>}
+                    overlayInfo={<>
+                      <button type="button" data-close-map-stage onClick={()=>{setDetailsId(order.id??null);setEditAddressId(order.id??null);}}><MapPin aria-hidden="true" />{locale==="ru"?"Детали адреса":"Manzil tafsilotlari"}</button>
+                      <button type="button" data-close-map-stage onClick={()=>{setDetailsId(order.id??null);revealDetails.current=true;requestAnimationFrame(()=>document.getElementById("telegram-order-details")?.scrollIntoView({block:"start"}));}}><List aria-hidden="true" />{copy.details}</button>
+                    </>} />
                 </section>
               )}
+              {editAddressId === order.id && receipt?.result && <OrderAddressEditor value={receipt.result.deliveryLocation} onClose={()=>setEditAddressId(null)} onSave={async location=>{
+                await request("address",{orderId:order.id,location});
+                setDetails(null);setDetailAttempt(value=>value+1);setRefreshSignal(value=>value+1);void load();
+              }}/>}
               {selected && (
                 <section className={orderStyles.expanded} id="telegram-order-details" aria-labelledby="telegram-order-details-title"
                   onKeyDown={(event) => {
@@ -884,7 +904,7 @@ export function TelegramOrders({
                   </p>}
                   <OrderTimeline order={order} />
                   {!receipt ? <p role="status">{copy.loadDetails}</p>
-                    : receipt.result ? <CustomerOrderReceipt order={{ ...receipt.result, ...order }} />
+                    : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} />{view==="active" && type==="DELIVERY" && <button type="button" className={styles.secondary} onClick={()=>setEditAddressId(order.id??null)}>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</>
                     : <div role="alert" className={checkoutStyles.error}>
                         <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
                         <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>

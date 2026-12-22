@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  List,
   MapPin,
   MessageCircle,
   Phone,
@@ -16,6 +17,8 @@ import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primit
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
 import { OrderProgress, OrderTimeline } from "@/components/order-progress";
+import { OrderAddressEditor } from "@/components/order-address-editor";
+import { isDeliveryLocation, type DeliveryLocation } from "@/lib/delivery-location";
 import { LiveCourierTracking } from "@/components/live-courier-tracking";
 import {
   orderTypeLabel,
@@ -24,6 +27,7 @@ import {
   isFinishedOrder,
   type OrderStatusEvent,
   trackingStatus,
+  trackingLabel,
 } from "@/lib/order-tracking";
 import { useOrderUpdates } from "@/lib/use-order-updates";
 import { localizeMenuName } from "@/lib/customer-display";
@@ -55,6 +59,7 @@ type CustomerOrderDetail = {
   type: string;
   paymentMethod?: string | null;
   deliveryAddress?: string | null;
+  deliveryLocation?: unknown;
   notes?: string | null;
   createdAt: string;
   branch?: { name: string; address?: string | null } | null;
@@ -63,6 +68,8 @@ type CustomerOrderDetail = {
     orderNumber: string;
     displayOrderNumber?: string | null;
     total: string;
+    subtotal?: string;
+    deliveryFeeTotal?: string;
     status?: string;
     items: {
       id: string;
@@ -97,6 +104,7 @@ function OrderDetail() {
   const params = useParams<{ id: string }>();
   const { customer, refreshCustomer } = useCart();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [addressOpen,setAddressOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -164,7 +172,7 @@ function OrderDetail() {
    * qabul qiladi va rad etsa, xatosi ekranda ko'rsatiladi.
    */
   const trackedStatus = order ? trackingStatus(order) : null;
-  const enRoute = order?.id === params.id && order?.type === "DELIVERY" && trackedStatus === "SERVED";
+  const enRoute = order?.id === params.id && order?.type === "DELIVERY" && !isFinishedOrder(order);
   const canCancel =
     trackedStatus === "NEW" || trackedStatus === "CONFIRMED";
   const showCallToCancel =
@@ -320,22 +328,19 @@ function OrderDetail() {
         {enRoute ? (
           <div id="courier-tracking" className="min-w-0 scroll-mt-24" tabIndex={-1}>
             <LiveCourierTracking key={customer.id + ":" + order.id} scope={customer.id + ":" + order.id}
-              locale={locale} load={loadCourierTracking} openMapSignal={openMapSignal}
-              overlayInfo={<details>
-                <summary>{t("buyurtma_tafsiloti_d70f85a0")}</summary>
-                <p>{meta("total")}: {formatMoney(order.order.total, locale)}</p>
-                <ul>{order.order.items.map(item => <li key={item.id}>
-                  {Number(item.quantity)} × {localizeMenuName(item.productName, locale)}
-                </li>)}</ul>
-              </details>}
-              primaryAction={isSupportPhoneValid ? <a className="mf-location-button" href={ "tel:" + supportPhone.href }>
-                <Phone aria-hidden="true" size={16} />{t("yordam_2e430e2e")}
-              </a> : null} />
+              locale={locale} load={loadCourierTracking} openMapSignal={openMapSignal} customerJourney initiallyExpanded
+              orderStatusLabel={trackingLabel(trackedStatus ?? "", order.type, locale)}
+              refreshSignal={openMapSignal}
+              contactFallback={isSupportPhoneValid ? <a href={"tel:" + supportPhone.href}><Phone aria-hidden="true" />{locale === "ru" ? "Связь с рестораном" : "Restoran bilan aloqa"}</a> : <a href={supportLinks.telegram} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" />{t("yordam_2e430e2e")}</a>}
+              overlayInfo={<>
+                <button type="button" data-close-map-stage onClick={() => setAddressOpen(true)}><MapPin aria-hidden="true" />{locale === "ru" ? "Детали адреса" : "Manzil tafsilotlari"}</button>
+                <button type="button" data-close-map-stage onClick={() => requestAnimationFrame(() => document.getElementById("customer-order-receipt")?.scrollIntoView({block:"start"}))}><List aria-hidden="true" />{t("buyurtma_tafsiloti_d70f85a0")}</button>
+              </>} />
           </div>
         ) : null}
         <OrderTimeline value={order} events={order.order.statusHistory ?? []} />
 
-        <MotionDiv {...sectionMotion} className="mf-checkout-card p-5">
+        <MotionDiv {...sectionMotion} id="customer-order-receipt" className="mf-checkout-card p-5">
           <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
           <div className="mf-order-metrics mt-4 grid grid-cols-2 gap-3">
             <Metric label={meta("product")} value={formatStorefrontProductCount(itemCount, locale)} />
@@ -376,6 +381,9 @@ function OrderDetail() {
             <SummaryRow label={meta("type")} value={orderTypeLabel(order.type, locale)} />
             {order.deliveryAddress ? <SummaryRow label={meta("delivery")} value={order.deliveryAddress} /> : null}
             <SummaryRow label={meta("payment")} value={paymentMethodLabel(order.paymentMethod, locale)} />
+            {order.order.subtotal !== undefined && <SummaryRow label={locale === "ru" ? "Товары" : "Mahsulotlar"} value={formatMoney(order.order.subtotal, locale)} />}
+            {order.type === "DELIVERY" && order.order.deliveryFeeTotal !== undefined && <SummaryRow label={locale === "ru" ? "Доставка" : "Yetkazib berish"} value={formatMoney(order.order.deliveryFeeTotal, locale)} />}
+            <SummaryRow label={meta("total")} value={formatMoney(order.order.total,locale)} />
           </div>
         </section>
 
@@ -399,6 +407,12 @@ function OrderDetail() {
         o'zida ushlab turadi va Esc bilan yopiladi — ilovaning boshqa
         joyida (fulfilment dialogi) ham shu naqsh ishlatiladi.
       */}
+      {addressOpen && enRoute && <OrderAddressEditor value={isDeliveryLocation(order.deliveryLocation) ? order.deliveryLocation : null} onClose={()=>setAddressOpen(false)} onSave={async (location:DeliveryLocation)=>{
+        if (!customer.accessToken) throw new Error(locale === "ru" ? "Войдите в аккаунт" : "Hisobga kiring");
+        await apiFetch("/customer/me/orders/"+encodeURIComponent(order.id)+"/address",{method:"PATCH",accessToken:customer.accessToken,body:JSON.stringify(location)});
+        await load(true);
+        setOpenMapSignal(signal=>signal+1);
+      }}/>}
       {cancelOpen ? (
         <CancelDialog
           busy={cancelling}

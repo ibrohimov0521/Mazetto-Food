@@ -13,6 +13,7 @@ import { resolveRestaurantScope } from "../../common/auth/tenant-scope";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { MAX_COURIER_STOPS } from "./courier-stop-order";
+import { normalizeCustomerPhone } from "./customer-phone";
 import { requireEmployee } from "./customer-shared";
 import type { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
 import {
@@ -56,7 +57,7 @@ function routeAssignments(prisma: Pick<PrismaService, "customerOrder">, { tenant
   });
 }
 
-type TrackingView =
+type TrackingView = ({ restaurant?: RoutePoint; courierPhone?: string } & (
   | { status: "waiting"; location: null; destination?: RoutePoint; navigationPilot?: true }
   | { status: "stale"; location: null; destination?: RoutePoint; lastFixAt: string; navigationPilot?: true }
   | { status: "ended"; location: null }
@@ -72,7 +73,7 @@ type TrackingView =
         accuracyMeters?: number;
         updatedAt: string;
       };
-    };
+    }));
 
 @Injectable()
 export class CourierTrackingService {
@@ -165,7 +166,11 @@ export class CourierTrackingService {
       select: {
         deliveryLocation: true,
         branchId: true,
-        order: { select: { status: true, servedById: true } },
+        branch: { select: { latitude: true, longitude: true } },
+        order: { select: { status: true, servedById: true, servedBy: { select: {
+          branchId: true, status: true, phone: true,
+          user: { select: { roles: { where: { role: { code: "COURIER" } }, select: { role: { select: { code: true } } } } } },
+        } } } },
         courierTracking: {
           select: {
             courierId: true,
@@ -188,7 +193,17 @@ export class CourierTrackingService {
     const point = readRoutePoint(order.deliveryLocation);
     const scopedPilot = customerTenantId && order.branchId && order.order.status === OrderStatus.SERVED &&
       order.order.servedById && hasCourierNavigationPilot(order.branchId, order.order.servedById);
-    const target = { ...(point ? { destination: point } : {}), ...(scopedPilot ? { navigationPilot: true as const } : {}) };
+    const restaurant = customerTenantId && order.branch?.latitude != null && order.branch.longitude != null
+      ? readRoutePoint({ latitude: Number(order.branch.latitude), longitude: Number(order.branch.longitude) }) : null;
+    // Owner approved disclosure only to the owner of an unfinished delivery assigned
+    // to this active branch courier. No phone in staff or terminal-order responses.
+    let courierPhone: string | null = null;
+    const employee = order.order.servedBy;
+    if (customerTenantId && order.order.servedById && employee?.status === "ACTIVE" &&
+        employee.branchId === order.branchId && employee.user?.roles.some(role => role.role.code === "COURIER") && employee.phone) {
+      try { courierPhone = normalizeCustomerPhone(employee.phone); } catch { /* invalid number: show restaurant contact */ }
+    }
+    const target = { ...(restaurant ? { restaurant } : {}), ...(courierPhone ? { courierPhone } : {}), ...(point ? { destination: point } : {}), ...(scopedPilot ? { navigationPilot: true as const } : {}) };
     const value = order.courierTracking;
     if (
       order.order.status !== OrderStatus.SERVED ||

@@ -42,7 +42,7 @@ function ProductDetails({
   const locale = useLocale();
   const t = useTranslations("Customer");
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
+  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
   const [product, setProduct] = useState<Product | null>(() =>
     displayProduct(initialProduct, locale),
   );
@@ -198,6 +198,7 @@ function ProductDetails({
                   : localizeCustomerCopy("Sevimlilarga qo'shish", locale)
               }
               aria-pressed={favorite}
+              disabled={!cartReady}
               title={
                 favorite
                   ? localizeCustomerCopy("Sevimlilardan olib tashlash", locale)
@@ -316,7 +317,7 @@ function ProductDetails({
               aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
               className="mz-compact-control"
               data-compact-control="step"
-              disabled={quantity <= 1}
+              disabled={!cartReady || quantity <= 1}
               onClick={() => setQuantity((value) => Math.max(1, value - 1))}
               type="button"
             >
@@ -327,6 +328,7 @@ function ProductDetails({
               aria-label={t("miqdorni_oshirish_9159d17d")}
               className="mz-compact-control"
               data-compact-control="step"
+              disabled={!cartReady}
               onClick={() => setQuantity((value) => value + 1)}
               type="button"
             >
@@ -335,6 +337,7 @@ function ProductDetails({
           </div>
           <button
             className={styles.add + " mf-button-primary"}
+            disabled={!cartReady}
             onClick={() => {
               const rect = imageRef.current?.getBoundingClientRect();
               hapticTap([10, 24, 10]);

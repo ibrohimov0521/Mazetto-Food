@@ -198,3 +198,18 @@
   background-image: none;
   box-shadow: none;
 }
+
+/* Only the final price-confirming action fills the mobile checkout width. */
+@media(max-width: 767px) {
+ .mf-order-action[data-placement="cart"] {
+   left:auto;right:12px;transform:none;width:auto;max-width:calc(100% - 24px);
+   border:none;background:var(--mf-card);color:var(--mf-text);padding:6px;border-radius:22px;
+ }
+ .mf-order-action[data-placement="cart"] .mf-order-action-row { grid-template-columns:minmax(0,1fr) auto;gap:8px; }
+ .mf-order-action[data-placement="cart"] .mf-order-action-total > strong { display:grid;gap:1px;font-size:14px; }
+ .mf-order-action[data-placement="cart"] .mf-order-action-total > strong > span:first-child { font-size:11px; }
+ .mf-order-action[data-placement="cart"] .mf-order-action-fee { color:var(--mf-muted);font-size:11px; }
+ .mf-order-action[data-placement="cart"] .mf-order-action-button { border-radius:999px;padding-inline:14px; }
+ .mf-order-action[data-placement="checkout"] { background:var(--mf-card);color:var(--mf-text);border:1px solid var(--mf-border);padding:6px; }
+ .mf-order-action[data-placement="checkout"] .mf-order-action-button { border-radius:18px; }
+}

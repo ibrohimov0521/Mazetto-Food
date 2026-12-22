@@ -192,3 +192,9 @@
   outline: 2px solid var(--tracking-focus, #087b73);
   outline-offset: -2px;
 }
+
+.restaurantPin { display:grid; place-items:center; background:#173d3e; color:#fff; border-radius:10px; border:2px solid white; box-shadow:0 2px 6px #002e3533; }
+.mapLegend { margin: 4px 0; display:flex; flex-wrap:wrap; gap: 7px 12px; font-size:12px; }
+.journeyActions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:8px; padding:8px 0; }
+.journeyActions > :is(button,a) { min-width:0; min-height:68px; display:grid; justify-items:center; align-content:start; gap:5px; border:0; background:transparent; color:inherit; text-align:center; font-size:12px; line-height:1.2; overflow-wrap:anywhere; }
+.journeyActions svg { width:44px;height:44px;padding:11px;border-radius:50%;background:var(--mf-raised,var(--surface,#eef5f1)); }

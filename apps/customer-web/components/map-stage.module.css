@@ -114,3 +114,6 @@
   filter: none;
   box-shadow: 0 1px 6px #123c3730;
 }
+
+.compactAddress { display:grid; grid-template-columns: 22px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 12px; border:1px solid var(--mf-border,var(--line,#cfded7)); background:var(--mf-raised,var(--surface,#eef5f1)); color:var(--mf-text,var(--ink,#123e3f)); border-radius:14px; text-align:start; font:inherit; font-weight:650; }
+.compactAddress span { overflow-wrap:anywhere; }

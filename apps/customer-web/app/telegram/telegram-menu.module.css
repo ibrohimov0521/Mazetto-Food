@@ -1202,3 +1202,20 @@
 .app .productPanel h1 { font-weight: 780; letter-spacing: -.025em; line-height: 1.08; }
 .app .productDescription { line-height: 1.45; }
 .app .productPanel .productMedia .hero { border-radius: var(--mz-design-card-radius); }
+
+/* Compact customer navigation and floating cart amount. */
+.app .tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.app .menuCartBar.actionDock { width: auto; max-width: calc(100% - 24px); inset-inline: auto 12px; transform: none; background: transparent; box-shadow: none; border: 0; padding: 0; }
+.app .menuCartBar.actionDock .primary { display: flex; width: auto; min-width: 136px; padding-inline: 18px; gap: 10px; align-items: center; justify-content: center; border-radius: 999px; }
+.app .menuCartBar.actionDock p:not(:empty) { background: var(--panel); color: var(--ink); border-radius: 12px; padding: 6px 10px; max-width: 260px; }
+.app .actionDockWithTotal { width: auto; inset-inline: auto 12px; transform: none; border: 0; box-shadow: none; background: transparent; padding: 0; grid-template-columns: minmax(0,1fr); }
+.app .actionDockWithTotal .actionTotal { display:none; }
+.app .actionDockWithTotal .primary { padding-inline: 18px; border-radius: 999px; }
+.app .liveOrderCard { display: grid; grid-template-columns: 44px minmax(0,1fr) 18px; gap: 10px; align-items: center; text-align: start; padding: 9px 12px; color: var(--ink); background: var(--surface); border-radius: 18px; }
+.app .liveOrderCard > span:nth-child(2) { display: grid; gap: 3px; }
+.app .liveOrderIcon { display: grid; place-items: center; width: 44px; height: 44px; background: #ffd83d; color: #07373a; border-radius: 14px; }
+
+.app[data-journey-stage="checkout"] > .header, .app[data-journey-stage="orders"] > .header { display:none; }
+.app .menuCartBar.actionDock { justify-items:end; }
+.app .actionDockWithTotal { justify-items:end; }
+.app[data-page-scrolling] :is(.menuCartBar.actionDock,.actionDockWithTotal):not(:has(:focus-visible)) { transform:translateY(calc(100% + 20px)); }

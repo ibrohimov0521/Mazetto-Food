@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, MapPin, Maximize2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, MapPin, Maximize2 } from "lucide-react";
 import styles from "./map-stage.module.css";
 
-export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, openSignal = 0, onConfirm, addressPicker = false }: {
+export function MapStage({ map, sheet, title, locale, initiallyExpanded = false, openSignal = 0, onConfirm, addressPicker = false, addressSummary }: {
   map: ReactNode;
   sheet: ReactNode;
   title: string;
@@ -13,6 +13,7 @@ export function MapStage({ map, sheet, title, locale, initiallyExpanded = false,
   openSignal?: number;
   onConfirm?: () => boolean;
   addressPicker?: boolean;
+  addressSummary?: string;
 }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -74,13 +75,13 @@ export function MapStage({ map, sheet, title, locale, initiallyExpanded = false,
     </dialog>
   ) : (
     <>
-      <div className={styles.preview} data-address-preview={addressPicker || undefined}>
+      {addressSummary !== undefined ? <button className={styles.compactAddress} ref={trigger} type="button" onClick={() => setExpanded(true)} aria-label={ru ? "Изменить адрес на карте" : "Xaritada manzilni belgilash"}><MapPin size={21} aria-hidden="true" /><span>{addressSummary}</span><ChevronRight size={18} aria-hidden="true" /></button> : <div className={styles.preview} data-address-preview={addressPicker || undefined}>
         {map}
         <button ref={trigger} type="button" className={styles.expand}
           onClick={() => setExpanded(true)} aria-label={ru ? "Карта на весь экран" : "Xaritani to‘liq ekranda ochish"}>
           {addressPicker ? <MapPin size={20} aria-hidden="true" /> : <Maximize2 size={19} aria-hidden="true" />}
         </button>
-      </div>
+      </div>}
       {sheet}
     </>
   );

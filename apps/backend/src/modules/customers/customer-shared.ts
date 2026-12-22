@@ -175,6 +175,8 @@ export function customerOrderInclude(options?: { includePayments?: boolean }) {
         displayOrderNumber: true,
         status: true,
         total: true,
+        subtotal: true,
+        deliveryFeeTotal: true,
         statusHistory: {
           orderBy: { createdAt: "asc" },
           select: {

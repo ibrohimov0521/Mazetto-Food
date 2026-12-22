@@ -51,7 +51,7 @@ import { CourierTrackingService } from "./courier-tracking.service";
 import { UpdateCourierLocationDto } from "./dto/courier-tracking.dto";
 import { CustomersService } from "./customers.service";
 import { CustomerAddressesService } from "./customer-addresses.service";
-import { SaveCustomerAddressDto } from "./dto/delivery-location.dto";
+import { DeliveryLocationDto, SaveCustomerAddressDto } from "./dto/delivery-location.dto";
 import { clearRefreshCookie, CUSTOMER_REFRESH_COOKIE, readRefreshToken, setRefreshCookie } from "../../common/auth/refresh-cookie";
 
 const CUSTOMER_COOKIE_PATH = "/api/v1/customer/auth";
@@ -249,6 +249,13 @@ export class CustomerPublicController {
   }
 
   @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Get("me/orders/active")
+  getActiveOrders(@CurrentCustomer() customer: AuthenticatedCustomer) {
+    return this.customersService.listActiveCustomerOrders(customer.id, customer.tenantId);
+  }
+
+  @CustomerAuth()
   @Get("me/orders/:id")
   getOrder(
     @CurrentCustomer() customer: AuthenticatedCustomer,
@@ -272,6 +279,12 @@ export class CustomerPublicController {
    * boshlamagan bo'lsa. Qoidalar va rad etish xabarlari
    * `customerCancelRejection` da.
    */
+  @CustomerAuth()
+  @Patch("me/orders/:id/address")
+  updateOrderAddress(@CurrentCustomer() customer: AuthenticatedCustomer, @Param("id") id: string, @Body() dto: DeliveryLocationDto) {
+    return this.customersService.updateOrderAddress(customer.id, customer.tenantId, id, dto);
+  }
+
   @CustomerAuth()
   @Patch("me/orders/:id/cancel")
   cancelOrder(
