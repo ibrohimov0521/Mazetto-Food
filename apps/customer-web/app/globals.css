@@ -2662,3 +2662,7 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 @media(max-width: 767px) {
   .mf-app-shell[data-checkout="true"] > .mf-topbar { display:none; }
 }
+.mf-compact-order-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin:14px 0; border-radius:16px; padding:3px; background:var(--mf-raised); }
+.mf-compact-order-tabs button { min-height:44px; border:0; border-radius:13px; padding:0 10px; font:inherit; font-weight:700; color:var(--mf-text); background:transparent; }
+.mf-compact-order-tabs button[aria-pressed="true"] { background:#ffda35; color:#07373a; }
+.mf-compact-order-tabs button:focus-visible { outline:2px solid var(--mf-focus,#087b73); outline-offset:-2px; }

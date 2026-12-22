@@ -1155,3 +1155,24 @@
 .mf-inline-address-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:8px; }
 .mf-inline-address-fields label { display:grid;min-width:0;font-size:12px;font-weight:650;color:var(--mf-muted); }
 .mf-inline-address-fields input { min-width:0;width:100%;min-height:44px;font-size:16px; }
+
+/* Same compact input rhythm for Web checkout and the address sheet. */
+.mf-checkout-page :is(.mf-address-fields,.mf-contact-fields,.mf-inline-address-fields),
+.mf-address-editor .mf-address-fields { gap:5px 12px; }
+.mf-checkout-page .mf-checkout-field,.mf-address-editor .mf-checkout-field,.mf-inline-address-fields label {
+  gap:0; font-size:12px; font-weight:550; line-height:1.25; margin:0; color:var(--mf-muted);
+}
+.mf-address-editor .mf-address-field-label { gap:4px; }
+.mf-checkout-page :is(.mf-checkout-field,.mf-inline-address-fields label) .mf-input,
+.mf-address-editor .mf-input {
+  min-height:44px; padding:2px 3px; border:0; border-bottom:1px solid var(--mf-border);
+  border-radius:0; background:transparent; box-shadow:none; color:var(--mf-text); font-size:16px;
+}
+.mf-checkout-page :is(.mf-checkout-field,.mf-inline-address-fields label) .mf-input:focus-visible,
+.mf-address-editor .mf-input:focus-visible { border-bottom:2px solid var(--mf-focus,#087b73); outline:0; box-shadow:none; }
+.mf-checkout-page .mf-input[aria-invalid="true"], .mf-address-editor .mf-input[aria-invalid="true"] { border-bottom-color:var(--mf-danger,#a3231d); }
+.mf-order-checkout .mf-checkout-section { margin-bottom:10px; padding-bottom:10px; }
+.mf-order-checkout .mf-checkout-section-title { min-height:30px; }
+.mf-order-checkout .mf-selected-fulfillment { padding:6px 8px; }
+.mf-order-checkout .mf-order-comment { margin-top:6px; }
+.mf-order-checkout .mf-order-comment textarea { min-height:44px; resize:vertical; }

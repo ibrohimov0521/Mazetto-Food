@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Banknote, ChevronDown, DoorOpen, House, List, MapPin, Phone, Truck } from "lucide-react";
+import { ArrowLeft, Banknote, ChevronDown, ChevronRight, PackageCheck, RotateCw, DoorOpen, House, List, MapPin, Phone, Truck } from "lucide-react";
 import { useLocale as useOrderLocale, useTranslations } from "next-intl";
 import {
   formatStorefrontMoney as orderMoney,
@@ -16,12 +16,10 @@ import { apiFetch } from "@/lib/api";
 import { verifiedQuoteSetOffer } from "@/lib/cart-review.mjs";
 import { resolveCheckoutBranch } from "@/lib/checkout-branch.mjs";
 import {
-  orderTypeLabel,
   paymentMethodLabel,
   trackingLabel,
   trackingStatus,
   trackingSteps,
-  trackingTone,
 } from "@/lib/order-tracking";
 import { orderStatusIcon } from "@/components/order-status-icon";
 import {
@@ -353,7 +351,7 @@ export function TelegramCheckout({
                   <span>{copy.branch}</span><strong>{selectedBranch?.name}</strong>
                 </p>
               ) : branches.length > 1 ? (
-                <label>
+                <label className={checkoutStyles.branchSelect}>
                   {copy.branch}
                   <select
                     aria-label={copy.branch}
@@ -373,7 +371,7 @@ export function TelegramCheckout({
                 <p className={checkoutStyles.error} role="status">{copy.noBranch}</p>
               )}
               {type === "delivery" && (
-                <section className={checkoutStyles.addressCard} aria-label={copy.deliveryAddress}>
+                <section className={checkoutStyles.addressCard} data-compact-address-form aria-label={copy.deliveryAddress}>
                   <h2>{copy.deliveryAddress}</h2>
                   <label className={checkoutStyles.addressSelect}>
                     <MapPin size={21} aria-hidden="true" />
@@ -407,6 +405,7 @@ export function TelegramCheckout({
                     <>
                       <MapStage addressPicker locale={locale} title={copy.deliveryAddress}
                         addressSummary={point ? [address, house].filter(Boolean).join(", ") || copy.deliveryAddress : copy.mapHint}
+                        addressInvalid={shownError === "point"}
                         onConfirm={()=>{
                           const invalid=missingDeliveryField(point,address,house);
                           setInvalidField(invalid);
@@ -651,7 +650,7 @@ export function TelegramOrders({
   const copy = orderCopy[locale === "ru" ? "ru" : "uz"];
   const [orders, setOrders] = useState<TrackedOrder[] | null>(null);
   const [view, setView] = useState<"active" | "history">("active");
-  const [detailsId, setDetailsId] = useState<string | null>(focusOrder?.id ?? newest?.id ?? null);
+  const [detailsId, setDetailsId] = useState<string | null>(focusOrder?.type === "DELIVERY" ? null : focusOrder?.id ?? null);
   const [details, setDetails] = useState<{ id: string; result?: OrderDetails; error?: string } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null | undefined>(focusOrder?.type === "DELIVERY" ? focusOrder.id : undefined);
@@ -661,10 +660,9 @@ export function TelegramOrders({
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const detailsHeading = useRef<HTMLHeadingElement>(null);
-  const mapHeading = useRef<HTMLHeadingElement>(null);
   const revealDetails = useRef(false);
+  const addressFromMap = useRef(false);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
-  const revealMap = useRef(false);
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const inFlight = useRef<AbortController | null>(null);
   const cadence = useRef(5000);
@@ -781,34 +779,19 @@ export function TelegramOrders({
       revealOrderPanel(detailsHeading.current);
     }
   }, [detailOrderId]);
-  useEffect(() => {
-    if (currentOrderId && revealMap.current) {
-      revealMap.current = false;
-      revealOrderPanel(mapHeading.current);
-    }
-  }, [currentOrderId]);
 
   return (
     <section className={styles.panel}>
-      <div className={checkoutStyles.headingRow}>{onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse} aria-label={locale==="ru"?"Назад":"Orqaga"}><ArrowLeft size={20} aria-hidden="true"/></button>}<h1>{copy.orders}</h1></div>
+      <div className={checkoutStyles.headingRow}>{onBrowse && <button className={styles.secondary} type="button" onClick={onBrowse} aria-label={locale==="ru"?"Назад":"Orqaga"}><ArrowLeft size={20} aria-hidden="true"/></button>}<h1>{copy.orders}</h1>
+        <button className={orderStyles.listRefresh} type="button" aria-disabled={refreshing} aria-label={refreshing ? copy.updating : copy.refresh} title={updatedAt ? copy.updated + " " + formatStorefrontTimestamp(updatedAt, locale) : copy.refresh} onClick={() => { if (!refreshing) { setRefreshSignal(value => value + 1); void load(); } }}><RotateCw size={20} aria-hidden="true"/></button>
+      </div>
       {newest && <div className={checkoutStyles.confirmed} role="status">
         <strong>{copy.submitted}</strong>
         <span>{newest.number} · {copy.submittedHint}</span>
       </div>}
       <div className={checkoutStyles.switcher} role="group" aria-label={copy.orderSection}>
-        <button type="button" aria-pressed={view === "active"} onClick={() => setView("active")}>{copy.active}</button>
-        <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>{copy.history}</button>
-      </div>
-      <div className={orderStyles.refreshRow}>
-        <p>{copy.updated} {updatedAt
-          ? <time dateTime={updatedAt}>{formatStorefrontTimestamp(updatedAt, locale)}</time>
-          : "—"}</p>
-        <button className={styles.secondary} type="button" aria-disabled={refreshing} onClick={() => {
-          if (refreshing) return;
-          setRefreshing(true);
-          setRefreshSignal((value) => value + 1);
-          void load();
-        }}>{refreshing ? copy.updating : copy.refresh}</button>
+        <button type="button" aria-pressed={view === "active"} onClick={() => {setView("active");setDetailsId(null);setTrackingOrderId(null);setEditAddressId(null);addressFromMap.current=false;}}>{copy.active}</button>
+        <button type="button" aria-pressed={view === "history"} onClick={() => {setView("history");setDetailsId(null);setTrackingOrderId(null);setEditAddressId(null);addressFromMap.current=false;}}>{copy.history}</button>
       </div>
       {error !== "" && <p className={checkoutStyles.error} role="alert">{error ?? (locale === "ru" ? "Не удалось загрузить заказы." : "Buyurtmalar yuklanmadi.")}</p>}
       {!orders && error === "" && <p role="status">{copy.loadOrders}</p>}
@@ -822,71 +805,42 @@ export function TelegramOrders({
       {visible.length > 0 && <ul className={checkoutStyles.orderCards}>
         {visible.map((order) => {
           const type = order.type ?? "PICKUP";
-          const Icon = order.statusCode ? orderStatusIcon(order.statusCode, type) : null;
+          const Icon = orderStatusIcon(trackStatus(order), type) ?? PackageCheck;
           const selected = order.id !== undefined && order.id === detailOrderId;
           const receipt = selected && details?.id === order.id ? details : null;
           const changeTime = receipt?.result?.statusCode === order.statusCode ? receipt?.result?.statusUpdatedAt : undefined;
           const validChangeTime = changeTime && Number.isFinite(Date.parse(changeTime)) ? changeTime : undefined;
-          const date = order.createdAt ? formatStorefrontTimestamp(order.createdAt, locale) : null;
           return (
-            <li key={order.id ?? order.number} className={checkoutStyles.orderCard}>
-              <div className={checkoutStyles.cardHeader}>
-                <div>
-                  <strong>{order.number}</strong>
-                  {date && date !== "—" && <time dateTime={order.createdAt}>{date}</time>}
-                </div>
-                <span className={checkoutStyles.status} data-tone={trackingTone(trackStatus(order))}>
-                  {Icon && <Icon size={16} aria-hidden="true" />}
-                  {order.statusCode ? trackingLabel(order.statusCode, type, locale) : locale === "ru" ? trackingLabel(order.status, type, locale) : order.status}
-                </span>
-              </div>
-              <div className={checkoutStyles.cardMeta}>
-                {order.type && <span>{orderTypeLabel(type, locale)}</span>}
-                {order.total !== undefined && <strong>{orderMoney(order.total, locale)}</strong>}
-              </div>
-              {(order.id || trackable.includes(order)) && <div className={checkoutStyles.actions}>
-                {order.id && (
-                  <button ref={selected ? detailsTrigger : undefined} className={styles.secondary} type="button"
-                    aria-controls={selected ? "telegram-order-details" : undefined} aria-expanded={selected} onClick={() => {
-                      if (!selected) revealDetails.current = true;
-                      setDetails(null);
-                      setDetailsId(selected ? null : order.id ?? null);
-                    }}>
-                    {selected ? copy.closeDetails : copy.details}
-                  </button>
-                )}
-                {trackable.includes(order) && order.id && (
-                  <button ref={currentOrderId === order.id ? mapTrigger : undefined} className={styles.secondary} type="button"
-                    aria-controls={currentOrderId === order.id ? "telegram-order-map" : undefined}
-                    aria-expanded={currentOrderId === order.id}
-                    onClick={() => {
-                      if (currentOrderId !== order.id) revealMap.current = true;
-                      setTrackingOrderId(currentOrderId === order.id ? null : order.id ?? null);
-                    }}>
-                    {currentOrderId === order.id ? copy.closeMap : copy.trackCourier}
-                  </button>
-                )}
-              </div>}
+            <li key={order.id ?? order.number} className={orderStyles.compactOrder}>
+              <button type="button" className={styles.liveOrderCard} disabled={!order.id}
+                ref={trackable.includes(order) && currentOrderId === order.id ? mapTrigger : selected ? detailsTrigger : undefined}
+                aria-expanded={selected || currentOrderId === order.id}
+                onClick={() => {
+                  if (!order.id) return;
+                  if (trackable.includes(order)) {
+                    setDetailsId(null); setDetails(null); setEditAddressId(null); setTrackingOrderId(order.id);
+                  } else {
+                    setTrackingOrderId(null); setDetails(null); setEditAddressId(null);
+                    if (!selected) revealDetails.current = true;
+                    setDetailsId(selected ? null : order.id);
+                  }
+                }}>
+                <span className={styles.liveOrderIcon}><Icon size={23} aria-hidden="true" /></span>
+                <span><strong>{order.statusCode ? trackingLabel(order.statusCode, type, locale) : locale === "ru" ? trackingLabel(order.status, type, locale) : order.status}</strong>
+                  <small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.number}</span></small></span>
+                <ChevronRight size={18} aria-hidden="true"/>
+              </button>
               {currentOrderId && currentOrderId === order.id && (
-                <section className={orderStyles.expanded} id="telegram-order-map" aria-labelledby="telegram-order-map-title"
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && !event.defaultPrevented) {
-                      setTrackingOrderId(null);
-                      mapTrigger.current?.focus();
-                    }
-                  }}>
-                  <h2 ref={mapHeading} id="telegram-order-map-title" tabIndex={-1}>{copy.trackCourier} · {order.number}</h2>
                   <LiveCourierTracking key={currentOrderId} scope={currentOrderId} locale={locale} load={loadCourierTracking}
-                    compact customerJourney hideRefresh initiallyExpanded refreshSignal={refreshSignal}
+                    compact customerJourney hideRefresh initiallyExpanded refreshSignal={refreshSignal} onMapDismiss={() => { setTrackingOrderId(null); mapTrigger.current?.focus(); }}
                     orderStatusLabel={trackingLabel(trackStatus(order), type, locale)}
                     contactFallback={<button type="button" data-close-map-stage onClick={() => { setDetailsId(order.id ?? null); revealDetails.current = true; requestAnimationFrame(()=>document.getElementById("telegram-order-details")?.scrollIntoView({block:"start"})); }}><Phone aria-hidden="true" />{locale==="ru"?"Связь с рестораном":"Restoran bilan aloqa"}</button>}
                     overlayInfo={<>
-                      <button type="button" data-close-map-stage onClick={()=>{setDetailsId(order.id??null);setEditAddressId(order.id??null);}}><MapPin aria-hidden="true" />{locale==="ru"?"Детали адреса":"Manzil tafsilotlari"}</button>
+                      <button type="button" data-close-map-stage onClick={()=>{addressFromMap.current=true;setDetailsId(order.id??null);setEditAddressId(order.id??null);}}><MapPin aria-hidden="true" />{locale==="ru"?"Детали адреса":"Manzil tafsilotlari"}</button>
                       <button type="button" data-close-map-stage onClick={()=>{setDetailsId(order.id??null);revealDetails.current=true;requestAnimationFrame(()=>document.getElementById("telegram-order-details")?.scrollIntoView({block:"start"}));}}><List aria-hidden="true" />{copy.details}</button>
                     </>} />
-                </section>
               )}
-              {editAddressId === order.id && receipt?.result && <OrderAddressEditor value={receipt.result.deliveryLocation} onClose={()=>setEditAddressId(null)} onSave={async location=>{
+              {editAddressId === order.id && receipt?.result && <OrderAddressEditor value={receipt.result.deliveryLocation} onClose={()=>{setEditAddressId(null);if(addressFromMap.current){addressFromMap.current=false;setDetailsId(null);setDetails(null);}}} onSave={async location=>{
                 await request("address",{orderId:order.id,location});
                 setDetails(null);setDetailAttempt(value=>value+1);setRefreshSignal(value=>value+1);void load();
               }}/>}
@@ -904,7 +858,7 @@ export function TelegramOrders({
                   </p>}
                   <OrderTimeline order={order} />
                   {!receipt ? <p role="status">{copy.loadDetails}</p>
-                    : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} />{view==="active" && type==="DELIVERY" && <button type="button" className={styles.secondary} onClick={()=>setEditAddressId(order.id??null)}>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</>
+                    : receipt.result ? <><CustomerOrderReceipt order={{ ...receipt.result, ...order }} />{view==="active" && type==="DELIVERY" && <button type="button" className={styles.secondary} onClick={()=>{addressFromMap.current=false;setEditAddressId(order.id??null);}}>{locale==="ru"?"Изменить адрес":"Manzilni o‘zgartirish"}</button>}</>
                     : <div role="alert" className={checkoutStyles.error}>
                         <p>{receipt.error ?? (locale === "ru" ? "Не удалось загрузить детали заказа." : "Buyurtma tafsilotlari yuklanmadi.")}</p>
                         <button className={styles.secondary} type="button" onClick={() => { setDetails(null); setDetailAttempt((value) => value + 1); }}>{copy.retry}</button>

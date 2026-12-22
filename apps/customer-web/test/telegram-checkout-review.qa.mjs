@@ -176,6 +176,15 @@ try {
     await page.getByText("Ikkala usul", { exact: true }).waitFor();
     assert.equal(await page.getByText(/Eng uzoq masofa|1 km gacha: bepul/).count(), 0);
     const openFullMap = button(ru ? "Изменить адрес на карте" : "Xaritada manzilni belgilash");
+    assert.equal((await openFullMap.innerText()).trim(),ru?"Указать на карте":"Xaritada belgilash");
+    const locationRect=await openFullMap.boundingBox();
+    assert.ok(locationRect.height>=44&&locationRect.height<=52,"Location action is a single compact row");
+    const streetBefore=page.getByRole("textbox",{name:labels.street});
+    assert.ok(await streetBefore.evaluate(el=>{
+      const css=window.getComputedStyle(el);
+      return el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().height<=46&&css.backgroundColor==="rgba(0, 0, 0, 0)"&&parseFloat(css.borderTopWidth)===0;
+    }),"Flat readable input without an oversized filled card");
+    if(width===390&&!ru&&process.env.MAZETTO_SCREENSHOT_DIR)await page.screenshot({path:process.env.MAZETTO_SCREENSHOT_DIR+"/02-Dense-address.png",animations:"disabled"});
     await openFullMap.click();
     const fullMap=page.getByRole("dialog",{name:labels.deliveryAddress});
     await fullMap.waitFor();
@@ -234,6 +243,14 @@ try {
     await page.getByRole("dialog").getByRole("button",{name:labels.back,exact:true}).click();
     await heading(/^(?:Buyurtmalar|Заказы)$/).waitFor();
     await page.getByText(/^(?:Buyurtma yuborildi|Заказ отправлен)$/).waitFor();
+    const activeCard=page.getByRole("button").filter({hasText:"#42"});
+    await activeCard.waitFor();
+    assert.equal(await page.locator(".leaflet-container").count(),0,"Back must remove the map, not leave a preview");
+    assert.equal(await page.locator("#telegram-order-details").count(),0,"Receipt stays collapsed");
+    await activeCard.click();
+    const reopened=page.getByRole("dialog",{name:ru?"Отследить курьера":"Kuryerni kuzatish"});
+    await reopened.waitFor();
+    await reopened.getByRole("button",{name:ru?"Детали":"Tafsilotlar",exact:true}).click();
     await page.getByText("Sinov filial", { exact: false }).waitFor();
     assert.equal(await page.getByRole("link", { name: /^(?:Filialga qo‘ng‘iroq|Позвонить в филиал)$/ }).getAttribute("href"), "tel:+998900000000");
     assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
