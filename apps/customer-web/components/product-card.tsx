@@ -32,7 +32,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
   } : undefined;
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
+  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
   const detailHint = useId();
@@ -46,7 +46,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
   const decreaseLine = baseLine ?? (productLines.length === 1 ? productLines[0] : undefined);
   const quantity = productLines.reduce((sum, item) => sum + item.quantity, 0);
   const addPlain = () => {
-    if (needsDetails || (baseLine?.quantity ?? 0) >= 99) return;
+    if (!cartReady || needsDetails || (baseLine?.quantity ?? 0) >= 99) return;
     hapticTap(8);
     if (baseLine) {
       updateQuantity(baseLine.key, baseLine.quantity + 1);
@@ -91,6 +91,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         <button
           aria-label={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           aria-pressed={isFavorite(product.id)}
+          disabled={!cartReady}
           title={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           className={`pressable mf-favorite-button absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-xl text-lg ${isFavorite(product.id) ? "is-active" : ""}`}
           onClick={() => {
@@ -104,8 +105,8 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         <div className={styles.mediaActions}>
           <ProductQuantityControl
             {...(needsDetails ? { desc: detailHint } : {})}
-            preventAdd={needsDetails || (baseLine?.quantity ?? 0) >= 99}
-            preventDecrease={!decreaseLine}
+            preventAdd={!cartReady || needsDetails || (baseLine?.quantity ?? 0) >= 99}
+            preventDecrease={!cartReady || !decreaseLine}
             onDecrease={() => {
               if (!decreaseLine) return;
               hapticTap(8);
