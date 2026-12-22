@@ -199,6 +199,8 @@ jobs:
           node apps/customer-web/test/telegram-compact-product.qa.mjs "$CUSTOMER_WEB_QA_URL"
           node apps/customer-web/test/telegram-checkout-review.qa.mjs "$CUSTOMER_WEB_QA_URL"
           node apps/customer-web/test/web-pilot-map.qa.mjs
+          node apps/customer-web/test/customer-journey.qa.mjs "$CUSTOMER_WEB_QA_URL"
+          node apps/customer-web/test/web-customer-journey.qa.mjs "$CUSTOMER_WEB_QA_URL"
 
       - name: Load-test target safety
         run: node --test scripts/load-test-target.test.mjs scripts/release-targets.test.mjs

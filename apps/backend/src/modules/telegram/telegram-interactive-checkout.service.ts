@@ -27,7 +27,7 @@ import { TelegramCheckoutService } from "./telegram-checkout.service";
 import { readCartModifiers } from "./telegram-customer-presentation";
 
 const expiryMs = 5 * 60 * 1000;
-const coordinate = z.object({
+export const telegramDeliveryCoordinate = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   address: z.string().trim().min(3).max(200),
@@ -44,12 +44,12 @@ const selection = z
   .object({
     branchId: z.string().min(1).max(40),
     addressId: z.string().min(1).max(80).optional(),
-    location: coordinate.optional(),
+    location: telegramDeliveryCoordinate.optional(),
     compareSet: z.boolean().optional(),
   })
   .refine((value) => !(value.addressId && value.location));
 
-type Customer = { id: string; name: string };
+type Customer = { id: string; name: string; phone?: string | null };
 type Choice = z.infer<typeof selection>;
 type Cart = NonNullable<
   Awaited<ReturnType<TelegramCartService["getCartWithItems"]>>
@@ -143,7 +143,7 @@ export class TelegramInteractiveCheckout {
       this.prisma.customerAddress.findMany({
         where: { customerId: customer.id },
         orderBy: { updatedAt: "desc" },
-        select: { id: true, label: true },
+        select: { id: true, label: true, location: true },
       }),
       this.prisma.tenantFeature.findUnique({
         where: { tenantId_code: { tenantId, code: "DELIVERY" } },
@@ -167,6 +167,7 @@ export class TelegramInteractiveCheckout {
         .filter((branch) => branch.pickup || branch.delivery),
       addresses: delivery ? addresses : [],
       delivery,
+      ...(customer.phone ? { recipientPhone: customer.phone } : {}),
     };
   }
 
@@ -192,7 +193,7 @@ export class TelegramInteractiveCheckout {
     }));
   }
 
-  async webOrders(tenantId: string, customer: Customer) {
+  async webOrders(tenantId: string, customer: Customer, onlyActive = false) {
     // A busy customer's recent completed orders must not hide an earlier active order.
     const terminal: Prisma.CustomerOrderWhereInput = {
       OR: [
@@ -207,6 +208,7 @@ export class TelegramInteractiveCheckout {
       take: 10,
       select: webOrderSelect,
     });
+    if (onlyActive) return (await list(false)).map(webOrderSummary);
     const [active, history] = await Promise.all([list(false), list(true)]);
     return [...active, ...history].map(webOrderSummary);
   }
@@ -217,6 +219,7 @@ export class TelegramInteractiveCheckout {
       select: {
         ...webOrderSelect,
         deliveryAddress: true,
+        deliveryLocation: true,
         paymentMethod: true,
         branch: { select: { name: true, address: true, phone: true } },
         order: { select: {
@@ -238,6 +241,7 @@ export class TelegramInteractiveCheckout {
       ...webOrderSummary(row),
       ...(latestEvent?.toStatus === row.order.status ? { statusUpdatedAt: latestEvent.createdAt } : {}),
       address: row.type === CustomerOrderType.DELIVERY ? row.deliveryAddress : row.branch.address,
+      deliveryLocation: row.deliveryLocation,
       branchName: row.branch.name,
       supportPhone: row.branch.phone,
       paymentMethod: row.paymentMethod,
@@ -294,7 +298,7 @@ export class TelegramInteractiveCheckout {
               select: { location: true },
             })
           )?.location);
-      const parsed = coordinate.safeParse(location);
+      const parsed = telegramDeliveryCoordinate.safeParse(location);
       if (!parsed.success)
         throw new BadRequestException("Manzilni qayta tanlang.");
       const {

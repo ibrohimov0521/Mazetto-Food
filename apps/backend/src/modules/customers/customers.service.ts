@@ -37,6 +37,8 @@ import {
   toOrderStatus,
   withDerivedCustomerOrderStatus,
 } from "./customer-shared";
+import { updateCustomerOrderAddress } from "./customer-order-address";
+import type { DeliveryLocationDto } from "./dto/delivery-location.dto";
 import type { CancelCustomerOrderDto } from "./dto/cancel-customer-order.dto";
 import { syncKitchenTickets } from "../kitchen/kitchen-status-sync";
 import { ORDER_EVENTS, recordOrderEvent } from "../orders/order-events";
@@ -313,6 +315,16 @@ export class CustomersService {
     );
   }
 
+  async listActiveCustomerOrders(customerId: string, tenantId: string) {
+    return this.prisma.customerOrder.findMany({
+      where: { customerId, customer: { tenantId }, branch: { tenantId }, order: { tenantId },
+        NOT: { OR: [{ order: { status: { in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED] } } }, { type: "PICKUP", order: { status: OrderStatus.SERVED } }] } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 10,
+      select: { id: true, type: true, order: { select: { status: true, orderNumber: true, displayOrderNumber: true } } },
+    });
+  }
+
   async getCustomerOrder(customerId: string, customerOrderId: string) {
     const customerOrder = await this.prisma.customerOrder.findFirst({
       where: {
@@ -345,6 +357,10 @@ export class CustomersService {
    * bir xil xatti-harakat. Uni faqat bir joyda tuzatish ombor hisobini
    * yana chalkashtirardi — alohida ish sifatida qilinishi kerak.
    */
+  updateOrderAddress(customerId: string, tenantId: string, id: string, dto: DeliveryLocationDto) {
+    return updateCustomerOrderAddress(this.prisma, customerId, tenantId, id, dto, "CUSTOMER_WEB");
+  }
+
   async cancelCustomerOrder(
     customerId: string,
     customerOrderId: string,

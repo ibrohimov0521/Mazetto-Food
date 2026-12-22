@@ -84,7 +84,9 @@ export class TelegramMiniAppController {
       action !== "confirm" &&
       action !== "orders" &&
       action !== "order" &&
-      action !== "tracking"
+      action !== "tracking" &&
+      action !== "address" &&
+      action !== "active"
     )
       throw new NotFoundException();
     return this.miniApp.webCheckout(

@@ -5,7 +5,7 @@ import { MapStage } from "./map-stage";
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { LocateFixed, RotateCw } from "lucide-react";
+import { LocateFixed, Phone, RotateCw } from "lucide-react";
 import type { Map as LeafletMap, Marker, Polyline } from "leaflet";
 import styles from "./live-courier-tracking.module.css";
 import legacy from "./live-courier-tracking-legacy.module.css";
@@ -82,6 +82,9 @@ export function LiveCourierTracking({
   refreshSignal = 0,
   initiallyExpanded = false,
   openMapSignal = 0,
+  customerJourney = false,
+  orderStatusLabel,
+  contactFallback,
 }: {
   scope: string;
   locale: string;
@@ -95,6 +98,9 @@ export function LiveCourierTracking({
   refreshSignal?: number;
   initiallyExpanded?: boolean;
   openMapSignal?: number;
+  customerJourney?: boolean;
+  orderStatusLabel?: string;
+  contactFallback?: ReactNode;
 }) {
   const titleId = useId();
   const viewport = useRef<Viewport | null>(null);
@@ -102,7 +108,7 @@ export function LiveCourierTracking({
   const stageTitle = courierMode ? (locale === "ru" ? "Маршрут доставки" : "Yetkazish marshruti") : copy.title;
   const refreshRef = useRef<(() => void) | null>(null);
   const lastSignal = useRef(refreshSignal);
-  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; route: Route | null; eta: number | null; navigationPilot: boolean; lastFixAt: string | null } | null>(null);
+  const [view, setView] = useState<{ scope: string; state: StateName; location: Location | null; destination: Point | null; restaurant: Point | null; courierPhone: string | null; route: Route | null; eta: number | null; navigationPilot: boolean; lastFixAt: string | null } | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -118,9 +124,11 @@ export function LiveCourierTracking({
     };
     let navigationPilot = false;
     let lastFixAt: string | null = null;
+    let restaurant: Point | null = null;
+    let courierPhone: string | null = null;
     function display(state: StateName, location: Location | null = null, destination: Point | null = null, route: Route | null = null, eta: number | null = null) {
       if (state !== "active" && state !== "stale") lastFixAt = null;
-      if (!disposed) setView({ scope, state, location, destination, route, eta, navigationPilot, lastFixAt });
+      if (!disposed) setView({ scope, state, location, destination, restaurant: state === "waiting" || state === "active" || state === "stale" ? restaurant : null, courierPhone: state === "waiting" || state === "active" || state === "stale" ? courierPhone : null, route, eta, navigationPilot, lastFixAt });
     }
     function schedule(delay: number) {
       clearTimeout(timer);
@@ -148,6 +156,10 @@ export function LiveCourierTracking({
         if (disposed || current.signal.aborted || request !== current) return;
         const now = Date.now();
         const { status, location } = sanitizeCourierTracking(response, now);
+        restaurant = response && typeof response === "object" && "restaurant" in response
+          ? sanitizeTrackingDestination({ status, destination: response.restaurant }) : null;
+        courierPhone = response && typeof response === "object" && "courierPhone" in response &&
+          typeof response.courierPhone === "string" && /^\+998\d{9}$/.test(response.courierPhone) ? response.courierPhone : null;
         const pilotFlag = Boolean(response && typeof response === "object" &&
           "navigationPilot" in response && response.navigationPilot === true);
         if (status === "active") navigationPilot = pilotFlag;
@@ -216,11 +228,12 @@ export function LiveCourierTracking({
   const state = current?.state ?? "loading";
   const location = state === "active" ? current?.location ?? null : null;
   const destination = current?.destination ?? null;
+  const restaurant = current?.restaurant ?? null;
   const route = location && destination ? current?.route ?? null : null;
   const seconds = location ? current?.eta ?? route?.durationSeconds ?? null : null;
   const minutes = seconds === null ? null : Math.max(1, Math.ceil(seconds / 60));
   const estimate = minutes === null ? null : locale === "ru" ? `Примерно ${minutes} мин` : `Taxminan ${minutes} daqiqa`;
-  if (!courierMode && !current?.navigationPilot) {
+  if (!customerJourney && !courierMode && !current?.navigationPilot) {
     const fix = current?.lastFixAt;
     return <section className={legacy.panel} data-compact={compact} aria-labelledby={titleId}>
       <h2 id={titleId} className={legacy.title}>{copy.title}</h2>
@@ -244,13 +257,13 @@ export function LiveCourierTracking({
       <h2 id={titleId} className={styles.visuallyHidden}>{stageTitle}</h2>
       <MapStage title={stageTitle} locale={locale} initiallyExpanded={initiallyExpanded || openMapSignal > 0} openSignal={openMapSignal} map={
       <div className={styles.mapFrame}>
-        {location || destination ? <ReadOnlyCourierMap location={location} destination={destination} route={route} copy={copy} locale={locale} viewport={viewport} scope={scope} />
+        {location || destination || restaurant ? <ReadOnlyCourierMap location={location} destination={destination} restaurant={restaurant} route={route} copy={copy} locale={locale} viewport={viewport} scope={scope} />
           : <div className={styles.placeholder} aria-hidden="true" />}
       </div>
       } sheet={<>
         <div className={styles.controls}>
           <p className={styles.status} role="status" data-live={state === "active"}>
-            <span aria-hidden="true" />{estimate ?? (courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
+            <span aria-hidden="true" />{estimate ?? (customerJourney && state === "waiting" && orderStatusLabel ? orderStatusLabel : courierMode && state === "active" ? "Manzilga yo‘l" : copy[state])}
           </p>
           {(current?.navigationPilot || (!hideRefresh && (state === "unavailable" || state === "stale" || state === "waiting"))) ? (
             <button type="button" onClick={() => refreshRef.current?.()} className={styles.retry} aria-label={copy.refresh}>
@@ -259,20 +272,24 @@ export function LiveCourierTracking({
           ) : null}
           {overlayActions && <div className={styles.actions}>{overlayActions}</div>}
         </div>
+        {customerJourney && (restaurant || destination) && <p className={styles.mapLegend}>{restaurant && <span>■ {locale === "ru" ? "Ресторан" : "Restoran"}</span>}{destination && <span>● {locale === "ru" ? "Ваш адрес" : "Manzilingiz"}</span>}{location && <span>◆ {copy.courier}</span>}</p>}
         {!courierMode && state === "stale" && current?.lastFixAt && <p className={styles.info}>
           {locale === "ru" ? "Последнее обновление" : "Oxirgi yangilanish"}:{" "}<time dateTime={current.lastFixAt}>{formatStorefrontTimestamp(current.lastFixAt, locale)}</time>
         </p>}
-        {overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
+        {customerJourney ? <div className={styles.journeyActions}>
+          {current?.courierPhone ? <a href={"tel:" + current.courierPhone}><Phone aria-hidden="true"/>{locale === "ru" ? "Связаться с курьером" : "Kuryer bilan aloqa"}</a> : contactFallback}
+          {overlayInfo}
+        </div> : overlayInfo && <div className={styles.info}>{overlayInfo}</div>}
         {primaryAction && <div className={styles.primaryAction}>{primaryAction}</div>}
         </>} />
     </section>
   );
 }
 
-type MapPoints = { location: Point | null; destination: Point | null; route: Route | null };
+type MapPoints = { location: Point | null; destination: Point | null; restaurant?: Point | null; route: Route | null };
 const latLng = (point: Point): [number, number] => [point.latitude, point.longitude];
-const pointArray = ({ location, destination }: MapPoints) =>
-  [location, destination].flatMap((point) => point ? [latLng(point)] : []);
+const pointArray = ({ location, destination, restaurant }: MapPoints) =>
+  [location, destination, restaurant].flatMap((point) => point ? [latLng(point)] : []);
 
 function fitPoints(map: LeafletMap, points: MapPoints) {
   const positions = [...pointArray(points), ...(points.route?.line ?? [])];
@@ -281,7 +298,7 @@ function fitPoints(map: LeafletMap, points: MapPoints) {
   else if (positions.length > 1) map.fitBounds(positions, { padding: [32, 32], maxZoom: 16, animate: false });
 }
 
-function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewport, scope, legacyLayout = false }: MapPoints & {
+function ReadOnlyCourierMap({ location, destination, restaurant = null, route, copy, locale, viewport, scope, legacyLayout = false }: MapPoints & {
   copy: (typeof translations)[keyof typeof translations];
   locale: string;
   viewport: { current: Viewport | null };
@@ -290,14 +307,14 @@ function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewpo
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
-  const current = useRef<MapPoints>({ location, destination, route });
+  const current = useRef<MapPoints>({ location, destination, restaurant, route });
   const renderPoints = useRef<((points: MapPoints) => void) | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
   useLayoutEffect(() => {
-    current.current = { location, destination, route };
+    current.current = { location, destination, restaurant, route };
     renderPoints.current?.(current.current);
-  }, [location, destination, route]);
+  }, [location, destination, restaurant, route]);
 
   useEffect(() => {
     let disposed = false;
@@ -319,6 +336,7 @@ function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewpo
       let routeLine: Polyline | null = null;
       let courierMarker: Marker | null = null;
       let destinationMarker: Marker | null = null;
+      let restaurantMarker: Marker | null = null;
       renderPoints.current = (points) => {
         const firstRoute = Boolean(points.route && !routeLine);
         if (points.route) {
@@ -359,6 +377,13 @@ function ReadOnlyCourierMap({ location, destination, route, copy, locale, viewpo
           destinationMarker?.remove();
           destinationMarker = null;
         }
+        if (points.restaurant) {
+          const coord = latLng(points.restaurant);
+          if (restaurantMarker) restaurantMarker.setLatLng(coord);
+          else restaurantMarker = leaflet.marker(coord, { keyboard: false, interactive: false,
+            icon: leaflet.divIcon({ className: "mz-tracking-restaurant " + styles.restaurantPin, iconSize: [32,32], iconAnchor: [16,16],
+              html: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10h16l-2-6H6zM5 10v10h14V10M10 20v-6h4v6"/></svg>' }) }).addTo(view);
+        } else { restaurantMarker?.remove(); restaurantMarker = null; }
         if (!restoring && (firstRoute || !pointArray(points).every((point) => view.getBounds().contains(point)))) fitPoints(view, points);
         restoring = false;
       };

@@ -100,6 +100,7 @@ try {
           return reply(cart);
         }
         if (action === "cart/view") return reply(cart);
+        if (action === "checkout/active") return reply([]);
         throw new Error("Unexpected request: "+action);
       });
       const visible = (loc) => loc.waitFor({state:"visible",timeout:12000});

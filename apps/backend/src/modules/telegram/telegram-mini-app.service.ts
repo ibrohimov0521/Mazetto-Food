@@ -1,5 +1,6 @@
 import { telegramMenuUrl } from "./telegram-menu-config";
-import { TelegramInteractiveCheckout } from "./telegram-interactive-checkout.service";
+import { updateCustomerOrderAddress } from "../customers/customer-order-address";
+import { TelegramInteractiveCheckout, telegramDeliveryCoordinate } from "./telegram-interactive-checkout.service";
 
 import {
   BadRequestException,
@@ -194,7 +195,7 @@ export class TelegramMiniAppService {
   private findCustomer(tenantId: string, userId: string) {
     return this.prisma.customer.findUnique({
       where: { tenantId_telegramUserId: { tenantId, telegramUserId: userId } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, phone: true },
     });
   }
 
@@ -364,7 +365,7 @@ export class TelegramMiniAppService {
   }
 
   async webCheckout(
-    action: "options" | "quote" | "confirm" | "orders" | "order" | "tracking",
+    action: "options" | "quote" | "confirm" | "orders" | "order" | "tracking" | "address" | "active",
     body: unknown,
     trustedTenantId: string,
   ) {
@@ -373,12 +374,18 @@ export class TelegramMiniAppService {
       throw new UnauthorizedException(
         "Telefon raqamingizni Telegram botida bog‘lang.",
       );
+    if (action === "address") {
+      const payload = z.object({ orderId: id, location: telegramDeliveryCoordinate }).safeParse(body);
+      if (!payload.success) throw new BadRequestException("Manzilni tekshiring.");
+      return updateCustomerOrderAddress(this.prisma, customer.id, tenantId, payload.data.orderId, { ...payload.data.location, apartment: payload.data.location.apartment ?? "", entrance: payload.data.location.entrance ?? "", floor: payload.data.location.floor ?? "", landmark: payload.data.location.landmark ?? "", ...(payload.data.location.accuracyMeters === undefined ? {} : { accuracyMeters: payload.data.location.accuracyMeters }) } as import("../customers/dto/delivery-location.dto").DeliveryLocationDto, "TELEGRAM");
+    }
     if (action === "tracking" || action === "order") {
       const payload = z.object({ orderId: id }).safeParse(body);
       if (!payload.success) throw new BadRequestException("Buyurtma raqamini tekshiring.");
       if (action === "order") return this.checkout.orderDetails(tenantId, customer, payload.data.orderId);
       return CourierTrackingService.read(this.prisma, payload.data.orderId, customer.id, tenantId);
     }
+    if (action === "active") return this.checkout.webOrders(tenantId, customer, true);
     if (action === "orders") return this.checkout.webOrders(tenantId, customer);
     if (action === "options") return this.checkout.options(tenantId, customer);
     if (action === "quote")

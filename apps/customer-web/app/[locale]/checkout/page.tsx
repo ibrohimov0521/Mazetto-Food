@@ -131,9 +131,10 @@ function CheckoutFlow() {
   const [phone, setPhone] = useState(() =>
     nationalPhoneValue(customer?.phone ?? ""),
   );
-  const deliveryLocation = fulfillmentConfirmed
-    ? (fulfillment?.location ?? null)
-    : null;
+  const baseDeliveryLocation = fulfillmentConfirmed ? (fulfillment?.location ?? null) : null;
+  const draftKey = JSON.stringify(baseDeliveryLocation);
+  const [addressDraft,setAddressDraft] = useState<{key:string;fields:Partial<Pick<NonNullable<typeof baseDeliveryLocation>,"apartment"|"entrance"|"floor"|"landmark">>}>({key:"",fields:{}});
+  const deliveryLocation = useMemo(()=>baseDeliveryLocation ? {...baseDeliveryLocation,...(addressDraft.key===draftKey?addressDraft.fields:{})} : null,[baseDeliveryLocation,addressDraft,draftKey]);
   const submitLock = useRef(false);
   const [comment, setComment] = useState("");
   const type: OrderType = fulfillment?.type ?? "DELIVERY";
@@ -456,7 +457,7 @@ function CheckoutFlow() {
       clearCheckoutAttempt();
       hapticTap([18, 36, 18]);
       showToast("Buyurtma muvaffaqiyatli yuborildi");
-      router.push(`/order-success/${result.customerOrder.id}`);
+      router.push(type === "DELIVERY" ? `/orders/${result.customerOrder.id}?map=1` : `/order-success/${result.customerOrder.id}`);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Buyurtmani yuborib bo'lmadi";
@@ -607,6 +608,10 @@ function CheckoutFlow() {
                 {t("qabul_qilish_usulini_tanlash_f3462386")}
               </button>
             )}
+            {type === "DELIVERY" && deliveryLocation && <div className="mf-inline-address-fields">
+              {([["entrance", locale === "ru" ? "Подъезд" : "Kirish",20],["floor",locale === "ru" ? "Этаж" : "Qavat",20],["apartment",locale === "ru" ? "Квартира / офис" : "Xonadon / ofis",20],["landmark",locale === "ru" ? "Домофон / ориентир" : "Domofon / mo‘ljal",120]] as const).map(([key,label,max])=>
+                <label key={key}>{label}<input className="mf-input" maxLength={max} disabled={submitting} value={deliveryLocation[key]} onChange={event=>{const val=event.target.value;setAddressDraft(previous=>({key:draftKey,fields:{...(previous.key===draftKey?previous.fields:{}),[key]:val}}));}}/></label>)}
+            </div>}
             <FieldError
               message={
                 fulfillmentMissing

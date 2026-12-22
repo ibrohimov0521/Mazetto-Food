@@ -481,3 +481,17 @@ test("a later customer sees only their ETA, not the earlier stop, path, or ident
   await assert.rejects(() => CourierTrackingService.read(db, "later-order", "other-customer", "private-tenant"));
 
 });
+
+test("only actual unfinished delivery owner receives currently assigned active courier contact", async ()=>{
+  const employee={branchId:"b",status:"ACTIVE",phone:"+998900000000",user:{roles:[{role:{code:"COURIER"}}]}};
+  const row={branchId:"b",deliveryLocation:{latitude:41.32,longitude:69.24},branch:{latitude:41.31,longitude:69.23},order:{status:"PREPARING",servedById:"courier-a",servedBy:employee},courierTracking:null};
+  const db={customerOrder:{findFirst:async({where}: {where:{id:string;customerId:string;branch:{tenantId:string}}})=>where.id==="order"&&where.customerId==="owner"&&where.branch.tenantId==="tenant"?row:null}} as unknown as PrismaService;
+  const read=()=>CourierTrackingService.read(db,"order","owner","tenant");
+  assert.equal((await read()).courierPhone,"+998900000000");
+  await assert.rejects(CourierTrackingService.read(db,"order","stranger","tenant"),NotFoundException);
+  await assert.rejects(CourierTrackingService.read(db,"order","owner","other"),NotFoundException);
+  employee.branchId="another";assert.equal((await read()).courierPhone,undefined);
+  employee.branchId="b";employee.user.roles[0]!.role.code="CASHIER";assert.equal((await read()).courierPhone,undefined);
+  employee.user.roles[0]!.role.code="COURIER";row.order.servedById="";assert.equal((await read()).courierPhone,undefined);
+  row.order.servedById="courier-a";row.order.status="COMPLETED";assert.deepEqual(await read(),{status:"ended",location:null});
+});

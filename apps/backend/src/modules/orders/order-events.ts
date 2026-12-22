@@ -10,6 +10,7 @@ export const ORDER_EVENTS = {
   ITEM_ADDED: "OrderItemAdded",
   ITEM_UPDATED: "OrderItemUpdated",
   ITEM_CANCELLED: "OrderItemCancelled",
+  DELIVERY_ADDRESS_UPDATED: "OrderDeliveryAddressUpdated",
   LEGACY_STATUS_CHANGED: "OrderLegacyStatusChanged",
 } as const;
 

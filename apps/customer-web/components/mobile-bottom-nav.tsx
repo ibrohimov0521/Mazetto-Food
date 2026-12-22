@@ -2,17 +2,15 @@
 
 import type { CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { House, ReceiptText, ShoppingBag, UserRound, UtensilsCrossed } from "lucide-react";
+import { House, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
-import { useCart } from "../lib/cart";
+import { formatMoney, useCart } from "../lib/cart";
 import { cartAriaLabel, isNavActive } from "../lib/storefront-navigation";
 
 const tabs = [
   { href: "/", label: "home", shortLabel: "homeShort", icon: House },
   { href: "/menu", label: "menu", shortLabel: "menu", icon: UtensilsCrossed },
   { href: "/cart", label: "cart", shortLabel: "cart", icon: ShoppingBag },
-  { href: "/orders", label: "orders", shortLabel: "orderShort", icon: ReceiptText },
-  { href: "/profile", label: "profile", shortLabel: "profile", icon: UserRound },
 ] as const;
 
 export function MobileBottomNav() {
@@ -28,12 +26,12 @@ export function MobileBottomNav() {
     pathname === "/checkout" || pathname.startsWith("/checkout/") ||
     pathname.startsWith("/product/") || (pathname === "/cart" && itemCount > 0);
 
-  if (hasPurchaseDock || activeIndex < 0) return null;
+  if (hasPurchaseDock) return null;
 
   return (
     <nav aria-label={t("asosiy_navigatsiya_e68de837")} className="mf-bottom-nav mf-sliding-nav">
       <div className="mf-bottom-nav-items" style={{ "--mf-active-index": activeIndex } as CSSProperties}>
-        <span className="mf-nav-indicator" aria-hidden="true" />
+        {activeIndex >= 0 && <span className="mf-nav-indicator" aria-hidden="true" />}
         {tabs.map(({ href, label, shortLabel, icon: Icon }, index) => {
           const cart = href === "/cart";
           return (
@@ -51,7 +49,7 @@ export function MobileBottomNav() {
                   <span aria-hidden="true" className="mf-mobile-nav-count">{itemCount > 99 ? "99+" : itemCount}</span>
                 ) : null}
               </span>
-              <span className="mf-mobile-nav-label">{navigation(shortLabel)}</span>
+              <span className="mf-mobile-nav-label">{cart && itemCount ? formatMoney(subtotal, locale) : navigation(shortLabel)}</span>
             </Link>
           );
         })}
