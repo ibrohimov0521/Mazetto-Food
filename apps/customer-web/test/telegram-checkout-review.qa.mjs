@@ -245,6 +245,7 @@ try {
     assert.match(await shipping.innerText(),/10\s*000/);
     await page.getByText(ru?"Состав и стоимость":"Tarkib va narx",{exact:true}).click();
     assert.equal(await quoteSummary.getAttribute("open"),"");
+    assert.equal(await shipping.isVisible(),false,"Avoid duplicate delivery fee while details open");
     await page.getByText("Qo‘shimcha go‘sht").waitFor();
     await page.locator("dd").filter({ hasText: labels.total }).waitFor();
     assert.equal(requests.includes("checkout/confirm"), false);
@@ -274,7 +275,11 @@ try {
     assert.equal(await timeline.getAttribute("open"),null,"Timeline doesn't crowd receipt until opened");
     await timeline.locator("summary").click();
     assert.equal(await timeline.getAttribute("open"),"");
-    assert.equal(await page.getByRole("link", { name: /^(?:Filialga qo‘ng‘iroq|Позвонить в филиал)$/ }).getAttribute("href"), "tel:+998900000000");
+    const branchCall=page.getByRole("link",{name:/^(?:Filialga qo‘ng‘iroq|Позвонить в филиал)$/});
+    assert.equal(await branchCall.getAttribute("href"),"tel:+998900000000");
+    const addressEdit=page.getByRole("button",{name:ru?"Изменить адрес":"Manzilni o‘zgartirish",exact:true});
+    const callRect=await branchCall.boundingBox(), addressRect=await addressEdit.boundingBox();
+    assert.ok(Math.abs(callRect.width-addressRect.width)<=1&&callRect.height>=48&&Math.abs(callRect.height-addressRect.height)<=1,"Matching help action buttons: "+JSON.stringify({callRect,addressRect}));
     assert.equal(await page.getByText("#41", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("button",{name:/^(?:Tarix|История)$/}).count(),0,"Detail has its own compact screen");
     await page.evaluate(()=>window.qaNativeBack());

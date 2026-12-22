@@ -10,7 +10,6 @@ import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
 import { HomeRepeatPicks } from "@/components/home-repeat-picks";
 import { HomepageCampaignRail, HomepagePhotoRail } from "@/components/homepage-sliders";
-import { MediaImage } from "@/components/media-image";
 import { CatalogCategoryIcon } from "../../../../packages/ui/src/catalog-category-icon";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
 import { ProductCard } from "@/components/product-card";
@@ -255,18 +254,11 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
   function tile(category: Category) {
     return (
       <>
-        <MediaImage
-          alt=""
-          aspectClassName="h-12 w-12 sm:h-14 sm:w-14"
-          className="rounded-md"
-          fallbackLabel={category.name}
-          sizes="56px"
-          src={categoryImage(category)}
-        />
-        <span className="inline-flex items-center justify-center gap-1.5">
-          <CatalogCategoryIcon code={category.code} className="size-4 shrink-0" />
-          {category.name}
+        <span className="mf-home-category-art">
+          {categoryArtwork(category.code) ? <Image alt="" aria-hidden="true" src={categoryArtwork(category.code)!} width={92} height={72} unoptimized loading="eager" fetchPriority="low" />
+            : <CatalogCategoryIcon code={category.code} className="mf-home-category-fallback" />}
         </span>
+        <span className="mf-home-category-label">{category.name}</span>
       </>
     );
   }
@@ -282,7 +274,7 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
         <div className="mf-category-loop-group" ref={first}>
           {loading ? Array.from({ length: 5 }, (_, index) => <div className="mf-home-category-card-skeleton skeleton" key={index} />) :
             categories.map((category) => (
-              <Link className="mf-home-category-card" href={"/menu?category=" + encodeURIComponent(category.id)} key={category.id}>
+              <Link className="mf-home-category-card" data-category-art href={"/menu?category=" + encodeURIComponent(category.id)} key={category.id}>
                 {tile(category)}
               </Link>
             ))}
@@ -290,7 +282,7 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
         {overflow ? (
           <div aria-hidden="true" className="mf-category-loop-group" ref={repeat}>
             {categories.map((category) => (
-              <div className="mf-home-category-card" key={category.id} onClick={() => router.push("/menu?category=" + encodeURIComponent(category.id))}>
+              <div className="mf-home-category-card" data-category-art key={category.id} onClick={() => router.push("/menu?category=" + encodeURIComponent(category.id))}>
                 {tile(category)}
               </div>
             ))}
@@ -301,21 +293,15 @@ function CategoryLoop({ categories, loading }: { categories: Category[]; loading
   );
 }
 
-function categoryImage(category: Category): string {
-  const images: Record<string, string> = {
-    LAVASH: "/categories/lavash.webp",
-    CHICKEN_LAVASH: "/categories/chicken-lavash.webp",
-    BURGER: "/categories/burger.webp",
-    CHICKEN_BURGER: "/categories/chicken-burger.webp",
-    HOT_DOG: "/categories/hot-dog.webp",
-    DONER: "/categories/doner.webp",
-    BLYUDALAR: "/categories/blyudalar.webp",
-    FAST_FOOD: "/categories/fast-food.webp",
-    DRINKS: "/categories/drinks.webp",
-    SAUCES: "/categories/sauces.webp",
-    SETS: "/categories/sets.webp",
+function categoryArtwork(code?: string | null): string | undefined {
+  const artwork: Record<string,string> = {
+    LAVASH:"lavash", CHICKEN_LAVASH:"chicken-lavash", BURGER:"burger", CHICKEN_BURGER:"chicken-burger",
+    HOT_DOG:"hot-dog", DONER:"doner", BLYUDALAR:"bowls", FAST_FOOD:"snacks",
+    DRINKS:"drinks", SAUCES:"sauces", SETS:"sets",
   };
-  return images[category.code?.toUpperCase() ?? ""] ?? category.imageUrl ?? "";
+  const key = code?.toUpperCase() ?? "";
+  const name = Object.hasOwn(artwork,key) ? artwork[key] : undefined;
+  return name ? "/category-art/"+name+".svg" : undefined;
 }
 
 function sortSetsFirst(categories: Category[]): Category[] {

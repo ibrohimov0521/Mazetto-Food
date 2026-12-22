@@ -416,3 +416,5 @@
 .formSections .mapAddressFields input,.formSections .savedAddressFields input,.formSections .addressSelect,.formSections .branchSelect select { border-bottom-color:#7d9691; }
 .formSections .mapAddressFields input:focus-visible,.formSections .savedAddressFields input:focus-visible { border-bottom-color:#087b73; }
 .formSections .mapAddressFields input[aria-invalid="true"],.formSections .savedAddressFields input[aria-invalid="true"] { border-bottom-color:var(--danger,#a3231d); }
+
+:global(fieldset):has(.summary[open]) .dockTotal { display:none; }

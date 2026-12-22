@@ -278,6 +278,10 @@ try {
       assert.deepEqual(await suggestions.locator("h3").allTextContents(), ["Ichimliklar", "Souslar"]);
       assert.equal(await suggestions.getByRole("button", {name:/Savatga qo‘shish:/}).count(), 3);
       assert.equal(await suggestions.locator("li img").count(), 3);
+      const drinkGroup=suggestions.locator("ul[data-suggestion-columns='2']");
+      await drinkGroup.waitFor();
+      const cols=await drinkGroup.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" "));
+      assert.equal(cols.length,2);assert.ok(Math.abs(parseFloat(cols[0])-parseFloat(cols[1]))<1);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
       const goWithMeal = suggestions.getByRole("button",{name:"Savatga qo‘shish: Sinov kola"});
       await assertCompact(goWithMeal,"Cart pairing");

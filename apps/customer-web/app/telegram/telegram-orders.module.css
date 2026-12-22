@@ -94,3 +94,10 @@
 .timelineDisclosure > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; cursor:pointer; font-size:13px; font-weight:650; list-style:none; }
 .timelineDisclosure > summary::-webkit-details-marker { display:none; }
 .timelineDisclosure[open] > summary svg { transform:rotate(180deg); }
+
+.receiptActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:100%; }
+.receiptActions > :is(button,a) { display:flex; align-items:center; justify-content:center; gap:6px; min-width:0; width:100%; min-height:48px; padding:5px 8px; margin:0; border-radius:14px; text-align:center; text-decoration:none; font-size:12px; line-height:1.2; }
+.receiptActions > :is(button,a):only-child { grid-column:1/-1; }
+.receiptActions svg { flex:none; }
+.receiptActions > p { grid-column:1/-1; }
+.expanded .receiptActions > :is(button,a) { height:48px; min-height:48px; align-self:stretch; margin:0; box-sizing:border-box; white-space:normal; line-height:1.2; }
