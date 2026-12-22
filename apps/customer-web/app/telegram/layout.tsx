@@ -2,6 +2,7 @@ import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Viewport } from "next";
 import { TelegramLocale } from "./telegram-locale";
 import "@mazetto/ui/design-tokens.css";
+import "../../components/signature-type/signature-type.css";
 import "../../components/search-motion.css";
 import "leaflet/dist/leaflet.css";
 import "../[locale]/checkout/checkout.css";
@@ -22,7 +23,7 @@ export default function TelegramLayout({
 }) {
   return (
     <html lang="uz">
-      <body className={styles.body}>
+      <body className={styles.body + " mz-signature-type"}>
         <FormErrorScroll />
         <TelegramLocale>{children}</TelegramLocale>
       </body>

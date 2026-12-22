@@ -1123,3 +1123,15 @@
 .mf-order-checkout .mf-address-change {
   min-height: 44px; border-radius: 999px;
 }
+
+/* Same flat order ticket hierarchy across address, payment and total blocks. */
+.mf-order-checkout .mf-checkout-heading { box-shadow: none; }
+.mf-order-checkout .mf-checkout-heading h1 { font-weight: 780; letter-spacing: -.02em; }
+.mf-order-checkout .mf-checkout-section-title { font-weight: 740; }
+.mf-cart-row.mf-checkout-cart-row {
+  border-radius: 0;
+  border-block-end: 1px solid var(--mf-border);
+  box-shadow: none;
+}
+.mf-cart-row.mf-checkout-cart-row > :first-child { align-self: start; }
+.mf-cart-summary { box-shadow: none; }

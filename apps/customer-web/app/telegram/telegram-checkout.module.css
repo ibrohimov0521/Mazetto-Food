@@ -356,3 +356,6 @@
 }
 .paymentNote svg { flex: 0 0 auto; }
 .paymentNote div { display: grid; gap: 3px; }
+
+.addressCard, .paymentCard { box-shadow: none; }
+.addressCard h2, .paymentCard h2 { font-size: 1rem; font-weight: 740; }

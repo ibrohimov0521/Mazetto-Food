@@ -394,22 +394,14 @@ export function AdminDashboard({
         </Card>
       ) : null}
 
-      <KpiRow
-        links={canViewOrders ? orderLinks : undefined}
-        openOrders={openOrders}
-        presetLabel={presetLabel}
-        report={report}
-        summary={summary}
-      />
-
       {canLoadOperations && (
         <section aria-labelledby="dashboard-operations-heading" className="min-w-0 rounded-mz-card border border-mz-border bg-mz-surface p-3 sm:p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="dashboard-operations-heading" className="font-semibold text-mz-text">Tezkor nazorat</h2>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-mz-border pb-2">
+            <h2 id="dashboard-operations-heading" className="font-bold text-mz-text">Tezkor nazorat</h2>
             <span className="text-sm text-mz-text-muted">{branchName ?? "Ruxsat berilgan filiallar"}</span>
           </div>
           {operations.error ? <ErrorState message={operations.error} onRetry={operations.reload} /> : (
-            <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5" aria-busy={operations.isLoading}>
+            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-busy={operations.isLoading}>
               {enabledOperationPaths.map((tile) => {
                 const count = operationCounts?.[tile.key];
                 const href = tile.key === "openOrders"
@@ -421,6 +413,7 @@ export function AdminDashboard({
                   <DashboardMetric
                     key={tile.key}
                     href={href}
+                    layout="row"
                     label={tile.label}
                     hint={count == null ? (operations.isLoading ? "Yuklanmoqda…" : "Ma’lumot mavjud emas") : tile.hint}
                     tone={typeof count === "number" && count > 0 && tile.key !== "activeCouriers" ? "warning" : undefined}
@@ -432,6 +425,14 @@ export function AdminDashboard({
           )}
         </section>
       )}
+
+      <KpiRow
+        links={canViewOrders ? orderLinks : undefined}
+        openOrders={openOrders}
+        presetLabel={presetLabel}
+        report={report}
+        summary={summary}
+      />
 
       {failures.map((failure) => (
         <ErrorState key={failure.message} message={failure.message} onRetry={failure.retry} />
@@ -525,18 +526,28 @@ function KpiRow({
   );
 }
 
-function DashboardMetric({ label, value, hint, href, tone }: {
+function DashboardMetric({ label, value, hint, href, tone, layout = "tile" }: {
   label: string;
   value: string;
   hint: string;
   href?: string | undefined;
   tone?: "brand" | "warning" | undefined;
+  layout?: "tile" | "row";
 }) {
   const color = tone === "brand" ? "border-mz-border bg-mz-surface text-mz-text"
     : tone === "warning" ? "border-mz-border bg-mz-warning-bg text-mz-warning"
       : "border-mz-border bg-mz-surface text-mz-text";
   const className = `min-h-11 min-w-0 rounded-mz-card border px-3 py-2 text-start ${color}`;
-  const content = (
+  const content = layout === "row" ? (
+    <div className="flex min-h-10 min-w-0 items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-bold leading-tight">{label}</p>
+        <p className="mt-0.5 break-words text-xs leading-tight">{hint}</p>
+      </div>
+      <p className="shrink-0 whitespace-nowrap text-base font-bold tabular-nums">{value}</p>
+      {href && <span aria-hidden="true" className="shrink-0 text-lg">›</span>}
+    </div>
+  ) : (
     <>
       <p className="text-[13px] font-semibold leading-tight">{label}</p>
       <p className={"mt-1 break-words text-lg font-bold leading-tight tabular-nums sm:text-2xl" + (tone === "brand" ? " text-end text-mz-text" : "")}>{value}</p>

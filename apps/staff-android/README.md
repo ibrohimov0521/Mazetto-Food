@@ -73,3 +73,20 @@ Before promotion, verify the served SHA-256 against the approved APK
 `ADMIN_ACCESS`. A new APK requires an explicitly approved distribution version
 and corresponding checksum update. The preview certificate cannot replace
 the owner's production app-signing key.
+
+
+## Staff Mobile upgrade (separate from Preview)
+
+Build Mobile 1.0.2 (version code 3) only with trusted copies of the released
+Mobile 1.0.1 and 1.0.0 APKs and the **original** Mobile keystore/alias:
+
+```sh
+bash apps/staff-android/build-mobile.sh /private/output/Mazetto-Staff-Mobile-1.0.2.apk /private/verified/Mobile-1.0.1.apk /private/verified/Mobile-1.0.0.apk
+```
+
+Set the verified SDK/JDK and `MAZETTO_MOBILE_KEYSTORE`,
+`MAZETTO_MOBILE_KEY_ALIAS` and `MAZETTO_APK_STOREPASS` privately. The script
+checks both predecessor package IDs, version codes and matching single
+verified signers before building, then checks the candidate against that
+signer before copying anything to the output. Never substitute a new key or
+use the Preview package or Admin Preview download for this build.

@@ -8,6 +8,7 @@ import { PanelReadyMarker } from "../components/panel-ready-marker";
 import { PanelStartupRecovery } from "../components/panel-startup-recovery";
 import { panelStartupFallback } from "../lib/panel-startup-fallback";
 import "./globals.css";
+import "../../customer-web/components/signature-type/signature-type.css";
 import "../../customer-web/components/search-motion.css";
 import "./search-input.css";
 
@@ -56,7 +57,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: staffThemeBootstrap }} />
         <script dangerouslySetInnerHTML={{ __html: panelStartupFallback }} />
       </head>
-      <body>
+      <body className="mz-signature-type">
         <PanelStartupRecovery />
         <PanelReadyMarker />
         <AuthProvider>

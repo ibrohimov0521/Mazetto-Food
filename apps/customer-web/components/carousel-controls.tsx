@@ -92,19 +92,20 @@ export function CarouselControls({ trackId, playing, onToggle, onMove, summary, 
   );
 }
 
-export function ScrollCarousel({ label, itemCount, children, trackClassName, className = "", controls = true }: {
+export function ScrollCarousel({ label, itemCount, children, trackClassName, className = "", controls = true, autoRotate = true }: {
   label: string;
   itemCount: number;
   children: ReactNode;
   trackClassName: string;
   className?: string;
   controls?: boolean;
+  autoRotate?: boolean;
 }) {
   const trackId = useId();
   const drag = useHorizontalDrag();
   const trackRef = useRef<HTMLDivElement>(null);
   const [hasOverflow, setHasOverflow] = useState(false);
-  const rotation = useCarouselRotation(hasOverflow, () => scroll(1));
+  const rotation = useCarouselRotation(autoRotate && hasOverflow, () => scroll(1));
 
   useEffect(() => {
     const track = trackRef.current;

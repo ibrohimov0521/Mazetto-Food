@@ -1205,7 +1205,7 @@ function CourierOrderCard({
         </div>
         {canUpdate && (
           <>
-          <p className={styles.note}>
+          <p className={styles.deliveryPayment} data-payment-due={collectCash}>
             {collectCash ? <Banknote size={14} /> : <Check size={14} />}{" "}
             {collectCash ? `Olinadigan to‘lov: ${formatMoney(paymentDue(order))}` : "To‘langan. Pul olinmaydi."}
           </p>

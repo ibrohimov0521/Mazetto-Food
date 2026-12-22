@@ -144,7 +144,7 @@ export function KitchenTicketCard({
           {place}
         </span>
         {!isCompact && (
-          <span className={styles.badge}>
+          <span className={`${styles.badge} ${styles.kdsChannel}`}>
             {sourceLabels[ticket.order.source]}
           </span>
         )}

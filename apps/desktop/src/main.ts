@@ -319,7 +319,7 @@ async function createWindow(uiUrl?: string): Promise<void> {
   );
   mainWindow = new BrowserWindow({
     ...desktopWindowSize(screen.getPrimaryDisplay().workAreaSize),
-    backgroundColor: "#f3f8f6",
+    backgroundColor: "#f6f8f4",
     show: false,
     icon,
     title: "MAZETTO Desktop",
