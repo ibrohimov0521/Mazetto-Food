@@ -46,10 +46,11 @@ public final class ReadyChimeTest {
                 "speech timeout rounds up at 90% speed, not the chime duration");
         check(ReadyVoice.playbackMillis(24_000, 100) == 1000, "native rate fallback retains timing");
         ReadyVoice voice = ReadyVoice.load(Files.newInputStream(Paths.get(args[0])));
-        for (int i = 1; i <= 150; i++) verifyAudio(voice, Integer.toString(i));
-        for (String code : Arrays.asList("#103", "151", "200", "909", "1000", "999999", "WEB1", "001", "A/2-9"))
+        for (int i = 1; i <= 200; i++) verifyAudio(voice, Integer.toString(i));
+        for (String code : Arrays.asList("#103", "151", "200", "201", "909", "1000", "999999", "WEB1", "001", "A/2-9"))
             verifyAudio(voice, code);
-        check(ReadyVoice.labels("151").equals(Arrays.asList("yuz", "ellik", "birinchi", "ready")), "ordinal order");
+        for (int i=1;i<=200;i++) check(ReadyVoice.labels(String.valueOf(i)).equals(Collections.singletonList("n_"+i)), "complete phrase "+i);
+        check(ReadyVoice.labels("201").equals(Arrays.asList("ikki","yuz","birinchi","ready")), "exact fallback ordinal order");
         check(ReadyVoice.labels("WEB1").equals(Arrays.asList("letter_w", "letter_e", "letter_b", "bir", "code_ready")), "exact web code");
         check(voice.audio("<bad>").length == 0, "invalid code is silent");
         boolean rejected = false;

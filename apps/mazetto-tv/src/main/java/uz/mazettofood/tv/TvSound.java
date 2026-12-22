@@ -10,6 +10,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -20,40 +21,39 @@ import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
+/** Every ticket is one complete local utterance, never a network stream or a burst of isolated words. */
 final class TvSound {
     private static final int RATE = ReadyVoice.RATE;
     private static final int CHIME_MS = 340;
     private static final int GAP_MS = 80;
+    // Leave acoustic drain after the final syllable before releasing the track.
+    private static final int TAIL_MS = 180;
     private static final int VOLUME = 9300;
     private static final int MAX_PENDING = 48;
-    private static final int GROUP_MIN = 4;
-    private static final int GROUP_MAX = 8;
-    private static final int GROUP_PAUSE_MS = 100;
-    private static final long GROUP_RETRY_MS = 5000;
+    private static final long MAX_FRESH_MS = 10_000;
+    private static final int CHECK_MS = 250;
+    private static final int NO_PROGRESS_MS = 3000;
     private static final AudioAttributes CHIME_ATTRIBUTES = attrs(AudioAttributes.CONTENT_TYPE_MUSIC);
     private static final AudioAttributes SPEECH_ATTRIBUTES = attrs(AudioAttributes.CONTENT_TYPE_SPEECH);
-    private final Handler handler;
-    private static final long MAX_FRESH_MS = 10_000;
     private static final short[] CHIME = chime();
+
+    private final Handler handler;
     private final BiConsumer<String, Long> onCompleted;
     private final Consumer<String> onFailed;
     private long freshUntil;
-    private long groupAllowedAfter;
-    private int groupRemaining;
-    private boolean groupOpening, groupDelay;
     private short[] speech;
     private final ArrayDeque<Entry> pending = new ArrayDeque<>();
     private AudioTrack output;
     private ReadyVoice voice;
-    private boolean loading;
+    private boolean loading, delayNext;
     private Entry playing;
+    private enum Stage { CHIME, GAP, SPEECH }
+    private Stage stage;
+    private int expectedFrames, lastFrames;
+    private long checkAfter, hardDeadline, lastProgress;
     private final Runnable afterChime = this::speak;
-    private final Runnable afterSpeech = this::checkPlayback;
-    private final Runnable afterGroupChime = this::startGroupIntro;
-    private final Runnable afterGroupPause = () -> {
-        groupDelay = false;
-        next();
-    };
+    private final Runnable afterPlayback = this::checkPlayback;
+    private final Runnable afterTicket = () -> { delayNext = false; next(); };
 
     TvSound(Handler handler, BiConsumer<String, Long> onCompleted, Consumer<String> onFailed) {
         this.handler = handler;
@@ -91,19 +91,18 @@ final class TvSound {
         freshUntil = SystemClock.elapsedRealtime() + MAX_FRESH_MS;
         pending.removeIf(entry -> !entry.number.equals(audible.get(entry.id)));
         if (playing != null && !playing.number.equals(audible.get(playing.id))) {
-            cancelPlaying();
+            String replacement = audible.get(playing.id);
+            // A same-scope order may be collected/muted while its previously
+            // authorized phrase is in progress. Complete that single phrase,
+            // never start another stale one. A changed label must stop at once.
+            // Revocation, scope change and lifecycle stop all call stop().
+            if (stage != Stage.SPEECH || replacement != null) cancelPlaying();
         }
         Set<String> queued = new HashSet<>();
         for (Entry entry : pending) queued.add(entry.id);
         if (playing != null) queued.add(playing.id);
-        // Admit fresh numbers before reminders; if reminders already fill the
-        // bounded queue, defer one reminder rather than delaying the new order.
         enqueue(audible, announcements, isFirst, queued, true);
         enqueue(audible, announcements, isFirst, queued, false);
-        if (pending.isEmpty() && groupOpening) {
-            groupOpening = false;
-            cancelPlaying();
-        }
         next();
     }
 
@@ -128,7 +127,6 @@ final class TvSound {
             if (entry.first) continue;
             last.remove();
             queued.remove(entry.id);
-            // Its scheduler due time remains unchanged for the next poll.
             return true;
         }
         return false;
@@ -139,68 +137,16 @@ final class TvSound {
         return pending.peekFirst();
     }
 
-    private boolean groupWorthwhile(Entry upcoming) {
-        if (voice == null || SystemClock.elapsedRealtime() < groupAllowedAfter) return false;
-        int count = 0;
-        for (Entry entry : pending) {
-            if (entry.first == upcoming.first && !entry.chimed && voice.canGroup(entry.number)
-                    && ++count >= GROUP_MIN) return true;
-        }
-        return false;
-    }
-
     private void next() {
-        if (!fresh() || loading || playing != null || groupOpening || groupDelay) return;
+        if (!fresh() || loading || playing != null || delayNext) return;
         Entry upcoming = nextDue();
-        if (upcoming == null) {
-            groupRemaining = 0;
-            return;
-        }
-        boolean groupable = voice != null && !upcoming.chimed && voice.canGroup(upcoming.number);
-        if (!groupable) groupRemaining = 0;
-        if (groupRemaining == 0 && groupable && groupWorthwhile(upcoming)) {
-            // Share one ready phrase across a small run. Each number is still
-            // checked and acknowledged separately so one handover cannot drop a batch.
-            groupOpening = true;
-            if (!play(CHIME, CHIME_ATTRIBUTES, false)) finish(false);
-            else handler.postDelayed(afterGroupChime, CHIME_MS + GAP_MS);
-            return;
-        }
+        if (upcoming == null) return;
         pending.remove(upcoming);
         playing = upcoming;
-        if (groupRemaining > 0) {
-            speech = voice.groupNumber(playing.number);
-            if (speech.length > 0) {
-                groupRemaining--;
-                playing.started = SystemClock.elapsedRealtime();
-                if (!play(speech, SPEECH_ATTRIBUTES, true)) finish(false);
-                return;
-            }
-            groupRemaining = 0;
-        }
         speech = voice == null ? new short[0] : voice.audio(playing.number);
-        if (playing.chimed) {
-            speak();
-            return;
-        }
         playing.started = SystemClock.elapsedRealtime();
-        if (!play(CHIME, CHIME_ATTRIBUTES, false)) {
-            finish(false);
-            return;
-        }
-        playing.chimed = true;
-        handler.postDelayed(afterChime, CHIME_MS + GAP_MS);
-    }
-
-    private void startGroupIntro() {
-        if (!groupOpening) return;
-        releaseTrack();
-        if (!fresh()) {
-            groupOpening = false;
-            return;
-        }
-        short[] intro = voice.groupIntro();
-        if (intro.length == 0 || !play(intro, SPEECH_ATTRIBUTES, true)) finish(false);
+        stage = Stage.CHIME;
+        if (!play(CHIME, CHIME_ATTRIBUTES, false)) finish(false);
     }
 
     private boolean fresh() {
@@ -209,64 +155,67 @@ final class TvSound {
 
     void suspend() {
         freshUntil = 0;
-        groupRemaining = 0;
-        // Already-started speech can finish; do not start a new announcement
-        // until a successful snapshot reconfirms eligibility.
+        // Already authorized speech can finish. No new utterance starts
+        // until a successful board reconfirms this order.
     }
 
     private void speak() {
-        releaseTrack();
-        if (playing == null) return;
+        if (playing == null || stage != Stage.GAP) return;
+        if (!fresh()) {
+            // Requeue via ReadyRepeat on the next eligible snapshot.
+            cancelPlaying();
+            return;
+        }
         if (speech.length == 0) {
             finish(true);
             return;
         }
-        if (!fresh()) {
-            pending.addFirst(playing);
-            playing = null;
-            return;
-        }
-        short[] samples = speech;
-        if (samples.length == 0 || !play(samples, SPEECH_ATTRIBUTES, true)) finish(false);
+        stage = Stage.SPEECH;
+        short[] withTail = Arrays.copyOf(speech, speech.length + RATE * TAIL_MS / 1000);
+        if (!play(withTail, SPEECH_ATTRIBUTES, true)) finish(false);
     }
 
-    private int expectedFrames;
-
     private void checkPlayback() {
-        boolean completed = false;
+        if (output == null || playing == null) return;
+        long now = SystemClock.elapsedRealtime();
+        int frames = -1;
         try {
-            completed = output != null && output.getPlaybackHeadPosition() >= expectedFrames;
+            frames = output.getPlaybackHeadPosition();
         } catch (RuntimeException ignored) {}
-        finish(completed);
+        if (frames >= expectedFrames) {
+            handler.removeCallbacks(afterPlayback);
+            releaseTrack();
+            if (stage == Stage.CHIME) {
+                stage = Stage.GAP;
+                handler.postDelayed(afterChime, GAP_MS);
+            } else if (stage == Stage.SPEECH) finish(true);
+            return;
+        }
+        if (frames > lastFrames) {
+            lastFrames = frames;
+            lastProgress = now;
+        }
+        // A marker can arrive early or be lost on a slow TV. A nominal
+        // duration is NOT proof of completion/failure. Keep polling while
+        // the playback head moves, but bound a genuinely stalled device.
+        if (now >= hardDeadline || (now >= checkAfter && now - lastProgress >= NO_PROGRESS_MS)) {
+            finish(false);
+            return;
+        }
+        handler.removeCallbacks(afterPlayback);
+        handler.postDelayed(afterPlayback, CHECK_MS);
     }
 
     private void finish(boolean completed) {
-        handler.removeCallbacks(afterSpeech);
-        releaseTrack();
-        if (groupOpening) {
-            groupOpening = false;
-            if (completed && fresh()) {
-                groupRemaining = GROUP_MAX;
-            } else {
-                groupRemaining = 0;
-                if (!completed) groupAllowedAfter = SystemClock.elapsedRealtime() + GROUP_RETRY_MS;
-            }
-            continueAfterAudio(true);
-            return;
-        }
         Entry done = playing;
-        playing = null;
+        cancelPlaying();
         if (done != null) {
             if (completed) onCompleted.accept(done.id, done.started);
             else onFailed.accept(done.id);
         }
-        // Yield to socket/UI callbacks even if a faulty audio device fails every clip.
-        continueAfterAudio(groupRemaining != 0);
-    }
-
-    private void continueAfterAudio(boolean pause) {
-        groupDelay = true;
-        handler.postDelayed(afterGroupPause, pause ? GROUP_PAUSE_MS : 0);
+        // Yield to network/UI callbacks, including faulty devices.
+        delayNext = true;
+        handler.post(afterTicket);
     }
 
     private boolean play(short[] pcm, AudioAttributes attributes, boolean speech) {
@@ -284,24 +233,28 @@ final class TvSound {
                                 .setSpeed(ReadyVoice.SPEAK_SPEED_PERCENT / 100f).setPitch(1f));
                         speedPercent = ReadyVoice.SPEAK_SPEED_PERCENT;
                     } catch (IllegalArgumentException | IllegalStateException ignored) {
-                        // An older TV audio implementation must still be able to speak.
+                        // Native-speed fallback retains complete, uncut speech.
                     }
-                    output.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
-                        @Override public void onMarkerReached(AudioTrack track) {
-                            if (output == track) finish(true);
-                        }
-                        @Override public void onPeriodicNotification(AudioTrack track) {}
-                    }, handler);
-                    expectedFrames = pcm.length;
-                    output.setNotificationMarkerPosition(pcm.length);
                 }
+                expectedFrames = pcm.length;
+                lastFrames = 0;
+                lastProgress = SystemClock.elapsedRealtime();
+                long duration = ReadyVoice.playbackMillis(pcm.length, speedPercent);
+                checkAfter = lastProgress + duration + CHECK_MS;
+                hardDeadline = lastProgress + duration * 2 + 5000;
+                output.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
+                    @Override public void onMarkerReached(AudioTrack track) {
+                        if (output == track) checkPlayback();
+                    }
+                    @Override public void onPeriodicNotification(AudioTrack track) {}
+                }, handler);
+                output.setNotificationMarkerPosition(pcm.length);
                 output.play();
-                if (speech) handler.postDelayed(afterSpeech,
-                        ReadyVoice.playbackMillis(pcm.length, speedPercent) + 500);
+                handler.postDelayed(afterPlayback, CHECK_MS);
                 return true;
             }
         } catch (RuntimeException ignored) {
-            // Audio errors must not stop the live order screen.
+            // Audio errors must not stop the live order display.
         }
         releaseTrack();
         return false;
@@ -333,18 +286,17 @@ final class TvSound {
     void stop() {
         suspend();
         pending.clear();
-        groupOpening = false;
-        groupDelay = false;
-        groupAllowedAfter = 0;
-        handler.removeCallbacks(afterGroupPause);
+        delayNext = false;
+        handler.removeCallbacks(afterTicket);
         cancelPlaying();
     }
 
     private void cancelPlaying() {
         handler.removeCallbacks(afterChime);
-        handler.removeCallbacks(afterGroupChime);
-        handler.removeCallbacks(afterSpeech);
+        handler.removeCallbacks(afterPlayback);
         playing = null;
+        stage = null;
+        speech = null;
         releaseTrack();
     }
 
@@ -352,7 +304,6 @@ final class TvSound {
         final String id, number;
         long started;
         final boolean first;
-        boolean chimed;
         Entry(String id, String number, boolean first) {
             this.id = id;
             this.number = number;

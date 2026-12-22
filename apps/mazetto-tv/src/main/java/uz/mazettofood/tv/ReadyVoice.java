@@ -1,7 +1,6 @@
 package uz.mazettofood.tv;
 
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,18 +27,9 @@ final class ReadyVoice {
     private static final short[] DECODED = decoder();
     private final Map<String, byte[]> clips;
 
-    private final Map<String, byte[]> groupClips;
-
     private ReadyVoice(Map<String, byte[]> clips) {
         this.clips = clips;
-        groupClips = new HashMap<>(clips);
-        for (Map.Entry<String, byte[]> entry : clips.entrySet()) {
-            String key = entry.getKey();
-            if (key.startsWith("n_") || key.startsWith("letter_")
-                    || key.equals("ready") || key.equals("code_ready")) continue;
-            byte[] compact = compactPauses(entry.getValue());
-            if (compact != entry.getValue()) groupClips.put(key, compact);
-        }
+
     }
 
     static ReadyVoice load(InputStream stream) throws IOException {
@@ -72,21 +62,6 @@ final class ReadyVoice {
         return render(names, clips);
     }
 
-    boolean canGroup(String displayedNumber) {
-        String code = clean(displayedNumber);
-        return code.length() <= 4 && NUMBER.matcher(code).matches() && clips.containsKey("ready");
-    }
-
-    short[] groupIntro() { return render(Collections.singletonList("ready"), clips); }
-
-    short[] groupNumber(String displayedNumber) {
-        String code = clean(displayedNumber);
-        if (code.length() > 4 || !NUMBER.matcher(code).matches()) return new short[0];
-        List<String> names = new ArrayList<>(6);
-        ordinal(Integer.parseInt(code), names);
-        return render(names, groupClips);
-    }
-
     private short[] render(List<String> names, Map<String, byte[]> clips) {
         if (names.isEmpty()) return new short[0];
         int len = GAP * (names.size() - 1), offset = 0;
@@ -103,39 +78,6 @@ final class ReadyVoice {
         return output;
     }
 
-    /** Trim only sustained, near-silent interior pauses from overload-mode tokens.
-     * Keep both edges at least 100ms, short phonetic gaps and all normal speech intact. */
-    private static byte[] compactPauses(byte[] clip) {
-        final int window = RATE / 100;
-        final int edge = RATE / 10;
-        final int minQuiet = RATE * 55 / 100;
-        final int quietLimit = 24; // µ-law peak, about 230 PCM units out of 32767.
-        int quietStart = -1, copied = 0;
-        ByteArrayOutputStream compact = null;
-        for (int pos = edge; pos + window <= clip.length - edge; pos += window) {
-            boolean quiet = true;
-            for (int i = pos; i < pos + window; i++) {
-                if (Math.abs(clip[i]) > quietLimit) {
-                    quiet = false;
-                    break;
-                }
-            }
-            if (quiet) {
-                if (quietStart < 0) quietStart = pos;
-            } else if (quietStart >= 0) {
-                if (pos - quietStart >= minQuiet) {
-                    if (compact == null) compact = new ByteArrayOutputStream(clip.length);
-                    compact.write(clip, copied, quietStart + edge - copied);
-                    copied = pos - edge;
-                }
-                quietStart = -1;
-            }
-        }
-        if (compact == null) return clip;
-        compact.write(clip, copied, clip.length - copied);
-        return compact.toByteArray();
-    }
-
     private static final java.util.regex.Pattern NUMBER = java.util.regex.Pattern.compile("[1-9][0-9]{0,5}");
     private static final java.util.regex.Pattern PREFIX = java.util.regex.Pattern.compile("^# *");
 
@@ -149,7 +91,7 @@ final class ReadyVoice {
         List<String> labels = new ArrayList<>();
         if (NUMBER.matcher(code).matches()) {
             int n = Integer.parseInt(code);
-            if (n <= 150) return Collections.singletonList("n_" + n);
+            if (n <= 200) return Collections.singletonList("n_" + n);
             ordinal(n, labels);
             labels.add("ready");
         } else {

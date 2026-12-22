@@ -127,6 +127,12 @@ public final class TvActivity extends Activity {
                 rebase();
                 message("Yangi ulanish", "");
                 delay = 0;
+            } else if (device != null && reply.status == 403) {
+                // Explicit authorization denial may mean deactivated branch.
+                // Stop already playing speech immediately, not just pending audio.
+                rebase();
+                message("TV ulanishi vaqtincha cheklangan", "");
+                delay = BoardDisplay.errorDelay(true, 403, 3);
             } else if (secret != null && (reply.status == 410 || reply.status == 404)) {
                 pairing = null;
                 message("Yangi kod olinmoqda", "");

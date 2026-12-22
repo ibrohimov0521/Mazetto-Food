@@ -10,14 +10,16 @@ public final class TvVoiceLoadTest {
         final Map<String, List<Long>> starts = new LinkedHashMap<>();
         final List<String> order = new ArrayList<>(), failed = new ArrayList<>();
         final List<String> firsts = new ArrayList<>();
+        final Set<String> finishingRemoved = new HashSet<>();
         long last;
         final TvSound player;
         Model() {
             SystemClock.now = 0;
-            AudioTrack.speech = AudioTrack.chimes = 0;
+            AudioTrack.speech = AudioTrack.chimes = AudioTrack.activeTracks = AudioTrack.maxConcurrentTracks = AudioTrack.incompleteSpeech = 0;
+            AudioTrack.slowNextSpeech = AudioTrack.omitNextSpeechMarker = AudioTrack.earlyNextSpeechMarker = AudioTrack.stallNextSpeech = false;
             AudioTrack.failNextSpeech = false;
             player = new TvSound(handler, (id, start) -> {
-                check(live.containsKey(id), "announced handed-off ticket " + id);
+                check(live.containsKey(id) || finishingRemoved.contains(id), "started stale ticket " + id);
                 List<Long> times = starts.computeIfAbsent(id, x -> new ArrayList<>());
                 if (!times.isEmpty()) check(start - times.get(times.size()-1) >= 60_000, "early duplicate " + id);
                 times.add(start);
@@ -43,6 +45,7 @@ public final class TvVoiceLoadTest {
             player.stop();
             handler.advance(1_000_000);
             check(AudioTrack.speech == launched, "late audio after stop");
+            check(AudioTrack.maxConcurrentTracks <= 1 && AudioTrack.activeTracks == 0, "serial playback track invariant");
         }
     }
     public static void main(String[] args) {
@@ -107,8 +110,9 @@ public final class TvVoiceLoadTest {
         for (int i=200; i<=202; i++) m.add(i);
         m.tick(62_001);
         for (int t=62_500;t<=105_000;t+=1250)m.tick(t);
-        check(m.order.subList(1,4).equals(Arrays.asList("o200","o201","o202")),
-                "new firsts overtaken by queued repeats " + m.order);
+        int firstNew=m.order.indexOf("o200");
+        check(firstNew>=1 && firstNew<=2 && m.order.subList(firstNew,firstNew+3).equals(Arrays.asList("o200","o201","o202")),
+                "new firsts overtaken by queued repeats (already-started phrase may finish) " + m.order);
         for (int i=1; i<=8; i++) check(m.starts.containsKey("o"+i), "retained repeat never caught up");
         m.stop();
 
@@ -118,10 +122,10 @@ public final class TvVoiceLoadTest {
         m.tick(60_000);
         for (int i=201; i<=203; i++) m.add(i);
         m.tick(60_001);
-        m.handler.advance(69_000);
-        check(m.order.size() >= 3 && m.order.subList(0,3).equals(Arrays.asList("o201","o202","o203")),
+        for (int t=61_000;t<=74_000;t+=1000)m.tick(t);
+        check(m.order.size() >= 4 && m.order.subList(1,4).equals(Arrays.asList("o201","o202","o203")),
                 "saturated reminder queue blocked first announcements " + m.order);
-        for (int t=69_001; t<480_000 && m.starts.size()<51; t+=1250) m.tick(t);
+        for (int t=74_001; t<480_000 && m.starts.size()<51; t+=1250) m.tick(t);
         check(m.starts.keySet().equals(m.live.keySet()), "evicted reminder did not catch up");
         m.stop();
         System.out.println("Three fresh announcements admitted ahead of 48 due reminders.");
@@ -129,14 +133,13 @@ public final class TvVoiceLoadTest {
         m = new Model();
         for (int i=1; i<=8; i++) m.add(i);
         m.tick(0);
-        m.tick(1000); // Intro starts at 420ms and is approximately 1050ms.
-        AudioTrack.failNextSpeech = true; // Fails first number, not the intro.
+        AudioTrack.failNextSpeech = true; // First complete announcement fails before playback.
         for (int t=1_250; t<=35_000; t+=1250)m.tick(t);
-        check(m.failed.equals(Collections.singletonList("o1")), "failed ordinal must retry alone " + m.failed);
-        check(m.starts.size() == 8 && m.order.size() == 8, "failed ordinal recovered without replaying completed numbers");
+        check(m.failed.equals(Collections.singletonList("o1")), "failed full phrase must retry alone " + m.failed);
+        check(m.starts.size() == 8 && m.order.size() == 8, "failed phrase recovered without replaying completed numbers");
         m.stop();
         m = new Model();
-        for (int t=0; t<=150_000; t+=1250) {
+        for (int t=0; t<=220_000; t+=1250) {
             m.handler.advance(t);
             if (t <= 60_000 && t % 15_000 == 0) {
                 for (int i=1; i<=8; i++) m.add(40 + 8*(t/15_000) + i);
@@ -166,6 +169,55 @@ public final class TvVoiceLoadTest {
         System.out.printf(Locale.ROOT, "rolling=37 announced, 3 handed off, worst first start=%.3fs%n",
                 maxRollingWait/1000.0);
         m.stop();
+        // The exact 151–200 full phrases must stay serial even after an
+        // early/lost marker or a slow device that exceeds nominal duration.
+        m = new Model();
+        m.add(151); m.add(167); m.add(200); m.tick(0);
+        AudioTrack.slowNextSpeech = true;
+        AudioTrack.earlyNextSpeechMarker = true;
+        for(int t=500;t<=7500;t+=500)m.tick(t);
+        check(m.order.contains("o151"), "slow/early marker phrase must finish");
+        for(int t=8000;t<=20_000;t+=500)m.tick(t);
+        check(m.order.equals(Arrays.asList("o151","o167","o200")), "full serial 151-200 " + m.order);
+        check(m.failed.isEmpty() && AudioTrack.incompleteSpeech==0, "no premature release or retry");
+        m.stop();
+
+        // Marker may never arrive, but playback-head completion still advances.
+        m = new Model();
+        m.add(199); m.add(200); m.tick(0);
+        AudioTrack.omitNextSpeechMarker = true;
+        for(int t=500;t<=12_000;t+=500)m.tick(t);
+        check(m.order.equals(Arrays.asList("o199","o200")) && m.failed.isEmpty()
+                && AudioTrack.incompleteSpeech==0, "missing marker must not truncate");
+        m.stop();
+
+        // Same-scope collection during active speech never drops syllables.
+        m = new Model();
+        m.add(151); m.add(152); m.tick(0);
+        m.handler.advance(700);
+        check(AudioTrack.speech==1, "first already audible");
+        m.finishingRemoved.add("o151");
+        m.live.remove("o151"); m.live.remove("o152"); m.tick(700);
+        m.handler.advance(6000);
+        check(m.order.equals(Collections.singletonList("o151")) && AudioTrack.incompleteSpeech==0,
+                "in-progress phrase finishes; queued noneligible order is dropped");
+        m.stop();
+
+        // Explicit scope revocation/lifecycle stop prevents further old-branch audio.
+        m = new Model();
+        m.add(151); m.add(152); m.tick(0); m.handler.advance(700);
+        m.stop();
+        check(AudioTrack.incompleteSpeech==1 && m.order.isEmpty(), "scope stop cancels immediately");
+
+        // A truly stalled track is released and only that ticket can retry.
+        m = new Model();
+        m.add(151); m.add(152); m.tick(0);
+        AudioTrack.stallNextSpeech=true;
+        for(int t=500;t<=20_000;t+=500)m.tick(t);
+        check(m.failed.equals(Collections.singletonList("o151")) && m.starts.size()==2,
+                "stalled playback isolated and retried");
+        m.stop();
+        System.out.println("Full 1-200, delayed/early/missing markers, serial playback, same-scope collection, scope revocation, and stalled-device recovery passed.");
         System.out.println("Cadence, rolling fresh priority, single-ordinal retry, stale guard and stop passed.");
     }
 }
