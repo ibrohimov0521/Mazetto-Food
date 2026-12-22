@@ -16,3 +16,6 @@
 .mf-edit-address-fields label { line-height:1.25; font-weight:550; }
 .mf-edit-address-fields input { border-radius:0; box-shadow:none; padding:2px 3px; }
 .mf-edit-address-fields input:focus-visible { outline:0; border-bottom:2px solid var(--mf-focus,#087b73); }
+
+.mf-edit-address-fields input { border-bottom-color:#7d9691; }
+.mf-edit-address-fields input:focus-visible { border-bottom-color:#087b73; }

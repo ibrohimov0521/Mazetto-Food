@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   List,
+  ChevronDown,
   MapPin,
   MessageCircle,
   Phone,
@@ -249,7 +250,7 @@ function OrderDetail() {
       <div className="grid min-w-0 gap-5">
         <section className="mf-checkout-card p-5">
           <p className="text-sm font-black uppercase text-[color:var(--mf-ink-accent)]">{t("buyurtma_tafsiloti_d70f85a0")}</p>
-          <h1 className="mt-2 break-words text-3xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1>
+          <div className="mf-order-detail-heading"><h1 className="mt-2 break-words text-2xl font-black text-[color:var(--mf-text)]">{customerOrderNumber(order.order)}</h1><strong>{formatMoney(order.order.total,locale)}</strong></div>
           <p className="mt-2 text-sm font-semibold text-[color:var(--mf-muted)]">
             <time dateTime={order.createdAt}>{formatStorefrontTimestamp(order.createdAt, locale)}</time> · {orderTypeLabel(order.type, locale)}
           </p>
@@ -338,7 +339,7 @@ function OrderDetail() {
               </>} />
           </div>
         ) : null}
-        <OrderTimeline value={order} events={order.order.statusHistory ?? []} />
+        {order.type !== "DELIVERY" && <OrderTimeline value={order} events={order.order.statusHistory ?? []} />}
 
         <MotionDiv {...sectionMotion} id="customer-order-receipt" className="mf-checkout-card p-5">
           <h2 className="text-2xl font-black text-[color:var(--mf-text)]">{t("mahsulotlar_66e73a67")}</h2>
@@ -370,6 +371,7 @@ function OrderDetail() {
             ))}
           </div>
         </MotionDiv>
+        {order.type === "DELIVERY" && <details className="mf-order-detail-history mf-checkout-card"><summary>{t("holatlar_tarixi_3ccda5b8")}<ChevronDown size={18} aria-hidden="true"/></summary><OrderTimeline value={order} events={order.order.statusHistory ?? []}/></details>}
       </div>
 
       <aside className="grid min-w-0 content-start gap-5">

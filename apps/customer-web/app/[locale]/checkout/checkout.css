@@ -1176,3 +1176,7 @@
 .mf-order-checkout .mf-selected-fulfillment { padding:6px 8px; }
 .mf-order-checkout .mf-order-comment { margin-top:6px; }
 .mf-order-checkout .mf-order-comment textarea { min-height:44px; resize:vertical; }
+
+.mf-checkout-page :is(.mf-checkout-field,.mf-inline-address-fields label) .mf-input,.mf-address-editor .mf-input { border-bottom-color:#7d9691; }
+.mf-checkout-page :is(.mf-checkout-field,.mf-inline-address-fields label) .mf-input:focus-visible,.mf-address-editor .mf-input:focus-visible { border-bottom-color:#087b73; }
+.mf-checkout-page .mf-input[aria-invalid="true"],.mf-address-editor .mf-input[aria-invalid="true"] { border-bottom-color:var(--mf-danger,#a3231d); }

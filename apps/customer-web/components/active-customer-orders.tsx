@@ -5,10 +5,11 @@ import { useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useCart } from "@/lib/cart";
 import { apiFetch } from "@/lib/api";
+import { formatStorefrontMoney, formatStorefrontShortTimestamp } from "@/lib/storefront-format.mjs";
 import { isFinishedOrder, trackingLabel, trackingStatus } from "@/lib/order-tracking";
 import { orderStatusIcon } from "./order-status-icon";
 
-export type CompactCustomerOrder = { id: string; status: string; type: string; order: { status?: string; orderNumber: string; displayOrderNumber?: string | null } };
+export type CompactCustomerOrder = { id: string; status: string; type: string; createdAt?: string; order: { total?: string | number; status?: string; orderNumber: string; displayOrderNumber?: string | null } };
 
 export function ActiveCustomerOrders() {
   const { customer } = useCart();
@@ -53,12 +54,12 @@ export function ActiveCustomerOrders() {
   </section>;
 }
 
-export function CompactCustomerOrderCard({order, locale}: {order:CompactCustomerOrder;locale:string}) {
+export function CompactCustomerOrderCard({order, locale, showTime=false}: {order:CompactCustomerOrder;locale:string;showTime?:boolean}) {
   const status = trackingStatus(order);
   const Icon = orderStatusIcon(status, order.type) ?? PackageCheck;
   return <Link href={"/orders/" + encodeURIComponent(order.id) + (order.type === "DELIVERY" && !isFinishedOrder(order) ? "?map=1" : "")} className="mf-active-order-card">
     <span className="mf-active-order-icon"><Icon size={22} aria-hidden="true" /></span>
-    <span><strong>{trackingLabel(status, order.type, locale)}</strong><small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.order.displayOrderNumber ?? order.order.orderNumber}</span></small></span>
+    <span className="mf-compact-order-text"><strong>{trackingLabel(status, order.type, locale)}</strong><small>{locale === "ru" ? "Заказ" : "Buyurtma"} · <span>{order.order.displayOrderNumber ?? order.order.orderNumber}</span>{showTime && order.createdAt && Number.isFinite(Date.parse(order.createdAt)) && <time dateTime={order.createdAt}> · {formatStorefrontShortTimestamp(order.createdAt)}</time>}</small>{order.order.total !== undefined && Number.isFinite(Number(order.order.total)) && <b>{formatStorefrontMoney(order.order.total,locale)}</b>}</span>
     <ChevronRight size={18} aria-hidden="true" />
   </Link>;
 }

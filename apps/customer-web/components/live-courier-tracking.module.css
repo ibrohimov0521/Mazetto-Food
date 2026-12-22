@@ -222,3 +222,12 @@
 
 .panel :global(dialog[data-customer-tracking]) .retry { background:#ffda35; color:#173d3e; }
 .journeyActions > :is(button,a) { text-decoration:none; }
+
+/* Override Web's global glass button treatment only within the tracking action rail. */
+.panel :global(dialog[data-customer-tracking]) .journeyActions > :is(button,a) {
+  background:transparent; background-image:none; box-shadow:none; border:0;
+  font-size:12px; font-weight:550; text-decoration:none; color:var(--tracking-ink,#07373a);
+}
+.panel :global(dialog[data-customer-tracking]) .journeyActions > :is(button,a)::before,
+.panel :global(dialog[data-customer-tracking]) .journeyActions > :is(button,a)::after { content:none; }
+.panel :global(dialog[data-customer-tracking]) .journeyActions svg { width:44px; height:44px; padding:11px; border-radius:50%; box-shadow:none; background:var(--tracking-control,#f4f6f5); }
