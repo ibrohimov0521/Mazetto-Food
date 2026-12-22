@@ -1,72 +1,25 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { useEffect, useRef, useState } from "react";
-import { ScrollCarousel } from "./carousel-controls";
+import { useEffect, useId, useRef, useState } from "react";
 import { MediaImage } from "./media-image";
 import { formatCustomerNumber } from "../lib/customer-display";
 import "./homepage-sliders.css";
 import type { HomepageHeroSlide, HomepagePromotion, Product } from "../lib/types";
 
-export function HomepagePhotoRail({ slides, fallbackProduct, loading, compact = false, prioritizeFirst = false }: {
+export function HomepagePhotoRail({ slides, fallbackProduct, loading }: {
   slides: HomepageHeroSlide[];
   fallbackProduct: Product | undefined;
   loading: boolean;
-  compact?: boolean;
-  prioritizeFirst?: boolean;
 }) {
-  const t = useTranslations("Customer");
-  const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
   const photos = slides.filter((slide) => slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl);
-
   if (!photos.length && fallbackProduct?.imageUrl) {
-    photos.push({
-      id: fallbackProduct.id,
-      title: fallbackProduct.name,
-      imageUrl: fallbackProduct.imageUrl,
-      sortOrder: 0,
-    });
+    photos.push({ id: fallbackProduct.id, title: fallbackProduct.name, imageUrl: fallbackProduct.imageUrl, sortOrder: 0 });
   }
-
-  return (
-    <>
-      {loading || photos.length ? (
-        <ScrollCarousel
-          controls={false}
-          itemCount={photos.length}
-          label={t("mazetto_taomlari_c11c4a49")}
-          trackClassName={"mf-story-track no-scrollbar" + (compact ? " mf-story-track-compact" : "")}
-        >
-          {loading && !photos.length ? (
-            <><div className="mf-story-preview skeleton" /><div className="mf-story-preview skeleton" /></>
-          ) : photos.map((slide, index) => (
-            <button
-              aria-label={t("openPhoto", { title: slide.title })}
-              aria-haspopup="dialog"
-              className="mf-story-preview"
-              key={slide.id}
-              onClick={() => setOpened(slide)}
-              type="button"
-            >
-              <MediaImage
-                alt=""
-                aspectClassName="h-full"
-                fallbackLabel={slide.title}
-                src={slide.imageUrl || slide.mobileImageUrl || slide.product?.imageUrl}
-                mobileSrc={slide.mobileImageUrl}
-                priority={prioritizeFirst && index === 0}
-                mobileSizes={compact ? "(max-width: 767px) 128px, 44vw" : "44vw"}
-                sizes={compact ? "(max-width: 767px) 128px, (max-width: 1023px) 212px, 20vw" : "(max-width: 639px) 44vw, (max-width: 1023px) 212px, 20vw"}
-              />
-            </button>
-          ))}
-        </ScrollCarousel>
-      ) : null}
-      {opened && <HomepagePhotoDialog opened={opened} onClose={() => setOpened(null)} />}
-    </>
-  );
+  if (loading && !photos.length) return <div className="mf-studio-gallery-placeholder skeleton" aria-hidden="true" />;
+  return <HomepageCampaignRail promotions={[]} photos={photos} gallery />;
 }
 
 function HomepagePhotoDialog({ opened, onClose }: { opened: HomepageHeroSlide; onClose: () => void }) {
@@ -107,32 +60,40 @@ function HomepagePhotoDialog({ opened, onClose }: { opened: HomepageHeroSlide; o
   );
 }
 
-export function HomepageCampaignRail({ promotions, photos }: { promotions: HomepagePromotion[]; photos: HomepageHeroSlide[] }) {
+export function HomepageCampaignRail({ promotions, photos, gallery = false }: { promotions: HomepagePromotion[]; photos: HomepageHeroSlide[]; gallery?: boolean }) {
   const t = useTranslations("Customer");
+  const locale = useLocale();
   const [opened, setOpened] = useState<HomepageHeroSlide | null>(null);
-  const itemCount = promotions.length + photos.length;
-  if (!itemCount) return null;
-  // Start with one of each kind; the remaining approved cards stay in the same rail.
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
   const entries = Array.from({ length: Math.max(promotions.length, photos.length) }, (_, index) => [
     ...(promotions[index] ? [{ kind: "promotion" as const, item: promotions[index] }] : []),
     ...(photos[index] ? [{ kind: "photo" as const, item: photos[index] }] : []),
   ]).flat();
+  const count = entries.length;
+  if (!count) return null;
+  const title = promotions.length
+    ? locale === "ru" ? "Акции и предложения" : "Aksiyalar va takliflar"
+    : gallery ? t("mazetto_taomlari_c11c4a49") : locale === "ru" ? "Выбор Mazetto" : "Mazetto tanlovi";
+  const visible = expanded ? entries : entries.slice(0, 2);
   return (
-    <section aria-label={t("homepageCampaign")} className="mf-counter-campaign" data-home-campaign data-single={itemCount === 1 || undefined}>
-      <ScrollCarousel autoRotate={false} controls={false} itemCount={itemCount} label={t("homepageCampaign")} trackClassName="mf-counter-campaign-track">
-        {entries.map(({ kind, item }) => {
+    <section aria-label={title} className="mf-studio-campaign" data-home-campaign={!gallery || undefined} data-home-gallery={gallery || undefined} data-expanded={expanded || undefined} data-single={count === 1 || undefined}>
+      <div className="mf-studio-campaign-heading">
+        <h2>{title}</h2>
+        {count > 2 ? <button type="button" className="mf-studio-campaign-all" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((value) => !value)}>
+          {expanded ? locale === "ru" ? "Свернуть" : "Yig‘ish" : (locale === "ru" ? "Все" : "Barchasi") + " (" + count + ")"}
+          <ChevronDown aria-hidden="true" size={16} />
+        </button> : null}
+      </div>
+      <div id={contentId} className="mf-studio-campaign-grid">
+        {visible.map(({ kind, item }, index) => {
           if (kind === "photo") {
-            return <button
-              key={"photo-" + item.id}
-              type="button"
-              className="mf-counter-campaign-card" data-campaign-kind="photo"
-              aria-label={t("openPhoto", { title: item.title })}
-              aria-haspopup="dialog"
-              onClick={() => setOpened(item)}
-            >
-              <span className="mf-counter-campaign-copy"><strong>{item.title}</strong><span>{t("ko_rish_daae90c2")}</span></span>
-              <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="cover" fallbackLabel={item.title}
-                mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 30vw, 190px"
+            return <button key={"photo-" + item.id} type="button" className="mf-studio-campaign-card" data-campaign-kind="photo" data-artwork="true"
+              aria-label={t("openPhoto", { title: item.title })} aria-haspopup="dialog" onClick={() => setOpened(item)}>
+              <span className="mf-studio-campaign-copy"><strong>{item.title}</strong><ArrowRight aria-hidden="true" size={16} /></span>
+              <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" fallbackLabel={item.title}
+                eager={index < 2 && !gallery} mobileSrc={item.mobileImageUrl}
+                sizes="(max-width: 479px) 76px, (max-width: 767px) 140px, 180px"
                 src={item.imageUrl || item.mobileImageUrl || item.product?.imageUrl} />
             </button>;
           }
@@ -142,18 +103,18 @@ export function HomepageCampaignRail({ promotions, photos }: { promotions: Homep
           const percent = Number(item.discountPercent);
           const badge = item.badge?.trim() || (percent > 0 && percent <= 100
             ? t("promotionDiscount", { percent: formatCustomerNumber(percent) }) : null);
-          return <Link className="mf-counter-campaign-card" key={"offer-" + item.id} href={href} data-artwork={!!media || undefined}>
-            <span className="mf-counter-campaign-copy">
-              {badge ? <span className="mf-counter-campaign-badge">{badge}</span> : null}
+          return <Link className="mf-studio-campaign-card" key={"offer-" + item.id} href={href} data-artwork={!!media || undefined}>
+            <span className="mf-studio-campaign-copy">
+              {badge ? <span className="mf-studio-campaign-badge">{badge}</span> : null}
               <strong>{item.title}</strong>
-              {item.description?.trim() ? <span className="mf-counter-campaign-description">{item.description.trim()}</span> : null}
-              <span>{item.ctaLabel || t("ko_rish_daae90c2")} <ArrowRight aria-hidden="true" size={14} /></span>
+              {item.description?.trim() ? <span className="mf-studio-campaign-description">{item.description.trim()}</span> : null}
+              <span className="mf-studio-campaign-cta">{item.ctaLabel || t("ko_rish_daae90c2")} <ArrowRight aria-hidden="true" size={14} /></span>
             </span>
-            {media ? <MediaImage alt="" aspectClassName="mf-counter-campaign-art" fit="cover"
-              mobileSrc={item.mobileImageUrl} sizes="(max-width: 767px) 30vw, 190px" src={media} /> : null}
+            {media ? <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" mobileSrc={item.mobileImageUrl}
+              eager={index < 2 && !gallery} sizes="(max-width: 479px) 76px, (max-width: 767px) 140px, 180px" src={media} /> : null}
           </Link>;
         })}
-      </ScrollCarousel>
+      </div>
       {opened && <HomepagePhotoDialog opened={opened} onClose={() => setOpened(null)} />}
     </section>
   );

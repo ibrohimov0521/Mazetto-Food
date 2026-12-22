@@ -1,12 +1,11 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 
-import { getPathname, Link, useRouter } from "@/i18n/navigation";
+import { getPathname, Link } from "@/i18n/navigation";
 import { ArrowUpRight, Search } from "lucide-react";
 import Image from "next/image";
 import { SearchFrame } from "@/components/shared-search-frame";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useCarouselRotation } from "@/components/carousel-controls";
 import { ContactFooter } from "@/components/contact-footer";
 import { HomeRepeatPicks } from "@/components/home-repeat-picks";
 import { HomepageCampaignRail, HomepagePhotoRail } from "@/components/homepage-sliders";
@@ -18,6 +17,7 @@ import { apiFetch } from "@/lib/api";
 import { scheduleCatalogRefresh } from "@/lib/catalog-refresh.mjs";
 import { displayCategory, displayCustomerHome, displayProducts, homeProductSections, orderHomeItems, prepareHomeContent } from "@/lib/customer-display";
 import type { Category, CustomerHome, Product } from "@/lib/types";
+import "@/components/studio-home.css";
 
 export default function Home({ initial }: { initial?: { categories: Category[]; products: Product[]; home: CustomerHome; checkedAt?: number | null } }) {
   const locale = useLocale();
@@ -91,36 +91,27 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   return (
     <SiteShell>
       <div className="mf-page-gutter">
-        <div className="mf-catalog-inset mf-counter-front" data-has-campaign={hasCampaign || undefined}>
-        <section className="mf-counter-hero" aria-labelledby="mazetto-counter-title">
-          <div className="mf-counter-hero-copy">
-            <span className="mf-counter-hero-name">Mazetto Food</span>
+        <div className="mf-catalog-inset mf-studio-intro" data-has-campaign={hasCampaign || undefined}>
+        <section className="mf-studio-hero" aria-labelledby="mazetto-counter-title">
+          <div className="mf-studio-hero-copy">
             <h1 id="mazetto-counter-title">{locale === "ru" ? "Время для лаваша" : "Lavash vaqti"}</h1>
             <p>{locale === "ru" ? "Лаваши, бургеры и сеты" : "Lavash, burger va setlar"}</p>
-            <Link className="mf-counter-hero-action" href="/menu">
+            <Link className="mf-studio-hero-action" href="/menu">
               {locale === "ru" ? "Открыть меню" : "Menyuni ochish"}<ArrowUpRight aria-hidden="true" size={16} />
             </Link>
           </div>
-          <div className="mf-counter-hero-photo">
-            <Image
-              alt=""
-              fill
-              fetchPriority="high"
-              loading="eager"
-              sizes="(max-width: 479px) 42vw, (max-width: 900px) 50vw, 620px"
-              src="/menu-media/source/products/tandir-lavash.webp"
-            />
-          </div>
+          <picture className="mf-studio-hero-art" aria-hidden="true">
+            <source media="(min-width: 768px)" srcSet="/studio-art/hero-wide.webp" />
+            <Image alt="" width={560} height={318} unoptimized fetchPriority="high" loading="eager" src="/studio-art/hero-small.webp" />
+          </picture>
         </section>
-        {hasCampaign ? <HomepageCampaignRail photos={campaignSlides} promotions={home.promotions} /> : null}
-        </div>
         <form
           action={getPathname({ href: "/menu", locale })}
-          className="mf-catalog-inset flex items-center gap-2 pb-3 pt-4 lg:pt-5"
+          className="mf-studio-search"
           method="get"
           role="search"
         >
-          <SearchFrame cancel={{
+          <SearchFrame showLeadingIcon={false} cancel={{
             label: locale === "ru" ? "Отмена" : "Bekor",
             accessibleLabel: t("qidiruvni_tozalash_03215a8f"),
             onClick: (event) => {
@@ -135,7 +126,7 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
               enterKeyHint="search"
               maxLength={100}
               name="q"
-              placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
+              placeholder={locale === "ru" ? "Поиск блюд…" : "Taom qidirish…"}
               type="search"
             />
             <button aria-label={t("menyudan_qidirish_6a70cb6e")} className="mf-home-search-submit" type="submit">
@@ -144,10 +135,11 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
           </SearchFrame>
         </form>
 
+        {hasCampaign ? <HomepageCampaignRail photos={campaignSlides} promotions={home.promotions} /> : null}
+        </div>
+
         {loading || orderedCategories.length ? (
-          <MotionDiv {...sectionMotion} className="pb-4 md:pb-6">
-            <CategoryLoop categories={orderedCategories} loading={loading} />
-          </MotionDiv>
+          <StudioCategories categories={orderedCategories} loading={loading} />
         ) : null}
 
         {loadError ? (
@@ -173,10 +165,10 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
 
         <HomeRepeatPicks />
 
-        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} />}
+        {loading ? <SkeletonProductSection title={t("tavsiya_qilamiz_d9d499c9")} /> : <ProductSection products={recommended} title={t("tavsiya_qilamiz_d9d499c9")} firstSection />}
 
         {!hasCampaign || home.heroSlides.length > campaignSlides.length ? (
-          <MotionDiv {...pageMotion} className="pb-4">
+          <MotionDiv {...pageMotion} className="mf-catalog-inset mf-studio-gallery pb-4">
             <HomepagePhotoRail
               fallbackProduct={hasCampaign ? undefined : heroProduct}
               loading={loading}
@@ -204,104 +196,39 @@ export default function Home({ initial }: { initial?: { categories: Category[]; 
   );
 }
 
-function CategoryLoop({ categories, loading }: { categories: Category[]; loading: boolean }) {
-  const t = useTranslations("Customer");
-  const router = useRouter();
-  const track = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLDivElement>(null);
-  const repeat = useRef<HTMLDivElement>(null);
-  const [overflow, setOverflow] = useState(false);
-  const rotation = useCarouselRotation(overflow, () => {}, null);
-
-  useEffect(() => {
-    const rail = track.current;
-    const group = first.current;
-    if (!rail || !group) return;
-    const observer = new ResizeObserver(() => {
-      setOverflow(!loading && group.offsetWidth > rail.clientWidth + 2);
-    });
-    observer.observe(rail);
-    observer.observe(group);
-    return () => observer.disconnect();
-  }, [loading]);
-
-  useEffect(() => {
-    const rail = track.current;
-    const group = first.current;
-    const copy = repeat.current;
-    if (!rotation.rotating || !rail || !group || !copy) return;
-
-    let frame = 0;
-    let previousTime: number | undefined;
-    let position = rail.scrollLeft;
-
-    function advance(now: number) {
-      if (!rail || !group || !copy) return;
-      const period = copy.offsetLeft - group.offsetLeft;
-      if (previousTime !== undefined && period > 0) {
-        if (Math.abs(rail.scrollLeft - position) > 1.5) position = rail.scrollLeft;
-        position = (position + Math.min(50, now - previousTime) * 0.024) % period;
-        rail.scrollLeft = position;
-      }
-      previousTime = now;
-      frame = window.requestAnimationFrame(advance);
-    }
-
-    frame = window.requestAnimationFrame(advance);
-    return () => window.cancelAnimationFrame(frame);
-  }, [rotation.rotating]);
-
-  function tile(category: Category) {
-    return (
-      <>
-        <span className="mf-home-category-art">
-          {categoryArtwork(category.code) ? <Image alt="" aria-hidden="true" src={categoryArtwork(category.code)!} width={92} height={72} unoptimized loading="eager" fetchPriority="low" />
-            : <CatalogCategoryIcon code={category.code} className="mf-home-category-fallback" />}
-        </span>
-        <span className="mf-home-category-label">{category.name}</span>
-      </>
-    );
-  }
-
+function StudioCategories({ categories, loading }: { categories: Category[]; loading: boolean }) {
+  const locale = useLocale();
   return (
-    <section aria-label={t("categoryCarousel")} ref={rotation.ref} {...rotation.events}>
-      {overflow ? (
-        <button className="sr-only focus:not-sr-only" onClick={rotation.toggle} type="button">
-          {t(rotation.playing ? "carouselPause" : "carouselPlay")}
-        </button>
-      ) : null}
-      <div className="mf-category-loop no-scrollbar" ref={track}>
-        <div className="mf-category-loop-group" ref={first}>
-          {loading ? Array.from({ length: 5 }, (_, index) => <div className="mf-home-category-card-skeleton skeleton" key={index} />) :
-            categories.map((category) => (
-              <Link className="mf-home-category-card" data-category-art href={"/menu?category=" + encodeURIComponent(category.id)} key={category.id}>
-                {tile(category)}
+    <section className="mf-catalog-inset mf-studio-categories" aria-labelledby="studio-categories-title">
+      <h2 id="studio-categories-title">{locale === "ru" ? "Категории" : "Kategoriyalar"}</h2>
+      <div className="mf-studio-category-grid" data-category-grid>
+        {loading ? Array.from({ length: 9 }, (_, index) => <div className="mf-studio-category-placeholder skeleton" key={index} />) :
+          categories.map((category, index) => {
+            const artwork = categoryArtwork(category.code);
+            return (
+              <Link className="mf-studio-category" href={"/menu?category=" + encodeURIComponent(category.id)} key={category.id} data-category-id={category.id} aria-label={category.name}>
+                <span className="mf-studio-category-image">
+                  {artwork ? <Image alt="" aria-hidden="true" src={artwork} width={192} height={144} unoptimized loading={index < 6 ? "eager" : "lazy"} fetchPriority="low" />
+                    : <CatalogCategoryIcon code={category.code} className="mf-studio-category-fallback" />}
+                </span>
+                <span className="mf-studio-category-name">{category.code?.toUpperCase() === "DONER" ? (locale === "ru" ? "Донер, клаб, хагги" : "Doner, klab, xaggi") : category.name}</span>
               </Link>
-            ))}
-        </div>
-        {overflow ? (
-          <div aria-hidden="true" className="mf-category-loop-group" ref={repeat}>
-            {categories.map((category) => (
-              <div className="mf-home-category-card" data-category-art key={category.id} onClick={() => router.push("/menu?category=" + encodeURIComponent(category.id))}>
-                {tile(category)}
-              </div>
-            ))}
-          </div>
-        ) : null}
+            );
+          })}
       </div>
     </section>
   );
 }
 
 function categoryArtwork(code?: string | null): string | undefined {
-  const artwork: Record<string,string> = {
-    LAVASH:"lavash", CHICKEN_LAVASH:"chicken-lavash", BURGER:"burger", CHICKEN_BURGER:"chicken-burger",
-    HOT_DOG:"hot-dog", DONER:"doner", BLYUDALAR:"bowls", FAST_FOOD:"snacks",
-    DRINKS:"drinks", SAUCES:"sauces", SETS:"sets",
+  const artwork: Record<string, string> = {
+    LAVASH: "lavash", CHICKEN_LAVASH: "chicken-lavash", BURGER: "burger", CHICKEN_BURGER: "chicken-burger",
+    HOT_DOG: "hot-dog", DONER: "doner", BLYUDALAR: "blyudalar", FAST_FOOD: "fast-food",
+    DRINKS: "drinks", SAUCES: "sauces", SETS: "sets",
   };
   const key = code?.toUpperCase() ?? "";
-  const name = Object.hasOwn(artwork,key) ? artwork[key] : undefined;
-  return name ? "/category-art/"+name+".svg" : undefined;
+  const name = Object.hasOwn(artwork, key) ? artwork[key] : undefined;
+  return name ? "/studio-art/" + name + ".webp" : undefined;
 }
 
 function sortSetsFirst(categories: Category[]): Category[] {
@@ -316,20 +243,16 @@ function getCategoryRank(category: Category): number {
   return 0;
 }
 
-function ProductSection({ products, title, eager = false }: { products: Product[]; title: string; eager?: boolean }) {
-  const t = useTranslations("Customer");
+function ProductSection({ products, title, firstSection = false }: { products: Product[]; title: string; firstSection?: boolean }) {
   if (!products.length) {
     return null;
   }
 
   return (
-    <MotionDiv {...sectionMotion} className="mf-home-products mf-catalog-inset pb-7">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="mf-section-heading">{title}</h2>
-        <Link className="pressable mf-section-link inline-flex min-h-10 items-center text-sm font-semibold" href="/menu">{t("menyuni_ko_rish_cdf1cbe5")}</Link>
-      </div>
+    <MotionDiv {...sectionMotion} className="mf-home-products mf-studio-products mf-catalog-inset pb-7">
+      <h2 className="mf-section-heading mf-studio-section-title">{title}</h2>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
-        {products.map((product, index) => <ProductCard compact eager={eager && index < 4} key={product.id} product={product} />)}
+        {products.map((product, index) => <ProductCard compact deferImage={!firstSection || index >= 2} key={product.id} product={product} />)}
       </div>
     </MotionDiv>
   );

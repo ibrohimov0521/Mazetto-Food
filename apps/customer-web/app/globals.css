@@ -2703,3 +2703,11 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 .mf-home-category-card-skeleton { width:clamp(100px,26vw,128px);height:116px;border-radius:16px; }
 
 .mf-app-shell .mf-counter-campaign-card { background-image:none; box-shadow:none; }
+
+/* Brief, single-line success feedback; longer warnings/errors keep their own readable height. */
+.mf-shell-toast.mf-cart-added-toast {
+  display:flex; align-items:center; justify-content:center; height:44px; min-height:44px; width:max-content;
+  max-width:calc(100vw - 32px); margin-inline:auto; padding:0 12px; border-radius:999px; pointer-events:none;
+}
+.mf-cart-added-copy { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; font-weight:650; font-size:13px; color:var(--mf-text); }
+.mf-cart-added-copy svg { color:var(--mf-ink-accent); flex:none; }
