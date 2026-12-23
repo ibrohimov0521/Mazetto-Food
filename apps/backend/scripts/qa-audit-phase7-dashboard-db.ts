@@ -37,17 +37,19 @@ async function run() {
       const courierUser = await tx.user.create({ data: { roles: { create: { roleId: role.id } } } });
       const staffOne = await tx.employee.create({ data: { branchId: one.id, userId: courierUser.id, firstName: "Fixture courier", employeeCode: "QA-C-" + suffix } });
       const staffTwo = await tx.employee.create({ data: { branchId: two.id, firstName: "Fixture staff", employeeCode: "QA-S-" + suffix } });
-      const authoritativelyLow = await tx.ingredient.create({ data: { name: "Fixture item", unit: "PIECE", minimumStock: 2, currentStock: 500 } });
-      const outOfStock = await tx.ingredient.create({ data: { name: "Fixture second item", unit: "PIECE", minimumStock: 0, currentStock: 500 } });
-      const hidden = await tx.ingredient.create({ data: { name: "Fixture disabled item", unit: "PIECE", minimumStock: 10, isActive: false } });
+      const authoritativelyLow = await tx.ingredient.create({ data: { tenantId: tenant.id, name: "Fixture item", unit: "PIECE", minimumStock: 2, currentStock: 500 } });
+      const outOfStock = await tx.ingredient.create({ data: { tenantId: tenant.id, name: "Fixture second item", unit: "PIECE", minimumStock: 0, currentStock: 500 } });
+      const hidden = await tx.ingredient.create({ data: { tenantId: tenant.id, name: "Fixture disabled item", unit: "PIECE", minimumStock: 10, isActive: false } });
+      const foreignLow = await tx.ingredient.create({ data: { tenantId: other.id, name: "Foreign fixture item", unit: "PIECE", minimumStock: 2 } });
+      const foreignHidden = await tx.ingredient.create({ data: { tenantId: other.id, name: "Foreign fixture disabled item", unit: "PIECE", minimumStock: 10, isActive: false } });
       let fixture = 0;
       for (const b of [one, two, foreign]) {
         const order = await tx.order.create({ data: { tenantId: b.tenantId, branchId: b.id, orderNumber: "AUDIT-OPEN-" + suffix + "-" + fixture++, type: "TAKEAWAY", status: "READY", source: "POS" } });
         const receipt = await tx.receipt.create({ data: { orderId: order.id, branchId: b.id, receiptNumber: "AUDIT-PRINT-" + suffix + "-" + fixture++, total: 100 } });
         await tx.printJob.create({ data: { receiptId: receipt.id, branchId: b.id, status: "DEAD_LETTER", payload: {} } });
         const warehouse = await tx.warehouse.create({ data: { branchId: b.id, name: "Fixture only" } });
-        await tx.stock.create({ data: { warehouseId: warehouse.id, ingredientId: authoritativelyLow.id, quantity: 2 } });
-        await tx.stock.create({ data: { warehouseId: warehouse.id, ingredientId: hidden.id, quantity: 0 } });
+        await tx.stock.create({ data: { warehouseId: warehouse.id, ingredientId: b.id === foreign.id ? foreignLow.id : authoritativelyLow.id, quantity: 2 } });
+        await tx.stock.create({ data: { warehouseId: warehouse.id, ingredientId: b.id === foreign.id ? foreignHidden.id : hidden.id, quantity: 0 } });
         if (b.id === one.id) await tx.stock.create({ data: { warehouseId: warehouse.id, ingredientId: outOfStock.id, quantity: 0 } });
       }
       await tx.order.create({ data: { tenantId: tenant.id, branchId: one.id, orderNumber: "AUDIT-ROUTE-" + suffix, type: "DELIVERY", status: "SERVED", source: "POS", servedById: staffOne.id } });

@@ -1,26 +1,28 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
+import { resolveBranchScope } from "../../common/auth/access-scope";
+import { resolveRestaurantTenantId, resolveSoleActiveTenantId } from "../../common/auth/tenant-scope";
+import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import type { UpsertRecipeDto } from "./dto/recipe.dto";
 
 @Injectable()
 export class RecipesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listRecipes() {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async listRecipes(user?: AuthenticatedUser) {
+    const tenantId = user ? await resolveRestaurantTenantId(this.prisma, user) : await resolveSoleActiveTenantId(this.prisma);
     return this.prisma.recipe.findMany({
-      where: this.recipeTenantWhere(tenantId),
+      where: this.recipeTenantWhere(tenantId, user ? resolveBranchScope(user) : undefined),
       include: this.recipeInclude(),
       orderBy: { updatedAt: "desc" },
     });
   }
 
-  async getRecipeByVariant(variantId: string) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async getRecipeByVariant(variantId: string, user?: AuthenticatedUser) {
+    const tenantId = user ? await resolveRestaurantTenantId(this.prisma, user) : await resolveSoleActiveTenantId(this.prisma);
     const recipe = await this.prisma.recipe.findFirst({
-      where: { variantId, ...this.recipeTenantWhere(tenantId) },
+      where: { variantId, ...this.recipeTenantWhere(tenantId, user ? resolveBranchScope(user) : undefined) },
       include: this.recipeInclude(),
     });
 
@@ -31,19 +33,25 @@ export class RecipesService {
     return recipe;
   }
 
-  async upsertRecipe(dto: UpsertRecipeDto) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async upsertRecipe(dto: UpsertRecipeDto, user?: AuthenticatedUser) {
+    const tenantId = user ? await resolveRestaurantTenantId(this.prisma, user) : await resolveSoleActiveTenantId(this.prisma);
     return this.prisma.$transaction(async (tx) => {
       const variant = await tx.productVariant.findFirst({
         where: {
           id: dto.variantId,
-          product: { is: this.tenantProductWhere(tenantId) },
+          product: { is: this.tenantProductWhere(tenantId, user ? resolveBranchScope(user) : undefined) },
         },
         select: { id: true },
       });
 
       if (!variant) {
         throw new NotFoundException("Product variant not found");
+      }
+
+      const ingredientIds = [...new Set(dto.items.map(item => item.ingredientId))];
+      if (ingredientIds.length) {
+        const owned = await tx.ingredient.count({ where: { tenantId, id: { in: ingredientIds }, isActive: true } });
+        if (owned !== ingredientIds.length) throw new NotFoundException("Active recipe ingredient not found");
       }
 
       const recipe = await tx.recipe.upsert({
@@ -69,17 +77,18 @@ export class RecipesService {
     });
   }
 
-  private recipeTenantWhere(tenantId: string): Prisma.RecipeWhereInput {
+  private recipeTenantWhere(tenantId: string, branchId?: string | null): Prisma.RecipeWhereInput {
     return {
       variant: {
-        is: { product: { is: this.tenantProductWhere(tenantId) } },
+        is: { product: { is: this.tenantProductWhere(tenantId, branchId) } },
       },
     };
   }
 
-  private tenantProductWhere(tenantId: string): Prisma.ProductWhereInput {
+  private tenantProductWhere(tenantId: string, branchId?: string | null): Prisma.ProductWhereInput {
     return {
-      OR: [{ branch: { tenantId } }, { branchId: null }],
+      tenantId,
+      OR: [{ branch: { tenantId, ...(branchId ? { id: branchId } : {}) } }, { branchId: null }],
     };
   }
 

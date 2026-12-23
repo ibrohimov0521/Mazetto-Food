@@ -183,7 +183,7 @@ async function main() {
       data: { branchId: branch.id, name: "Replay QA " + id },
     });
     const replayIngredient = await prisma.ingredient.create({
-      data: { name: "Replay QA " + id, unit: IngredientUnit.KG },
+      data: { tenantId: branch.tenantId, name: "Replay QA " + id, unit: IngredientUnit.KG },
     });
     const replayMovement = {
       ingredientId: replayIngredient.id,

@@ -798,6 +798,38 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     assert.ok(sidePos.categories.some(row => row.id === sideCategory.id));
     assert.ok(sidePos.products.some(row => row.id === sideProduct.id));
     console.log("POS branch isolation: branchless product in branch-specific category is only listed and priced at its own branch.");
+    const { InventoryService } = await import("../dist/modules/inventory/inventory.service.js");
+    const { RecipesService } = await import("../dist/modules/recipes/recipes.service.js");
+    const inventory = new InventoryService(qaPrisma);
+    const recipes = new RecipesService(qaPrisma);
+    const inventoryFixtures = [];
+    for (const [own, branchId, price, quantity] of [[fixtures.A, tenantABranch.id, 12, 3], [fixtures.B, tenantBBranchId, 24, 8]]) {
+      const ingredient = await qaPrisma.ingredient.create({ data: { tenantId: own.tenantId, name: "QA Salt", unit: "KG", costPerUnit: price } });
+      const warehouse = await qaPrisma.warehouse.create({ data: { branchId, name: "QA Warehouse" } });
+      const variant = await qaPrisma.productVariant.create({ data: { productId: own.product.id, code: "QA_OWNED", name: "QA variant", sellingPrice: own.product.sellingPrice } });
+      await qaPrisma.stock.create({ data: { ingredientId: ingredient.id, warehouseId: warehouse.id, quantity } });
+      const actor = { id: "qa-inventory", branchId, isGlobalScope: false, roles: ["ADMIN"], permissions: ["INVENTORY_VIEW", "RECIPE_MANAGE"] };
+      await recipes.upsertRecipe({ variantId: variant.id, items: [{ ingredientId: ingredient.id, quantity: 1, unit: "KG" }] }, actor);
+      inventoryFixtures.push({ actor, ingredient, warehouse, variant, quantity, price });
+    }
+    for (const [own, foreign] of [[inventoryFixtures[0], inventoryFixtures[1]], [inventoryFixtures[1], inventoryFixtures[0]]]) {
+      const ingredients = await inventory.listIngredients(own.actor);
+      assert.ok(ingredients.some(row => row.id === own.ingredient.id));
+      assert.ok(!ingredients.some(row => row.id === foreign.ingredient.id));
+      const stock = await inventory.getStock({}, own.actor);
+      assert.ok(stock.some(row => row.ingredient.id === own.ingredient.id && Number(row.currentQuantity) === own.quantity));
+      assert.ok(!stock.some(row => row.ingredient.id === foreign.ingredient.id));
+      const cost = await inventory.getCost({}, own.actor);
+      assert.equal(Number(cost.totalInventoryValue), own.quantity * own.price);
+      await assert.rejects(inventory.createMovement({ ingredientId: foreign.ingredient.id, warehouseId: own.warehouse.id, type: "IN", quantity: 1 }, own.actor), /Ingredient not found/);
+      const ownRecipe = await recipes.getRecipeByVariant(own.variant.id, own.actor);
+      assert.equal(ownRecipe.items[0].ingredientId, own.ingredient.id);
+      await assert.rejects(recipes.getRecipeByVariant(foreign.variant.id, own.actor), /Recipe not found/);
+      await assert.rejects(recipes.upsertRecipe({ variantId: own.variant.id, items: [{ ingredientId: foreign.ingredient.id, quantity: 1, unit: "KG" }] }, own.actor), /Active recipe ingredient not found/);
+      assert.equal((await recipes.getRecipeByVariant(own.variant.id, own.actor)).items[0].ingredientId, own.ingredient.id);
+    }
+    console.log("Inventory A/B service proof: same ingredient name, independent quantity and cost, foreign movement and recipe edits denied, own recipe preserved.");
+
 
 
 
