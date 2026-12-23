@@ -1,0 +1,1 @@
+package android.media; public class AudioAttributes{public static final int CONTENT_TYPE_MUSIC=1,CONTENT_TYPE_SPEECH=2,USAGE_MEDIA=3; int type; public static class Builder {AudioAttributes a=new AudioAttributes();public Builder setUsage(int u){return this;} public Builder setContentType(int t){a.type=t;return this;} public AudioAttributes build(){return a;}}}

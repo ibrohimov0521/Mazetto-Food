@@ -1,0 +1,4 @@
+Uzbek announcements synthesized locally with Gapiring Edge v2 (f1) by Islomov.
+Source: https://huggingface.co/islomov/gapi-uz-gapiring-v2
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Modified: normalized levels, trimming, fades, and companding.

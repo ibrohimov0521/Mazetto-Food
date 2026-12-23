@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { useApiResource } from "../../lib/use-api-resource";
+import { configuredTvApkUrl } from "../../lib/tv-apk-download.mjs";
 import { AdminPageHeader } from "../admin-shell/admin-page-header";
 import { useAuth } from "../auth/auth-provider";
 import {
@@ -44,23 +45,7 @@ function toggleValue<T>(items: T[], item: T, enabled: boolean): T[] {
 
 type TvDialog = { kind: "add" } | { kind: "edit" | "revoke"; device: TvDevice };
 
-function configuredApkUrl(): string | null {
-  const href = process.env.NEXT_PUBLIC_MAZETTO_TV_APK_URL;
-  if (!href) return null;
-  if (/^\/(?![/\\])[^\\\s?#]+\.apk$/i.test(href)) return href;
-  try {
-    const url = new URL(href);
-    // Existing deployments may still have the previous first-party URL set as a build argument.
-    if (url.href === "https://media.mazettofood.uz/tv.apk") {
-      return "https://media.mazettofood.uz/tv5.apk";
-    }
-    return url.protocol === "https:" && !url.username && !url.password && url.pathname.endsWith(".apk") ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-const downloadUrl = configuredApkUrl();
+const downloadUrl = configuredTvApkUrl(process.env.NEXT_PUBLIC_MAZETTO_TV_APK_URL);
 
 function localizedError(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback;
