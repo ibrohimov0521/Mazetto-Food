@@ -37,7 +37,7 @@
     "cart_subtotal": "Mahsulotlar summasi",
     "cart_choose_address": "Manzilni tanlash",
     "cart_change_branch": "Filialni o‘zgartirish",
-    "cart_fee_after_address": "Manzil tanlangandan keyin",
+    "cart_fee_after_address": "To‘lovda hisoblanadi",
     "cart_fee_after_verification": "Telefon tasdiqlangandan keyin",
     "cart_quote_unavailable": "Hozircha hisoblab bo‘lmadi",
     "cart_decrease_quantity": "{product}: miqdorni kamaytirish",

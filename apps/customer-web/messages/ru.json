@@ -37,7 +37,7 @@
     "cart_subtotal": "Сумма товаров",
     "cart_choose_address": "Выбрать адрес",
     "cart_change_branch": "Изменить филиал",
-    "cart_fee_after_address": "После выбора адреса",
+    "cart_fee_after_address": "Рассчитаем при оформлении",
     "cart_fee_after_verification": "После подтверждения телефона",
     "cart_quote_unavailable": "Пока не удалось рассчитать",
     "cart_decrease_quantity": "{product}: уменьшить количество",

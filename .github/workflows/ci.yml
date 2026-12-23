@@ -195,6 +195,7 @@ jobs:
           POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/desktop-compact-shell.qa.mjs
           POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/admin-sidebar-flat.qa.mjs
           node apps/customer-web/test/cart-current-set-quote.qa.mjs
+          node apps/customer-web/test/cart-address-checkout-only.qa.mjs "$CUSTOMER_WEB_QA_URL"
           node apps/customer-web/test/telegram-set-comparison.qa.mjs "$CUSTOMER_WEB_QA_URL"
           node apps/customer-web/test/telegram-compact-product.qa.mjs "$CUSTOMER_WEB_QA_URL"
           node apps/customer-web/test/telegram-checkout-review.qa.mjs "$CUSTOMER_WEB_QA_URL"
