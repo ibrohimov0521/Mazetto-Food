@@ -888,30 +888,6 @@
   font-size: 21px;
   line-height: 1.25;
 }
-.mf-cart-summary h2 {
-  color: var(--mf-ink-accent);
-  font-size: 22px;
-}
-.mf-cart-destination {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  padding-block: 20px;
-  border-top: 1px solid var(--mf-divider);
-  color: var(--mf-ink-accent);
-}
-.mf-cart-destination strong {
-  font-size: 14px;
-}
-.mf-cart-destination p {
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  color: var(--mf-muted);
-}
-.mf-cart-destination .mf-icon-control,
 .mf-saved-tools .mf-icon-control {
   width: 44px;
   height: 44px;

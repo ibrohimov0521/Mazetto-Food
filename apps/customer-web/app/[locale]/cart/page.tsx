@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CartUpsell } from "@/components/cart-upsell";
 import { OrderActionBar } from "@/components/order-action-bar";
-import { ArrowLeft, MapPin, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import "../checkout/checkout.css";
 import {
   MotionDiv,
@@ -27,7 +27,6 @@ import {
 import { localizeCustomerCopy } from "@/lib/customer-copy.mjs";
 import { useCart } from "@/lib/cart";
 import { formatStorefrontMoney, formatStorefrontProductCount } from "@/lib/storefront-format.mjs";
-import { CheckoutAddress } from "@/components/checkout-address";
 import type { Product } from "@/lib/types";
 
 type CartQuote = { subtotal: string; deliveryFee: string; total: string };
@@ -60,7 +59,6 @@ function CartReview() {
     updateQuantity,
     fulfillment,
     fulfillmentConfirmed,
-    openFulfillment,
   } = useCart();
   const [catalog, setCatalog] = useState<{ branchId: string | null; products: Product[] } | null>(null);
   const selectedBranchId = fulfillmentConfirmed ? fulfillment?.branchId ?? null : null;
@@ -143,7 +141,11 @@ function CartReview() {
   }
 
   const quoteProcessing = quotePending || visibleComparison?.loading === true;
-  const checkoutBlocked = Boolean(accessToken && (quoteProcessing || currentQuote?.error));
+  // A failed cart quote must not prevent reaching checkout to correct the address.
+  const checkoutBlocked = Boolean(accessToken && quoteProcessing);
+  const verificationNeeded = destinationReady && customerReady && !accessToken;
+  const pickupQuotePending = pickup && quotePending;
+  const showCartNotice = verificationNeeded || pickupQuotePending || Boolean(currentQuote?.error);
   const feeText = pricing.deliveryFee !== null
     ? pricing.deliveryFee > 0
       ? formatStorefrontMoney(pricing.deliveryFee, locale)
@@ -155,9 +157,6 @@ function CartReview() {
           : !accessToken
             ? "cart_fee_after_verification"
             : "cart_quote_unavailable");
-  const destinationAction = destinationReady
-    ? t(pickup ? "cart_change_branch" : "manzilni_o_zgartirish_928ae6cc")
-    : t(pickup ? "filial_tanlash_0ab2f13f" : "cart_choose_address");
 
   useEffect(() => {
     if (!quoteRequest) return;
@@ -340,38 +339,18 @@ function CartReview() {
           </div>
         )}
 
-        {items.length ? (
+        {items.length && showCartNotice ? (
           <section
             className="mf-cart-summary min-w-0 h-fit"
             aria-label={t("buyurtma_xulosasi_db1cafac")}
           >
-            <h2 className="text-2xl font-black text-[color:var(--mf-text)]">
-              {t("xulosa_39195b11")}
-            </h2>
-            {destinationReady && customerReady && !accessToken ? (
-              <div className="mf-surface-note mt-4 rounded-2xl px-4 py-3 text-sm font-bold">
+            {verificationNeeded ? (
+              <div className="mf-surface-note rounded-2xl px-4 py-3 text-sm font-bold">
                 {t("buyurtma_berish_uchun_telefon_raqaming_9bc83fb6")}
               </div>
             ) : null}
-            <div className="mf-cart-destination mt-4">
-              {pickup ? <ShoppingBag size={22} aria-hidden="true" /> : <MapPin size={22} aria-hidden="true" />}
-              <div className="min-w-0">
-                <strong>{t(pickup ? "olib_ketish_903d19bf" : "yetkazish_manzili_1de1c8d6")}</strong>
-                {destinationReady && fulfillment ? (
-                  pickup ? <p>{fulfillment.branchAddress || fulfillment.branchName}</p>
-                    : fulfillment.location ? <CheckoutAddress location={fulfillment.location} /> : null
-                ) : (
-                  <p>{t(pickup ? "filial_tanlang_5c7edf5a" : "manzil_hali_tanlanmagan_f53fd2a0")}</p>
-                )}
-                {destinationReady ? (
-                  <button className="mf-location-button mt-2 min-h-11" type="button" onClick={openFulfillment}>
-                    {destinationAction}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            <div className="grid gap-3 pb-4" aria-live="polite">
-              {pickup && (quotePending || currentQuote?.error) ? (
+            <div className="grid gap-2" aria-live="polite">
+              {pickupQuotePending || currentQuote?.error ? (
                 <p className="text-sm font-bold text-[color:var(--mf-muted)]">
                   {t(quotePending ? "hisoblanmoqda_82915ab1" : "cart_quote_unavailable")}
                 </p>
@@ -426,14 +405,10 @@ function CartReview() {
           total={pricing.total}
           {...(!pickup ? { feeLabel: t("yetkazib_berish_199c427a"), fee: feeText } : {})}
           totalLabel={t(pricing.quoted ? "jami_52cea6a5" : "cart_subtotal")}
-          label={destinationReady
-            ? locale === "ru" ? "К оплате" : "To‘lovga"
-            : destinationAction}
+          label={locale === "ru" ? "К оплате" : "To‘lovga"}
           {...(checkoutBlocked
             ? { disabled: true, busy: quoteProcessing }
-            : destinationReady
-              ? { href: accessToken ? "/checkout" : "/checkout?auth=1" }
-              : { onConfirm: openFulfillment })}
+            : { href: accessToken ? "/checkout" : "/checkout?auth=1" })}
         />
       ) : null}
     </MotionDiv>
