@@ -186,12 +186,13 @@ test("bulk homepage deletes are tenant-scoped", async () => {
   );
 
   const productScope = {
-    OR: [{ branch: { tenantId: "tenant-a" } }, { branchId: null }],
+    tenantId: "tenant-a",
   };
   assert.deepEqual(heroCountWhere, {
     AND: [
       { id: { in: ["foreign-slide"] } },
       {
+        tenantId: "tenant-a",
         OR: [{ productId: null }, { product: { is: productScope } }],
       },
     ],
@@ -200,6 +201,7 @@ test("bulk homepage deletes are tenant-scoped", async () => {
     AND: [
       { id: { in: ["foreign-promotion"] } },
       {
+        tenantId: "tenant-a",
         AND: [
           {
             OR: [{ productId: null }, { product: { is: productScope } }],
@@ -210,10 +212,7 @@ test("bulk homepage deletes are tenant-scoped", async () => {
               {
                 category: {
                   is: {
-                    OR: [
-                      { branch: { tenantId: "tenant-a" } },
-                      { branchId: null },
-                    ],
+                    tenantId: "tenant-a",
                   },
                 },
               },
@@ -267,7 +266,7 @@ test("homepage writes reject foreign product and category references", async () 
   );
 
   const productScope = {
-    OR: [{ branch: { tenantId: "tenant-a" } }, { branchId: null }],
+    tenantId: "tenant-a",
   };
   assert.deepEqual(productWhere, {
     id: "foreign-product",

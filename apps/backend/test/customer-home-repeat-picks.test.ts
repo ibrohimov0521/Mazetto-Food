@@ -23,7 +23,7 @@ test("home repeat candidates are bounded, tenant-and-account scoped, and project
   assert.equal(productIds.length, 24);
   assert.equal(new Set(productIds).size, productIds.length);
   assert.deepEqual(productIds.slice(0, 4), ["favorite", "duplicate", "favorite-2", "0-0"]);
-  const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId: "restaurant-a" } }] };
+  const ownedCatalog = { tenantId: "restaurant-a", OR: [{ branchId: null }, { branch: { tenantId: "restaurant-a" } }] };
   const productScope = { ...ownedCatalog, isAvailable: true, category: { ...ownedCatalog, isActive: true } };
   assert.deepEqual(seen[0], {
     where: { id: "mine", tenantId: "restaurant-a" },

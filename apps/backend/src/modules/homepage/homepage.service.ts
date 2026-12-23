@@ -13,8 +13,8 @@ import {
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { writeAuditLog } from "../audit/audit-write";
 import {
-  customerVisibleCategoryCodes,
-  customerVisibleProductWhere,
+  tenantVisibleCategoryWhere,
+  tenantVisibleProductWhere,
 } from "../customers/customer-catalog-visibility";
 import { HomepageSection } from "./dto/homepage.dto";
 import type {
@@ -33,8 +33,11 @@ type SectionLists = Partial<Record<HomepageSection, string[]>>;
 export class HomepageService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getCustomerHome(branchId?: string) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async getCustomerHome(branchId?: string, trustedTenantId?: string) {
+    const tenantId = trustedTenantId ?? await resolveSoleActiveTenantId(this.prisma);
+    if (trustedTenantId && !await this.prisma.restaurantTenant.findFirst({ where: { id: tenantId, status: "ACTIVE" }, select: { id: true } })) {
+      throw new ForbiddenException("Restoran faol emas.");
+    }
     await this.assertBranchBelongsToTenant(branchId, tenantId);
     const [configuredHeroSlides, promotions, sections] = await Promise.all([
       this.listActiveHeroSlides(tenantId),
@@ -142,12 +145,7 @@ export class HomepageService {
   }
 
   private async resolveSectionTenant(user: AuthenticatedUser) {
-    // The storefront's homepage uses the same single-restaurant boundary as its slides.
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
-    if ((await resolveRestaurantTenantId(this.prisma, user)) !== tenantId) {
-      throw new ForbiddenException("Bosh sahifa bu restoranga tegishli emas.");
-    }
-    return tenantId;
+    return resolveRestaurantTenantId(this.prisma, user);
   }
 
   private async readSections(tenantId: string): Promise<SectionLists> {
@@ -179,9 +177,9 @@ export class HomepageService {
   private sectionProductWhere(tenantId: string): Prisma.ProductWhereInput {
     return {
       ...this.tenantProductWhere(tenantId),
-      ...customerVisibleProductWhere(),
+      AND: [tenantVisibleProductWhere()],
       isAvailable: true,
-      category: this.tenantCategoryWhere(tenantId),
+      category: this.sectionCategoryWhere(tenantId),
     };
   }
 
@@ -189,12 +187,16 @@ export class HomepageService {
     return {
       ...this.tenantCategoryWhere(tenantId),
       isActive: true,
-      code: { in: [...customerVisibleCategoryCodes] },
+      AND: [tenantVisibleCategoryWhere()],
     };
   }
 
-  async listHeroSlides() {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  private resolveOwner(user?: AuthenticatedUser) {
+    return user ? resolveRestaurantTenantId(this.prisma, user) : resolveSoleActiveTenantId(this.prisma);
+  }
+
+  async listHeroSlides(user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     return this.prisma.homepageHeroSlide.findMany({
       where: this.heroTenantWhere(tenantId),
       orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
@@ -202,45 +204,45 @@ export class HomepageService {
     });
   }
 
-  async createHeroSlide(dto: HomepageHeroSlideDto) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async createHeroSlide(dto: HomepageHeroSlideDto, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertProductBelongsToTenant(dto.productId, tenantId);
     return this.prisma.homepageHeroSlide.create({
-      data: this.heroData(dto) as Prisma.HomepageHeroSlideUncheckedCreateInput,
+      data: { ...this.heroData(dto), tenantId } as Prisma.HomepageHeroSlideUncheckedCreateInput,
       include: this.heroInclude(),
     });
   }
 
-  async updateHeroSlide(id: string, dto: UpdateHomepageHeroSlideDto) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async updateHeroSlide(id: string, dto: UpdateHomepageHeroSlideDto, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertHeroSlide(id, tenantId);
     await this.assertProductBelongsToTenant(dto.productId, tenantId);
 
     return this.prisma.homepageHeroSlide.update({
-      where: { id },
+      where: { id, tenantId },
       data: this.heroData(dto) as Prisma.HomepageHeroSlideUncheckedUpdateInput,
       include: this.heroInclude(),
     });
   }
 
-  async deleteHeroSlide(id: string) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async deleteHeroSlide(id: string, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertHeroSlide(id, tenantId);
 
     return this.prisma.homepageHeroSlide.update({
-      where: { id },
+      where: { id, tenantId },
       data: { isActive: false },
       include: this.heroInclude(),
     });
   }
 
-  async deleteHeroSlidesBulk(ids: string[]) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async deleteHeroSlidesBulk(ids: string[], user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     return this.deleteHomepageRows(ids, "hero-slides", tenantId);
   }
 
-  async listPromotions() {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async listPromotions(user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     return this.prisma.promotion.findMany({
       where: this.promotionTenantWhere(tenantId),
       orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
@@ -248,42 +250,42 @@ export class HomepageService {
     });
   }
 
-  async createPromotion(dto: PromotionDto) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async createPromotion(dto: PromotionDto, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertProductBelongsToTenant(dto.productId, tenantId);
     await this.assertCategoryBelongsToTenant(dto.categoryId, tenantId);
     return this.prisma.promotion.create({
-      data: this.promotionData(dto) as Prisma.PromotionUncheckedCreateInput,
+      data: { ...this.promotionData(dto), tenantId } as Prisma.PromotionUncheckedCreateInput,
       include: this.promotionInclude(),
     });
   }
 
-  async updatePromotion(id: string, dto: UpdatePromotionDto) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async updatePromotion(id: string, dto: UpdatePromotionDto, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertPromotion(id, tenantId);
     await this.assertProductBelongsToTenant(dto.productId, tenantId);
     await this.assertCategoryBelongsToTenant(dto.categoryId, tenantId);
 
     return this.prisma.promotion.update({
-      where: { id },
+      where: { id, tenantId },
       data: this.promotionData(dto) as Prisma.PromotionUncheckedUpdateInput,
       include: this.promotionInclude(),
     });
   }
 
-  async deletePromotion(id: string) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async deletePromotion(id: string, user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     await this.assertPromotion(id, tenantId);
 
     return this.prisma.promotion.update({
-      where: { id },
+      where: { id, tenantId },
       data: { isActive: false },
       include: this.promotionInclude(),
     });
   }
 
-  async deletePromotionsBulk(ids: string[]) {
-    const tenantId = await resolveSoleActiveTenantId(this.prisma);
+  async deletePromotionsBulk(ids: string[], user?: AuthenticatedUser) {
+    const tenantId = await this.resolveOwner(user);
     return this.deleteHomepageRows(ids, "promotions", tenantId);
   }
 
@@ -335,6 +337,7 @@ export class HomepageService {
   private listActiveHeroSlides(tenantId: string) {
     return this.prisma.homepageHeroSlide.findMany({
       where: {
+        tenantId,
         isActive: true,
         AND: [
           ...this.activeWindowWhere().AND,
@@ -344,10 +347,7 @@ export class HomepageService {
               {
                 product: {
                   is: {
-                    AND: [
-                      customerVisibleProductWhere(),
-                      this.tenantProductWhere(tenantId),
-                    ],
+                    ...this.sectionProductWhere(tenantId),
                   },
                 },
               },
@@ -363,6 +363,7 @@ export class HomepageService {
   private listActivePromotions(tenantId: string) {
     return this.prisma.promotion.findMany({
       where: {
+        tenantId,
         isActive: true,
         AND: [
           ...this.activeWindowWhere().AND,
@@ -372,10 +373,7 @@ export class HomepageService {
               {
                 product: {
                   is: {
-                    AND: [
-                      customerVisibleProductWhere(),
-                      this.tenantProductWhere(tenantId),
-                    ],
+                    ...this.sectionProductWhere(tenantId),
                   },
                 },
               },
@@ -384,7 +382,7 @@ export class HomepageService {
           {
             OR: [
               { categoryId: null },
-              { category: { is: this.tenantCategoryWhere(tenantId) } },
+              { category: { is: this.sectionCategoryWhere(tenantId) } },
             ],
           },
         ],
@@ -402,8 +400,9 @@ export class HomepageService {
       where: {
         isAvailable: true,
         isRecommended: true,
-        ...customerVisibleProductWhere(),
+        category: this.sectionCategoryWhere(tenantId),
         AND: [
+          tenantVisibleProductWhere(),
           this.tenantProductWhere(tenantId),
           ...(branchId ? [{ OR: [{ branchId }, { branchId: null }] }] : []),
         ],
@@ -477,6 +476,7 @@ export class HomepageService {
     tenantId: string,
   ): Prisma.HomepageHeroSlideWhereInput {
     return {
+      tenantId,
       OR: [
         { productId: null },
         { product: { is: this.tenantProductWhere(tenantId) } },
@@ -486,6 +486,7 @@ export class HomepageService {
 
   private promotionTenantWhere(tenantId: string): Prisma.PromotionWhereInput {
     return {
+      tenantId,
       AND: [
         {
           OR: [
@@ -504,11 +505,11 @@ export class HomepageService {
   }
 
   private tenantProductWhere(tenantId: string): Prisma.ProductWhereInput {
-    return { OR: [{ branch: { tenantId } }, { branchId: null }] };
+    return { tenantId };
   }
 
   private tenantCategoryWhere(tenantId: string): Prisma.CategoryWhereInput {
-    return { OR: [{ branch: { tenantId } }, { branchId: null }] };
+    return { tenantId };
   }
 
   private activeWindowWhere() {

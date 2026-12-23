@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
+import { tenantVisibleCategoryWhere } from "../src/modules/customers/customer-catalog-visibility";
 import { CustomerOrderEngineService } from "../src/modules/customers/customer-order-engine.service";
 
 test("online checkout scopes shared product lookup to the selected branch category", async () => {
@@ -18,6 +19,7 @@ test("online checkout scopes shared product lookup to the selected branch catego
       tx: unknown,
       branchId: string,
       dto: unknown,
+      tenantId: string,
     ): Promise<{ productName: string; totalPrice: Prisma.Decimal }>;
   };
 
@@ -38,9 +40,14 @@ test("online checkout scopes shared product lookup to the selected branch catego
     },
     "branch-a",
     { productId: "product-shared", quantity: 1, modifiers: [] },
+    "tenant-a",
   );
 
+  assert.equal(where?.tenantId, "tenant-a");
   assert.deepEqual(where?.category, {
+    tenantId: "tenant-a",
+    isActive: true,
+    AND: [tenantVisibleCategoryWhere()],
     OR: [{ branchId: "branch-a" }, { branchId: null }],
   });
 });
@@ -57,20 +64,20 @@ test("an implicit default on a multi-variant item may price it but cannot sugges
   };
   const tx = { product: { findFirst: async () => product }, productModifier: { findMany: async () => [] } };
   const item = { productId: "drink", quantity: 1, modifiers: [] };
-  const implicit = await engine.createItemSnapshot(tx,"branch-a",item);
+  const implicit = await engine.createItemSnapshot(tx,"branch-a",item,"tenant-a");
   assert.equal(implicit.variantId,"small");
   assert.equal(implicit.totalPrice.toString(),"8000");
   assert.equal(implicit.setComparable,false);
   assert.equal(implicit.needsSetVariant,true);
-  const explicit = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"});
+  const explicit = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"},"tenant-a");
   assert.equal(explicit.setComparable,true);
   assert.equal(explicit.needsSetVariant,false);
-  const explicitLarge = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"large"});
+  const explicitLarge = await engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"large"},"tenant-a");
   assert.equal(explicitLarge.totalPrice.toString(),"9500");
   product.variants[0]!.isAvailable = false;
-  await assert.rejects(() => engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"}),
+  await assert.rejects(() => engine.createItemSnapshot(tx,"branch-a",{...item,variantId:"small"},"tenant-a"),
     /Product variant not found or unavailable/);
-  const afterArchive = await engine.createItemSnapshot(tx,"branch-a",item);
+  const afterArchive = await engine.createItemSnapshot(tx,"branch-a",item,"tenant-a");
   assert.equal(afterArchive.setComparable,false);
   assert.equal(afterArchive.needsSetVariant,true);
 });

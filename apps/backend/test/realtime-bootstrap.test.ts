@@ -14,6 +14,7 @@ const owner: AuthenticatedUser = {
 test("POS bootstrap returns a branch-bound safe catalog in a repeatable-read snapshot", async () => {
   let transactionOptions: unknown;
   let productSelect: Record<string, unknown> | undefined;
+  let productWhere: Record<string, unknown> | undefined;
   let categoryWhere: Record<string, unknown> | undefined;
   let paymentMethodWhere: Record<string, unknown> | undefined;
   const reads = {
@@ -106,8 +107,9 @@ test("POS bootstrap returns a branch-bound safe catalog in a repeatable-read sna
             },
           },
           product: {
-            findMany: async (args: { select: Record<string, unknown> }) => {
+            findMany: async (args: { select: Record<string, unknown>; where: Record<string, unknown> }) => {
               reads.products += 1;
+              productWhere = args.where;
               productSelect = args.select;
               return [{ id: "product-a", sellingPrice: 1000 }];
             },
@@ -245,7 +247,10 @@ test("POS bootstrap returns a branch-bound safe catalog in a repeatable-read sna
   );
   assert.ok(productSelect);
   assert.ok(categoryWhere);
-  assert.ok((categoryWhere.products as { some?: unknown }).some);
+  assert.equal(categoryWhere.tenantId, "tenant-a");
+  assert.equal((categoryWhere.products as { some: {tenantId?: string} }).some.tenantId, "tenant-a");
+  assert.equal(productWhere?.tenantId, "tenant-a");
+  assert.deepEqual(productWhere?.category, { tenantId: "tenant-a", isActive: true, OR: [{ branchId: "branch-a" }, { branchId: null }] });
   assert.equal(productSelect.costPrice, undefined);
   assert.ok(productSelect.variants);
   const variantSelect = (

@@ -671,6 +671,71 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     }
     console.log("Scoped heartbeat A/B proof: A=100000, B=250000, total=350000; wrong-token/scope denial and audit coverage passed.");
 
+    // Each tenant owns branchless catalog and standalone homepage artwork.
+    // Matching category/product codes must never turn into shared ownership.
+    const fixtures = {};
+    for (const [label, tenantId, host] of [["A", tenantAId, tenantHost], ["B", tenantBId, tenantBHost]]) {
+      const category = await qaPrisma.category.create({ data: { tenantId, code: "LAVASH", name: `QA ${label} category` } });
+      const product = await qaPrisma.product.create({ data: { tenantId, categoryId: category.id, code: "BIG_LAVASH", name: `QA ${label} product`, sellingPrice: label === "A" ? 10000 : 25000 } });
+      const hero = await qaPrisma.homepageHeroSlide.create({ data: { tenantId, title: `QA ${label} hero`, imageUrl: "https://example.com/fixture.png" } });
+      const promotion = await qaPrisma.promotion.create({ data: { tenantId, title: `QA ${label} promotion` } });
+      fixtures[label] = { tenantId, host, category, product, hero, promotion };
+    }
+    for (const [own, foreign] of [[fixtures.A, fixtures.B], [fixtures.B, fixtures.A]]) {
+      const headers = { host: own.host };
+      const cats = await request(base, "/customer/menu/categories", { headers });
+      const products = await request(base, "/customer/menu/products", { headers });
+      const home = await request(base, "/customer/home", { headers });
+      for (const response of [cats, products, home]) assert.equal(response.status, 200, JSON.stringify(response.body.error));
+      assert.ok(cats.body.data.some(row => row.id === own.category.id));
+      assert.ok(!cats.body.data.some(row => row.id === foreign.category.id));
+      assert.ok(products.body.data.some(row => row.id === own.product.id));
+      assert.ok(!products.body.data.some(row => row.id === foreign.product.id));
+      assert.ok(home.body.data.heroSlides.some(row => row.id === own.hero.id));
+      assert.ok(!home.body.data.heroSlides.some(row => row.id === foreign.hero.id));
+      assert.ok(home.body.data.promotions.some(row => row.id === own.promotion.id));
+      assert.ok(!home.body.data.promotions.some(row => row.id === foreign.promotion.id));
+      assert.equal((await request(base, "/customer/menu/products/" + foreign.product.id, { headers })).status, 404);
+    }
+    const customCategory = await qaPrisma.category.create({ data: { tenantId: tenantBId, code: "QA_CUSTOM_CATEGORY", name: "Other restaurant category" } });
+    const customProduct = await qaPrisma.product.create({ data: { tenantId: tenantBId, categoryId: customCategory.id, code: "WATER", name: "Other restaurant water", sellingPrice: 1000 } });
+    const customCats = await request(base, "/customer/menu/categories", { headers: { host: tenantBHost } });
+    const customProducts = await request(base, "/customer/menu/products", { headers: { host: tenantBHost } });
+    assert.ok(customCats.body.data.some(row => row.id === customCategory.id), "A non-Mazetto category code must not be hidden.");
+    assert.ok(customProducts.body.data.some(row => row.id === customProduct.id), "A non-Mazetto product may use a code that is legacy only for Mazetto.");
+    console.log("Tenant catalog and homepage A/B: identical branchless product/category codes, standalone hero/promo isolated; foreign product detail denied.");
+    // Direct POS service on the same disposable database: exercise real Prisma
+    // predicates without creating orders, printing, or touching payment state.
+    const { OrdersService } = await import("../dist/modules/orders/orders.service.js");
+    const posService = new OrdersService(qaPrisma, {}, {});
+    for (const [own, foreign, branchId] of [[fixtures.A, fixtures.B, tenantABranch.id], [fixtures.B, fixtures.A, tenantBBranchId]]) {
+      const actor = { id: "qa-pos", branchId, isGlobalScope: false, roles: ["CASHIER"], permissions: ["POS_USE"] };
+      const pos = await posService.listPosCatalog(actor);
+      assert.ok(pos.categories.some(row => row.id === own.category.id));
+      assert.ok(!pos.categories.some(row => row.id === foreign.category.id));
+      assert.ok(pos.products.some(row => row.id === own.product.id));
+      assert.ok(!pos.products.some(row => row.id === foreign.product.id));
+      if (own.tenantId === tenantBId) assert.ok(pos.products.some(row => row.id === customProduct.id));
+      const snapshot = await posService.createItemSnapshot(qaPrisma, branchId, own.tenantId, { productId: own.product.id, quantity: 1 }, { requireCanonical: true });
+      assert.equal(Number(snapshot.totalPrice), Number(own.product.sellingPrice));
+      await assert.rejects(posService.createItemSnapshot(qaPrisma, branchId, own.tenantId, { productId: foreign.product.id, quantity: 1 }, { requireCanonical: true }), /Product not found or unavailable/);
+    }
+    console.log("POS catalog and immutable item price snapshot partitioned A/B; foreign product denied, no order created.");
+    const secondABranch = await qaPrisma.branch.create({ data: { code: `QAASIDE_${suffix}`, tenantId: tenantAId, name: "QA tenant A side branch", isActive: false } });
+    const sideCategory = await qaPrisma.category.create({ data: { tenantId: tenantAId, branchId: secondABranch.id, code: "DRINKS", name: "Side branch category" } });
+    const sideProduct = await qaPrisma.product.create({ data: { tenantId: tenantAId, categoryId: sideCategory.id, code: "QA_SIDE_PRODUCT", name: "Side branch product", sellingPrice: 3500 } });
+    const mainActor = { id: "qa-pos", branchId: tenantABranch.id, isGlobalScope: false, roles: ["CASHIER"], permissions: ["POS_USE"] };
+    const mainPos = await posService.listPosCatalog(mainActor);
+    assert.ok(!mainPos.categories.some(row => row.id === sideCategory.id));
+    assert.ok(!mainPos.products.some(row => row.id === sideProduct.id));
+    await assert.rejects(posService.createItemSnapshot(qaPrisma, tenantABranch.id, tenantAId, { productId: sideProduct.id, quantity: 1 }, { requireCanonical: true }), /Product not found or unavailable/);
+    const sidePos = await posService.listPosCatalog({ ...mainActor, branchId: secondABranch.id });
+    assert.ok(sidePos.categories.some(row => row.id === sideCategory.id));
+    assert.ok(sidePos.products.some(row => row.id === sideProduct.id));
+    console.log("POS branch isolation: branchless product in branch-specific category is only listed and priced at its own branch.");
+
+
+
     const branchesA = await request(base, "/customer/branches", { headers: { host: tenantHost } });
     const branchesB = await request(base, "/customer/branches", { headers: { host: tenantBHost } });
     assert.equal(branchesA.status, 200, JSON.stringify(branchesA.body.error));
@@ -692,6 +757,13 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     const crossTenantSettingUpdate = await updateTenantSetting(tenantBHost, restaurantAdminToken, 2600);
     assert.ok([401, 403].includes(crossTenantSettingUpdate.status),
       "Tenant A's staff token must not update tenant B's settings.");
+    const homeAdminA = { "Content-Type": "application/json", host: tenantHost, Authorization: "Bearer " + staffRefresh.body.data.tokens.accessToken };
+    const ownedHeroesA = await request(base, "/homepage/hero-slides", { headers: homeAdminA });
+    assert.equal(ownedHeroesA.status, 200, JSON.stringify(ownedHeroesA.body.error));
+    assert.ok(ownedHeroesA.body.data.some(row => row.id === fixtures.A.hero.id));
+    assert.ok(!ownedHeroesA.body.data.some(row => row.id === fixtures.B.hero.id));
+    const crossHeroPatch = await request(base, "/homepage/hero-slides/" + fixtures.B.hero.id, { method: "PATCH", headers: homeAdminA, body: JSON.stringify({ title: "Forbidden edit" }) });
+    assert.equal(crossHeroPatch.status, 404);
     const staffLoginBConflict = await request(base, "/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json", host: tenantBHost },
@@ -729,6 +801,27 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     assert.equal(customerB.customer.tenantId, tenantBId);
     assert.notEqual(customerA.customer.id, customerB.customer.id);
 
+    // True authenticated customer quote under each restaurant domain. No actual
+    // orders or payments are created, and foreign products remain unpriceable.
+    await qaPrisma.branch.updateMany({ where: { id: { in: [tenantABranch.id, tenantBBranchId] } }, data: { acceptsOrders: true, pickupEnabled: true } });
+    const quote = (host, accessToken, branchId, productId) => request(base, "/customer/checkout/quote", {
+      method: "POST", headers: { "Content-Type": "application/json", host, Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({ branchId, type: "PICKUP", items: [{ productId, quantity: 1 }] }),
+    });
+    const quoteA = await quote(tenantHost, customerA.tokens.accessToken, tenantABranch.id, fixtures.A.product.id);
+    const quoteB = await quote(tenantBHost, customerB.tokens.accessToken, tenantBBranchId, fixtures.B.product.id);
+    assert.equal(quoteA.status, 201, JSON.stringify(quoteA.body.error));
+    assert.equal(quoteB.status, 201, JSON.stringify(quoteB.body.error));
+    assert.equal(Number(quoteA.body.data.subtotal), 10000);
+    assert.equal(Number(quoteB.body.data.subtotal), 25000);
+    assert.equal((await quote(tenantHost, customerA.tokens.accessToken, tenantABranch.id, fixtures.B.product.id)).status, 404);
+    assert.equal((await quote(tenantBHost, customerB.tokens.accessToken, tenantBBranchId, fixtures.A.product.id)).status, 404);
+    await qaPrisma.category.update({ where: { id: fixtures.B.category.id }, data: { isActive: false } });
+    const hiddenProduct = await request(base, "/customer/menu/products/" + fixtures.B.product.id, { headers: { host: tenantBHost } });
+    assert.equal(hiddenProduct.status, 404);
+    assert.equal((await quote(tenantBHost, customerB.tokens.accessToken, tenantBBranchId, fixtures.B.product.id)).status, 404);
+    await qaPrisma.category.update({ where: { id: fixtures.B.category.id }, data: { isActive: true } });
+    console.log("Tenant customer quotes A=10000/B=25000, foreign and inactive product price denied, staff foreign hero edit denied.");
     const customerMe = (host, accessToken) => request(base, "/customer/auth/me", {
       headers: { host, Authorization: `Bearer ${accessToken}` },
     });

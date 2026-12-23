@@ -22,8 +22,8 @@ import {
   ListOnlineOrdersDto,
 } from "./dto/list-customers.dto";
 import {
-  customerVisibleCategoryCodes,
-  customerVisibleProductWhere,
+  tenantVisibleCategoryWhere,
+  tenantVisibleProductWhere,
 } from "./customer-catalog-visibility";
 import type {
   CustomerCheckoutQuoteDto,
@@ -70,7 +70,8 @@ export class CustomersService {
     return this.prisma.category.findMany({
       where: {
         isActive: true,
-        code: { in: [...customerVisibleCategoryCodes] },
+        tenantId,
+        AND: [tenantVisibleCategoryWhere()],
         ...(branchId
           ? { OR: [{ branchId }, { branchId: null }] }
           : { OR: [{ branchId: null }, { branch: { tenantId } }] }),
@@ -118,10 +119,11 @@ export class CustomersService {
 
     return this.prisma.product.findMany({
       where: {
+        tenantId,
         isAvailable: true,
-        ...customerVisibleProductWhere(),
+        AND: [tenantVisibleProductWhere()],
         ...branchScope,
-        category: categoryScope,
+        category: { tenantId, isActive: true, AND: [tenantVisibleCategoryWhere()], ...categoryScope },
         ...this.branchesService.getUnavailableProductWhere(branchId),
         ...(categoryId ? { categoryId } : {}),
       },
@@ -145,10 +147,11 @@ export class CustomersService {
     const product = await this.prisma.product.findFirst({
       where: {
         id,
+        tenantId,
         isAvailable: true,
-        ...customerVisibleProductWhere(),
+        AND: [tenantVisibleProductWhere()],
         ...branchScope,
-        category: categoryScope,
+        category: { tenantId, isActive: true, AND: [tenantVisibleCategoryWhere()], ...categoryScope },
         ...this.branchesService.getUnavailableProductWhere(branchId),
       },
       include: productInclude(),
@@ -191,7 +194,7 @@ export class CustomersService {
   async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
     // The Home reveal needs only identifiers. Never load a full profile,
     // order snapshot, price, staff history, contact, or delivery location.
-    const ownedCatalog = { OR: [{ branchId: null }, { branch: { tenantId } }] };
+    const ownedCatalog = { tenantId, OR: [{ branchId: null }, { branch: { tenantId } }] };
     const productScope: Prisma.ProductWhereInput = {
       ...ownedCatalog, isAvailable: true,
       category: { ...ownedCatalog, isActive: true },

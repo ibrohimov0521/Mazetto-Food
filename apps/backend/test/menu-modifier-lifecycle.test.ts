@@ -39,7 +39,7 @@ test("unassigned modifiers can be deleted and duplicate IDs are normalized", asy
     count: 1,
     ids: ["modifier-a"],
   });
-  assert.deepEqual(deleteCalls, [{ where: { id: { in: ["modifier-a"] } } }]);
+  assert.deepEqual(deleteCalls, [{ where: { id: { in: ["modifier-a"] }, tenantId: "tenant-a" } }]);
 });
 
 test("a modifier attached to a product cannot be deleted", async () => {

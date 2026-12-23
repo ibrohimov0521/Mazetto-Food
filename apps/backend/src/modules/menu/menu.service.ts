@@ -94,9 +94,10 @@ export class MenuService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listCategories(query: ListMenuDto) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     return this.prisma.category.findMany({
       where: {
+        tenantId,
         ...(query.includeInactive === "true" ? {} : { isActive: true }),
         ...(query.branchId
           ? { OR: [{ branchId: query.branchId }, { branchId: null }] }
@@ -134,9 +135,10 @@ export class MenuService {
   }
 
   async listProducts(query: ListMenuDto) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     const products = await this.prisma.product.findMany({
       where: {
+        tenantId,
         ...(query.includeInactive === "true" ? {} : { isAvailable: true }),
         ...(query.branchId
           ? { OR: [{ branchId: query.branchId }, { branchId: null }] }
@@ -235,9 +237,9 @@ export class MenuService {
   }
 
   async getProduct(id: string) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     const product = await this.prisma.product.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: {
         id: true,
         branchId: true,
@@ -359,15 +361,17 @@ export class MenuService {
   }
 
   async createCategory(dto: CreateCategoryDto) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     await this.assertValidCategoryParent(
       null,
       dto.parentId ?? null,
       dto.branchId ?? null,
+      tenantId,
     );
 
     return this.prisma.category.create({
       data: {
+        tenantId,
         branchId: dto.branchId ?? null,
         code: this.createCode(dto.name),
         name: dto.name,
@@ -380,9 +384,9 @@ export class MenuService {
   }
 
   async updateCategory(id: string, dto: UpdateCategoryDto) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     const category = await this.prisma.category.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: { id: true, branchId: true },
     });
 
@@ -390,11 +394,11 @@ export class MenuService {
       throw new NotFoundException("Category not found");
     }
     if (dto.parentId !== undefined) {
-      await this.assertValidCategoryParent(id, dto.parentId, category.branchId);
+      await this.assertValidCategoryParent(id, dto.parentId, category.branchId, tenantId);
     }
 
     return this.prisma.category.update({
-      where: { id },
+      where: { id, tenantId },
       data: {
         ...(dto.name !== undefined ? { name: dto.name } : {}),
         ...(dto.description !== undefined
@@ -409,10 +413,10 @@ export class MenuService {
   }
 
   async deleteCategory(id: string) {
-    await this.assertSingleTenantCatalog();
-    await this.assertCategory(id);
+    const tenantId = await this.assertSingleTenantCatalog();
+    await this.assertCategory(id, tenantId);
     const dependencies = await this.prisma.category.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: {
         _count: {
           select: {
@@ -435,7 +439,7 @@ export class MenuService {
     }
 
     return this.prisma.category.update({
-      where: { id },
+      where: { id, tenantId },
       data: { isActive: false },
     });
   }
@@ -452,7 +456,7 @@ export class MenuService {
     }
 
     const categories = await this.prisma.category.findMany({
-      where: { id: { in: uniqueIds } },
+      where: { id: { in: uniqueIds }, tenantId },
       select: {
         id: true,
         name: true,
@@ -480,7 +484,7 @@ export class MenuService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.category.deleteMany({ where: { id: { in: uniqueIds } } });
+      await tx.category.deleteMany({ where: { id: { in: uniqueIds }, tenantId } });
       for (const category of categories) {
         await writeAuditLog(tx, {
           tenantId,
@@ -536,6 +540,7 @@ export class MenuService {
     const category = await this.prisma.category.findFirst({
       where: {
         id: categoryId,
+        tenantId,
         code: "DRINKS",
         OR: [{ branchId: null }, { branch: { tenantId } }],
       },
@@ -575,7 +580,7 @@ export class MenuService {
     if (dto.confirmFreePrice !== true && dto.variants.some(({ price }) => price === 0)) {
       throw new BadRequestException("0 so‘m narxli variantlar bepul berilishini tasdiqlang");
     }
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     assertUniqueProductModifiers(dto.modifiers);
     validateProductBundleItems(dto.bundleItems ?? [], dto.isCombo ?? false);
     const defaultVariant =
@@ -592,6 +597,7 @@ export class MenuService {
       }
       const product = await tx.product.create({
         data: {
+          tenantId,
           branchId: dto.branchId ?? null,
           categoryId: dto.categoryId,
           miniCategoryId: dto.miniCategoryId || null,
@@ -659,7 +665,7 @@ export class MenuService {
   ) {
     const tenantId = await this.assertSingleTenantCatalog();
     const existingProduct = await this.prisma.product.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: {
         id: true,
         isCombo: true,
@@ -691,8 +697,8 @@ export class MenuService {
         dto.categoryId !== undefined && dto.categoryId !== existingProduct.categoryId;
       await tx.product.update({
         where: dto.categoryId !== undefined || dto.miniCategoryId !== undefined
-          ? { id, categoryId: existingProduct.categoryId }
-          : { id },
+          ? { id, tenantId, categoryId: existingProduct.categoryId }
+          : { id, tenantId },
         data: {
           ...(dto.miniCategoryId !== undefined || categoryChanged
             ? { miniCategoryId: dto.miniCategoryId || null }
@@ -778,7 +784,7 @@ export class MenuService {
 
         if (defaultVariant) {
           await tx.product.update({
-            where: { id },
+            where: { id, tenantId },
             data: {
               sellingPrice: new Prisma.Decimal(defaultVariant.price),
               costPrice:
@@ -862,14 +868,14 @@ export class MenuService {
   async deleteProduct(id: string, user: AuthenticatedUser) {
     const tenantId = await this.assertSingleTenantCatalog();
     const product = await this.prisma.product.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: { id: true, name: true },
     });
     if (!product) throw new NotFoundException("Product not found");
 
     return this.prisma.$transaction(async (tx) => {
       const archived = await tx.product.update({
-        where: { id },
+        where: { id, tenantId },
         data: { isAvailable: false },
       });
       await writeAuditLog(tx, {
@@ -888,13 +894,13 @@ export class MenuService {
     const tenantId = await this.assertSingleTenantCatalog();
     return this.prisma.$transaction(async (tx) => {
       const product = await tx.product.findUnique({
-        where: { id },
+        where: { id, tenantId },
         select: { id: true, name: true },
       });
       if (!product) throw new NotFoundException("Product not found");
 
       const restored = await tx.product.update({
-        where: { id },
+        where: { id, tenantId },
         data: { isAvailable: true },
       });
       await writeAuditLog(tx, {
@@ -929,16 +935,16 @@ export class MenuService {
       // Lock products and variants so concurrent cart or order writes cannot
       // race the permanent deletion.
       await tx.$queryRawUnsafe(
-        "SELECT id FROM products WHERE id = ANY($1::text[]) FOR UPDATE",
-        uniqueIds,
+        'SELECT id FROM products WHERE id = ANY($1::text[]) AND "tenantId" = $2 FOR UPDATE',
+        uniqueIds, tenantId,
       );
       await tx.$queryRawUnsafe(
-        'SELECT id FROM product_variants WHERE "productId" = ANY($1::text[]) FOR UPDATE',
-        uniqueIds,
+        'SELECT v.id FROM product_variants v JOIN products p ON p.id = v."productId" WHERE p.id = ANY($1::text[]) AND p."tenantId" = $2 FOR UPDATE OF v',
+        uniqueIds, tenantId,
       );
 
       const products = await tx.product.findMany({
-        where: { id: { in: uniqueIds } },
+        where: { id: { in: uniqueIds }, tenantId },
         select: { id: true, code: true, name: true },
       });
       if (products.length !== uniqueIds.length) {
@@ -952,7 +958,7 @@ export class MenuService {
         const removedCartItems = await tx.cartItem.deleteMany({
           where: { productId: product.id },
         });
-        await tx.product.delete({ where: { id: product.id } });
+        await tx.product.delete({ where: { id: product.id, tenantId } });
         await writeAuditLog(tx, {
           tenantId,
           userId: user.id,
@@ -979,9 +985,9 @@ export class MenuService {
    * mahsulot tahrirlashda modifier tanlash imkoniyati qurib bo'lmasdi.
    */
   async listModifiers(includeInactive = false) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     return this.prisma.modifier.findMany({
-      where: includeInactive ? {} : { isActive: true },
+      where: { tenantId, ...(includeInactive ? {} : { isActive: true }) },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       include: {
         _count: { select: { products: true } },
@@ -990,11 +996,11 @@ export class MenuService {
   }
 
   async updateModifier(id: string, dto: UpdateModifierDto) {
-    await this.assertSingleTenantCatalog();
-    await this.assertModifier(id);
+    const tenantId = await this.assertSingleTenantCatalog();
+    await this.assertModifier(id, tenantId);
 
     return this.prisma.modifier.update({
-      where: { id },
+      where: { id, tenantId },
       data: {
         ...(dto.name === undefined ? {} : { name: dto.name }),
         ...(dto.price === undefined
@@ -1013,9 +1019,9 @@ export class MenuService {
     return resolveSoleActiveTenantId(this.prisma);
   }
 
-  private async assertModifier(id: string): Promise<void> {
+  private async assertModifier(id: string, tenantId: string): Promise<void> {
     const modifier = await this.prisma.modifier.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: { id: true },
     });
 
@@ -1025,9 +1031,10 @@ export class MenuService {
   }
 
   async createModifier(dto: CreateModifierDto) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     return this.prisma.modifier.create({
       data: {
+        tenantId,
         code: this.createCode(dto.name),
         name: dto.name,
         price: new Prisma.Decimal(dto.price),
@@ -1047,7 +1054,7 @@ export class MenuService {
   }
 
   async permanentlyDeleteModifiers(ids: string[]) {
-    await this.assertSingleTenantCatalog();
+    const tenantId = await this.assertSingleTenantCatalog();
     const uniqueIds = [
       ...new Set(
         (ids ?? []).filter((id) => typeof id === "string" && id.trim()),
@@ -1056,7 +1063,7 @@ export class MenuService {
     if (!uniqueIds.length)
       throw new BadRequestException("Kamida bitta qo'shimcha tanlanishi kerak");
     const rows = await this.prisma.modifier.findMany({
-      where: { id: { in: uniqueIds } },
+      where: { id: { in: uniqueIds }, tenantId },
       select: {
         id: true,
         name: true,
@@ -1070,13 +1077,13 @@ export class MenuService {
       throw new BadRequestException(
         `Qo'shimcha ${blocked.name} mahsulotga biriktirilgan; avval bog'lamani olib tashlang`,
       );
-    await this.prisma.modifier.deleteMany({ where: { id: { in: uniqueIds } } });
+    await this.prisma.modifier.deleteMany({ where: { id: { in: uniqueIds }, tenantId } });
     return { deleted: true, count: uniqueIds.length, ids: uniqueIds };
   }
 
-  private async assertCategory(id: string): Promise<void> {
+  private async assertCategory(id: string, tenantId: string): Promise<void> {
     const category = await this.prisma.category.findUnique({
-      where: { id },
+      where: { id, tenantId },
       select: { id: true },
     });
 
@@ -1089,6 +1096,7 @@ export class MenuService {
     categoryId: string | null,
     parentId: string | null,
     branchId: string | null,
+    tenantId: string,
   ): Promise<void> {
     if (!parentId) {
       return;
@@ -1098,7 +1106,7 @@ export class MenuService {
     }
 
     let parent = await this.prisma.category.findUnique({
-      where: { id: parentId },
+      where: { id: parentId, tenantId },
       select: { id: true, parentId: true, branchId: true },
     });
 
@@ -1121,7 +1129,7 @@ export class MenuService {
         return;
       }
       parent = await this.prisma.category.findUnique({
-        where: { id: parent.parentId },
+        where: { id: parent.parentId, tenantId },
         select: { id: true, parentId: true, branchId: true },
       });
     }
@@ -1175,9 +1183,10 @@ export class MenuService {
       );
     }
     if (componentProductIds.length) {
-      const bundle = await tx.product.findUniqueOrThrow({ where: { id: bundleProductId }, select: { branchId: true } });
+      const bundle = await tx.product.findUniqueOrThrow({ where: { id: bundleProductId }, select: { branchId: true, tenantId: true } });
       const found = await tx.product.findMany({
         where: {
+          tenantId: bundle.tenantId,
           id: { in: [...new Set(componentProductIds)] },
           OR: [{ branchId: null }, ...(bundle.branchId ? [{ branchId: bundle.branchId }] : [])],
         },
