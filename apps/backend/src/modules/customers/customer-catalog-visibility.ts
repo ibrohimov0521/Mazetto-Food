@@ -123,3 +123,14 @@ export function customerVisibleProductWhere(): Prisma.ProductWhereInput {
 export function isCustomerVisibleProductCode(code: string): boolean {
   return !legacyProductCodeSet.has(code);
 }
+
+// Legacy exclusions belong only to Mazetto Food's initial catalogue. Other
+// restaurants can define their own product and category codes. Callers must
+// combine these policies with explicit tenantId ownership, not replace it.
+export function tenantVisibleProductWhere(): Prisma.ProductWhereInput {
+  return { OR: [{ tenant: { code: { not: "MAZETTO_FOOD" } } }, customerVisibleProductWhere()] };
+}
+
+export function tenantVisibleCategoryWhere(): Prisma.CategoryWhereInput {
+  return { OR: [{ tenant: { code: { not: "MAZETTO_FOOD" } } }, { code: { in: [...customerVisibleCategoryCodes] } }] };
+}

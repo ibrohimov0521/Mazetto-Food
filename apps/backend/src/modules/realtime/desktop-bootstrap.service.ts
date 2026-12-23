@@ -24,7 +24,7 @@ import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { PrismaService } from "../../prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
 import { resolveEffectiveBranchPaymentMethods } from "../payments/payment-method-resolution";
-import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
+import { tenantVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { unavailableProductWhere } from "../orders/order-rules";
 import { encodeBranchRevisionCursor } from "./realtime.service";
 
@@ -147,11 +147,13 @@ export class RealtimeBootstrapService {
             canViewMenu
               ? await tx.category.findMany({
                   where: {
+                    tenantId: scope.tenantId,
                     isActive: true,
                     OR: [{ branchId: scopedBranchId }, { branchId: null }],
                     products: {
                       some: {
-                        ...customerVisibleProductWhere(),
+                        tenantId: scope.tenantId,
+                        AND: [tenantVisibleProductWhere()],
                         isAvailable: true,
                         OR: [{ branchId: scopedBranchId }, { branchId: null }],
                         ...unavailableProductWhere(scopedBranchId),
@@ -178,7 +180,9 @@ export class RealtimeBootstrapService {
             canViewMenu
               ? await tx.product.findMany({
                   where: {
-                    ...customerVisibleProductWhere(),
+                    tenantId: scope.tenantId,
+                    category: { tenantId: scope.tenantId, isActive: true, OR: [{ branchId: scopedBranchId }, { branchId: null }] },
+                    AND: [tenantVisibleProductWhere()],
                     isAvailable: true,
                     OR: [{ branchId: scopedBranchId }, { branchId: null }],
                     ...unavailableProductWhere(scopedBranchId),

@@ -302,6 +302,11 @@ model RestaurantTenant {
   tvPairings                     TvPairing[]
   tvDisplaySettings              TvDisplaySettings?
   orders                         Order[]
+  categories                     Category[]
+  products                       Product[]
+  homepageHeroSlides             HomepageHeroSlide[]
+  promotions                     Promotion[]
+  modifiers                      Modifier[]
 
   @@index([status, createdAt])
   @@map("restaurant_tenants")
@@ -1069,6 +1074,7 @@ model Printer {
 
 model Category {
   id          String   @id @default(cuid())
+  tenantId    String @default(dbgenerated())
   branchId    String?
   parentId    String?
   code        String
@@ -1087,6 +1093,9 @@ model Category {
   products   Product[]
   promotions Promotion[]
 
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@unique([branchId, code])
   @@index([branchId, isActive])
   @@index([parentId])
@@ -1109,6 +1118,7 @@ model MiniCategory {
 
 model Product {
   id              String                @id @default(cuid())
+  tenantId    String @default(dbgenerated())
   branchId        String?
   categoryId      String
   miniCategoryId  String?
@@ -1144,6 +1154,9 @@ model Product {
   bundleItems          ProductBundleItem[]         @relation("BundleProduct")
   usedInBundles        ProductBundleItem[]         @relation("BundleComponent")
 
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@unique([branchId, code])
   @@index([categoryId, isAvailable])
   @@index([miniCategoryId])
@@ -1155,6 +1168,7 @@ model Product {
 
 model HomepageHeroSlide {
   id             String    @id @default(cuid())
+  tenantId    String @default(dbgenerated())
   productId      String?
   title          String
   subtitle       String?
@@ -1173,6 +1187,9 @@ model HomepageHeroSlide {
 
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@index([isActive, sortOrder])
   @@index([startAt])
   @@index([endAt])
@@ -1182,6 +1199,7 @@ model HomepageHeroSlide {
 
 model Promotion {
   id               String    @id @default(cuid())
+  tenantId    String @default(dbgenerated())
   productId        String?
   categoryId       String?
   title            String
@@ -1204,6 +1222,9 @@ model Promotion {
   product  Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@index([isActive, sortOrder])
   @@index([startAt])
   @@index([endAt])
@@ -1239,6 +1260,7 @@ model ProductVariant {
 
 model Modifier {
   id          String   @id @default(cuid())
+  tenantId    String @default(dbgenerated())
   code        String   @unique
   name        String
   description String?
@@ -1251,6 +1273,9 @@ model Modifier {
 
   products ProductModifier[]
 
+  tenant RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@index([isActive])
   @@index([sortOrder])
   @@map("modifiers")

@@ -117,7 +117,7 @@ test("custom product without business history is deleted with its cart rows and 
     ids: ["custom-a"],
   });
   assert.deepEqual(calls.cartDeletes, [{ where: { productId: "custom-a" } }]);
-  assert.deepEqual(calls.productDeletes, [{ where: { id: "custom-a" } }]);
+  assert.deepEqual(calls.productDeletes, [{ where: { id: "custom-a", tenantId: "tenant-a" } }]);
   assert.equal(calls.audit.length, 1);
   assert.deepEqual(calls.audit[0], {
     data: {
@@ -169,7 +169,7 @@ test("standard catalog products can be permanently deleted", async () => {
   const result = await service.permanentlyDeleteProducts(["canonical-a"], actor);
 
   assert.deepEqual(result, { deleted: true, count: 1, ids: ["canonical-a"] });
-  assert.deepEqual(calls.productDeletes, [{ where: { id: "canonical-a" } }]);
+  assert.deepEqual(calls.productDeletes, [{ where: { id: "canonical-a", tenantId: "tenant-a" } }]);
   assert.equal(calls.audit.length, 1);
 });
 
@@ -300,7 +300,7 @@ test("product archive keeps the row and writes an actor audit entry", async () =
   await service.deleteProduct("custom-a", actor);
 
   assert.deepEqual(calls.productUpdates, [
-    { where: { id: "custom-a" }, data: { isAvailable: false } },
+    { where: { id: "custom-a", tenantId: "tenant-a" }, data: { isAvailable: false } },
   ]);
   assert.deepEqual(calls.audit, [
     {
@@ -323,7 +323,7 @@ test("product archive can be restored with delete permission and the restore is 
 
   assert.deepEqual(restored, { id: "custom-a", isAvailable: true });
   assert.deepEqual(calls.productUpdates, [
-    { where: { id: "custom-a" }, data: { isAvailable: true } },
+    { where: { id: "custom-a", tenantId: "tenant-a" }, data: { isAvailable: true } },
   ]);
   assert.deepEqual(calls.audit, [
     {

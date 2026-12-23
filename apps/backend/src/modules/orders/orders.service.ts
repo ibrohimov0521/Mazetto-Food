@@ -48,7 +48,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { SettingsService } from "../settings/settings.service";
 import { isCashierPaymentMethodCode } from "../settings/setting-rules";
 import { buildOrderListWhere } from "./orders-list-filters";
-import { customerVisibleProductWhere } from "../customers/customer-catalog-visibility";
+import { tenantVisibleProductWhere } from "../customers/customer-catalog-visibility";
 import { InventoryService } from "../inventory/inventory.service";
 import {
   restoreUnstartedOrderItemStock,
@@ -198,15 +198,17 @@ export class OrdersService {
   async listPosCatalog(user: AuthenticatedUser, deviceHardwareId?: string) {
     const branchId = resolveRequiredBranchScope(user);
 
-    await assertBranchBelongsToActor(this.prisma, user, branchId);
+    const tenantId = await assertBranchBelongsToActor(this.prisma, user, branchId);
 
     const categories = await this.prisma.category.findMany({
       where: {
+        tenantId,
         isActive: true,
         OR: [{ branchId }, { branchId: null }],
         products: {
           some: {
-            ...customerVisibleProductWhere(),
+            tenantId,
+            AND: [tenantVisibleProductWhere()],
             isAvailable: true,
             OR: [{ branchId }, { branchId: null }],
             ...unavailableProductWhere(branchId),
@@ -229,7 +231,9 @@ export class OrdersService {
 
     const products = await this.prisma.product.findMany({
       where: {
-        ...customerVisibleProductWhere(),
+        tenantId,
+        category: { tenantId, isActive: true, OR: [{ branchId }, { branchId: null }] },
+        AND: [tenantVisibleProductWhere()],
         isAvailable: true,
         OR: [{ branchId }, { branchId: null }],
         ...unavailableProductWhere(branchId),
@@ -308,7 +312,6 @@ export class OrdersService {
      * ustun. Natijalar kod bo'yicha aniq birlashtirilib, DB NULL tartibiga
      * tayanilmaydi.
      */
-    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const device = deviceHardwareId?.trim()
       ? await this.prisma.device.findFirst({
           where: {
@@ -652,6 +655,7 @@ export class OrdersService {
               const snapshot = await this.createItemSnapshot(
                 tx,
                 branchId,
+                tenantId,
                 item,
                 {
                   requireCanonical: true,
@@ -1276,6 +1280,7 @@ export class OrdersService {
           const snapshot = await this.createItemSnapshot(
             tx,
             order.branchId,
+            order.tenantId,
             dto,
           );
 
@@ -2336,13 +2341,17 @@ export class OrdersService {
   private async createItemSnapshot(
     tx: TransactionClient,
     branchId: string,
+    tenantId: string,
     dto: AddOrderItemDto,
     options?: { requireCanonical?: boolean },
   ) {
+    if (!tenantId) throw new ForbiddenException("Product tenant context is required");
     const product = await tx.product.findFirst({
       where: {
         id: dto.productId,
-        ...(options?.requireCanonical ? customerVisibleProductWhere() : {}),
+        tenantId,
+        category: { tenantId, isActive: true, OR: [{ branchId }, { branchId: null }] },
+        ...(options?.requireCanonical ? { AND: [tenantVisibleProductWhere()] } : {}),
         isAvailable: true,
         OR: [{ branchId }, { branchId: null }],
         ...unavailableProductWhere(branchId),

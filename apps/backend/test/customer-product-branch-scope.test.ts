@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tenantVisibleCategoryWhere } from "../src/modules/customers/customer-catalog-visibility";
 import { CustomersService } from "../src/modules/customers/customers.service";
 
 function createService() {
@@ -74,7 +75,11 @@ test("customer product detail respects the selected branch and its availability"
     { branchId: "branch-1" },
     { branchId: null },
   ]);
+  assert.equal(getProductDetailWhere()?.tenantId, "tenant-a");
   assert.deepEqual(getProductDetailWhere()?.category, {
+    tenantId: "tenant-a",
+    isActive: true,
+    AND: [tenantVisibleCategoryWhere()],
     OR: [{ branchId: "branch-1" }, { branchId: null }],
   });
   assert.deepEqual(tenantScopeCalls, ["branch-1"]);
@@ -95,10 +100,11 @@ test("customer product detail without a branch stays within the sole tenant", as
   await service.getProduct("product-1", undefined, "tenant-a");
 
   const tenantBranchScope = {
+    tenantId: "tenant-a",
     OR: [{ branchId: null }, { branch: { tenantId: "tenant-a" } }],
   };
   assert.deepEqual(getProductDetailWhere()?.OR, tenantBranchScope.OR);
-  assert.deepEqual(getProductDetailWhere()?.category, tenantBranchScope);
+  assert.deepEqual(getProductDetailWhere()?.category, { ...tenantBranchScope, isActive: true, AND: [tenantVisibleCategoryWhere()] });
   assert.deepEqual(tenantScopeCalls, [undefined]);
   assert.equal(getProductDetailWhere()?.NOT, undefined);
 });
@@ -107,6 +113,7 @@ test("customer category listing scopes branchless requests to the sole tenant", 
 
   await service.listCategories(undefined, "tenant-a");
 
+  assert.equal(getCategoryWhere()?.tenantId, "tenant-a");
   assert.deepEqual(getCategoryWhere()?.OR, [
     { branchId: null },
     { branch: { tenantId: "tenant-a" } },
@@ -119,8 +126,10 @@ test("customer product listing scopes products and categories to the sole tenant
   await service.listProducts(undefined, undefined, "tenant-a");
 
   const expectedScope = {
+    tenantId: "tenant-a",
     OR: [{ branchId: null }, { branch: { tenantId: "tenant-a" } }],
   };
+  assert.equal(getProductListWhere()?.tenantId, "tenant-a");
   assert.deepEqual(getProductListWhere()?.OR, expectedScope.OR);
-  assert.deepEqual(getProductListWhere()?.category, expectedScope);
+  assert.deepEqual(getProductListWhere()?.category, { ...expectedScope, isActive: true, AND: [tenantVisibleCategoryWhere()] });
 });

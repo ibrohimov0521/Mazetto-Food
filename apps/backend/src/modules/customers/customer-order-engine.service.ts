@@ -28,7 +28,7 @@ import {
 import { createModifierSnapshot as createOrderModifierSnapshot } from "../orders/order-guards";
 import { OrdersService } from "../orders/orders.service";
 import { ORDER_EVENTS, recordOrderEvent } from "../orders/order-events";
-import { customerVisibleProductWhere } from "./customer-catalog-visibility";
+import { tenantVisibleProductWhere, tenantVisibleCategoryWhere } from "./customer-catalog-visibility";
 import { comparableSetCandidate, exactSetComparison } from "./customer-set-comparison";
 import type {
   CustomerCheckoutQuoteDto,
@@ -210,6 +210,7 @@ export class CustomerOrderEngineService {
                 tx,
                 dto.branchId,
                 item,
+                customer.tenantId,
               );
               subtotal = subtotal.add(snapshot.totalPrice);
               await tx.orderItem.create({
@@ -406,14 +407,14 @@ export class CustomerOrderEngineService {
     );
 
     const { subtotal, snapshots } = await this.prisma.$transaction((tx) =>
-      this.calculateCustomerOrderPricing(tx, dto.branchId, dto.items),
+      this.calculateCustomerOrderPricing(tx, dto.branchId, dto.items, customer.tenantId),
     );
     const pricing = this.composeCustomerOrderPricing(subtotal, deliveryFee);
     // Only a requested comparison reads bundle candidates; the existing automatic quote
     // does no extra work and neither path changes the cart or payment.
     const needsSetVariant = Boolean(dto.compareSet && snapshots.some((item) => item.needsSetVariant));
     const setComparison = dto.compareSet
-      ? needsSetVariant ? null : await this.compareCheckoutSet(dto, snapshots, subtotal).catch(() => undefined)
+      ? needsSetVariant ? null : await this.compareCheckoutSet(dto, snapshots, subtotal, customer.tenantId).catch(() => undefined)
       : undefined;
 
     return {
@@ -442,6 +443,7 @@ export class CustomerOrderEngineService {
     dto: CustomerCheckoutQuoteDto,
     snapshots: readonly Awaited<ReturnType<CustomerOrderEngineService["createItemSnapshot"]>>[],
     subtotal: Prisma.Decimal,
+    tenantId: string,
   ) {
     const lines = dto.items.map((item, index) => ({
       productId: item.productId,
@@ -457,11 +459,12 @@ export class CustomerOrderEngineService {
     // component IDs also came from the successfully quoted cart, not names/codes.
     const candidates = await this.prisma.product.findMany({
       where: {
+        tenantId,
         isCombo: true,
         isAvailable: true,
-        ...customerVisibleProductWhere(),
+        AND: [tenantVisibleProductWhere()],
         OR: [{ branchId: dto.branchId }, { branchId: null }],
-        category: { isActive: true, OR: [{ branchId: dto.branchId }, { branchId: null }] },
+        category: { tenantId, isActive: true, AND: [tenantVisibleCategoryWhere()], OR: [{ branchId: dto.branchId }, { branchId: null }] },
         ...this.branchesService.getUnavailableProductWhere(dto.branchId),
         modifiers: { none: {} },
         bundleItems: {
@@ -732,14 +735,17 @@ export class CustomerOrderEngineService {
     tx: TransactionClient,
     branchId: string,
     dto: OnlineOrderItemDto,
+    tenantId: string,
   ) {
+    if (!tenantId) throw new ForbiddenException("Tenant ownership must be resolved before pricing");
     const product = await tx.product.findFirst({
       where: {
         id: dto.productId,
+        tenantId,
         isAvailable: true,
-        ...customerVisibleProductWhere(),
+        AND: [tenantVisibleProductWhere()],
         OR: [{ branchId }, { branchId: null }],
-        category: { OR: [{ branchId }, { branchId: null }] },
+        category: { tenantId, isActive: true, AND: [tenantVisibleCategoryWhere()], OR: [{ branchId }, { branchId: null }] },
         ...this.branchesService.getUnavailableProductWhere(branchId),
       },
       include: { variants: true },
@@ -807,13 +813,14 @@ export class CustomerOrderEngineService {
     tx: TransactionClient,
     branchId: string,
     items: OnlineOrderItemDto[],
+    tenantId: string,
   ) {
     const snapshots: Awaited<ReturnType<typeof this.createItemSnapshot>>[] = [];
     // Interactive transactions use one PostgreSQL connection. Serial reads
     // avoid overlapping `pg` queries on that connection and keep pricing
     // deterministic when several cart lines reference the same stock rows.
     for (const item of items) {
-      snapshots.push(await this.createItemSnapshot(tx, branchId, item));
+      snapshots.push(await this.createItemSnapshot(tx, branchId, item, tenantId));
     }
     const subtotal = snapshots.reduce(
       (total, item) => total.add(item.totalPrice),
