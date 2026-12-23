@@ -186,3 +186,16 @@ test("synthetic test restaurant provisions TV display and can switch it off inde
   assert.equal(updated.find(({ code }) => code === "KITCHEN_DISPLAY")?.isEnabled, true);
   assert.deepEqual(disconnected, []);
 });
+
+test("archived tenant features are read-only and never written", async () => {
+  let writes = 0;
+  const prisma = {
+    $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
+      restaurantTenant: { findUnique: async () => ({ id: "archived-a", status: "ARCHIVED" }) },
+      tenantFeature: { upsert: async () => { writes++; } },
+    }),
+  };
+  const service = new PlatformTenantFeatureService(prisma as never, {} as never);
+  await assert.rejects(service.replace("archived-a", ["CUSTOMER_WEB"], { id: "owner" } as AuthenticatedUser), /Arxivlangan restoran/);
+  assert.equal(writes, 0);
+});

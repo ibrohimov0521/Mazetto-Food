@@ -3,7 +3,7 @@
 import type { AuthSession, AuthUser } from "./types";
 
 const storageKey = "bestteam.owner.session";
-type Envelope<T> = { success: boolean; data?: T; error?: { message?: string | string[] } };
+type Envelope<T> = { success: boolean; data?: T; error?: { message?: string | string[]; code?: string; details?: { sessionTakeoverToken?: string; deviceLabel?: string | null; signedInAt?: string | null } } };
 type AuthResponse = { user: AuthUser; tokens: { accessToken: string; tokenType: string } };
 
 export function readSession(): AuthSession | null {
@@ -65,13 +65,32 @@ export async function restoreSession(): Promise<AuthSession> {
   return updated;
 }
 
-export async function login(identifier: string, password: string): Promise<AuthSession> {
+export class OwnerSessionConflict extends Error {
+  constructor(public readonly token: string, public readonly device: string | null, public readonly signedInAt: string | null) {
+    super("Bu hisob boshqa qurilmada ochiq.");
+  }
+}
+
+export async function login(identifier: string, password: string, takeoverToken?: string): Promise<AuthSession> {
   const response = await fetch("/api/v1/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ identifier, password }),
+    body: JSON.stringify({ identifier, password, ...(takeoverToken ? { sessionTakeoverToken: takeoverToken } : {}) }),
+    signal: AbortSignal.timeout(15000),
   });
+  if (response.status === 409) {
+    const payload = await response.json().catch(() => null) as Envelope<AuthResponse> | null;
+    const details = payload?.error?.details;
+    if (payload?.error?.code === "STAFF_SESSION_ALREADY_ACTIVE" && details?.sessionTakeoverToken && /^\d{10}\.[a-f0-9]{64}$/.test(details.sessionTakeoverToken)) {
+      throw new OwnerSessionConflict(details.sessionTakeoverToken, details.deviceLabel ?? null, details.signedInAt ?? null);
+    }
+    throw new Error("Hisob sessiyasini tasdiqlab bo‘lmadi. Qayta urinib ko‘ring.");
+  }
+  if (response.status === 401) throw new Error("Login yoki parol noto‘g‘ri.");
+  if (response.status === 403) throw new Error("Bu hisob BestTeam paneliga kira olmaydi.");
+  if (response.status === 429) throw new Error("Urinishlar ko‘payib ketdi. Birozdan keyin qayta urinib ko‘ring.");
+  if (response.status >= 500) throw new Error("Kirish xizmati vaqtincha ishlamayapti. Qayta urinib ko‘ring.");
   const data = await unwrap<AuthResponse>(response);
   ownerOnly(data.user);
   const session = { user: data.user, accessToken: data.tokens.accessToken };

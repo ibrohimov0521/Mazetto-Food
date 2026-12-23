@@ -57,12 +57,17 @@ async function main(): Promise<void> {
     "CASH",
     "takrorlar olib tashlanib, katta harfga keltirilishi kerak",
   );
-  assert.throws(
-    () => validateSettingValue("cashier_payment_methods", "CASH,CLICK"),
-    BadRequestException,
+  // Match the supported tender registry; availability is configured per tenant.
+  assert.equal(
+    validateSettingValue("cashier_payment_methods", "CASH,CLICK"),
+    "CASH,CLICK",
   );
   assert.throws(
     () => validateSettingValue("customer_payment_methods", "CASH,CLICK"),
+    BadRequestException,
+  );
+  assert.throws(
+    () => validateSettingValue("customer_payment_methods", "CASH,CARD"),
     BadRequestException,
   );
 
@@ -92,6 +97,7 @@ async function main(): Promise<void> {
   const redis = new RedisService();
   const settings = new SettingsService(prisma, redis);
   let tenantId = "";
+  let actorId = "";
 
   try {
     const runId = Date.now().toString();
@@ -111,6 +117,7 @@ async function main(): Promise<void> {
       },
       select: { id: true },
     });
+    actorId = actor.id;
     const settingsActor = {
       id: actor.id,
       tenantId,
@@ -159,14 +166,21 @@ async function main(): Promise<void> {
     console.log("Settings registry validation passed");
     console.log(`  reestr: ${settingKeys.length} ta kalit`);
   } finally {
-    if (tenantId) {
-      await prisma.setting.deleteMany({
-        where: { tenantId, key: "customer_code_ttl_minutes" },
-      });
+    try {
+      // This script refuses non-disposable databases. Remove only the exact
+      // fixture created above so the following platform QA sees the original tenants.
+      if (tenantId) {
+        await prisma.$transaction([
+          prisma.auditLog.deleteMany({ where: { tenantId } }),
+          prisma.restaurantTenant.delete({ where: { id: tenantId } }),
+        ]);
+      }
+      if (actorId) await prisma.user.delete({ where: { id: actorId } });
+    } finally {
+      await prisma.$disconnect();
+      // Redis ulanishi ochiq qolsa jarayon tugamaydi — skript osilib qoladi.
+      await redis.onModuleDestroy();
     }
-    await prisma.$disconnect();
-    // Redis ulanishi ochiq qolsa jarayon tugamaydi — skript osilib qoladi.
-    await redis.onModuleDestroy();
   }
 }
 
