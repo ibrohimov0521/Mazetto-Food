@@ -521,3 +521,19 @@ table { font-size:13px; width:100% }
  .tenant-registry-table .status{max-width:100%;min-width:0;overflow-wrap:anywhere;word-break:break-word}
  .tenant-registry-table .tenant-monitor-service .status{font-size:11px}
 }
+/* Keep status and filter labels legible even at the narrowest audited widths. */
+@media(min-width:761px){
+ .tenant-registry-table th:nth-child(1){width:15%}
+ .tenant-registry-table th:nth-child(2){width:12%}
+ .tenant-registry-table th:nth-child(4){width:11%}
+ .tenant-registry-table td:nth-child(2) .status{font-size:11px;line-height:1.3;overflow-wrap:normal;word-break:normal}
+}
+@media(min-width:761px) and (max-width:1150px){
+ .tenant-registry-table td:nth-child(2) .status{font-size:10px}
+}
+@media(max-width:760px){
+ .view-tenants>.toolbar{grid-template-columns:minmax(0,1.7fr) minmax(0,.65fr)}
+ .view-tenants>.toolbar .filter-label{gap:5px;padding:0 8px}
+ .view-tenants>.toolbar .filter-label select{font-size:12px;max-width:none;min-width:0;width:100%}
+ .view-tenants>.toolbar .filter-label svg{flex:none;width:14px}
+}

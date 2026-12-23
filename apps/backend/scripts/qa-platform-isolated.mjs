@@ -616,7 +616,7 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
         if (await kitchen.count()) assert.equal(await kitchen.evaluate(node => node.scrollWidth > node.clientWidth + 1), false, "Kitchen table must fit mobile width");
       }
 
-      if (width === 390 && screenshotDir) await page.screenshot({ path: join(screenshotDir, label + "-mobile.png"), fullPage: true });
+      if (width === 390 && screenshotDir) { await page.waitForTimeout(250); await page.screenshot({ path: join(screenshotDir, label + "-mobile.png"), fullPage: true }); }
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -628,6 +628,22 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   console.log("Mobile tenant fold:", JSON.stringify({firstRestaurant, firstManage}));
   assert.ok(firstRestaurant && firstRestaurant.y <= 450, "First tenant must start within 450px of top");
   assert.ok(firstManage && firstManage.y + firstManage.height <= 844, "Manage action must fit first viewport");
+  await page.waitForTimeout(300);
+  const mobileLabels = await page.evaluate(() => {
+    const manage = globalThis.document.querySelector(".tenant-registry-table tbody tr td:nth-child(8) button");
+    const filter = globalThis.document.querySelector(".view-tenants .toolbar select");
+    const style = globalThis.getComputedStyle(filter);
+    const canvas = document.createElement("canvas").getContext("2d");
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const text = filter.selectedOptions[0].textContent;
+    const metrics = canvas.measureText(text);
+    return { background: getComputedStyle(manage).backgroundColor, foreground: getComputedStyle(manage).color, filterWidth: filter.clientWidth, textWidth: metrics.width };
+  });
+  assert.equal(mobileLabels.background, "rgb(21, 85, 182)");
+  assert.equal(mobileLabels.foreground, "rgb(255, 255, 255)");
+  assert.ok(mobileLabels.filterWidth >= mobileLabels.textWidth + 4, "Filter label must fit without cropping");
+  console.log("Mobile label and contrast:", JSON.stringify(mobileLabels));
+
   await page.getByRole("button", { name: "Yangi restoran" }).click();
   const onboarding = page.getByRole("dialog", { name: "Yangi restoran" });
   await onboarding.waitFor();
