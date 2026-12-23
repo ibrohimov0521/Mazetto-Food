@@ -1051,10 +1051,16 @@ async function createTestCatalogProduct(
   price: number,
   isCombo = false,
 ) {
+  const canonicalCategories: Record<string, string> = {
+    STEP8_CONFIGURABLE: "FAST_FOOD", CLASSIC_LAVASH: "LAVASH",
+    CLASSIC_BURGER: "BURGER", KETCHUP: "SAUCES", SET_CHEESEBURGER: "SETS",
+  };
+  const categoryCode = canonicalCategories[code];
+  assert.ok(categoryCode, `Missing canonical fixture category for ${code} (${runId})`);
   const category = await prisma.category.create({
     data: {
       branchId,
-      code: `STEP8_${code}_${runId}`,
+      code: categoryCode,
       name: `STEP 8 ${name} category`,
     },
   });
