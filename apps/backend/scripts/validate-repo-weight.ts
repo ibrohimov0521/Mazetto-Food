@@ -22,7 +22,8 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,10 +60,24 @@ const tracked = execFileSync("git", ["ls-files"], {
   .map((line) => line.trim())
   .filter(Boolean);
 
+// TV 1.0.6 has one intentionally bundled, versioned runtime resource. The
+// complete 1–200 local announcements must be buildable without any network
+// TTS or missing external file. Pin BOTH size and content; no general binary
+// exemption, no new grandfathered files, and all unrelated files keep 512K.
+const TV_BANK = "apps/mazetto-tv/src/main/res/raw/ready_uz.pcm";
+const TV_BANK_BYTES = 9399081;
+const TV_BANK_SHA256 = "d9fb3b12f028e8c9d854ddba0d6e28a2e6c71a1de250eac2146f233722623416";
+
 const offenders: string[] = [];
 
 for (const file of tracked) {
   if (GRANDFATHERED.has(file)) continue;
+  if (file === TV_BANK) {
+    const data = readFileSync(join(root, file));
+    assert.equal(data.length, TV_BANK_BYTES, "TV offline voice bank: unexpected size");
+    assert.equal(createHash("sha256").update(data).digest("hex"), TV_BANK_SHA256, "TV offline voice bank: unexpected asset digest");
+    continue;
+  }
 
   let sizeKb: number;
   try {
