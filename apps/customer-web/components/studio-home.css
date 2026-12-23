@@ -195,3 +195,17 @@
  html[lang="ru"] .mf-studio-hero h1 { font-size:56px; text-wrap:wrap; }
  .mf-studio-hero-art { inset-inline-start:47%; }
 }
+
+/* Neutral first-party campaign fallback: no duplicate cropped promotion text
+   and no unrelated dish presented as the missing campaign. */
+.mf-studio-campaign-fallback {
+  position:absolute; inset:0; display:grid; place-items:center; overflow:hidden;
+  background:var(--mf-raised);
+}
+.mf-studio-campaign-fallback::before {
+  content:""; position:absolute; inset:12% 8%; border-radius:20px;
+  background:#ffe44f; opacity:.92;
+}
+.mf-studio-campaign-fallback-mark {
+  position:relative; width:78%; height:52%; background:url("/brand/header-logo.webp") center/contain no-repeat;
+}
