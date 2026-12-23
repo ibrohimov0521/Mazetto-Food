@@ -46,6 +46,9 @@ const env = {
   NODE_ENV: "test",
   CUSTOMER_TENANT_MIGRATION_QA: "1",
   MAZETTO_SETTINGS_DB_SMOKE: "1",
+  BESTTEAM_MONITOR_URL: "",
+  BESTTEAM_INSTANCE_KEY: "",
+  BESTTEAM_INSTANCE_TOKEN: "",
   REDIS_URL: "redis://127.0.0.1:1",
   REDIS_PORT: "1",
   DATABASE_URL: url.toString(),
@@ -256,7 +259,17 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   assert.equal(provisionedTenant?.status, "PROVISIONING");
   assert.equal(tenantRegistry.body.data.filter((tenant) => tenant.status === "ACTIVE").length, 1,
     "Provisioning must not disturb the existing restaurant activation.");
-  const createdBranch = await request(base, `/platform/tenants/${createdTenant.body.data.id}/branches`, {
+  const branchPath = `/platform/tenants/${createdTenant.body.data.id}/branches`;
+  const branchPayload = { code: `QA_${suffix}_MAIN`, name: "QA main branch", address: "Test address" };
+  const disabledFeature = await request(base, branchPath, {
+    method: "POST", headers: authorized, body: JSON.stringify(branchPayload),
+  });
+  assert.equal(disabledFeature.status, 409, "An additional branch requires the multi-branch feature.");
+  const enabledFeature = await request(base, `/platform/tenants/${createdTenant.body.data.id}/features`, {
+    method: "PUT", headers: authorized, body: JSON.stringify({ enabledCodes: ["MULTI_BRANCH"] }),
+  });
+  assert.equal(enabledFeature.status, 200, JSON.stringify(enabledFeature.body.error));
+  const createdBranch = await request(base, branchPath, {
     method: "POST", headers: authorized,
     body: JSON.stringify({ code: `QA_${suffix}_MAIN`, name: "QA main branch", address: "Test address" }),
   });
@@ -345,7 +358,7 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   assert.equal(activeTenantBranch.status, 409, "Platform onboarding must not mutate an existing active restaurant.");
   const createdSite = await request(base, "/platform/sites", {
     method: "POST", headers: authorized,
-    body: JSON.stringify({ name: "QA Restaurant", productCode: "FAST_FOOD", websiteUrl: `https://example.com/qa-${suffix}`, apiHealthUrl: `https://example.com/qa-${suffix}/health` }),
+    body: JSON.stringify({ tenantId: tenantAId, name: "QA Restaurant", productCode: "FAST_FOOD", websiteUrl: `https://example.com/qa-${suffix}`, apiHealthUrl: `https://example.com/qa-${suffix}/health` }),
   });
   assert.equal(createdSite.status, 201, JSON.stringify(createdSite.body.error));
   const { site, agentToken } = createdSite.body.data;
@@ -353,7 +366,7 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   assert.ok(agentToken.length >= 32);
 
   const heartbeat = {
-    version: "qa", status: "healthy", services: { backend: "ok", database: "ok", redis: "ok" },
+    reportTenantId: tenantAId, version: "qa", status: "healthy", services: { backend: "ok", database: "ok", redis: "ok" },
     totals: { branchCount: 1, openOrders: 1, kitchenQueue: 1, onlineDevices: 1, offlineDevices: 0, deadPrintJobs: 0 },
     kitchens: [{ branchId: "qa-kitchen", name: "QA oshxona", status: "OPEN", openOrders: 1, kitchenQueue: 1, onlineDevices: 1, offlineDevices: 0 }],
     dailyReports: [{ day: new Date().toISOString().slice(0, 10), completedOrders: 3, cancelledOrders: 1, completedOrderTotal: "91500" }],
@@ -438,10 +451,16 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/snap/bin/chromium", headless: true });
   const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
   await page.goto(`${webBase}/login`);
+  await page.locator("form[aria-busy=false]").waitFor({ timeout: 15000 });
   await page.getByLabel("Login yoki telefon").fill(ownerEmail);
   await page.getByLabel("Parol").fill(ownerPassword);
   await page.getByRole("button", { name: "Kirish" }).click();
+  await page.getByRole("heading", { name: "Bu hisob boshqa qurilmada ochiq" }).waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Bu qurilmada kirish" }).click();
   await page.getByRole("heading", { name: "Umumiy holat" }).waitFor({ timeout: 15_000 });
+  authorized.Authorization = "Bearer " + await page.evaluate(() => JSON.parse(globalThis.sessionStorage.getItem("bestteam.owner.session")).accessToken);
+  const revokedOwner = await request(base, "/auth/me", { headers: { Authorization: `Bearer ${accessToken}` } });
+  assert.equal(revokedOwner.status, 401, "The earlier owner session must be revoked only following confirmed takeover.");
   const liveStatus = page.locator(".live-label");
   await liveStatus.waitFor();
   assert.match(await liveStatus.getAttribute("title"), /Ma'lumotlar bazasi: ok; Redis:/);
@@ -458,9 +477,8 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
       logoLoaded: Boolean(logo && logo.tagName === "IMG" && logo.complete && logo.naturalWidth > 0),
     };
   });
-  assert.match(visualState.backgroundImage, /bestteam-background\.webp/);
-  assert.equal(visualState.backgroundPosition, "fixed");
-  assert.match(visualState.surfaceBackground, /0\.72\)/);
+  assert.equal(visualState.backgroundImage, "none", "Operational pages must not use decorative full-screen artwork.");
+  assert.equal(visualState.surfaceBackground, "rgb(255, 255, 255)", "Operational metric surfaces must be opaque and readable.");
   assert.equal(visualState.logoObjectFit, "contain");
   assert.ok(visualState.logoLoaded, "The complete BestTeam logo must load without cropping.");
   assert.equal(await page.locator(".metric-link").count(), 4, "Every overview metric must be actionable.");
@@ -501,20 +519,14 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   await page.getByText("Printerda xato").waitFor();
   assert.equal(await page.locator(".global-event").filter({ hasText: "Printerda xato" }).getByRole("button", { name: "Ko'rib chiqildi" }).count(), 0);
   const openFilter = page.getByRole("button", { name: "Ochiq", exact: true });
+  const openResponse = page.waitForResponse(response => response.url().includes("/platform/events?") && response.url().includes("state=open") && response.ok());
   await openFilter.click();
-  try {
-    await page.locator(".empty").filter({ hasText: "Ochiq hodisalar topilmadi." }).waitFor({ state: "attached", timeout: 8_000 });
-  } catch {
-    const filterState = await page.evaluate(() => ({
-      selectedFilter: globalThis.document.querySelector('.segmented button[aria-pressed="true"]')?.textContent?.trim() || "missing",
-      eventCount: globalThis.document.querySelectorAll(".global-event").length,
-      eventTitles: Array.from(globalThis.document.querySelectorAll(".global-event-copy strong"), item => item.textContent?.trim()),
-      alertVisible: Boolean(globalThis.document.querySelector(".alert")),
-      loading: Boolean(globalThis.document.querySelector(".global-events .skeleton")),
-    }));
-    throw new Error(`Owner activity filter did not settle: ${JSON.stringify(filterState)}`);
-  }
-  assert.equal(await page.locator(".global-event").count(), 0, "Acknowledged incidents should not appear in the open filter.");
+  await openResponse;
+  await page.waitForFunction(() => !globalThis.document.querySelector(".global-event-copy strong") || ![...globalThis.document.querySelectorAll(".global-event-copy strong")].some(node => ["Printerda xato", "Qurilma uzildi", "Oshxona buyurtmani yangiladi"].includes(node.textContent.trim())));
+  // Public probes may legitimately add new open incidents during this test.
+  assert.equal(await page.locator(".global-event").filter({ hasText: "Printerda xato" }).count(), 0);
+  assert.equal(await page.locator(".global-event").filter({ hasText: "Qurilma uzildi" }).count(), 0);
+  assert.equal(await page.locator(".global-event").filter({ hasText: "Oshxona buyurtmani yangiladi" }).count(), 0);
   await page.getByRole("link", { name: "Boshqaruv jurnali" }).click();
   await page.getByRole("heading", { name: "Boshqaruv jurnali" }).waitFor();
   await page.getByText("Restoran monitoringga qo'shildi").waitFor();
@@ -544,6 +556,42 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   const afterBrowser = await request(base, "/platform/sites", { headers: authorized });
   assert.ok(afterBrowser.body.data.some(item => item.name === "QA From Browser"));
 
+  // Exercise actual screens with the isolated owner session, not mocked DOM.
+  const views = [
+    ["overview", "/", "Umumiy holat"], ["restaurants", "/restaurants", "Monitoring xizmatlari"],
+    ["tenants", "/tenants", "Restoran tenantlari"], ["reports", "/reports", "Hisobotlar"],
+    ["activity", "/activity", "Hodisalar"], ["diagnostics", "/diagnostics", "Texnik xatolar"],
+    ["audit", "/audit", "Boshqaruv jurnali"], ["detail", `/restaurants/${site.id}`, "QA Restaurant"],
+  ];
+  for (const [label, path, heading] of views) {
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await page.goto(webBase + path);
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(350);
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, label + "-desktop.png"), fullPage: true });
+    for (const width of [320, 390, 430, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const overflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1);
+      assert.equal(overflow, false, `${label} overflows at ${width}px`);
+      if (width === 390 && screenshotDir) await page.screenshot({ path: join(screenshotDir, label + "-mobile.png"), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(webBase + "/tenants");
+  await page.getByRole("button", { name: "Yangi restoran" }).waitFor();
+  await page.getByRole("button", { name: "Yangi restoran" }).click();
+  const onboarding = page.getByRole("dialog", { name: "Yangi restoran" });
+  await onboarding.waitFor();
+  assert.ok(await onboarding.evaluate(node => node.contains(globalThis.document.activeElement)), "Modal must receive focus.");
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    assert.ok(await onboarding.evaluate(node => node.contains(globalThis.document.activeElement)), "Tab must stay in the modal.");
+  }
+  await page.keyboard.press("Escape");
+  await onboarding.waitFor({ state: "hidden" });
+  assert.ok(await page.getByRole("button", { name: "Yangi restoran" }).evaluate(node => node === globalThis.document.activeElement), "Modal must restore trigger focus.");
+  console.log("Eight real owner views tested at six widths; modal keyboard focus and Escape passed.");
+
   const tenantBHost = `qa-restaurant-b-${suffix}.example.test`;
   const sharedPhone = "+998901234567";
   const codeA = "135791";
@@ -552,6 +600,11 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   const qaPrisma = new PrismaClient({ adapter: new PrismaPg(qaPool) });
   try {
     await qaPrisma.restaurantTenant.update({ where: { id: tenantBId }, data: { status: "ACTIVE" } });
+    for (const testTenantId of [tenantAId, tenantBId]) {
+      for (const code of ["CUSTOMER_WEB", "WEB_ORDERS"]) {
+        await qaPrisma.tenantFeature.upsert({ where: { tenantId_code: { tenantId: testTenantId, code } }, create: { tenantId: testTenantId, code, isEnabled: true }, update: { isEnabled: true } });
+      }
+    }
     await qaPrisma.branch.updateMany({ where: { tenantId: tenantAId }, data: { isActive: false } });
     const tenantABranch = await qaPrisma.branch.create({
       data: { code: `QAA_${suffix}`, tenantId: tenantAId, name: "QA tenant A branch" },
@@ -569,6 +622,54 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
       { tenantId: tenantAId, phone: sharedPhone, codeHash: await hash(codeA, 4), expiresAt },
       { tenantId: tenantBId, phone: sharedPhone, codeHash: await hash(codeB, 4), expiresAt },
     ] });
+
+    // Real isolated ledger rows, not hand-authored report payloads. The
+    // locally built heartbeat must partition *all* tenant business data.
+    const createdMonitorB = await request(base, "/platform/sites", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ tenantId: tenantBId, name: "QA Restaurant B", productCode: "FAST_FOOD", websiteUrl: "https://example.com", apiHealthUrl: "https://example.com/health" }),
+    });
+    assert.equal(createdMonitorB.status, 201);
+    const { site: monitorB, agentToken: tokenB } = createdMonitorB.body.data;
+    for (const [testTenantId, testBranchId, amount, label] of [
+      [tenantAId, tenantABranch.id, 100000, "A"],
+      [tenantBId, tenantBBranchId, 250000, "B"],
+    ]) {
+      await qaPrisma.order.create({ data: {
+        tenantId: testTenantId, branchId: testBranchId, orderNumber: `QA-REPORT-${label}-${suffix}`,
+        source: "POS", type: "TAKEAWAY", status: "COMPLETED", orderState: "COMPLETED",
+        subtotal: amount, total: amount, closedAt: new Date(),
+      } });
+    }
+    const { PlatformMonitoringService } = await import("../dist/modules/platform-monitoring/platform-monitoring.service.js");
+    const monitoringService = new PlatformMonitoringService(Object.assign(qaPrisma, { checkHealth: async () => undefined }), { getClient: () => null });
+    const localA = await monitoringService.buildLocalHeartbeat(site.siteKey, agentToken);
+    const localB = await monitoringService.buildLocalHeartbeat(monitorB.siteKey, tokenB);
+    assert.equal(localA.reportTenantId, tenantAId);
+    assert.equal(localB.reportTenantId, tenantBId);
+    assert.deepEqual(localA.kitchens.map(branch => branch.branchId), [tenantABranch.id]);
+    assert.deepEqual(localB.kitchens.map(branch => branch.branchId), [tenantBBranchId]);
+    assert.equal(localA.dailyReports.reduce((total, day) => total + Number(day.completedOrderTotal), 0), 100000);
+    assert.equal(localB.dailyReports.reduce((total, day) => total + Number(day.completedOrderTotal), 0), 250000);
+    const unbound = await monitoringService.buildLocalHeartbeat(site.siteKey, "invalid-token");
+    assert.equal(unbound.reportTenantId, undefined);
+    assert.deepEqual(unbound.kitchens, []);
+    const postScoped = (key, token, payload) => request(base, `/platform/heartbeat/${key}`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-bestteam-agent-token": token }, body: JSON.stringify(payload),
+    });
+    assert.equal((await postScoped(site.siteKey, agentToken, localB)).status, 401);
+    assert.equal((await postScoped(site.siteKey, agentToken, localA)).status, 201);
+    assert.equal((await postScoped(monitorB.siteKey, tokenB, localB)).status, 201);
+    const actualReports = await request(base, "/platform/reports?days=7", { headers: authorized });
+    assert.equal(actualReports.status, 200);
+    assert.equal(actualReports.body.data.daily.reduce((sum, day) => sum + day.completedOrderTotal, 0), 350000);
+    assert.equal(actualReports.body.data.sites.find(row => row.siteId === site.id).reports[0].completedOrderTotal, 100000);
+    assert.equal(actualReports.body.data.sites.find(row => row.siteId === monitorB.id).reports[0].completedOrderTotal, 250000);
+    const auditLog = await request(base, "/platform/audit?limit=100", { headers: authorized });
+    for (const action of ["PLATFORM_TENANT_BRANCH_CREATED", "PLATFORM_TENANT_MEMBERSHIP_CREATED", "PLATFORM_TENANT_MEMBERSHIP_SUSPENDED", "PLATFORM_TENANT_FEATURES_UPDATED"]) {
+      assert.ok(auditLog.body.data.entries.some(entry => entry.action === action), `Missing audit action ${action}`);
+    }
+    console.log("Scoped heartbeat A/B proof: A=100000, B=250000, total=350000; wrong-token/scope denial and audit coverage passed.");
 
     const branchesA = await request(base, "/customer/branches", { headers: { host: tenantHost } });
     const branchesB = await request(base, "/customer/branches", { headers: { host: tenantBHost } });
@@ -591,10 +692,16 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     const crossTenantSettingUpdate = await updateTenantSetting(tenantBHost, restaurantAdminToken, 2600);
     assert.ok([401, 403].includes(crossTenantSettingUpdate.status),
       "Tenant A's staff token must not update tenant B's settings.");
-    const staffLoginB = await request(base, "/auth/login", {
+    const staffLoginBConflict = await request(base, "/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json", host: tenantBHost },
       body: JSON.stringify({ identifier: "qa-staff@bestteam.invalid", password: staffPassword }),
+    });
+    assert.equal(staffLoginBConflict.status, 409);
+    const staffLoginB = await request(base, "/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", host: tenantBHost },
+      body: JSON.stringify({ identifier: "qa-staff@bestteam.invalid", password: staffPassword, sessionTakeoverToken: staffLoginBConflict.body.error.details.sessionTakeoverToken }),
     });
     assert.equal(staffLoginB.status, 201, JSON.stringify(staffLoginB.body.error));
     assert.equal(staffLoginB.body.data.user.tenantId, tenantBId);

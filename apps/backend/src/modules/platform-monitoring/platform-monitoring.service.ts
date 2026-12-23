@@ -30,6 +30,14 @@ import {
 import { normalizePublicHttpsUrl, probePublicHttpsUrl } from "./public-https-probe";
 
 const onlineDeviceWindowMs = 5 * 60 * 1000;
+const probeGraceMs = 3 * 60 * 1000;
+class MonitoringScopeUnavailable extends Error {}
+
+// Never treat an expired successful probe as currently healthy.
+function currentProbeStatus(status: string, checkedAt: Date | null, now = Date.now()) {
+  if (status !== "ONLINE" && status !== "OFFLINE") return "UNKNOWN";
+  return checkedAt && now - checkedAt.getTime() <= probeGraceMs ? status : "STALE";
+}
 const activeOrderStatuses = [
   OrderStatus.NEW,
   OrderStatus.CONFIRMED,
@@ -112,6 +120,13 @@ function siteResponse(site: {
   updatedAt: Date;
 }, now = Date.now()) {
   const agentStatus = monitorAgentStatus(site, now);
+  const snapshot = site.lastHeartbeatData && typeof site.lastHeartbeatData === "object" && !Array.isArray(site.lastHeartbeatData)
+    ? site.lastHeartbeatData as Record<string, unknown> : null;
+  const businessDataAvailable = !!site.tenantId && snapshot?.reportTenantId === site.tenantId;
+  const heartbeat = businessDataAvailable || !snapshot ? snapshot : {
+    ...snapshot, totals: { branchCount: 0, openOrders: 0, kitchenQueue: 0, onlineDevices: 0, offlineDevices: 0, deadPrintJobs: 0 },
+    kitchens: [], dailyReports: [], lastActivityAt: null,
+  };
 
   return {
     id: site.id,
@@ -125,16 +140,17 @@ function siteResponse(site: {
     agentStatus,
     lastHeartbeatAt: site.lastHeartbeatAt?.toISOString() ?? null,
     lastHeartbeatStatus: site.lastHeartbeatStatus,
-    heartbeat: site.lastHeartbeatData,
+    heartbeat,
+    businessDataAvailable,
     website: {
-      status: site.websiteStatus,
+      status: currentProbeStatus(site.websiteStatus, site.websiteCheckedAt, now),
       statusCode: site.websiteStatusCode,
       latencyMs: site.websiteLatencyMs,
       checkedAt: site.websiteCheckedAt?.toISOString() ?? null,
       error: site.websiteError,
     },
     api: {
-      status: site.apiStatus,
+      status: currentProbeStatus(site.apiStatus, site.apiCheckedAt, now),
       statusCode: site.apiStatusCode,
       latencyMs: site.apiLatencyMs,
       checkedAt: site.apiCheckedAt?.toISOString() ?? null,
@@ -238,8 +254,8 @@ export class PlatformMonitoringService {
           isActive: site.isActive,
           agentStatus: monitorAgentStatus(site),
           lastHeartbeatAt: site.lastHeartbeatAt?.toISOString() ?? null,
-          website: { status: site.websiteStatus, checkedAt: site.websiteCheckedAt?.toISOString() ?? null },
-          api: { status: site.apiStatus, checkedAt: site.apiCheckedAt?.toISOString() ?? null },
+          website: { status: currentProbeStatus(site.websiteStatus, site.websiteCheckedAt), checkedAt: site.websiteCheckedAt?.toISOString() ?? null },
+          api: { status: currentProbeStatus(site.apiStatus, site.apiCheckedAt), checkedAt: site.apiCheckedAt?.toISOString() ?? null },
         })),
         activity,
       };
@@ -456,7 +472,7 @@ export class PlatformMonitoringService {
     const pageSize = Math.min(Math.max(limit, 1), 100);
     const where: Prisma.AuditLogWhereInput = {
       action: { startsWith: "PLATFORM_" },
-      entity: { in: ["PLATFORM_SITE", "PLATFORM_SITE_EVENT", "RESTAURANT_TENANT", "TENANT_DOMAIN"] },
+      entity: { in: ["PLATFORM_SITE", "PLATFORM_SITE_EVENT", "RESTAURANT_TENANT", "TENANT_DOMAIN", "BRANCH", "TENANT_MEMBERSHIP"] },
       ...(normalizedQuery
         ? {
             OR: [
@@ -504,27 +520,38 @@ export class PlatformMonitoringService {
     const sites = await this.prisma.platformSite.findMany({
       where: { isActive: true, ...(normalizedSiteId ? { id: normalizedSiteId } : {}) },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, productCode: true, lastHeartbeatAt: true, lastHeartbeatData: true },
+      select: { id: true, tenantId: true, name: true, productCode: true, lastHeartbeatAt: true, lastHeartbeatData: true },
     });
     const cutoff = new Date();
     cutoff.setUTCDate(cutoff.getUTCDate() - days + 1);
     const fromDay = cutoff.toISOString().slice(0, 10);
     const now = Date.now();
     const dayTotals = new Map<string, { completedOrders: number; cancelledOrders: number; completedOrderTotal: number }>();
-    const siteReports = sites.map((site) => {
+    const includedTenants = new Set<string>();
+    const siteReports = [...sites].sort((a, b) => (b.lastHeartbeatAt?.getTime() ?? 0) - (a.lastHeartbeatAt?.getTime() ?? 0) || a.id.localeCompare(b.id)).map((site) => {
       const snapshot = site.lastHeartbeatData && typeof site.lastHeartbeatData === "object" && !Array.isArray(site.lastHeartbeatData)
         ? site.lastHeartbeatData as Record<string, unknown>
         : {};
-      const rawReports = Array.isArray(snapshot.dailyReports) ? snapshot.dailyReports : [];
-      const reports = rawReports.flatMap((raw) => {
+      const stale = !site.lastHeartbeatAt || now - site.lastHeartbeatAt.getTime() > heartbeatGraceMs;
+      const scoped = !!site.tenantId && snapshot.reportTenantId === site.tenantId && Array.isArray(snapshot.dailyReports);
+      const duplicate = !!site.tenantId && includedTenants.has(site.tenantId);
+      const rawReports = scoped && Array.isArray(snapshot.dailyReports) ? snapshot.dailyReports : [];
+      const seenDays = new Set<string>();
+      const today = new Date(now).toISOString().slice(0, 10);
+      const parsed = rawReports.flatMap((raw) => {
         if (!raw || typeof raw !== "object") return [];
         const item = raw as Record<string, unknown>;
-        if (typeof item.day !== "string" || item.day < fromDay || !/^\d{4}-\d{2}-\d{2}$/.test(item.day)) return [];
-        if (!Number.isInteger(item.completedOrders) || !Number.isInteger(item.cancelledOrders)) return [];
-        const amount = typeof item.completedOrderTotal === "string" ? Number(item.completedOrderTotal) : Number.NaN;
+        if (typeof item.day !== "string" || item.day > today || seenDays.has(item.day) || !/^\d{4}-\d{2}-\d{2}$/.test(item.day)) return [];
+        if (!Number.isInteger(item.completedOrders) || !Number.isInteger(item.cancelledOrders) || Number(item.completedOrders) < 0 || Number(item.cancelledOrders) < 0) return [];
+        const amount = typeof item.completedOrderTotal === "string" && item.completedOrderTotal.trim() ? Number(item.completedOrderTotal) : Number.NaN;
         if (!Number.isFinite(amount) || amount < 0) return [];
+        seenDays.add(item.day);
         return [{ day: item.day, completedOrders: item.completedOrders as number, cancelledOrders: item.cancelledOrders as number, completedOrderTotal: amount }];
       });
+      const valid = parsed.length === rawReports.length;
+      const available = !stale && scoped && valid && !duplicate;
+      if (available && site.tenantId) includedTenants.add(site.tenantId);
+      const reports = available ? parsed.filter(item => item.day >= fromDay) : [];
       for (const report of reports) {
         const total = dayTotals.get(report.day) ?? { completedOrders: 0, cancelledOrders: 0, completedOrderTotal: 0 };
         total.completedOrders += report.completedOrders;
@@ -537,7 +564,9 @@ export class PlatformMonitoringService {
         name: site.name,
         productCode: site.productCode,
         lastHeartbeatAt: site.lastHeartbeatAt?.toISOString() ?? null,
-        stale: !site.lastHeartbeatAt || now - site.lastHeartbeatAt.getTime() > heartbeatGraceMs,
+        stale,
+        available,
+        excludedReason: available ? null : stale ? "STALE" : duplicate ? "DUPLICATE" : !scoped ? "UNVERIFIED_SCOPE" : "INVALID_DATA",
         reports,
       };
     });
@@ -554,6 +583,8 @@ export class PlatformMonitoringService {
       days,
       timezone: "UTC",
       daily,
+      available: siteReports.some(site => site.available),
+      complete: siteReports.length > 0 && siteReports.every(site => site.available || site.excludedReason === "DUPLICATE"),
       sites: siteReports,
       generatedAt: new Date(now).toISOString(),
     };
@@ -629,21 +660,28 @@ export class PlatformMonitoringService {
       throw new UnauthorizedException("Monitoring token noto'g'ri yoki bekor qilingan.");
     }
 
+    if (heartbeat.reportTenantId && heartbeat.reportTenantId !== site.tenantId) {
+      throw new UnauthorizedException("Monitoring tenant mos kelmadi.");
+    }
     const receivedAt = new Date();
+    const businessDataAvailable = !!site.tenantId && heartbeat.reportTenantId === site.tenantId && heartbeat.services.database === "ok";
     const snapshot = {
       version: heartbeat.version,
       status: heartbeat.status,
       services: heartbeat.services,
-      totals: heartbeat.totals,
-      lastActivityAt: heartbeat.lastActivityAt,
-      kitchens: heartbeat.kitchens,
-      dailyReports: heartbeat.dailyReports ?? [],
+      totals: businessDataAvailable ? heartbeat.totals : { branchCount: 0, openOrders: 0, kitchenQueue: 0, onlineDevices: 0, offlineDevices: 0, deadPrintJobs: 0 },
+      lastActivityAt: businessDataAvailable ? heartbeat.lastActivityAt : null,
+      kitchens: businessDataAvailable ? heartbeat.kitchens : [],
+      ...(heartbeat.buildId ? { buildId: heartbeat.buildId } : {}),
+      ...(businessDataAvailable && Array.isArray(heartbeat.dailyReports)
+        ? { reportTenantId: site.tenantId, dailyReports: heartbeat.dailyReports }
+        : {}),
       backup: heartbeat.backup ?? null,
     };
     const payload = JSON.parse(JSON.stringify(snapshot)) as Prisma.InputJsonValue;
     await this.prisma.$transaction(async (tx) => {
       const updated = await tx.platformSite.updateMany({
-        where: { id: site.id, isActive: true, tokenHash: site.tokenHash },
+        where: { id: site.id, isActive: true, tokenHash: site.tokenHash, tenantId: site.tenantId },
         data: {
           lastHeartbeatAt: receivedAt,
           lastHeartbeatStatus: heartbeat.status,
@@ -654,7 +692,7 @@ export class PlatformMonitoringService {
         throw new UnauthorizedException("Monitoring token noto'g'ri yoki bekor qilingan.");
       }
 
-      const events = heartbeat.events.map((event) => ({
+      const events = (businessDataAvailable ? heartbeat.events : []).map((event) => ({
         siteId: site.id,
         externalId: event.id,
         code: event.code,
@@ -763,7 +801,7 @@ export class PlatformMonitoringService {
     }
   }
 
-  async buildLocalHeartbeat(): Promise<PlatformHeartbeatDto> {
+  async buildLocalHeartbeat(siteKey?: string, token?: string): Promise<PlatformHeartbeatDto> {
     const now = new Date();
     const staleBefore = new Date(now.getTime() - onlineDeviceWindowMs);
     let database: "ok" | "error" = "ok";
@@ -773,6 +811,7 @@ export class PlatformMonitoringService {
       database = "error";
     }
 
+    let reportTenantId: string | undefined;
     let kitchens: PlatformHeartbeatDto["kitchens"] = [];
     let totals: PlatformHeartbeatDto["totals"] = {
       branchCount: 0,
@@ -788,6 +827,17 @@ export class PlatformMonitoringService {
 
     if (database === "ok") {
       try {
+        // This agent is configured for one monitoring record. Resolve its
+        // tenant from the same canonical database, never from an untrusted
+        // hostname or global aggregate. Unbound agents send service health only.
+        const site = siteKey && token ? await this.prisma.platformSite.findUnique({
+          where: { siteKey },
+          select: { tenantId: true, tokenHash: true, isActive: true, tenant: { select: { status: true } } },
+        }) : null;
+        if (!site?.tenantId || !site.isActive || !sameToken(token!, site.tokenHash) || site.tenant?.status !== "ACTIVE") {
+          throw new MonitoringScopeUnavailable("Monitoring business scope unavailable");
+        }
+        const tenantId = site.tenantId;
         const reportStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13));
         const reportRows = await this.prisma.$queryRaw<Array<{
           day: string;
@@ -803,13 +853,13 @@ export class PlatformMonitoringService {
             SELECT "closedAt"::date AS report_day, COUNT(*) AS completed_orders, 0::bigint AS cancelled_orders,
               COALESCE(SUM("total"), 0) AS completed_total
             FROM "orders"
-            WHERE "status" = 'COMPLETED' AND "closedAt" >= ${reportStart}
+            WHERE "tenantId" = ${tenantId} AND "status" = 'COMPLETED' AND "closedAt" >= ${reportStart}
             GROUP BY "closedAt"::date
             UNION ALL
             SELECT "cancelledAt"::date AS report_day, 0::bigint AS completed_orders, COUNT(*) AS cancelled_orders,
               0::numeric AS completed_total
             FROM "orders"
-            WHERE "status" = 'CANCELLED' AND "cancelledAt" >= ${reportStart}
+            WHERE "tenantId" = ${tenantId} AND "status" = 'CANCELLED' AND "cancelledAt" >= ${reportStart}
             GROUP BY "cancelledAt"::date
           ) AS daily_order_totals
           GROUP BY report_day
@@ -824,17 +874,17 @@ export class PlatformMonitoringService {
         const [branches, activeOrders, activeTickets, devices, orderActivity, ticketEvents, recentOrderEvents, deadPrintJobs] =
           await Promise.all([
             this.prisma.branch.findMany({
-              where: { isActive: true },
+              where: { isActive: true, tenantId },
               select: { id: true, name: true, isTemporarilyClosed: true, acceptsOrders: true },
               orderBy: { name: "asc" },
             }),
             this.prisma.order.groupBy({
               by: ["branchId"],
-              where: { status: { in: [...activeOrderStatuses] } },
+              where: { tenantId, status: { in: [...activeOrderStatuses] } },
               _count: { _all: true },
             }),
             this.prisma.kitchenTicket.findMany({
-              where: { status: { in: [...activeKitchenStatuses] } },
+              where: { order: { tenantId }, status: { in: [...activeKitchenStatuses] } },
               select: {
                 status: true,
                 updatedAt: true,
@@ -844,14 +894,16 @@ export class PlatformMonitoringService {
               take: 5000,
             }),
             this.prisma.device.findMany({
-              where: { isActive: true },
+              where: { isActive: true, branch: { tenantId } },
               select: { branchId: true, type: true, softwareVersion: true, lastSeenAt: true },
             }),
             this.prisma.order.groupBy({
               by: ["branchId"],
+              where: { tenantId },
               _max: { updatedAt: true },
             }),
             this.prisma.kitchenTicketEvent.findMany({
+              where: { ticket: { order: { tenantId } } },
               orderBy: { createdAt: "desc" },
               take: 30,
               select: {
@@ -863,6 +915,7 @@ export class PlatformMonitoringService {
               },
             }),
             this.prisma.orderStatusHistory.findMany({
+              where: { order: { tenantId } },
               orderBy: { createdAt: "desc" },
               take: 30,
               select: {
@@ -871,7 +924,7 @@ export class PlatformMonitoringService {
                 order: { select: { branch: { select: { id: true, name: true } } } },
               },
             }),
-            this.prisma.printJob.count({ where: { status: "DEAD_LETTER" } }),
+            this.prisma.printJob.count({ where: { branch: { tenantId }, status: "DEAD_LETTER" } }),
           ]);
 
         const orderCountByBranch = new Map(
@@ -944,8 +997,9 @@ export class PlatformMonitoringService {
           offlineDevices: kitchens.reduce((sum, branch) => sum + branch.offlineDevices, 0),
           deadPrintJobs,
         };
-      } catch {
-        database = "error";
+        reportTenantId = tenantId;
+      } catch (error) {
+        if (!(error instanceof MonitoringScopeUnavailable)) database = "error";
         kitchens = [];
         events = [];
         dailyReports = [];
@@ -958,7 +1012,7 @@ export class PlatformMonitoringService {
     return {
       version: resolveBackendBuildVersion(),
       ...(buildId ? { buildId } : {}),
-      status: database === "ok" && redis === "ok" ? "healthy" : "degraded",
+      status: database === "ok" && redis === "ok" && reportTenantId ? "healthy" : "degraded",
       services: { backend: "ok", database, redis },
       totals,
       lastActivityAt: kitchens
@@ -967,7 +1021,7 @@ export class PlatformMonitoringService {
         .sort((a, b) => b.localeCompare(a))[0] ?? null,
       kitchens,
       events,
-      dailyReports,
+      ...(reportTenantId ? { dailyReports, reportTenantId } : {}),
       backup,
     };
   }

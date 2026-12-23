@@ -329,6 +329,11 @@ export class PlatformHeartbeatDto {
   events!: PlatformHeartbeatEventDto[];
 
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  reportTenantId?: string;
+
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(14)
   @ValidateNested({ each: true })

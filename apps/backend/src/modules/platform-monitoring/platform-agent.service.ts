@@ -23,7 +23,7 @@ export class PlatformAgentService {
     try {
       let heartbeat: Awaited<ReturnType<PlatformMonitoringService["buildLocalHeartbeat"]>>;
       try {
-        heartbeat = await this.monitoring.buildLocalHeartbeat();
+        heartbeat = await this.monitoring.buildLocalHeartbeat(siteKey, token);
       } catch {
         this.enqueueDiagnostic("backend", "LOCAL_HEARTBEAT_BUILD_FAILED", "error");
         return;

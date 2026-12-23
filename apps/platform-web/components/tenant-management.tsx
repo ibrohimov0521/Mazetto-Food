@@ -137,7 +137,7 @@ export function TenantOnboardingModal({ onClose, onCreated }: { onClose: () => v
       </div> : <form className="modal-body form-stack tenant-onboard-form" onSubmit={submit}>
         <p className="muted">POS/kassa va smena hisobi asosiy qism bo‘lib qoladi. Tekshiruvlar tugaguncha restoran tayyorlanmoqda holatida yaratiladi.</p>
         <div className="tenant-provision-grid">
-          <label>Restoran nomi<input autoFocus value={values.name} onChange={(event) => update("name", event.target.value)} required minLength={2} maxLength={120} /></label>
+          <label>Restoran nomi<input value={values.name} onChange={(event) => update("name", event.target.value)} required minLength={2} maxLength={120} /></label>
           <label>Restoran kodi<input value={values.code} onChange={(event) => update("code", event.target.value.toUpperCase())} required minLength={2} maxLength={32} pattern={tenantCodePattern} placeholder="OQTEPA" /></label>
           <label>Restoran telefoni<input type="tel" value={values.phone} onChange={(event) => update("phone", event.target.value)} maxLength={40} /></label>
           <label>Restoran emaili<input type="email" value={values.email} onChange={(event) => update("email", event.target.value)} maxLength={254} /></label>
@@ -168,7 +168,7 @@ export function TenantOnboardingModal({ onClose, onCreated }: { onClose: () => v
   </div>;
 }
 
-export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
+export function TenantFeatureEditor({ tenantId, readOnly = false }: { tenantId: string; readOnly?: boolean }) {
   const [features, setFeatures] = useState<Feature[]>([]);
   const [draft, setDraft] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -178,6 +178,7 @@ export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
 
   useEffect(() => {
     let active = true;
+    setLoading(true); setError(""); setNotice(""); setFeatures([]); setDraft([]);
     const path = "/platform/tenants/" + encodeURIComponent(tenantId) + "/features";
     void apiRequest<Feature[]>(path).then((loaded) => {
       if (!active) return;
@@ -206,6 +207,7 @@ export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
     });
   }
   async function save() {
+    if (loading || saving || readOnly || !dirty || !features.length) return;
     setSaving(true); setError(""); setNotice("");
     try {
       const path = "/platform/tenants/" + encodeURIComponent(tenantId) + "/features";
@@ -219,11 +221,11 @@ export function TenantFeatureEditor({ tenantId }: { tenantId: string }) {
   const visibleFeatures = features.filter((feature) => feature.code !== "TV_DISPLAY" || feature.isEnabled);
   const groups = [...new Set(visibleFeatures.map((feature) => feature.group))];
   return <section className="section tenant-feature-panel">
-    <div className="section-head"><div><h2>Restoran funksiyalari</h2><p className="muted">Saqlangan sozlamalar yangi so‘rovlardan boshlab API’da tekshiriladi.</p></div><button className="button primary" type="button" onClick={() => void save()} disabled={loading || saving || !dirty}><Save size={15} />{saving ? "Saqlanmoqda..." : "O‘zgarishlarni saqlash"}</button></div>
+    <div className="section-head"><div><h2>Restoran funksiyalari</h2><p className="muted">{readOnly ? "Arxivlangan restoran funksiyalari faqat ko‘rish uchun." : "Saqlangan sozlamalar yangi so‘rovlardan boshlab API’da tekshiriladi."}</p></div><button className="button primary" type="button" onClick={() => void save()} disabled={readOnly || loading || saving || !dirty || !features.length}><Save size={15} />{saving ? "Saqlanmoqda..." : "O‘zgarishlarni saqlash"}</button></div>
     {error && <div className="alert" role="alert">{error}</div>}{notice && <div className="alert" role="status">{notice}</div>}
     {loading ? <p className="muted">Funksiyalar yuklanmoqda...</p> : <>
       <div className="tenant-core-feature"><Check size={16} /><span><strong>Kassa, POS, smena va buyurtmalar tarixi</strong><small>Asosiy imkoniyatlar. O‘chirib bo‘lmaydi.</small></span></div>
-      <div className="tenant-feature-groups">{groups.map((group) => <fieldset className="tenant-feature-group" key={group}><legend>{group}</legend>{visibleFeatures.filter((feature) => feature.group === group).map((feature) => <label className="tenant-feature-option" key={feature.code}><input type="checkbox" checked={draft.includes(feature.code)} onChange={(event) => toggle(feature.code, event.target.checked)} /><span><strong>{feature.name}</strong><small>{feature.description}</small></span></label>)}</fieldset>)}</div>
+      <div className="tenant-feature-groups">{groups.map((group) => <fieldset className="tenant-feature-group" key={group}><legend>{group}</legend>{visibleFeatures.filter((feature) => feature.group === group).map((feature) => <label className="tenant-feature-option" key={feature.code}><input type="checkbox" disabled={readOnly || saving || loading} checked={draft.includes(feature.code)} onChange={(event) => toggle(feature.code, event.target.checked)} /><span><strong>{feature.name}</strong><small>{feature.description}</small></span></label>)}</fieldset>)}</div>
       <p className="muted">Saytni yoqish bilan hosting, DNS, server routing va TLS avtomatik yaratilmaydi.</p>
     </>}
   </section>;

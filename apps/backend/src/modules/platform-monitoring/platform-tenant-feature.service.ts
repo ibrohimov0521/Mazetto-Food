@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
 import { isTenantFeatureCode, TENANT_FEATURES, type TenantFeatureCode } from "../../common/tenant/tenant-feature-catalog";
@@ -36,8 +36,9 @@ export class PlatformTenantFeatureService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      const tenant = await tx.restaurantTenant.findUnique({ where: { id: tenantId }, select: { id: true } });
+      const tenant = await tx.restaurantTenant.findUnique({ where: { id: tenantId }, select: { id: true, status: true } });
       if (!tenant) throw new NotFoundException("Restoran tenanti topilmadi.");
+      if (tenant.status === "ARCHIVED") throw new ConflictException("Arxivlangan restoran funksiyalari tahrirlanmaydi.");
       for (const feature of TENANT_FEATURES) {
         await tx.tenantFeature.upsert({
           where: { tenantId_code: { tenantId, code: feature.code } },

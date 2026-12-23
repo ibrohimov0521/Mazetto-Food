@@ -9,7 +9,7 @@ export type AuthUser = {
 export type AuthSession = { user: AuthUser; accessToken: string };
 
 export type Probe = {
-  status: "ONLINE" | "OFFLINE" | "UNKNOWN";
+  status: "ONLINE" | "OFFLINE" | "UNKNOWN" | "STALE";
   statusCode: number | null;
   latencyMs: number | null;
   checkedAt: string | null;
@@ -70,6 +70,7 @@ export type Site = {
   agentStatus: "ONLINE" | "DEGRADED" | "OFFLINE" | "WAITING" | "DISABLED";
   lastHeartbeatAt: string | null;
   heartbeat: Heartbeat | null;
+  businessDataAvailable: boolean;
   website: Probe;
   api: Probe;
 };
@@ -143,6 +144,8 @@ type PlatformReportSite = {
   productCode: string;
   lastHeartbeatAt: string | null;
   stale: boolean;
+  available: boolean;
+  excludedReason: "STALE" | "DUPLICATE" | "UNVERIFIED_SCOPE" | "INVALID_DATA" | null;
   reports: PlatformReportDay[];
 };
 
@@ -150,6 +153,8 @@ export type PlatformReports = {
   days: 7 | 14;
   timezone: string;
   daily: PlatformReportDay[];
+  available: boolean;
+  complete: boolean;
   sites: PlatformReportSite[];
   generatedAt: string;
 };

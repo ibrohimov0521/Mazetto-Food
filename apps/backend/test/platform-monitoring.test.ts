@@ -115,6 +115,8 @@ test("platform audit is owner-only and queries only bounded control-plane action
           "PLATFORM_SITE_EVENT",
           "RESTAURANT_TENANT",
           "TENANT_DOMAIN",
+          "BRANCH",
+          "TENANT_MEMBERSHIP",
         ],
       },
     },
@@ -300,10 +302,12 @@ test("owner reports aggregate only validated site-level summaries and mark stale
       findMany: async () => [
         {
           id: "site-1",
+          tenantId: "tenant-a",
           name: "Restaurant One",
           productCode: "FAST_FOOD",
           lastHeartbeatAt: now,
           lastHeartbeatData: {
+            reportTenantId: "tenant-a",
             dailyReports: [
               {
                 day: today,
@@ -316,10 +320,12 @@ test("owner reports aggregate only validated site-level summaries and mark stale
         },
         {
           id: "site-2",
+          tenantId: "tenant-b",
           name: "Restaurant Two",
           productCode: "FAST_FOOD",
           lastHeartbeatAt: null,
           lastHeartbeatData: {
+            reportTenantId: "tenant-b",
             dailyReports: [
               {
                 day: today,
@@ -345,7 +351,7 @@ test("owner reports aggregate only validated site-level summaries and mark stale
   assert.equal(result.sites.length, 2);
   assert.equal(
     result.daily.find((day) => day.day === today)?.completedOrders,
-    6,
+    4,
   );
   assert.equal(
     result.daily.find((day) => day.day === today)?.cancelledOrders,
@@ -353,12 +359,16 @@ test("owner reports aggregate only validated site-level summaries and mark stale
   );
   assert.equal(
     result.daily.find((day) => day.day === today)?.completedOrderTotal,
-    200000,
+    125000,
   );
+  assert.equal(result.available, true);
+  assert.equal(result.complete, false);
   const staleSite = result.sites[1];
   assert.ok(staleSite);
   assert.equal(staleSite.stale, true);
-  assert.equal(staleSite.reports.length, 1);
+  assert.equal(staleSite.reports.length, 0);
+  assert.equal(staleSite.available, false);
+  assert.equal(staleSite.excludedReason, "STALE");
   await assert.rejects(service.listPlatformReports(30), /7 yoki 14 kun/);
 });
 
@@ -624,4 +634,49 @@ test("operational log can filter one kitchen without mixing other branches", asy
     service.listEvents("site-1", 50, "x".repeat(81)),
     /identifikatori/,
   );
+});
+
+test("reports never turn missing, malformed, stale or duplicate tenant data into measured sales", async () => {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const sale = { day: today, completedOrders: 1, cancelledOrders: 0, completedOrderTotal: "100000" };
+  const row = (id: string, tenantId: string | null, lastHeartbeatData: object, time = now) => ({ id, tenantId, name: id, productCode: "QA", lastHeartbeatData, lastHeartbeatAt: time });
+  const fixtures = [
+    row("a-new", "tenant-a", { reportTenantId: "tenant-a", dailyReports: [sale] }),
+    row("a-old", "tenant-a", { reportTenantId: "tenant-a", dailyReports: [sale] }, new Date(now.getTime() - 1000)),
+    row("zero", "tenant-b", { reportTenantId: "tenant-b", dailyReports: [] }),
+    row("missing", "tenant-c", { dailyReports: [sale] }),
+    row("wrong", "tenant-d", { reportTenantId: "tenant-a", dailyReports: [sale] }),
+    row("bad", "tenant-e", { reportTenantId: "tenant-e", dailyReports: [sale, sale] }),
+  ];
+  const prisma = { platformSite: { findMany: async () => fixtures } } as unknown as PrismaService;
+  const result = await new PlatformMonitoringService(prisma, {} as RedisService).listPlatformReports();
+  assert.equal(result.daily.reduce((sum, day) => sum + day.completedOrderTotal, 0), 100000);
+  assert.equal(result.sites.find(site => site.siteId === "zero")?.available, true);
+  assert.equal(result.sites.find(site => site.siteId === "a-old")?.excludedReason, "DUPLICATE");
+  assert.equal(result.sites.find(site => site.siteId === "missing")?.excludedReason, "UNVERIFIED_SCOPE");
+  assert.equal(result.sites.find(site => site.siteId === "wrong")?.excludedReason, "UNVERIFIED_SCOPE");
+  assert.equal(result.sites.find(site => site.siteId === "bad")?.excludedReason, "INVALID_DATA");
+  assert.equal(result.complete, false);
+});
+
+test("website/API freshness expires independently of an online monitoring agent", async () => {
+  const now = new Date();
+  const expired = new Date(now.getTime() - 4 * 60_000);
+  const row = {
+    id: "site-a", tenantId: "tenant-a", siteKey: "a", name: "A", productCode: "QA",
+    websiteUrl: "https://example.com", apiHealthUrl: "https://example.com/health",
+    isActive: true, createdAt: now, updatedAt: now,
+    lastHeartbeatAt: now, lastHeartbeatStatus: "healthy",
+    lastHeartbeatData: { reportTenantId: "tenant-b", totals: { kitchenQueue: 99 }, kitchens: [{ branchId: "other" }] },
+    websiteStatus: "ONLINE", websiteCheckedAt: expired, websiteStatusCode: 200, websiteLatencyMs: 50, websiteError: null,
+    apiStatus: "ONLINE", apiCheckedAt: now, apiStatusCode: 200, apiLatencyMs: 50, apiError: null,
+  };
+  const prisma = { platformSite: { findMany: async () => [row] } } as unknown as PrismaService;
+  const [site] = await new PlatformMonitoringService(prisma, {} as RedisService).listSites();
+  assert.equal(site?.agentStatus, "ONLINE");
+  assert.equal(site?.website.status, "STALE");
+  assert.equal(site?.api.status, "ONLINE");
+  assert.equal(site?.businessDataAvailable, false);
+  assert.deepEqual(site?.heartbeat?.kitchens, []);
 });
