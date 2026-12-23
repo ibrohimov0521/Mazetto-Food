@@ -633,11 +633,11 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     const manage = globalThis.document.querySelector(".tenant-registry-table tbody tr td:nth-child(8) button");
     const filter = globalThis.document.querySelector(".view-tenants .toolbar select");
     const style = globalThis.getComputedStyle(filter);
-    const canvas = document.createElement("canvas").getContext("2d");
+    const canvas = globalThis.document.createElement("canvas").getContext("2d");
     canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     const text = filter.selectedOptions[0].textContent;
     const metrics = canvas.measureText(text);
-    return { background: getComputedStyle(manage).backgroundColor, foreground: getComputedStyle(manage).color, filterWidth: filter.clientWidth, textWidth: metrics.width };
+    return { background: globalThis.getComputedStyle(manage).backgroundColor, foreground: globalThis.getComputedStyle(manage).color, filterWidth: filter.clientWidth, textWidth: metrics.width };
   });
   assert.equal(mobileLabels.background, "rgb(21, 85, 182)");
   assert.equal(mobileLabels.foreground, "rgb(255, 255, 255)");
