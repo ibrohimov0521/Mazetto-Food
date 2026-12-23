@@ -833,6 +833,7 @@ async function createFixture(prisma: PrismaService) {
   const expectedConfigurableTotal = variant.sellingPrice.add(modifier.price);
   const ingredient = await prisma.ingredient.create({
     data: {
+      tenantId: branch.tenantId,
       name: `STEP 8 test ingredient ${runId}`,
       unit: "GRAM",
       costPerUnit: 2,

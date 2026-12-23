@@ -36,7 +36,7 @@ function makeReadinessService(options: {
       count: async ({ where }: { where: Record<string, unknown> }) => {
         assert.deepEqual(where, {
           items: { some: {} },
-          variant: { product: { OR: [{ branchId: "branch-a" }, { branchId: null }] } },
+          variant: { product: { tenantId: "tenant-a", OR: [{ branchId: "branch-a" }, { branchId: null }] } },
         });
         return options.recipeVariants;
       },
@@ -44,10 +44,10 @@ function makeReadinessService(options: {
     recipeItem: {
       count: async ({ where }: { where: Record<string, unknown> }) => {
         assert.deepEqual(where, {
-          ingredient: { isActive: false },
+          ingredient: { tenantId: "tenant-a", isActive: false },
           recipe: {
             variant: {
-              product: { OR: [{ branchId: "branch-a" }, { branchId: null }] },
+              product: { tenantId: "tenant-a", OR: [{ branchId: "branch-a" }, { branchId: null }] },
             },
           },
         });

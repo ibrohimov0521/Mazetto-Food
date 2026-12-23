@@ -93,6 +93,7 @@ test("recipe queries include the active tenant branch boundary", async () => {
       } as never),
   } as never);
   const tenantProduct = {
+    tenantId: "tenant-a",
     OR: [{ branch: { tenantId: "tenant-a" } }, { branchId: null }],
   };
 

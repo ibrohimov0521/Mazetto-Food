@@ -59,11 +59,11 @@ export class InventoryService {
     });
   }
 
-  /** Ingredient ro'yxati — tenant-owned catalog migratsiyasigacha single-tenant. */
-  async listIngredients() {
-    await this.assertSingleTenantCatalog();
+  /** Restaurant-owned ingredient catalogue. */
+  async listIngredients(user?: AuthenticatedUser) {
+    const tenantId = user ? await resolveRestaurantTenantId(this.prisma, user) : await resolveSoleActiveTenantId(this.prisma);
     return this.prisma.ingredient.findMany({
-      where: { isActive: true },
+      where: { tenantId, isActive: true },
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -76,10 +76,11 @@ export class InventoryService {
   }
 
   async createIngredient(dto: CreateIngredientDto, user: AuthenticatedUser) {
-    const tenantId = await this.assertSingleTenantCatalog();
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     return this.prisma.$transaction(async (tx) => {
       const ingredient = await tx.ingredient.create({
         data: {
+          tenantId,
           name: dto.name,
           unit: dto.unit,
           minimumStock: new Prisma.Decimal(dto.minimumStock),
@@ -126,15 +127,15 @@ export class InventoryService {
     dto: UpdateIngredientDto,
     user: AuthenticatedUser,
   ) {
-    const tenantId = await this.assertSingleTenantCatalog();
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const ingredient = await this.prisma.ingredient.findUnique({
-      where: { id },
+      where: { id, tenantId },
     });
     if (!ingredient?.isActive)
       throw new NotFoundException("Active ingredient not found");
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.ingredient.update({
-        where: { id },
+        where: { id, tenantId },
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(dto.minimumStock !== undefined
@@ -157,9 +158,9 @@ export class InventoryService {
   }
 
   async archiveIngredient(id: string, user: AuthenticatedUser) {
-    const tenantId = await this.assertSingleTenantCatalog();
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const ingredient = await this.prisma.ingredient.findUnique({
-      where: { id },
+      where: { id, tenantId },
       include: { _count: { select: { recipeItems: true } } },
     });
     if (!ingredient?.isActive)
@@ -171,7 +172,7 @@ export class InventoryService {
     }
     return this.prisma.$transaction(async (tx) => {
       const archived = await tx.ingredient.update({
-        where: { id },
+        where: { id, tenantId },
         data: { isActive: false },
       });
       await writeAuditLog(tx, {
@@ -186,12 +187,12 @@ export class InventoryService {
   }
 
   async permanentlyDeleteIngredients(ids: string[], user: AuthenticatedUser) {
-    const tenantId = await this.assertSingleTenantCatalog();
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (!uniqueIds.length)
       throw new BadRequestException("Ingredient IDs are required");
     const rows = await this.prisma.ingredient.findMany({
-      where: { id: { in: uniqueIds } },
+      where: { id: { in: uniqueIds }, tenantId },
       include: {
         _count: {
           select: { recipeItems: true, stock: true, stockMovements: true },
@@ -209,7 +210,7 @@ export class InventoryService {
         `Ingredient ${blocked.name} has inventory or recipe history and cannot be deleted`,
       );
     await this.prisma.$transaction(async (tx) => {
-      await tx.ingredient.deleteMany({ where: { id: { in: uniqueIds } } });
+      await tx.ingredient.deleteMany({ where: { id: { in: uniqueIds }, tenantId } });
       for (const id of uniqueIds) {
         await writeAuditLog(tx, {
           tenantId,
@@ -270,6 +271,7 @@ export class InventoryService {
           items: { some: {} },
           variant: {
             product: {
+              tenantId: warehouse.tenantId,
               OR: [{ branchId: warehouse.branchId }, { branchId: null }],
             },
           },
@@ -351,22 +353,21 @@ export class InventoryService {
 
   async getReadiness(user: AuthenticatedUser, requestedBranchId?: string) {
     const branchId = resolveRequiredBranchScope(user, requestedBranchId);
-    await this.assertSingleTenantCatalog();
-    await assertBranchBelongsToActor(this.prisma, user, branchId);
+    const tenantId = await assertBranchBelongsToActor(this.prisma, user, branchId);
     const [activeWarehouses, recipeVariants, inactiveIngredientReferences] =
       await Promise.all([
         this.prisma.warehouse.count({ where: { branchId, isActive: true } }),
         this.prisma.recipe.count({
           where: {
             items: { some: {} },
-            variant: { product: { OR: [{ branchId }, { branchId: null }] } },
+            variant: { product: { tenantId, OR: [{ branchId }, { branchId: null }] } },
           },
         }),
         this.prisma.recipeItem.count({
           where: {
-            ingredient: { isActive: false },
+            ingredient: { tenantId, isActive: false },
             recipe: {
-              variant: { product: { OR: [{ branchId }, { branchId: null }] } },
+              variant: { product: { tenantId, OR: [{ branchId }, { branchId: null }] } },
             },
           },
         }),
@@ -391,10 +392,10 @@ export class InventoryService {
   }
 
   async createMovement(dto: CreateStockMovementDto, user: AuthenticatedUser) {
-    const tenantId = await this.assertSingleTenantCatalog();
+    const tenantId = await resolveRestaurantTenantId(this.prisma, user);
     return this.prisma.$transaction(async (tx) => {
       const ingredient = await tx.ingredient.findFirst({
-        where: { id: dto.ingredientId, isActive: true },
+        where: { id: dto.ingredientId, tenantId, isActive: true },
       });
       const warehouse = await tx.warehouse.findFirst({
         where: {
@@ -426,7 +427,6 @@ export class InventoryService {
   }
 
   async getStock(query: InventoryQueryDto, user: AuthenticatedUser) {
-    await this.assertSingleTenantCatalog();
     const { tenantId, branchId } = await resolveRestaurantScope(
       this.prisma,
       user,
@@ -438,6 +438,7 @@ export class InventoryService {
         warehouse: {
           branch: { tenantId, ...(branchId ? { id: branchId } : {}) },
         },
+        ingredient: { tenantId },
         ...(query.ingredientId ? { ingredientId: query.ingredientId } : {}),
       },
       include: {
@@ -461,7 +462,6 @@ export class InventoryService {
   }
 
   async getMovements(query: InventoryQueryDto, user: AuthenticatedUser) {
-    await this.assertSingleTenantCatalog();
     const { tenantId, branchId } = await resolveRestaurantScope(
       this.prisma,
       user,
@@ -475,6 +475,7 @@ export class InventoryService {
         warehouse: {
           branch: { tenantId, ...(branchId ? { id: branchId } : {}) },
         },
+        ingredient: { tenantId },
         ...(query.ingredientId ? { ingredientId: query.ingredientId } : {}),
         ...(query.type ? { type: query.type } : {}),
         ...(from || to
@@ -499,7 +500,6 @@ export class InventoryService {
   }
 
   async getCost(query: InventoryQueryDto, user: AuthenticatedUser) {
-    await this.assertSingleTenantCatalog();
     const { tenantId, branchId } = await resolveRestaurantScope(
       this.prisma,
       user,
@@ -511,6 +511,7 @@ export class InventoryService {
         warehouse: {
           branch: { tenantId, ...(branchId ? { id: branchId } : {}) },
         },
+        ingredient: { tenantId },
         ...(query.ingredientId ? { ingredientId: query.ingredientId } : {}),
       },
       include: { ingredient: true },
@@ -699,10 +700,6 @@ export class InventoryService {
       throw new Error("Stock movement insert was not visible after creation");
     }
     return { movement, created: result.count > 0 };
-  }
-
-  private assertSingleTenantCatalog() {
-    return resolveSoleActiveTenantId(this.prisma);
   }
 
   private async requireActiveWarehouse(id: string, user: AuthenticatedUser) {

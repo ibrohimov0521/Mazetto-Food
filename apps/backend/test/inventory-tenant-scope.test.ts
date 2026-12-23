@@ -48,6 +48,7 @@ test("warehouse and stock queries are filtered to the resolved restaurant tenant
   for (const key of ["stock", "movements"]) {
     const warehouse = filters.get(key)?.warehouse as Record<string, unknown>;
     assert.deepEqual(warehouse.branch, { tenantId: "tenant-a" });
+    assert.deepEqual(filters.get(key)?.ingredient, { tenantId: "tenant-a" });
   }
   const costWarehouse = filters.get("stock")?.warehouse as Record<
     string,

@@ -66,8 +66,8 @@ export class InventoryController {
 
   @Get("ingredients")
   @Permissions(PERMISSIONS.INVENTORY_VIEW)
-  listIngredients() {
-    return this.inventoryService.listIngredients();
+  listIngredients(@CurrentUser() user: AuthenticatedUser) {
+    return this.inventoryService.listIngredients(user);
   }
 
   @Post("ingredients")

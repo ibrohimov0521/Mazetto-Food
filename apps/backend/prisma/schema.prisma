@@ -307,6 +307,7 @@ model RestaurantTenant {
   homepageHeroSlides             HomepageHeroSlide[]
   promotions                     Promotion[]
   modifiers                      Modifier[]
+  ingredients                    Ingredient[]
 
   @@index([status, createdAt])
   @@map("restaurant_tenants")
@@ -1680,6 +1681,7 @@ model Supplier {
 
 model Ingredient {
   id           String         @id @default(cuid())
+  tenantId     String         @default(dbgenerated())
   name         String
   unit         IngredientUnit
   /// Deprecated compatibility cache. Stock.quantity is the authoritative inventory source.
@@ -1690,12 +1692,14 @@ model Ingredient {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
+  tenant         RestaurantTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   recipeItems    RecipeItem[]
   stock          Stock[]
   stockMovements StockMovement[]
 
   @@index([isActive])
   @@index([name])
+  @@index([tenantId, isActive])
   @@map("ingredients")
 }
 
