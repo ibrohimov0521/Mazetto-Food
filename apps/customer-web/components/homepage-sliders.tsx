@@ -60,6 +60,14 @@ function HomepagePhotoDialog({ opened, onClose }: { opened: HomepageHeroSlide; o
   );
 }
 
+function CampaignArtworkFallback() {
+  return (
+    <div aria-hidden="true" className="mf-studio-campaign-fallback">
+      <span className="mf-studio-campaign-fallback-mark" />
+    </div>
+  );
+}
+
 export function HomepageCampaignRail({ promotions, photos, gallery = false }: { promotions: HomepagePromotion[]; photos: HomepageHeroSlide[]; gallery?: boolean }) {
   const t = useTranslations("Customer");
   const locale = useLocale();
@@ -91,7 +99,7 @@ export function HomepageCampaignRail({ promotions, photos, gallery = false }: { 
             return <button key={"photo-" + item.id} type="button" className="mf-studio-campaign-card" data-campaign-kind="photo" data-artwork="true"
               aria-label={t("openPhoto", { title: item.title })} aria-haspopup="dialog" onClick={() => setOpened(item)}>
               <span className="mf-studio-campaign-copy"><strong>{item.title}</strong><ArrowRight aria-hidden="true" size={16} /></span>
-              <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" fallbackLabel={item.title}
+              <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" fallbackArtwork={<CampaignArtworkFallback />}
                 eager={index < 2 && !gallery} mobileSrc={item.mobileImageUrl}
                 sizes="(max-width: 479px) 76px, (max-width: 767px) 140px, 180px"
                 src={item.imageUrl || item.mobileImageUrl || item.product?.imageUrl} />
@@ -110,7 +118,7 @@ export function HomepageCampaignRail({ promotions, photos, gallery = false }: { 
               {item.description?.trim() ? <span className="mf-studio-campaign-description">{item.description.trim()}</span> : null}
               <span className="mf-studio-campaign-cta">{item.ctaLabel || t("ko_rish_daae90c2")} <ArrowRight aria-hidden="true" size={14} /></span>
             </span>
-            {media ? <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" mobileSrc={item.mobileImageUrl}
+            {media ? <MediaImage alt="" aspectClassName="mf-studio-campaign-art" fit="cover" mobileSrc={item.mobileImageUrl} fallbackArtwork={<CampaignArtworkFallback />}
               eager={index < 2 && !gallery} sizes="(max-width: 479px) 76px, (max-width: 767px) 140px, 180px" src={media} /> : null}
           </Link>;
         })}

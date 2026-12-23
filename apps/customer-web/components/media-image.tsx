@@ -20,6 +20,7 @@ type MediaImageProps = {
   stableHydration?: boolean;
   fit?: "cover" | "contain";
   fallbackLabel?: string;
+  fallbackArtwork?: React.ReactNode;
 };
 
 const mobileMedia = "(max-width: 767px)";
@@ -45,6 +46,7 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
   stableHydration = false,
   fit = "cover",
   fallbackLabel = "Rasm tayyorlanmoqda",
+  fallbackArtwork,
 }: MediaImageProps, ref) {
   const container = useRef<HTMLDivElement | null>(null);
   const imageElement = useRef<HTMLImageElement | null>(null);
@@ -135,7 +137,7 @@ const MediaImageContent = forwardRef<HTMLDivElement, MediaImageProps>(function M
     >
       {!loaded && !failed ? <div className="skeleton absolute inset-0" /> : null}
       {failed || !activeSrc ? (
-        <MediaFallback label={fallbackLabel} />
+        fallbackArtwork ?? <MediaFallback label={fallbackLabel} />
       ) : defer && !near ? null : mobileSrc ? (
         <picture>
           {hasMobileSource ? <source media={mobileMedia} sizes={mobileSizes ?? sizes} srcSet={mobileSrcSet} /> : null}

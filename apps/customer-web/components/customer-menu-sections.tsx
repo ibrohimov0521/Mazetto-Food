@@ -57,13 +57,26 @@ export function CustomerMenuSections({
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const initialCategoryHandledRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInitializedRef = useRef(false);
+  const [searchReady, setSearchReady] = useState(false);
 
-  useEffect(() => {
-    if (!intro) return;
-    const location = readMenuLocation(new URLSearchParams(window.location.search));
-    setStartLocation(location);
-    setQuery(location.query);
-  }, [intro]);
+  // The SSR search field is usable before JavaScript finishes hydrating.
+  // Read its browser-owned value once before applying URL state. An early
+  // user edit (including deleting a prefilled query) must not be cleared.
+  useLayoutEffect(() => {
+    if (searchInitializedRef.current) return;
+    searchInitializedRef.current = true;
+    const location = intro ? readMenuLocation(new URLSearchParams(window.location.search)) : null;
+    const serverQuery = initialLocation?.query ?? "";
+    const field = searchInputRef.current;
+    const liveValue = field?.value ?? serverQuery;
+    const value = liveValue !== serverQuery ? liveValue : (location?.query ?? serverQuery);
+    if (field && field.value !== value) field.value = value;
+    if (intro && liveValue !== serverQuery) writeMenuSearchLocation(value);
+    if (location) setStartLocation(readMenuLocation(new URLSearchParams(window.location.search)));
+    setQuery(value.slice(0, 100));
+    setSearchReady(true);
+  }, [intro, initialLocation]);
 
   const load = useCallback(async () => {
     if (!initial) setLoading(true);
@@ -247,16 +260,10 @@ export function CustomerMenuSections({
   }, []);
 
   function changeSearch(value: string) {
+    if (searchInputRef.current && searchInputRef.current.value !== value) searchInputRef.current.value = value;
     setQuery(value);
     if (!intro) return;
-    const previous = new URLSearchParams(window.location.search);
-    if (!previous.has("q") && !previous.has("product")) return;
-    previous.delete("product");
-    previous.delete("mini");
-    if (value.trim()) previous.set("q", value.trim().slice(0, 100));
-    else previous.delete("q");
-    const search = previous.toString();
-    window.history.replaceState(window.history.state, "", window.location.pathname + (search ? `?${search}` : ""));
+    writeMenuSearchLocation(value);
   }
 
   function clearSearch() {
@@ -278,7 +285,7 @@ export function CustomerMenuSections({
               <p className="text-xs font-semibold text-[color:var(--mf-ink-accent)]">{t("mazetto_food_menyusi_74b998f5")}</p>
               <h1 className="mt-1 text-[1.65rem] font-extrabold leading-[1.08] text-white sm:text-4xl">{displayTitle}</h1>
             </div>
-            <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} setQuery={changeSearch} />
+            <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} ready={searchReady} setQuery={changeSearch} />
           </div>
         </MotionDiv>
       ) : (
@@ -287,7 +294,7 @@ export function CustomerMenuSections({
             <p className="text-xs font-black uppercase text-[#F5CF00]">{t("to_liq_menyu_91432d5c")}</p>
             <h2 className="mt-1 text-2xl font-black text-white">{displayTitle}</h2>
           </div>
-          <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} setQuery={changeSearch} />
+          <SearchBox inputRef={searchInputRef} onClear={() => changeSearch("")} query={query} ready={searchReady} setQuery={changeSearch} />
         </div>
       )}
 
@@ -448,15 +455,28 @@ const miniCategoryLabelsRu: Record<string, string> = {
   "Boshqa ichimliklar": "Другие напитки",
 };
 
+function writeMenuSearchLocation(value: string) {
+  const previous = new URLSearchParams(window.location.search);
+  if (!previous.has("q") && !previous.has("product")) return;
+  previous.delete("product");
+  previous.delete("mini");
+  if (value.trim()) previous.set("q", value.trim().slice(0, 100));
+  else previous.delete("q");
+  const search = previous.toString();
+  window.history.replaceState(window.history.state, "", window.location.pathname + (search ? `?${search}` : ""));
+}
+
 function SearchBox({
   onClear,
   inputRef,
   query,
+  ready,
   setQuery,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   onClear: () => void;
   query: string;
+  ready: boolean;
   setQuery: (value: string) => void;
 }) {
   const t = useTranslations("Customer");
@@ -479,7 +499,8 @@ function SearchBox({
         maxLength={100}
         placeholder={t("taom_yoki_ichimlik_qidiring_1f1190e2")}
         ref={inputRef}
-        value={query}
+        defaultValue={query}
+        data-menu-search-ready={ready ? "true" : "false"}
         onChange={(event) => setQuery(event.target.value)}
       />
     </SearchFrame>
