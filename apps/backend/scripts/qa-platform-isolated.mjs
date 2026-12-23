@@ -513,6 +513,7 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   await page.getByRole("link", { name: "Hodisalar" }).click();
   await page.getByText("Printerda xato").waitFor();
   const alertRow = page.locator(".global-event").filter({ hasText: "Printerda xato" });
+  assert.equal(await alertRow.locator(".global-event-icon.tone-danger").count(), 1, "Printer failure must be danger");
   await alertRow.getByRole("button", { name: "Ko'rib chiqildi" }).click();
   await alertRow.getByText(ownerEmail).waitFor();
   await page.getByRole("button", { name: "Ko'rib chiqilgan" }).click();
@@ -527,6 +528,15 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   assert.equal(await page.locator(".global-event").filter({ hasText: "Printerda xato" }).count(), 0);
   assert.equal(await page.locator(".global-event").filter({ hasText: "Qurilma uzildi" }).count(), 0);
   assert.equal(await page.locator(".global-event").filter({ hasText: "Oshxona buyurtmani yangiladi" }).count(), 0);
+  // Navigation only needs a recent count, not a full tenant registry.
+  const tenantFetches = [];
+  const trackTenantRequests = request => { if (new URL(request.url()).pathname === "/api/v1/platform/tenants" && request.method() === "GET") tenantFetches.push(request.url()); };
+  page.on("request", trackTenantRequests);
+  const tenantReload = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/platform/tenants" && response.ok());
+  await page.getByRole("link", { name: "Umumiy holat" }).click();
+  await tenantReload;
+  await page.waitForFunction(() => globalThis.document.querySelector(".nav-count")?.textContent !== "—");
+  const freshCountRequests = tenantFetches.length;
   await page.getByRole("link", { name: "Boshqaruv jurnali" }).click();
   await page.getByRole("heading", { name: "Boshqaruv jurnali" }).waitFor();
   await page.getByText("Restoran monitoringga qo'shildi").waitFor();
@@ -535,7 +545,23 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
   await page.getByRole("heading", { name: "Hisobotlar" }).waitFor();
   await page.locator(".report-day").first().waitFor();
   assert.equal(await page.locator(".report-day").count(), 14);
+  assert.equal(tenantFetches.length, freshCountRequests, "Recent authenticated navigation count must avoid redundant tenant registry GETs");
+  page.off("request", trackTenantRequests);
+
   assert.equal(await page.locator(".metrics .metric strong").first().textContent(), "3");
+  await page.route("**/api/v1/platform/reports?*", async route => {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    await route.continue();
+  });
+  await page.locator(".topbar").getByRole("button", { name: "Yangilash" }).click();
+  await page.getByText("Yangilanmoqda", { exact: false }).first().waitFor();
+  assert.equal(await page.locator(".report-day").count(), 14, "Refreshing a valid report must preserve the chart");
+  assert.equal(await page.locator(".metrics .metric strong").first().textContent(), "3");
+  assert.equal(await page.getByRole("button", { name: "CSV yuklab olish" }).isDisabled(), true, "CSV is disabled during refresh");
+  await page.waitForFunction(() => !globalThis.document.querySelector(".report-chart") || !globalThis.document.querySelector(".section-meta[role=status]")?.textContent?.includes("Yangilanmoqda"));
+  assert.equal(await page.locator(".report-day").count(), 14);
+  await page.unroute("**/api/v1/platform/reports?*");
+
   await page.getByRole("link", { name: "Texnik xatolar" }).click();
   await page.getByRole("heading", { name: "Texnik xatolar" }).waitFor();
   await page.getByText("Markaziy panelga ulanish uzildi").waitFor();
@@ -568,17 +594,56 @@ SELECT "tenantId", "userId", "branchId" FROM eligible_memberships WHERE "tenantI
     await page.goto(webBase + path);
     await page.getByRole("heading", { name: heading, exact: true }).waitFor({ timeout: 15000 });
     await page.waitForTimeout(350);
+    if (label === "tenants") {
+      await page.locator(".tenant-registry-table tbody tr").first().waitFor();
+      const row = await page.locator(".tenant-registry-table tbody tr").first().boundingBox();
+      const action = await page.locator(".tenant-registry-table tbody tr").first().getByRole("button", { name: "Boshqarish", exact:true }).boundingBox();
+      assert.ok(row && row.height <= 280, "Desktop domain layout must not become excessively tall");
+      assert.ok(action && action.x >= 0 && action.x + action.width <= 1366 && action.y + action.height <= 850, "Desktop manage must fit first viewport");
+      console.log("Desktop tenant row:", JSON.stringify({row, action}));
+    }
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, label + "-desktop.png"), fullPage: true });
     for (const width of [320, 390, 430, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       const overflow = await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1);
       assert.equal(overflow, false, `${label} overflows at ${width}px`);
-      if (width === 390 && screenshotDir) await page.screenshot({ path: join(screenshotDir, label + "-mobile.png"), fullPage: true });
+      if (label === "tenants") {
+        const action = await page.locator(".tenant-registry-table tbody tr").first().getByRole("button", { name: "Boshqarish", exact:true }).boundingBox();
+        assert.ok(action && action.x >= 0 && action.x + action.width <= width + 1, `Manage action must be visible horizontally at ${width}px`);
+      }
+      if (label === "detail" && width <= 430) {
+        const kitchen = page.locator(".kitchen-overview-table");
+        if (await kitchen.count()) assert.equal(await kitchen.evaluate(node => node.scrollWidth > node.clientWidth + 1), false, "Kitchen table must fit mobile width");
+      }
+
+      if (width === 390 && screenshotDir) { await page.waitForTimeout(250); await page.screenshot({ path: join(screenshotDir, label + "-mobile.png"), fullPage: true }); }
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(webBase + "/tenants");
   await page.getByRole("button", { name: "Yangi restoran" }).waitFor();
+  await page.locator(".tenant-registry-table tbody tr").first().waitFor();
+  const firstRestaurant = await page.locator(".tenant-registry-table tbody tr").first().boundingBox();
+  const firstManage = await page.locator(".tenant-registry-table tbody tr").first().getByRole("button", { name: "Boshqarish", exact:true }).boundingBox();
+  console.log("Mobile tenant fold:", JSON.stringify({firstRestaurant, firstManage}));
+  assert.ok(firstRestaurant && firstRestaurant.y <= 450, "First tenant must start within 450px of top");
+  assert.ok(firstManage && firstManage.y + firstManage.height <= 844, "Manage action must fit first viewport");
+  await page.waitForTimeout(300);
+  const mobileLabels = await page.evaluate(() => {
+    const manage = globalThis.document.querySelector(".tenant-registry-table tbody tr td:nth-child(8) button");
+    const filter = globalThis.document.querySelector(".view-tenants .toolbar select");
+    const style = globalThis.getComputedStyle(filter);
+    const canvas = globalThis.document.createElement("canvas").getContext("2d");
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const text = filter.selectedOptions[0].textContent;
+    const metrics = canvas.measureText(text);
+    return { background: globalThis.getComputedStyle(manage).backgroundColor, foreground: globalThis.getComputedStyle(manage).color, filterWidth: filter.clientWidth, textWidth: metrics.width };
+  });
+  assert.equal(mobileLabels.background, "rgb(21, 85, 182)");
+  assert.equal(mobileLabels.foreground, "rgb(255, 255, 255)");
+  assert.ok(mobileLabels.filterWidth >= mobileLabels.textWidth + 4, "Filter label must fit without cropping");
+  console.log("Mobile label and contrast:", JSON.stringify(mobileLabels));
+
   await page.getByRole("button", { name: "Yangi restoran" }).click();
   const onboarding = page.getByRole("dialog", { name: "Yangi restoran" });
   await onboarding.waitFor();

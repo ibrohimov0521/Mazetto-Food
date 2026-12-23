@@ -103,7 +103,23 @@ export async function logout() {
   saveSession(null);
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+const getRequests = new Map<string, Promise<unknown>>();
+export function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  // Only coalesce plain, concurrent reads from the same authenticated
+  // session. Never cache a response, mutation, or an abortable request.
+  const session = readSession();
+  if (init || !session) return performApiRequest<T>(path, init);
+  const key = session.accessToken + "\n" + path;
+  const running = getRequests.get(key);
+  if (running) return running as Promise<T>;
+  const result = performApiRequest<T>(path).finally(() => {
+    if (getRequests.get(key) === result) getRequests.delete(key);
+  });
+  getRequests.set(key, result);
+  return result;
+}
+
+async function performApiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let session = readSession();
   if (!session) throw new Error("Sessiya mavjud emas.");
   const send = (token: string) => fetch(`/api/v1${path}`, {

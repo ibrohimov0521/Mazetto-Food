@@ -421,3 +421,119 @@ table { font-size:13px; width:100% }
   .monitoring-table td:first-child{padding-right:48px}
   .monitoring-table td:last-child{position:absolute;top:8px;right:8px;padding:0}
 }
+
+/* Owner workflow polish: reveal the first actionable restaurant, preserve
+   explicit secondary operations, and keep monitoring states readable. */
+.tenant-help{margin:0 0 12px;color:var(--bt-muted);font-size:13px}
+.tenant-help summary{display:flex;gap:7px;align-items:center;min-height:36px;cursor:pointer;color:var(--bt-ink);list-style:none;width:fit-content}
+.tenant-help summary::-webkit-details-marker,.tenant-secondary summary::-webkit-details-marker{display:none}
+.tenant-help summary svg:last-child{margin-left:4px}
+.tenant-help p{max-width:560px;margin:4px 0 12px;line-height:1.5}
+.tenant-secondary{min-width:0}
+.tenant-secondary summary{list-style:none;cursor:pointer;width:100%;justify-content:space-between;white-space:normal}
+.tenant-secondary[open]>button{margin-top:6px}
+.global-event-icon.tone-warning{background:#fff4d8;color:#8c5709}
+.global-event-icon.tone-neutral{background:#eef2f7;color:#4c6077}
+.events-list .event-row{grid-template-columns:32px minmax(0,1fr) auto;align-items:center}
+.events-list .event-recommendation{display:block;line-height:1.4}
+.topbar .live-label{border:0;background:transparent;color:var(--bt-muted);height:44px;min-width:44px;display:inline-flex;justify-content:center;align-items:center;gap:6px;padding:0 5px;white-space:nowrap;border-radius:8px}
+.topbar .live-label:hover,.topbar .live-label:focus-visible{background:#e9f0f8}
+@media(min-width:761px){
+  .tenant-registry-table table{table-layout:fixed;width:100%;min-width:0;white-space:normal}
+  .tenant-registry-table th,.tenant-registry-table td{white-space:normal;overflow-wrap:anywhere;padding:11px 8px}
+  .tenant-registry-table th:nth-child(1){width:14%}.tenant-registry-table th:nth-child(2){width:10%}.tenant-registry-table th:nth-child(3){width:10%}.tenant-registry-table th:nth-child(4){width:10%}.tenant-registry-table th:nth-child(5){width:14%}.tenant-registry-table th:nth-child(6){width:14%}.tenant-registry-table th:nth-child(7){width:8%}.tenant-registry-table th:nth-child(8),.tenant-registry-table th:nth-child(9){width:10%}
+  .tenant-registry-table td:nth-child(8),.tenant-registry-table td:nth-child(9),.tenant-registry-table th:nth-child(8),.tenant-registry-table th:nth-child(9){position:sticky;background:#fff;z-index:1}
+  .tenant-registry-table td:nth-child(9),.tenant-registry-table th:nth-child(9){right:0}
+  .tenant-registry-table td:nth-child(8),.tenant-registry-table th:nth-child(8){right:10%}
+  .tenant-registry-table td .button{white-space:normal;padding:8px;min-width:0;width:100%}
+}
+@media(max-width:760px){
+  .topbar .live-label{font-size:11px;width:auto;min-width:44px}
+  .topbar .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .view-tenants>.page-heading{margin-bottom:4px;gap:8px}
+  .view-tenants>.page-heading h1{margin:2px 0 4px}
+  .view-tenants>.page-heading .muted{display:none}
+  .view-tenants>.page-heading .heading-actions{margin:0}
+  .view-tenants .tenant-help{margin-bottom:8px}
+  .view-tenants .tenant-help summary{min-height:32px;font-size:12px}
+  .view-tenants>.metrics{gap:6px;margin-bottom:10px}
+  .view-tenants>.metrics .metric{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;min-height:56px;padding:9px 10px;align-items:center}
+  .view-tenants>.metrics .metric-label{font-size:11px;line-height:1.25}
+  .view-tenants>.metrics .metric strong{font-size:22px;line-height:1}
+  .view-tenants>.metrics .metric small{grid-column:1/-1;font-size:10px;line-height:1.15}
+  .view-tenants>.toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:8px}
+  .view-tenants>.toolbar .search{grid-column:1/-1}
+  .view-tenants>.toolbar .filter-label{min-width:0}
+  .view-tenants>.toolbar .result-count{align-self:center;text-align:right}
+  .tenant-registry-table tr{gap:6px;padding:10px}
+  .tenant-registry-table td:first-child{order:0;grid-column:1/-1;padding:0 0 8px}
+  .tenant-registry-table td:nth-child(2),.tenant-registry-table td:nth-child(3){order:1;padding:0 2px}
+  .tenant-registry-table td:nth-child(8){order:2;grid-column:1/-1}
+  .tenant-registry-table td:nth-child(8) .button{background:var(--bt-blue,#1f4f85);border-color:var(--bt-blue,#1f4f85);color:#fff}
+  .tenant-registry-table td:nth-child(4),.tenant-registry-table td:nth-child(5){order:3}
+  .tenant-registry-table td:nth-child(9){order:4;grid-column:1/-1}
+  .kitchen-overview-table{background:transparent;border:0;overflow:visible}
+  .kitchen-overview-table table,.kitchen-overview-table tbody{display:block;min-width:0;width:100%;white-space:normal}
+  .kitchen-overview-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .kitchen-overview-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px;padding:12px;border:1px solid var(--bt-border);border-radius:12px;background:#fff}
+  .kitchen-overview-table td{display:block;white-space:normal;min-width:0;overflow-wrap:anywhere;border:0;padding:2px}
+  .kitchen-overview-table td:first-child,.kitchen-overview-table td:nth-child(5),.kitchen-overview-table td:nth-child(6){grid-column:1/-1}
+  .kitchen-overview-table td:nth-child(3)::before{content:"Ochiq buyurtma";display:block;color:var(--bt-muted);font-size:11px}
+  .kitchen-overview-table td:nth-child(4)::before{content:"Navbat";display:block;color:var(--bt-muted);font-size:11px}
+  .kitchen-overview-table td:nth-child(5)::before{content:"Qurilmalar";display:block;color:var(--bt-muted);font-size:11px}
+  .kitchen-overview-table td:nth-child(6)::before{content:"So‘nggi faollik";display:block;color:var(--bt-muted);font-size:11px}
+  .events-list .event-row{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px}
+  .events-list .event-row time{grid-column:2;justify-self:start}
+}
+
+@media(min-width:761px) and (max-width:1150px){.tenant-registry-table th,.tenant-registry-table td{padding:8px 5px}.tenant-registry-table .status{white-space:normal;line-height:1.25}.tenant-registry-table .button{font-size:11px;line-height:1.25}}
+@media(max-width:760px){
+  .view-tenants>.page-heading .eyebrow{display:none}
+  .view-tenants>.metrics .metric{display:flex;align-items:center;min-height:50px;padding:8px 9px}
+  .view-tenants>.metrics .metric-copy{display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:5px}
+  .view-tenants>.metrics .metric-copy .metric-label{flex:1;font-size:11px}
+  .view-tenants>.metrics .metric-copy small,.view-tenants>.metrics .metric-open{display:none}
+  .view-tenants>.metrics .metric-copy strong{font-size:23px;line-height:1}
+  .tenant-registry-table td:nth-child(8) .button{background:#1555b6;border-color:#1555b6;color:#fff}
+  .tenant-registry-table td:nth-child(8) .button:focus-visible{outline:3px solid #a8c6ee;outline-offset:2px}
+  .tenant-registry-table td:nth-child(4){grid-column:1/-1}
+}
+.tenant-registered-date{display:none}
+@media(min-width:761px){
+  .tenant-registry-table th:nth-child(7),.tenant-registry-table td:nth-child(7){display:none}
+  .tenant-registered-date{display:block;font-size:11px;margin-top:4px;line-height:1.25}
+  .tenant-registry-table th:nth-child(1){width:16%}.tenant-registry-table th:nth-child(2){width:10%}.tenant-registry-table th:nth-child(3){width:10%}.tenant-registry-table th:nth-child(4){width:12%}.tenant-registry-table th:nth-child(5){width:16%}.tenant-registry-table th:nth-child(6){width:14%}.tenant-registry-table th:nth-child(8){width:12%}.tenant-registry-table th:nth-child(9){width:10%}
+  .tenant-registry-table tbody td{vertical-align:top}
+  .tenant-registry-table td:nth-child(6) .service-line{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:4px;padding:6px 0}
+  .tenant-registry-table td:nth-child(6) .service-line>span:first-child{display:block;min-width:0;width:100%;font-size:12px;line-height:1.3;word-break:normal;overflow-wrap:anywhere}
+  .tenant-registry-table .tenant-monitor-service{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px}
+  .tenant-registry-table .status{white-space:normal;overflow-wrap:normal;line-height:1.3}
+  .tenant-registry-table .status-dot{flex:none}
+  .tenant-registry-table td:nth-child(8) .button,.tenant-registry-table td:nth-child(9) .button{word-break:normal;overflow-wrap:normal;font-size:12px;justify-content:center}
+  .tenant-registry-table td:nth-child(8){background:#fff}
+}
+@media(min-width:761px) and (max-width:1150px){
+  .tenant-registry-table td:nth-child(8) .button,.tenant-registry-table td:nth-child(9) .button{font-size:10px;padding:6px 3px}
+  .tenant-registry-table td:nth-child(6) .service-line>span:first-child{font-size:11px}
+}
+@media(min-width:761px){
+ .tenant-registry-table .tenant-monitor-site{min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere}
+ .tenant-registry-table .status{max-width:100%;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+ .tenant-registry-table .tenant-monitor-service .status{font-size:11px}
+}
+/* Keep status and filter labels legible even at the narrowest audited widths. */
+@media(min-width:761px){
+ .tenant-registry-table th:nth-child(1){width:15%}
+ .tenant-registry-table th:nth-child(2){width:12%}
+ .tenant-registry-table th:nth-child(4){width:11%}
+ .tenant-registry-table td:nth-child(2) .status{font-size:11px;line-height:1.3;overflow-wrap:normal;word-break:normal}
+}
+@media(min-width:761px) and (max-width:1150px){
+ .tenant-registry-table td:nth-child(2) .status{font-size:10px}
+}
+@media(max-width:760px){
+ .view-tenants>.toolbar{grid-template-columns:minmax(0,1.7fr) minmax(0,.65fr)}
+ .view-tenants>.toolbar .filter-label{gap:5px;padding:0 8px}
+ .view-tenants>.toolbar .filter-label select{font-size:12px;max-width:none;min-width:0;width:100%}
+ .view-tenants>.toolbar .filter-label svg{flex:none;width:14px}
+}
