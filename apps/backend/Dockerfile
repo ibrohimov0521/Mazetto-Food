@@ -33,6 +33,10 @@ FROM base AS runner-base
 WORKDIR /app
 
 ENV NODE_ENV=production
+# Production hosts currently have IPv4 routing only. Prevent Node from
+# abandoning a slow IPv4 connection to try unreachable IPv6 (Telegram API).
+# Deployments with working dual-stack can override NODE_OPTIONS at runtime.
+ENV NODE_OPTIONS="--no-network-family-autoselection --dns-result-order=ipv4first"
 ENV BACKEND_PORT=4000
 
 RUN addgroup --system --gid 1001 nodejs
