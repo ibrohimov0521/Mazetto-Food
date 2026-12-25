@@ -1156,18 +1156,14 @@ export function AdminOrdersPage() {
                     label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
                     onChange={(checked) => toggleSelected(order.id, checked)}
                   />
-                  <Link
-                    aria-labelledby={`mobile-order-number-${order.id}`}
-                    className="grid min-h-11 min-w-0 gap-1 rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-mz-accent"
-                    href={detailsHref(order.id)}
-                    prefetch={false}
-                  >
-                    <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
-                      <span className="min-w-0 break-words font-bold text-mz-info" id={`mobile-order-number-${order.id}`}>
+                  <div className="grid min-h-11 min-w-0 gap-1 py-2.5">
+                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+                      <Link className="min-w-0 break-words font-bold text-mz-info" href={detailsHref(order.id)} prefetch={false}>
                         {order.displayOrderNumber ?? order.orderNumber}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-mz-text">{formatMoney(order.total)}</span>
-                    </span>
+                      </Link>
+                      <span className="text-sm tabular-nums"><AccountingCorrection order={order} user={user} onChanged={() => void load()} /></span>
+                    </div>
+                    <Link className="grid min-w-0 gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-mz-accent" href={detailsHref(order.id)} prefetch={false}>
                     <span className="min-w-0 break-words text-[13px] leading-tight text-mz-text-muted">
                       {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"} · {formatDateTime(order.createdAt)}
                       {order.customerName ? ` · ${order.customerName}` : ""}
@@ -1176,7 +1172,8 @@ export function AdminOrdersPage() {
                       <Badge tone={orderStatusTone(order.status, order.type)}>{orderStatusLabel(order.status, order.type)}</Badge>
                       <Badge tone={paymentStatusTone(order.paymentStatus)}>{paymentStatusLabels[order.paymentStatus]}</Badge>
                     </span>
-                  </Link>
+                    </Link>
+                  </div>
                 </li>
               ))}
             </ul>
