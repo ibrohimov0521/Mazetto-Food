@@ -24,13 +24,13 @@ export async function restoreUnstartedOrderItemStock(
       orderItemId: context.orderItemId,
       status: OrderItemStatus.ACTIVE,
     },
-    select: { ticket: { select: { status: true } } },
+    select: { ticket: { select: { status: true, acceptedAt: true } } },
   });
 
   if (
     kitchenItems.length === 0 ||
     kitchenItems.some(
-      (item) => item.ticket.status !== KitchenTicketStatus.NEW,
+      (item) => item.ticket.status !== KitchenTicketStatus.NEW || item.ticket.acceptedAt != null,
     )
   ) {
     return 0;

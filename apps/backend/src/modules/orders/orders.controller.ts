@@ -19,6 +19,7 @@ import {
   AcceptOrderActionDto,
   CancelOrderActionDto,
 } from "./dto/order-action.dto";
+import { OrderAccountingCorrectionDto } from "./dto/order-accounting-correction.dto";
 import { OrderArchiveDto } from "./dto/order-archive.dto";
 import { ListOrdersDto } from "./dto/list-orders.dto";
 import {
@@ -86,6 +87,18 @@ export class OrdersController {
     @CorrelationId() correlationId: string,
   ) {
     return this.ordersService.bulkUpdateStatus(dto, user, correlationId);
+  }
+
+  @Patch(":id/accounting-correction")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.ORDER_UPDATE)
+  correctAccounting(
+    @Param("id") id: string,
+    @Body() dto: OrderAccountingCorrectionDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @CorrelationId() correlationId: string,
+    @IdempotencyKey() idempotencyKey: string,
+  ) {
+    return this.ordersService.correctAccounting(id, dto, user, { correlationId, idempotencyKey });
   }
 
   @Get(":id/timeline")

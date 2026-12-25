@@ -92,3 +92,9 @@ test("private admin search stays online-only and never resolves to a replay comm
   assert.equal(classifyOfflineMutation("POST", route), "online-only");
   assert.equal(resolveOfflineCommand("POST", route), null);
 });
+
+test("accounting corrections require the live server and never enter the offline queue", () => {
+  const route = "/api/v1/orders/id-sample/accounting-correction";
+  assert.equal(classifyOfflineMutation("PATCH", route), "online-only");
+  assert.equal(resolveOfflineCommand("PATCH", route), null);
+});

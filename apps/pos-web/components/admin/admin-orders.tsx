@@ -90,6 +90,7 @@ type OrderPayment = {
   amount: string;
   status: PaymentStatus;
   methodCode?: string | null;
+  refunds?: { amount: string }[];
   paidAt?: string | null;
   method?: { code: string; name: string } | null;
 };
@@ -120,6 +121,7 @@ type OrderEventEntry = {
   source: string;
   reasonCode?: string | null;
   correlationId: string;
+  payload?: { reason?: string; previous?: { total?: string; cash?: string }; corrected?: { total?: string; cash?: string } };
   createdAt: string;
 };
 
@@ -168,6 +170,7 @@ export type AdminOrder = {
   orderState: AllowedOrderActions["orderState"];
   version: number;
   shiftId?: string | null;
+  shift?: { id: string; status: "OPEN" | "CLOSED"; shiftNumber: number } | null;
   adminArchivedByShiftId?: string | null;
   paymentStatus: PaymentStatus;
   customerName?: string | null;
@@ -272,6 +275,72 @@ const orderStatusFlow: Record<OrderStatus, OrderStatus[]> = {
 
 export function nextOrderStatuses(current: OrderStatus): OrderStatus[] {
   return orderStatusFlow[current] ?? [];
+}
+
+function AccountingCorrection({ order, user, onChanged }: { order: AdminOrder; user: AuthUser | null; onChanged: () => void }) {
+  const { showToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [total, setTotal] = useState("");
+  const [cash, setCash] = useState("");
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [version, setVersion] = useState(order.version);
+  const key = useRef({ fingerprint: "", value: "" });
+  const payments = order.payments ?? [];
+  const eligible = order.source === "POS" && order.shift?.status === "OPEN" &&
+    hasPermission(user, "ADMIN_ACCESS") && hasPermission(user, "ORDER_UPDATE") &&
+    (order.status === "CANCELLED" || (payments.length <= 1 && payments.every(p =>
+      (p.method?.code ?? p.methodCode) === "CASH" && !p.refunds?.length &&
+      (p.status === "PAID" || p.status === "SUCCESS" || (p.status === "FAILED" && Number(p.amount) === 0)))));
+  const recorded = order.status === "CANCELLED" ? 0 : payments.reduce((sum, p) => sum +
+    (p.status === "PAID" || p.status === "SUCCESS" ? Number(p.amount) : 0), 0);
+  const valid = total.trim() !== "" && cash.trim() !== "" && Number.isSafeInteger(Number(total)) &&
+    Number.isSafeInteger(Number(cash)) && Number(total) >= 0 && Number(total) <= 999999999 &&
+    Number(cash) >= 0 && Number(cash) <= Number(total) && reason.trim().length >= 5 && confirmed;
+
+  async function submit() {
+    if (!valid || busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      const body = JSON.stringify({ total: Number(total), actualCash: Number(cash), reason: reason.trim(), expectedVersion: version, confirmRecordedCashError: true });
+      if (key.current.fingerprint !== body) key.current = { fingerprint: body, value: crypto.randomUUID() };
+      await apiFetch("/orders/" + encodeURIComponent(order.id) + "/accounting-correction", {
+        method: "PATCH",
+        headers: { "Idempotency-Key": key.current.value },
+        body,
+      });
+      showToast("Summa va ochiq smena hisobi tuzatildi.", "success");
+      setOpen(false);
+      onChanged();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Tuzatish bajarilmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!eligible) return <span className="font-semibold text-mz-text">{formatMoney(order.total)}</span>;
+  return <>
+    <button type="button" className="font-semibold text-mz-text underline decoration-dotted underline-offset-4 hover:text-mz-info" aria-label="Buyurtma summasini tuzatish" onClick={() => {
+      setTotal(String(Number(order.total))); setCash(String(recorded)); setReason(""); setConfirmed(false);
+      setError(""); setVersion(order.version); key.current = { fingerprint: "", value: "" }; setOpen(true);
+    }}>{formatMoney(order.total)}</button>
+    <Modal title="Buyurtma summasini tuzatish" description={"Ochiq smena #" + order.shift?.shiftNumber + ". Avvalgi chek va tuzatish tarixi saqlanadi."}
+      isOpen={open} dismissOnBackdrop={false} onClose={() => { if (!busy) setOpen(false); }}
+      footer={<><Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Ortga</Button><Button disabled={!valid || busy} isLoading={busy} onClick={() => void submit()}>Tasdiqlash</Button></>}>
+      <div className="grid gap-3">
+        <p className="text-sm text-mz-text-muted">{order.type === "DELIVERY" ? "Jami summa o‘zgarsa, mahsulot narxlari saqlanib, yetkazish summasi tuzatiladi." : "Jami summa mahsulot narxlarini o‘zgartirmasdan chegirma orqali tuzatiladi."}</p>
+        <FormField label="To‘g‘ri jami summa">{props => <TextInput {...props} type="number" min={0} max={999999999} step={1} value={total} onChange={e => { setTotal(e.target.value); setConfirmed(false); }} />}</FormField>
+        <FormField label="Haqiqatan olingan naqd pul">{props => <TextInput {...props} type="number" min={0} max={999999999} step={1} disabled={order.status === "CANCELLED" || payments.length === 0} value={cash} onChange={e => { setCash(e.target.value); setConfirmed(false); }} />}</FormField>
+        <p className="text-xs text-mz-text-muted">Agar pul aslida olinmagan bo‘lsa, 0 kiriting. Pul haqiqatda qaytarilgan bo‘lsa, to‘lovni qaytarish amalidan foydalaning.</p>
+        <FormField label="Tuzatish sababi">{props => <Textarea {...props} value={reason} maxLength={500} onChange={e => setReason(e.target.value)} />}</FormField>
+        <label className="flex items-start gap-2 text-sm text-mz-text"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1" />Tushum ham haqiqiy miqdorga mosligini tasdiqlayman. Bu yangi pul olish yoki pul qaytarish emas.</label>
+        {error ? <p className="text-sm text-mz-danger" role="alert">{error}</p> : null}
+      </div>
+    </Modal>
+  </>;
 }
 
 export function AdminOrdersPage() {
@@ -530,6 +599,7 @@ export function AdminOrdersPage() {
       return [] as OrderStatus[];
     }
 
+    if (selectedOrders.some(order => order.shift?.status === "CLOSED" || order.status === "CANCELLED")) return [] as OrderStatus[];
     return Object.keys(orderStatusLabels) as OrderStatus[];
   }, [selectedOrders]);
 
@@ -754,9 +824,7 @@ export function AdminOrdersPage() {
       header: "Summa",
       align: "right",
       render: (order) => (
-        <span className="font-semibold text-mz-text">
-          {formatMoney(order.total)}
-        </span>
+        <AccountingCorrection order={order} user={user} onChanged={() => void load()} />
       ),
     },
     {
@@ -971,6 +1039,11 @@ export function AdminOrdersPage() {
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-2 border-t border-mz-border px-4 py-2">
+          <Button size="sm" variant={!archivedView && status === "" && statusGroup === "" ? "primary" : "ghost"} onClick={() => changeFilter(() => { setArchiveFilter(false); setStatus(""); setStatusGroup(""); })}>Barchasi</Button>
+          <Button size="sm" variant={!archivedView && status === "CANCELLED" ? "primary" : "ghost"} onClick={() => changeFilter(() => { setArchiveFilter(false); setStatus("CANCELLED"); setStatusGroup(""); })}>Bekor qilinganlar</Button>
+          {canViewArchive ? <Button size="sm" variant={archivedView ? "primary" : "ghost"} onClick={() => changeFilter(() => { setArchiveFilter(true); setStatus(""); setStatusGroup(""); })}>Arxiv</Button> : null}
+        </div>
         <div className="hidden grid-cols-3 items-end gap-2 border-t border-mz-border px-4 py-2 md:grid lg:grid-cols-4 xl:grid-cols-6">
           {filterFields}
         </div>
@@ -1083,18 +1156,14 @@ export function AdminOrdersPage() {
                     label={`${order.displayOrderNumber ?? order.orderNumber} buyurtmani tanlash`}
                     onChange={(checked) => toggleSelected(order.id, checked)}
                   />
-                  <Link
-                    aria-labelledby={`mobile-order-number-${order.id}`}
-                    className="grid min-h-11 min-w-0 gap-1 rounded-sm py-2.5 focus-visible:outline-2 focus-visible:outline-mz-accent"
-                    href={detailsHref(order.id)}
-                    prefetch={false}
-                  >
-                    <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
-                      <span className="min-w-0 break-words font-bold text-mz-info" id={`mobile-order-number-${order.id}`}>
+                  <div className="grid min-h-11 min-w-0 gap-1 py-2.5">
+                    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+                      <Link className="min-w-0 break-words font-bold text-mz-info" href={detailsHref(order.id)} prefetch={false}>
                         {order.displayOrderNumber ?? order.orderNumber}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-mz-text">{formatMoney(order.total)}</span>
-                    </span>
+                      </Link>
+                      <span className="text-sm tabular-nums"><AccountingCorrection order={order} user={user} onChanged={() => void load()} /></span>
+                    </div>
+                    <Link className="grid min-w-0 gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-mz-accent" href={detailsHref(order.id)} prefetch={false}>
                     <span className="min-w-0 break-words text-[13px] leading-tight text-mz-text-muted">
                       {orderSourceLabels[order.source]} · {order.branch?.name ?? "Filial noma’lum"} · {formatDateTime(order.createdAt)}
                       {order.customerName ? ` · ${order.customerName}` : ""}
@@ -1103,7 +1172,8 @@ export function AdminOrdersPage() {
                       <Badge tone={orderStatusTone(order.status, order.type)}>{orderStatusLabel(order.status, order.type)}</Badge>
                       <Badge tone={paymentStatusTone(order.paymentStatus)}>{paymentStatusLabels[order.paymentStatus]}</Badge>
                     </span>
-                  </Link>
+                    </Link>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -1504,12 +1574,15 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
     );
   }
 
-  const statusBlockReason = isActionsLoading
+  const statusBlockReason = order.shift?.status === "CLOSED"
+    ? "Smena yopilgan. Admin orqali holat va hisobni tuzatish mumkin emas."
+    : order.status === "CANCELLED" ? "Bekor qilingan buyurtma tarixda saqlanadi."
+    : isActionsLoading
     ? "Amallar tekshirilmoqda."
     : !domainActions
       ? "Amallar mavjudligi tasdiqlanmadi. Sahifani yangilang."
       : null;
-  const allowedStatuses = (
+  const allowedStatuses = order.status === "CANCELLED" ? [] : (
     Object.keys(orderStatusLabels) as OrderStatus[]
   ).filter((status) => status !== order.status);
   const canSeeReceipt = hasPermission(user, "RECEIPT_VIEW");
@@ -1679,6 +1752,9 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
                           {formatDateTime(entry.createdAt)}
                         </span>
                       </div>
+                      {entry.eventType === "OrderAccountingCorrected" && entry.payload?.previous && entry.payload.corrected ? (
+                        <p className="text-sm text-mz-text-muted">Jami: {formatMoney(entry.payload.previous.total ?? "0")} → {formatMoney(entry.payload.corrected.total ?? "0")} · Naqd: {formatMoney(entry.payload.previous.cash ?? "0")} → {formatMoney(entry.payload.corrected.cash ?? "0")} · {entry.payload.reason}</p>
+                      ) : null}
                       <p className="break-all text-xs text-mz-text-faint">
                         {entry.actorType} · {entry.source}
                         {entry.reasonCode
@@ -1746,9 +1822,7 @@ export function AdminOrderDetail({ orderId, filters = "" }: {
               ) : null}
               <div className="mt-1 flex items-center justify-between border-t border-mz-border pt-2">
                 <span className="font-semibold text-mz-text">Jami</span>
-                <span className="text-lg font-bold text-mz-text">
-                  {formatMoney(order.total)}
-                </span>
+                <div className="text-lg font-bold"><AccountingCorrection order={order} user={user} onChanged={() => void load()} /></div>
               </div>
             </CardBody>
           </Card>
