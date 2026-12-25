@@ -457,6 +457,7 @@ export function pendingStockDeductionWhere(
 export function orderInclude() {
   return {
     branch: { select: { id: true, code: true, name: true } },
+    shift: { select: { id: true, status: true, shiftNumber: true } },
     table: { select: { id: true, code: true, name: true } },
     createdBy: { select: { id: true, firstName: true, lastName: true } },
     acceptedBy: { select: { id: true, firstName: true, lastName: true } },

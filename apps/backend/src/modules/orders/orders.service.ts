@@ -30,6 +30,8 @@ import {
   resolveRequiredBranchScope,
 } from "../../common/auth/access-scope";
 import { assertPermission, hasPermission } from "../../common/auth/authorization";
+import type { OrderAccountingCorrectionDto } from "./dto/order-accounting-correction.dto";
+import { correctedOrderAmounts, correctedCashStatus, lockCorrectionShifts } from "./order-accounting-correction";
 import type { OrderArchiveDto } from "./dto/order-archive.dto";
 import type { TenantFeatureCode } from "../../common/tenant/tenant-feature-catalog";
 import { PERMISSIONS } from "../../common/auth/permissions";
@@ -1777,6 +1779,96 @@ export class OrdersService {
     return mutation.result;
   }
 
+  async correctAccounting(
+    orderId: string,
+    dto: OrderAccountingCorrectionDto,
+    user: AuthenticatedUser,
+    context: OrderMutationContext,
+  ) {
+    assertPermission(user, PERMISSIONS.ADMIN_ACCESS);
+    assertPermission(user, PERMISSIONS.ORDER_UPDATE);
+    if (dto.confirmRecordedCashError !== true || (dto.reason?.trim().length ?? 0) < 5) {
+      throw new BadRequestException("Haqiqiy tushumni va tuzatish sababini tasdiqlang.");
+    }
+    const execution = await this.runOrderMutation("accounting-correction", orderId, dto, user, context, async (tx) => {
+      await tx.$queryRawUnsafe('SELECT id FROM "orders" WHERE id = $1 FOR UPDATE', orderId);
+      const order = await this.findOrderByIdForActor(orderId, user, tx);
+      if (order.version !== dto.expectedVersion) throw new ConflictException("Buyurtma yangilangan. Qayta oching.");
+      if (!order.shiftId) throw new ConflictException("Buyurtmaga ochiq smena biriktirilmagan.");
+      const amounts = correctedOrderAmounts(order, dto.total);
+      let paymentStatus: PaymentStatus = correctedCashStatus(dto.actualCash, amounts.total, order.status);
+      const payments = order.payments;
+      const cancelled = order.status === OrderStatus.CANCELLED;
+      if (cancelled) {
+        if (sumNetCollectedPayments(payments).greaterThan(0)) throw new ConflictException("Bekor qilingan buyurtmada qaytarilmagan to‘lov bor.");
+        // A cancelled order contributes no sales. Its historical tender and
+        // refund documents stay intact; only the cancelled quote changes.
+        paymentStatus = order.paymentStatus;
+      }
+      // Never simulate a provider refund, rewrite split tenders or change
+      // money which has already been transferred.
+      if (!cancelled && (payments.length > 1 || payments.some(p => p.method.code !== "CASH" ||
+          p.refunds.length > 0 || (p.status !== PaymentStatus.PAID && p.status !== PaymentStatus.SUCCESS &&
+            !(p.status === PaymentStatus.FAILED && p.amount.isZero()))))) {
+        throw new ConflictException("Aralash, karta yoki qaytarilgan to‘lovni bu usulda tuzatib bo‘lmaydi.");
+      }
+      const payment = payments[0];
+      if (!payment && dto.actualCash !== 0) throw new BadRequestException("Yangi to‘lovni kassada qabul qiling.");
+      const linked = { OR: [{ orderId }, ...(payments.length ? [{ paymentId: { in: payments.map(p => p.id) } }] : [])] };
+      const [cash, revenue] = await Promise.all([
+        tx.cashTransaction.findMany({ where: linked }),
+        tx.revenueRecord.findMany({ where: linked }),
+      ]);
+      await lockCorrectionShifts(tx, order.branchId, [order.shiftId, ...cash.map(c => c.shiftId), ...revenue.map(r => r.shiftId)]);
+      const allocationCount = await tx.cashTransferAllocation.count({ where: {
+        OR: [{ orderId }, ...(payment ? [{ paymentId: payment.id }] : []), ...(cash.length ? [{ sourceTransactionId: { in: cash.map(c => c.id) } }] : [])],
+      } });
+      if (!cancelled && (allocationCount || cash.some(c => c.cashTransferId || c.type !== CashTransactionType.SALE) ||
+          revenue.some(r => r.source !== RevenueRecordSource.ORDER || !r.shiftId))) {
+        throw new ConflictException("Bu to‘lov topshirilgan yoki boshqa moliyaviy amallarga bog‘langan. Avval hisob-kitobni tekshiring.");
+      }
+      if (!cancelled && payment) {
+        if (cash.length !== 1 || revenue.length !== 1 ||
+            cash[0]!.paymentId !== payment.id || revenue[0]!.paymentId !== payment.id ||
+            cash[0]!.branchId !== order.branchId || revenue[0]!.branchId !== order.branchId ||
+            cash[0]!.shiftId !== revenue[0]!.shiftId ||
+            !cash[0]!.amount.equals(payment.amount) || !revenue[0]!.amount.equals(payment.amount)) {
+          throw new ConflictException("To‘lov va smena hisoblari mos emas. Avtomatik tuzatish xavfsiz emas.");
+        }
+        await tx.payment.update({ where: { id: payment.id }, data: {
+          amount: dto.actualCash, status: dto.actualCash === 0 ? PaymentStatus.FAILED : PaymentStatus.SUCCESS,
+        } });
+        await tx.cashTransaction.update({ where: { id: cash[0]!.id }, data: { amount: dto.actualCash } });
+        await tx.revenueRecord.update({ where: { id: revenue[0]!.id }, data: { amount: dto.actualCash } });
+      } else if (!cancelled && (cash.length || revenue.length)) {
+        throw new ConflictException("To‘lovsiz buyurtmaga moliyaviy yozuvlar biriktirilgan.");
+      }
+      const updated = await tx.order.update({ where: { id: orderId }, data: {
+        ...amounts, paymentStatus, version: { increment: 1 },
+      } });
+      await recordOrderEvent(tx, {
+        orderId, branchId: order.branchId, aggregateVersion: updated.version,
+        eventType: ORDER_EVENTS.ACCOUNTING_CORRECTED, actorType: "STAFF", actorId: user.id, source: "API",
+        previousState: order.orderState, newState: updated.orderState, reasonCode: "ADMIN_ACCOUNTING_CORRECTION",
+        correlationId: context.correlationId, idempotencyKey: context.idempotencyKey,
+        payload: { orderId, status: updated.status },
+        timelinePayload: {
+          reason: dto.reason.trim(), shiftId: order.shiftId,
+          previous: { total: order.total.toString(), deliveryFee: order.deliveryFeeTotal.toString(), discount: order.discountTotal.toString(), cash: sumNetCollectedPayments(payments).toString(), paymentStatus: order.paymentStatus, paymentRecordStatus: payment?.status ?? null },
+          corrected: { total: updated.total.toString(), deliveryFee: updated.deliveryFeeTotal.toString(), discount: updated.discountTotal.toString(), cash: String(dto.actualCash), paymentStatus },
+          paymentId: payment?.id ?? null, cashTransactionId: cash[0]?.id ?? null, revenueRecordId: revenue[0]?.id ?? null,
+        },
+      });
+      await tx.notificationOutbox.create({ data: {
+        tenantId: order.tenantId, dedupeKey: "staff_status_refresh:orders:" + orderId + ":" + updated.version,
+        kind: "staff_status_refresh", orderId, payload: { status: updated.status },
+      } });
+      return this.findOrderById(orderId, tx);
+    }, () => this.findOrderByIdForActor(orderId, user, this.prisma));
+    if (!execution.replayed) this.kitchenService.emitOrderStatusChanged(execution.result);
+    return execution.result;
+  }
+
   async updateStatus(
     orderId: string,
     dto: UpdateOrderStatusDto,
@@ -1817,6 +1909,10 @@ export class OrdersService {
 
         if (!order) {
           throw new NotFoundException("Order not found");
+        }
+
+        if (force && scopedAdmin && order.status === OrderStatus.CANCELLED && nextStatus !== OrderStatus.CANCELLED) {
+          throw new ConflictException("Bekor qilingan buyurtma tarixda saqlanadi. Yangi buyurtma yarating.");
         }
 
         const skipsLifecycleRules =
@@ -1892,6 +1988,14 @@ export class OrdersService {
           );
         }
 
+        if (force && scopedAdmin && nextStatus !== order.status && order.shiftId) {
+          const [revenue, cash] = await Promise.all([
+            tx.revenueRecord.findMany({ where: { orderId }, select: { shiftId: true } }),
+            tx.cashTransaction.findMany({ where: { orderId }, select: { shiftId: true } }),
+          ]);
+          await lockCorrectionShifts(tx, order.branchId, [order.shiftId, ...revenue.map(r => r.shiftId), ...cash.map(c => c.shiftId)]);
+        }
+
         if (nextStatus === order.status) {
           if (context?.eventType === ORDER_EVENTS.ACCEPTED) {
             throw new ConflictException({
@@ -1956,6 +2060,9 @@ export class OrdersService {
             reasonCode: context?.reasonCode,
           });
 
+          if (force && scopedAdmin) {
+            await syncKitchenTickets(tx, orderId, nextStatus, { actorId: user.id, reason: dto.reason?.trim() || "Admin holat tuzatishi" });
+          }
           const confirmedOrder = await this.findOrderById(orderId, tx);
           await tx.notificationOutbox.create({
             data: {
@@ -2030,6 +2137,15 @@ export class OrdersService {
           data.adminArchivedByShift = { disconnect: true };
         }
 
+        if (force && scopedAdmin && [OrderStatus.NEW, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY].some(status => status === nextStatus)) {
+          data.closedAt = null;
+          data.closedBy = { disconnect: true };
+          data.servedBy = { disconnect: true };
+          data.cancelledAt = null;
+          data.cancelledBy = { disconnect: true };
+          data.cancellationReason = null;
+        }
+
         if (nextStatus === OrderStatus.SERVED) {
           if (employeeId) data.servedBy = { connect: { id: employeeId } };
         }
@@ -2051,7 +2167,9 @@ export class OrdersService {
           select: { version: true, orderState: true },
         });
 
-        await syncKitchenTickets(tx, orderId, nextStatus);
+        await syncKitchenTickets(tx, orderId, nextStatus, force && scopedAdmin
+          ? { actorId: user.id, reason: dto.reason?.trim() || "Admin holat tuzatishi" }
+          : undefined);
 
         if (
           order.tableId &&
