@@ -98,3 +98,8 @@ test("accounting corrections require the live server and never enter the offline
   assert.equal(classifyOfflineMutation("PATCH", route), "online-only");
   assert.equal(resolveOfflineCommand("PATCH", route), null);
 });
+
+test("closed shift shortage resolution cannot be queued offline", () => {
+  const path = "/api/v1/shifts/shift-1/shortage";
+  assert.equal(classifyOfflineMutation("POST", path), "online-only");
+});

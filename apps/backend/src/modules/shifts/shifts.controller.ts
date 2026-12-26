@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Header, Headers, Param, Patch, Post, Query } from "@nestjs/common";
 import { PERMISSIONS } from "../../common/auth/permissions";
 import { CorrelationId } from "../../common/decorators/correlation-id.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
-import { IsBoolean, IsIn, IsInt, IsString, MaxLength, Min } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import { shortageKinds, type ShortageInput } from "./shift-shortage-resolution";
 import { varianceDecisions } from "./handover-variance-review";
 import { Permissions } from "../../common/decorators/permissions.decorator";
 import type { AuthenticatedUser } from "../../common/types/authenticated-user";
@@ -29,6 +30,15 @@ class HandoverVarianceReviewDto {
   reason!: string;
 }
 
+class ShiftShortageDto implements ShortageInput {
+  @IsIn(shortageKinds) kind!: ShortageInput["kind"];
+  @IsString() @MaxLength(13) amount!: string;
+  @IsString() @MaxLength(500) reason!: string;
+  @IsString() @MaxLength(100) requestKey!: string;
+  @IsOptional() @IsString() @MaxLength(100) receivingShiftId?: string;
+  @IsOptional() @IsBoolean() confirmCashReceived?: boolean;
+}
+
 class ShiftArchiveDto {
   @IsBoolean()
   archived!: boolean;
@@ -49,6 +59,20 @@ export class ShiftsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.shiftsService.listShifts(query, user);
+  }
+
+  @Get(":id/shortage")
+  @Header("Cache-Control", "private, no-store")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.CASH_HANDOVER_FORCE)
+  getShortage(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.shiftsService.getShortage(id, user);
+  }
+
+  @Post(":id/shortage")
+  @Header("Cache-Control", "private, no-store")
+  @Permissions(PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.SHIFT_VIEW_BRANCH, PERMISSIONS.CASH_HANDOVER_FORCE)
+  resolveShortage(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Body() input: ShiftShortageDto) {
+    return this.shiftsService.resolveShortage(id, user, input);
   }
 
   @Get(":id/archive")

@@ -137,6 +137,7 @@ const onlineOnlyMutationPatterns = [
   /^\/api\/v1\/shifts\/[^/]+\/force-close$/,
   /^\/api\/v1\/shifts\/[^/]+\/force-handover$/,
   /^\/api\/v1\/shifts\/[^/]+\/archive$/,
+  /^\/api\/v1\/shifts\/[^/]+\/shortage$/,
   /^\/api\/v1\/receipts\/(?:print-jobs(?:\/|$)|[^/]+\/reprint$)/,
   /^\/api\/v1\/receipts\/bulk(?:\/archive)?$/,
 ] as const;

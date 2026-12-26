@@ -48,11 +48,16 @@ import {
 } from "./shift-payment-report";
 import { listHandoverVariances, reviewHandoverVariance } from "./handover-variance-review";
 import { previewShiftArchive, setShiftArchived } from "./shift-admin-archive";
+import { getShiftShortage, resolveShiftShortage, shortageSummary, type ShortageInput } from "./shift-shortage-resolution";
 import { readShiftTimeline } from "./shift-timeline";
 import { calculateCashBalance } from "../cash-register/cash-balance";
 
 @Injectable()
 export class ShiftsService {
+  getShortage(id: string, user: AuthenticatedUser) { return getShiftShortage(this.prisma, user, id); }
+
+  resolveShortage(id: string, user: AuthenticatedUser, input: ShortageInput) { return resolveShiftShortage(this.prisma, user, id, input); }
+
   getTimeline(id: string, user: AuthenticatedUser, before?: string) {
     return readShiftTimeline(this.prisma, user, id, before);
   }
@@ -156,8 +161,21 @@ export class ShiftsService {
       });
       transactionsByShift.set(total.shiftId, transactions);
     }
+    const shortageIds = shifts.filter(shift => shift.status === ShiftStatus.CLOSED && shift.cashDifference?.isNegative()).map(shift => shift.id);
+    const shortages = shortageIds.length && hasPermission(user, PERMISSIONS.ADMIN_ACCESS) && hasPermission(user, PERMISSIONS.CASH_HANDOVER_FORCE)
+      ? await this.prisma.shiftShortageResolution.groupBy({ by: ["sourceShiftId", "kind"], where: { sourceShiftId: { in: shortageIds } }, _sum: { amount: true } })
+      : [];
+    const shortageByShift = new Map<string, { kind: string; amount: Prisma.Decimal }[]>();
+    for (const row of shortages) {
+      const list = shortageByShift.get(row.sourceShiftId) ?? [];
+      list.push({ kind: row.kind, amount: row._sum.amount ?? new Prisma.Decimal(0) });
+      shortageByShift.set(row.sourceShiftId, list);
+    }
     return shifts.map((shift) => ({
       ...shift,
+      ...(shift.status === ShiftStatus.CLOSED && shift.cashDifference?.isNegative() && hasPermission(user, PERMISSIONS.ADMIN_ACCESS) && hasPermission(user, PERMISSIONS.CASH_HANDOVER_FORCE)
+        ? { shortage: shortageSummary(shift.cashDifference, shortageByShift.get(shift.id) ?? []) }
+        : {}),
       orderCount: orderCounts.get(shift.id) ?? 0,
       currentCash:
         shift.status === ShiftStatus.OPEN
