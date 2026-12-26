@@ -421,7 +421,9 @@ test("POS manual delivery validates zero, nonzero and an explicit matching amoun
   });
   assert.equal(assertPosCheckoutType(manual(0)), OrderType.DELIVERY);
   assert.equal(assertPosCheckoutType(manual(12500)), OrderType.DELIVERY);
-  for (const fee of [-1, 1.5, 1_000_000_000, NaN]) {
+  assert.equal(assertPosCheckoutType(manual(100_000)), OrderType.DELIVERY);
+  assert.throws(() => assertPosCheckoutType({ ...legacy, delivery: { ...delivery, expectedFee: 100_001 } }), /100 000/);
+  for (const fee of [-1, 1.5, 100_001, 900_000_000, 1_000_000_000, NaN]) {
     assert.throws(() => assertPosCheckoutType(manual(fee)), BadRequestException);
   }
   assert.throws(() => assertPosCheckoutType({

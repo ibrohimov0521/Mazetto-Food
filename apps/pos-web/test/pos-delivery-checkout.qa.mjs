@@ -27,7 +27,7 @@ const shift = {
   branch,
 };
 try {
-  for (const width of [390, 1440]) {
+  for (const width of [390, 800, 1440]) {
     const orders = [];
     const ctx = await browser.newContext({
       viewport: { width, height: 844 },
@@ -109,7 +109,9 @@ try {
       await pay.first().click();
       const sheet = page.getByRole("dialog");
       await sheet.getByRole("button", { name: "Yetkazib berish" }).click();
-      await sheet.getByLabel("Mijoz telefoni").fill("+998901234567");
+      const phone = sheet.getByLabel("Mijoz telefoni");
+      await phone.pressSequentially("+998901234567");
+      assert.equal(await phone.inputValue(), "+998901234567");
       await sheet
         .getByLabel("Yetkazish manzili")
         .fill("Toshkent, QA ko‘chasi, 12-uy");
@@ -123,7 +125,23 @@ try {
         await card.click();
         assert.equal(await card.getAttribute("aria-pressed"), "true");
       }
-      await sheet.getByLabel(/Yetkazish narxi/).fill("20000");
+      const feeField = sheet.getByLabel(/Yetkazish narxi/);
+      const submit = sheet.getByRole("button", { name: payLater ? "Oshxonaga yuborish" : /To.lov va buyurtmani tasdiqlash/ });
+      await phone.fill("9989012345678");
+      assert.equal(await submit.isDisabled(), true);
+      await phone.fill("901234567");
+      assert.equal(await submit.isEnabled(), true);
+      await phone.fill("+998901234567");
+      await feeField.fill("900000000");
+      assert.equal(await submit.isDisabled(), true);
+      await sheet.getByRole("alert").filter({hasText:"100 000"}).waitFor();
+      await feeField.fill("100001");
+      assert.equal(await submit.isDisabled(), true);
+      await feeField.fill("100000");
+      assert.equal(await submit.isEnabled(), true);
+      await feeField.fill("0");
+      assert.equal(await submit.isEnabled(), true);
+      await feeField.fill("20000");
       await sheet.getByText(/Yetkazish tarifi.*20.000.*32.000/).waitFor();
       await sheet
         .getByRole("button", {

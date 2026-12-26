@@ -18,6 +18,7 @@ import {
   ValidateNested,
   ValidateIf,
 } from "class-validator";
+import { MAX_POS_DELIVERY_FEE, POS_DELIVERY_FEE_LIMIT_MESSAGE } from "../pos-delivery-limit";
 import { OrderItemModifierDto } from "./order-item.dto";
 
 export class PosCheckoutItemDto {
@@ -93,14 +94,14 @@ export class PosDeliveryDto {
   /** Last quoted tariff; the server still calculates and verifies the fee. */
   @IsInt()
   @Min(0)
-  @Max(999_999_999)
+  @Max(MAX_POS_DELIVERY_FEE, { message: POS_DELIVERY_FEE_LIMIT_MESSAGE })
   expectedFee!: number;
 
   // Absent on legacy terminals, which continue to use the current tariff.
   @ValidateIf((_dto, value) => value !== undefined)
   @IsInt()
   @Min(0)
-  @Max(999_999_999)
+  @Max(MAX_POS_DELIVERY_FEE, { message: POS_DELIVERY_FEE_LIMIT_MESSAGE })
   manualFee?: number;
 }
 

@@ -1,3 +1,4 @@
+import { isPosDeliveryFee, POS_DELIVERY_FEE_LIMIT_MESSAGE } from "./pos-delivery-limit";
 import { normalizeCustomerPhone } from "../customers/customer-phone";
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import {
@@ -120,15 +121,15 @@ export function assertPosCheckoutType(dto: CreatePosCheckoutDto): OrderType {
     if (
       !dto.delivery || typeof dto.delivery.address !== "string" ||
       dto.delivery.address.trim().length < 5 ||
-      !Number.isSafeInteger(dto.delivery.expectedFee) || dto.delivery.expectedFee < 0 ||
       typeof dto.delivery.phone !== "string"
     ) {
       throw new BadRequestException("Yetkazish uchun telefon va aniq manzil kerak.");
     }
     const { manualFee, expectedFee } = dto.delivery;
-    if (manualFee !== undefined &&
-        (!Number.isSafeInteger(manualFee) || manualFee < 0 ||
-          manualFee > 999_999_999 || manualFee !== expectedFee)) {
+    if (!isPosDeliveryFee(expectedFee) || (manualFee !== undefined && !isPosDeliveryFee(manualFee))) {
+      throw new BadRequestException(POS_DELIVERY_FEE_LIMIT_MESSAGE);
+    }
+    if (manualFee !== undefined && manualFee !== expectedFee) {
       throw new BadRequestException("Yetkazish narxi yuborilgan summaga mos emas.");
     }
     normalizeCustomerPhone(dto.delivery.phone);

@@ -3673,6 +3673,19 @@
   font-size: 13px;
   font-weight: 700;
 }
+/* Keep the contact and charge inputs aligned without increasing checkout height. */
+.deliveryField {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.deliveryField .input { min-width: 0; }
+.deliveryField .input[aria-invalid="true"] {
+  border-color: var(--mz-night-bad, #af3035);
+}
 .checkoutTable small {
   color: var(--mz-night-muted, #53706e);
   font-weight: 400;
