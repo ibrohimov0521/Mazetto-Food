@@ -5,7 +5,7 @@ import { correctedOrderAmounts, correctedCashStatus, lockCorrectionShifts } from
 import { calculateShiftPaymentTotals } from "../src/modules/shifts/shift-payment-report";
 
 const d = (n: number) => new Prisma.Decimal(n);
-const order = { source: OrderSource.POS, type: OrderType.DELIVERY, subtotal: d(87000), discountTotal: d(0), serviceFeeTotal: d(0), deliveryFeeTotal: d(943086333) };
+const order = { source: OrderSource.POS, type: OrderType.DELIVERY, subtotal: d(87000), discountTotal: d(0), serviceFeeTotal: d(0), deliveryFeeTotal: d(900_000_000) };
 
 test("incorrect delivery fee correction preserves item prices and computes exact total", () => {
   const corrected = correctedOrderAmounts(order, 100000);
@@ -14,6 +14,9 @@ test("incorrect delivery fee correction preserves item prices and computes exact
   assert.equal(corrected.discountTotal.toNumber(), 0);
   assert.throws(() => correctedOrderAmounts(order, 80000));
   assert.throws(() => correctedOrderAmounts(order, -1));
+  assert.equal(correctedOrderAmounts(order, 187000).deliveryFeeTotal.toNumber(), 100000);
+  assert.equal(correctedOrderAmounts(order, 87000).deliveryFeeTotal.toNumber(), 0);
+  assert.throws(() => correctedOrderAmounts(order, 187001), /100 000/);
 });
 
 test("zero or partial actual cash is not paid, cancelled order cannot retain cash", () => {

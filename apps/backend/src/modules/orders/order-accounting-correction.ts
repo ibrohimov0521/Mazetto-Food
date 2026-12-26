@@ -1,3 +1,4 @@
+import { MAX_POS_DELIVERY_FEE, POS_DELIVERY_FEE_LIMIT_MESSAGE } from "./pos-delivery-limit";
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { OrderSource, OrderStatus, OrderType, PaymentStatus, Prisma } from "@prisma/client";
 
@@ -13,6 +14,7 @@ export function correctedOrderAmounts(
   if (order.type === OrderType.DELIVERY) {
     const deliveryFeeTotal = total.sub(base).add(order.discountTotal);
     if (deliveryFeeTotal.isNegative()) throw new BadRequestException("Jami mahsulotlar va xizmat summasidan kam bo‘lmasligi kerak.");
+    if (deliveryFeeTotal.greaterThan(MAX_POS_DELIVERY_FEE)) throw new BadRequestException(POS_DELIVERY_FEE_LIMIT_MESSAGE);
     return { total, deliveryFeeTotal, discountTotal: order.discountTotal };
   }
   const discountTotal = base.add(order.deliveryFeeTotal).sub(total);

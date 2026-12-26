@@ -44,6 +44,7 @@ import {
   isApiResponseCached,
 } from "../../../lib/offline-freshness.mjs";
 import { groupCashierProducts } from "../../../lib/pos-catalog-groups";
+import { isValidPosDeliveryFee, isValidPosDeliveryPhone, POS_DELIVERY_FEE_LIMIT_MESSAGE } from "../../../lib/pos-delivery-validation.mjs";
 import { sanitizeCashInput } from "../../../lib/cash-entry.mjs";
 import {
   canSubmitPosCheckout,
@@ -443,8 +444,10 @@ function PosTerminal() {
     manualFee: deliveryFee,
   }), [delivery, deliveryFee]);
   const deliveryOnline = typeof configuredDeliveryFee === "number" && !catalogOffline;
-  const deliveryDetailsReady = deliveryPayload.phone.replace(/\D/g, "").length >= 9 &&
-    deliveryPayload.address.length >= 5;
+  const validDeliveryPhone = isValidPosDeliveryPhone(deliveryPayload.phone);
+  const validDeliveryAddress = deliveryPayload.address.length >= 5;
+  const validDeliveryFee = isValidPosDeliveryFee(delivery.fee);
+  const deliveryDetailsReady = validDeliveryPhone && validDeliveryAddress && validDeliveryFee;
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const cashReceived = resolvePosCashReceived(total, cashEntry);
   const received = Number(cashReceived || 0);
@@ -818,7 +821,7 @@ function PosTerminal() {
       return;
     }
     if (isDelivery && (!validDelivery || navigator.onLine === false)) {
-      setError("Yetkazish uchun internet, mijoz telefoni va aniq manzil kerak.");
+      setError(!validDeliveryFee ? POS_DELIVERY_FEE_LIMIT_MESSAGE : "Yetkazish uchun internet, mijoz telefoni va aniq manzil kerak.");
       return;
     }
     if (!deferPayment && isCashPayment && !validCash) {
@@ -1352,30 +1355,33 @@ function PosTerminal() {
               </div>
               {isDelivery && (
                 <div className={styles.checkoutSheetSection}>
-                  <label className={styles.checkoutTable}>
+                  <label className={styles.deliveryField}>
                     <span>Mijoz ismi (ixtiyoriy)</span>
                     <input className={styles.input} disabled={isSubmitting} maxLength={120}
                       value={delivery.name} onChange={(event) => setDelivery({ ...delivery, name: event.target.value })} />
                   </label>
-                  <label className={styles.checkoutTable}>
+                  <label className={styles.deliveryField}>
                     <span>Mijoz telefoni</span>
-                    <input className={styles.input} disabled={isSubmitting} maxLength={32} type="tel"
+                    <input className={styles.input} disabled={isSubmitting} maxLength={32} type="tel" inputMode="tel" placeholder="+998 90 123 45 67"
+                      aria-invalid={Boolean(delivery.phone) && !validDeliveryPhone}
                       value={delivery.phone} onChange={(event) => setDelivery({ ...delivery, phone: event.target.value })} />
                   </label>
-                  <label className={styles.checkoutTable}>
+                  {delivery.phone && !validDeliveryPhone && <p className={styles.note} role="status">Telefon: 9 raqam yoki +998 bilan to‘liq raqam.</p>}
+                  <label className={styles.deliveryField}>
                     <span>Yetkazish manzili</span>
                     <input className={styles.input} disabled={isSubmitting} maxLength={500}
                       value={delivery.address} onChange={(event) => setDelivery({ ...delivery, address: event.target.value })} />
                   </label>
-                  <label className={styles.checkoutTable}>
+                  <label className={styles.deliveryField}>
                     <span>Yetkazish narxi (so‘m)</span>
                     <input className={styles.input} disabled={isSubmitting} inputMode="numeric"
-                      maxLength={9} value={delivery.fee}
+                      maxLength={9} value={delivery.fee} aria-invalid={!validDeliveryFee} aria-describedby="pos-delivery-fee-hint"
                       onChange={(event) => {
                         const fee = event.target.value;
                         if (/^[0-9]{0,9}$/.test(fee)) setDelivery({ ...delivery, fee });
                       }} />
                   </label>
+                  <p id="pos-delivery-fee-hint" className={validDeliveryFee ? styles.muted : styles.error} role={validDeliveryFee ? undefined : "alert"}>{validDeliveryFee ? "Maksimal 100 000 so‘m. Bepul yetkazish uchun 0." : POS_DELIVERY_FEE_LIMIT_MESSAGE}</p>
                   <p className={styles.muted}>{deliveryOnline
                     ? `Yetkazish tarifi: ${money(deliveryFee)}. Jami: ${money(total)}.`
                     : "Yetkazish uchun jonli ulanish kerak."}</p>
