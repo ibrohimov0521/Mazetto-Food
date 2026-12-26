@@ -19,7 +19,7 @@ test("shortage cash requires actual money, a receiving shift and a positive exac
   assert.equal(validateShortageInput(base).amount.toNumber(), 20000);
   for (const amount of ["0", "-1", "1.005", "1e4", "12345678901"]) assert.throws(() => validateShortageInput({...base, amount}));
   assert.throws(() => validateShortageInput({...base, confirmCashReceived: false}));
-  assert.throws(() => validateShortageInput({...base, receivingShiftId: undefined}));
+  assert.throws(() => validateShortageInput({kind: "CASH_RECEIVED", amount: "20000", reason: "Naqd sanab olindi", confirmCashReceived: true, requestKey: "unique-key-test-001"}));
   assert.throws(() => validateShortageInput({...base, reason: "  "}));
   assert.throws(() => validateShortageInput({...base, kind: "ACCOUNTING_ERROR"}));
   assert.equal(validateShortageInput({kind: "ACCOUNTING_ERROR", amount: "10000", reason: "Reconciliation evidence", requestKey: "unique-key-test-002"}).cash, false);

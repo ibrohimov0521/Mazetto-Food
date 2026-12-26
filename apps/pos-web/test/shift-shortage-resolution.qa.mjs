@@ -1,4 +1,4 @@
-/* global localStorage */
+/* global localStorage, document, window */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const base = new URL(process.env.POS_WEB_QA_URL ?? "http://127.0.0.1:3468");
