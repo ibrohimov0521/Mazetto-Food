@@ -39,6 +39,7 @@ import { moneyCell, numberCell } from "./admin-report-views";
 import { CashTransferDetailButton } from "../staff/cash-transfer-detail";
 import { HandoverVariancePanel } from "./handover-variance-panel";
 import { ShiftClosePrintReport } from "../staff/shift-close-print-report";
+import { ShiftShortagePanel } from "./shift-shortage-panel";
 import { ShiftAuditTimeline } from "./shift-audit-timeline";
 
 /*
@@ -88,6 +89,7 @@ type Shift = {
   closingBalance?: string | null;
   expectedCash?: string | null;
   cashDifference?: string | null;
+  shortage?: { original: string; cash: string; accounting: string; remaining: string };
   salesTotal: string;
   cashTotal: string;
   terminalTotal?: string | null;
@@ -328,7 +330,8 @@ export function AdminShiftsPage() {
         Math.abs(Number(shift.cashDifference)) > 0.01,
     ).length;
 
-    return { open, sales, mismatched, shortage, total: shifts.length };
+    const remainingShortage = shifts.reduce((sum, shift) => sum + (shift.shortage ? Number(shift.shortage.remaining) : Math.max(0, -Number(shift.cashDifference ?? 0))), 0);
+    return { open, sales, mismatched, shortage, remainingShortage, total: shifts.length };
   }, [shifts]);
 
   const openCloseDialog = useCallback((shift: Shift) => {
@@ -541,7 +544,10 @@ export function AdminShiftsPage() {
         const tone = differenceTone(difference);
 
         return (
-          <span className={`tabular-nums ${tone.className}`}>{tone.label}</span>
+          <div className="grid gap-1">
+            <span className={`tabular-nums ${tone.className}`}>{tone.label}</span>
+            {shift.shortage && <span className={`text-xs ${Number(shift.shortage.remaining) > 0 ? "text-mz-danger" : "text-mz-success"}`}>Qoldiq: {formatMoney(shift.shortage.remaining)}</span>}
+          </div>
         );
       },
     },
@@ -584,7 +590,8 @@ export function AdminShiftsPage() {
           <span>{stats.total} ta smena</span>
           {!archivedView && <span>{stats.open} ta ochiq</span>}
           <span>Sahifa savdosi: <strong className="text-mz-text">{formatMoney(stats.sales)}</strong></span>
-          {stats.mismatched > 0 && <span className="font-semibold text-mz-danger">{stats.mismatched} ta kassa farqi{stats.shortage > 0 ? ' · Kamomad: ' + formatMoney(stats.shortage) : ''}</span>}
+          {stats.mismatched > 0 && <span className="font-semibold text-mz-danger">{stats.mismatched} ta kassa farqi{stats.shortage > 0 ? ' · Asl kamomad: ' + formatMoney(stats.shortage) : ''}</span>}
+          {canForceHandover && stats.shortage > 0 && <span>Qolgan kamomad: <strong className={stats.remainingShortage > 0 ? "text-mz-danger" : "text-mz-success"}>{formatMoney(stats.remainingShortage)}</strong></span>}
         </p>
 
         <details className="mx-4 mb-2 rounded-mz-control border border-mz-border">
@@ -760,6 +767,7 @@ export function AdminShiftsPage() {
           setDetail(null);
           setAutoPrintShiftId(null);
         }}
+        onShortageUpdated={load}
         onRequestHandover={openHandoverDialog}
         onRequestShiftClose={openCloseDialog}
         shift={detail}
@@ -971,6 +979,7 @@ function ShiftDetailModal({
   onClose,
   onRequestHandover,
   onRequestShiftClose,
+  onShortageUpdated,
   shift,
 }: {
   autoPrintShiftId: string | null;
@@ -982,6 +991,7 @@ function ShiftDetailModal({
   onClose: () => void;
   onRequestHandover: (shift: Shift) => void;
   onRequestShiftClose: (shift: Shift) => void;
+  onShortageUpdated: () => void;
   shift: Shift | null;
 }) {
   const shiftId = shift?.id ?? "";
@@ -1132,6 +1142,8 @@ function ShiftDetailModal({
           >
             Smena tarkibi va buyurtmalari
           </Link>
+          {canViewTimeline && canForceHandover && shift.status === "CLOSED" && Number(shift.cashDifference ?? 0) < 0 &&
+            <ShiftShortagePanel key={shift.id} shiftId={shift.id} onUpdated={onShortageUpdated} />}
           <ShiftClosePrintReport key={shift.id} shift={shift} compact autoPrint={autoPrintShiftId === shift.id} />
 
           {/*

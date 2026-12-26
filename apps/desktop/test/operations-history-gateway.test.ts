@@ -3,11 +3,10 @@ import test from "node:test";
 import { DesktopGateway } from "../src/gateway.js";
 import { DesktopStore } from "../src/store.js";
 
-test("operations audit is live-only and never replays or persists private history", async () => {
+for (const path of ["/operations-history/shifts/shift-1", "/shifts/shift-1/shortage"]) test(path + " is live-only and never replays or persists private history", async () => {
   const store = new DesktopStore(":memory:");
   const upstreamApiUrl = "https://api.example.test/api/v1";
   const authorization = "Bearer synthetic";
-  const path = "/operations-history/shifts/shift-1";
   const authScope = DesktopStore.authScope(authorization);
   const target = upstreamApiUrl + path;
   const cacheKey = DesktopStore.cacheKey(target, authScope);

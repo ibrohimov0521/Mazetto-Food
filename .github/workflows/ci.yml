@@ -191,6 +191,7 @@ jobs:
           node apps/pos-web/test/courier-route-map.qa.mjs
           POS_WEB_QA_URL="$POS_WEB_URL" MAZETTO_QA_THEMES=light,dark node apps/pos-web/test/admin-routes-matrix.qa.mjs
           POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/admin-aligned-select.qa.mjs
+          POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/shift-shortage-resolution.qa.mjs
           POS_DELIVERY_QA_URL="$POS_WEB_URL" node apps/pos-web/test/pos-delivery-checkout.qa.mjs
           POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/cashier-header-nav.qa.mjs
           POS_WEB_QA_URL="$POS_WEB_URL" node apps/pos-web/test/desktop-compact-shell.qa.mjs

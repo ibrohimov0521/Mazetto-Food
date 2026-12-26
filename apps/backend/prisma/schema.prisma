@@ -675,6 +675,7 @@ model User {
   createdPayments               Payment[]              @relation("PaymentCreatedBy")
   createdRefunds                PaymentRefund[]        @relation("PaymentRefundCreatedBy")
   createdCashEvents             CashTransaction[]      @relation("CashTransactionCreatedBy")
+  shiftShortageResolutions     ShiftShortageResolution[]
   statusChanges                 OrderStatusHistory[]   @relation("OrderStatusChangedBy")
   stockMovements                StockMovement[]
   assignedUserRoles             UserRole[]             @relation("UserRoleAssignedBy")
@@ -2076,6 +2077,8 @@ model Shift {
   paymentRefunds        PaymentRefund[]
   outgoingCashTransfers CashTransfer[]    @relation("CashTransferFromShift")
   incomingCashTransfers CashTransfer[]    @relation("CashTransferToShift")
+  shortageResolutions ShiftShortageResolution[] @relation("ShortageSourceShift")
+  receivedShortageResolutions ShiftShortageResolution[] @relation("ShortageReceivingShift")
 
   @@unique([branchId, shiftNumber])
   @@index([branchId, status])
@@ -2107,6 +2110,7 @@ model CashTransaction {
   payment             Payment?                 @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   cashTransfer        CashTransfer?            @relation(fields: [cashTransferId], references: [id], onDelete: SetNull)
   transferAllocations CashTransferAllocation[] @relation("CashTransferAllocationSource")
+  shortageResolution ShiftShortageResolution?
   shift               Shift                    @relation(fields: [shiftId], references: [id], onDelete: Restrict)
 
   @@index([branchId, occurredAt])
@@ -2118,6 +2122,28 @@ model CashTransaction {
   @@index([createdById])
   @@index([type])
   @@map("cash_transactions")
+}
+
+// Append-only accounting evidence. Closed shift figures are never re-written.
+model ShiftShortageResolution {
+  id String @id @default(cuid())
+  sourceShiftId String
+  receivingShiftId String?
+  cashTransactionId String? @unique
+  actorId String
+  requestKey String
+  kind String
+  amount Decimal @db.Decimal(12, 2)
+  reason String
+  createdAt DateTime @default(now())
+  sourceShift Shift @relation("ShortageSourceShift", fields: [sourceShiftId], references: [id], onDelete: Restrict)
+  receivingShift Shift? @relation("ShortageReceivingShift", fields: [receivingShiftId], references: [id], onDelete: Restrict)
+  cashTransaction CashTransaction? @relation(fields: [cashTransactionId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([sourceShiftId, requestKey])
+  @@index([sourceShiftId, createdAt])
+  @@index([receivingShiftId])
+  @@map("shift_shortage_resolutions")
 }
 
 model CashTransfer {
