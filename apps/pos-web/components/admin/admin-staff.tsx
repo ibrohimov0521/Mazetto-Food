@@ -644,8 +644,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
 
     if (form.phone.trim() && !canonicalUzPhone(form.phone)) next.phone = "Telefon: +998 bilan 9 ta raqam kiriting.";
 
-    if (isNew && form.password.length < 8) {
-      next.password = "Parol kamida 8 belgidan iborat bo'lishi kerak.";
+    if (isNew && (form.password.length < 8 || form.password.length > 128)) {
+      next.password = "Parol 8–128 belgidan iborat bo'lishi kerak.";
     }
 
     if (form.roleCodes.length === 0) {
@@ -828,10 +828,10 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       return;
     }
 
-    if (passwordReset.length < 8) {
+    if ((passwordReset.length < 8 || passwordReset.length > 128)) {
       setErrors((current) => ({
         ...current,
-        passwordReset: "Yangi parol kamida 8 belgidan iborat bo'lishi kerak.",
+        passwordReset: "Yangi parol 8–128 belgidan iborat bo'lishi kerak.",
       }));
       window.requestAnimationFrame(() =>
         focusFirstInvalidField(formRef.current),
@@ -1094,7 +1094,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
             </FormField>
             {isNew ? (
               <FormField
-                hint="Kamida 8 belgi"
+                hint={form.password.length >= 8 && form.password.length <= 128 ? "✓ Uzunlik talabi bajarildi (8–128 belgi)." : "8–128 belgi kiriting."}
                 label="Boshlang'ich parol"
                 required
                 {...(errors.password ? { error: errors.password } : {})}
@@ -1103,6 +1103,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   <TextInput
                     {...props}
                     minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
                     required
                     type="password"
                     value={form.password}
@@ -1298,7 +1300,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                     : passwordResetBlock
                       ? { hint: passwordResetBlock }
                       : {
-                          hint: "Reset qilinsa, xodimning barcha sessiyalari bekor qilinadi.",
+                          hint: (passwordReset.length >= 8 && passwordReset.length <= 128 ? "✓ Uzunlik talabi bajarildi. " : "8–128 belgi kiriting. ") + "Reset qilinsa, xodimning barcha sessiyalari bekor qilinadi.",
                         })}
                 >
                   {(props) => (
@@ -1306,6 +1308,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                       {...props}
                       disabled={Boolean(passwordResetBlock)}
                       minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
                       type="password"
                       value={passwordReset}
                       onChange={(event) => setPasswordReset(event.target.value)}

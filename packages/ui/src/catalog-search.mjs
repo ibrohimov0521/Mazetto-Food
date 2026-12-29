@@ -30,6 +30,17 @@ export function menuSearchIndex(product) {
 
 /** @param {string} index @param {string} normalizedQuery */
 export function matchesMenuSearch(index, normalizedQuery) {
-  return !normalizedQuery || normalizedQuery.split(" ").every((term) => index.includes(term));
+  if (!normalizedQuery) return true;
+  const terms = normalizedQuery.split(" ");
+  // A numbered name/code is matched as adjacent terms; do not accidentally
+  // select another item because the number occurs in its unrelated ID.
+  // Standalone numbers still match partial identifiers.
+  if (terms.length > 1 && terms.some(term => /^\d+$/.test(term))) {
+    const tokens = index.split(" ");
+    return tokens.some((_, start) => terms.every((term, offset) => {
+      const token = tokens[start + offset] ?? "";
+      return /^\d+$/.test(term) ? token === term : token.includes(term);
+    }));
+  }
+  return terms.every(term => index.includes(term));
 }
-

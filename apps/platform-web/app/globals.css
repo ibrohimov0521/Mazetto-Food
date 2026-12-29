@@ -545,3 +545,6 @@ table { font-size:13px; width:100% }
 
 /* Explicit, keyboard accessible search clear, without changing the toolbar width. */
 .owner-search-clear{display:grid;place-items:center;flex:none;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:inherit;padding:0}.owner-search-clear:hover{background:#e8eff5}.owner-search-clear:focus-visible{outline:2px solid #2563bd}.search input::-webkit-search-cancel-button,.search-field input::-webkit-search-cancel-button{display:none}@media(max-width:760px),(pointer:coarse){.owner-search-clear{width:44px;height:44px}.search:has(.owner-search-clear),.search-field:has(.owner-search-clear){padding-inline-end:0}}
+
+@media(max-width:767px),(pointer:coarse){.segmented button,.tenant-help summary,.text-link,.back-link{min-block-size:44px;min-inline-size:44px}.button,.icon-button{min-block-size:44px;min-inline-size:44px}}
+.password-rule{font-size:12px;font-weight:600;color:var(--bt-muted);margin:0}.password-rule[data-met=true]{color:#17653e}

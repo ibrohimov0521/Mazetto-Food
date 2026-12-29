@@ -148,11 +148,11 @@ export function TenantOnboardingModal({ onClose, onCreated }: { onClose: () => v
           <label>Yuridik nomi<input value={values.legalName} onChange={(event) => update("legalName", event.target.value)} maxLength={160} /></label>
           <label>STIR<input value={values.taxId} onChange={(event) => update("taxId", event.target.value)} maxLength={32} /></label>
         </div>
-        <div className="tenant-form-divider"><strong>Owner hisobi</strong><span>Parol kamida 12 belgidan iborat.</span></div>
+        <div className="tenant-form-divider"><strong>Owner hisobi</strong><span>Parol 12–128 belgidan iborat.</span></div>
         <div className="tenant-provision-grid">
           <label>Owner ism-familiyasi<input value={values.ownerName} onChange={(event) => update("ownerName", event.target.value)} required minLength={2} maxLength={120} /></label>
           <label>Owner login: email yoki telefon<input value={values.ownerLogin} onChange={(event) => update("ownerLogin", event.target.value)} required maxLength={254} autoComplete="username" autoCapitalize="none" /></label>
-          <label>Owner paroli<input type="password" value={values.ownerPassword} onChange={(event) => update("ownerPassword", event.target.value)} required minLength={12} maxLength={128} autoComplete="new-password" /></label>
+          <label>Owner paroli<input type="password" value={values.ownerPassword} onChange={(event) => update("ownerPassword", event.target.value)} required minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="owner-password-rule" /><small id="owner-password-rule" className="password-rule" data-met={values.ownerPassword.length >= 12 && values.ownerPassword.length <= 128}>{values.ownerPassword.length >= 12 && values.ownerPassword.length <= 128 ? "✓ Uzunlik talabi bajarildi" : "12–128 belgi kiriting"}</small></label>
         </div>
         <div className="tenant-form-divider"><strong>Birinchi filial va domen</strong><span>Domen: slug.mazetto.uz</span></div>
         <div className="tenant-provision-grid">

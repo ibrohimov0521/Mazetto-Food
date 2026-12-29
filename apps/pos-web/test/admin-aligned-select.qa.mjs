@@ -45,11 +45,11 @@ try {
       const search = page.getByRole("searchbox", { name: "Mahsulotlarni qidirish", exact: true });
       assert.equal(await page.getByRole("link", { name: "Orqaga", exact: true }).count(), 0);
       const controls = await Promise.all([field.boundingBox(), search.locator("..").boundingBox()]);
-      const expected = width < 768 ? [34, 34] : [32, 34];
+      const expected = width < 768 ? [44, 44] : [32, 34];
       assert.deepEqual(controls.map((box) => box?.height), expected);
       if (width < 768) {
         const filters = page.getByRole("button", { name: /Qo.shimcha filtrlar/ });
-        assert.equal((await filters.boundingBox())?.height, 34);
+        assert.equal((await filters.boundingBox())?.height, 44);
         assert.equal(await search.evaluate((node) => getComputedStyle(node).fontSize), "16px");
       }
       await field.focus();
@@ -61,7 +61,7 @@ try {
       const row = await selected.boundingBox();
       const popup = await list.boundingBox();
       assert.ok(anchor && row && popup);
-      assert.equal(row.height, width < 768 ? 34 : 44);
+      assert.equal(row.height, 44);
       assert.ok(Math.abs(anchor.y + anchor.height / 2 - row.y - row.height / 2) <= 2, JSON.stringify({ anchor, row, popup }));
       assert.equal(await field.locator("span").evaluate((node) => getComputedStyle(node).opacity), "0");
       assert.ok(popup.x >= 8 && popup.y >= 8 && popup.x + popup.width <= width - 8 && popup.y + popup.height <= 752);
