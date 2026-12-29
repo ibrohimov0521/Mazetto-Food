@@ -560,6 +560,7 @@ export function AdminPaymentsPage() {
             </>
           )}
           rows={payments}
+          readOnlySelection
         />
 
         <Pagination

@@ -29,6 +29,7 @@ import { FormField, Select } from "../admin-ui/form";
 import { Icon } from "../admin-ui/icon";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
+import { ProductQuickEdit, type QuickProduct } from "./product-quick-edit";
 import { catalogVisibilityLabel } from "./people-branch-labels";
 
 /*
@@ -67,6 +68,7 @@ type ProductVariant = {
 
 type Product = {
   id: string;
+  updatedAt: string;
   categoryId: string;
   miniCategoryId?: string | null;
   code: string;
@@ -106,6 +108,7 @@ export function AdminProductsPage() {
   const { showToast } = useToast();
   const result = useAdminResultId("productId");
   const canEdit = hasPermission(user, "MENU_EDIT");
+  const canSelect = canEdit || hasPermission(user, "MENU_DELETE");
   const canCreate = hasPermission(user, "MENU_CREATE");
   const canArchive = hasPermission(user, "MENU_DELETE");
   const returnScope = user ? JSON.stringify([user.id, user.tenantId, user.membershipId, user.branchId, user.credentialVersion]) : "";
@@ -125,7 +128,8 @@ export function AdminProductsPage() {
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
   const [productActions, setProductActions] = useState<Product | null>(null);
   const [bulkMode, setBulkMode] = useState<PendingAction["mode"] | "">("");
-  const [bulkPending, setBulkPending] = useState<{ mode: PendingAction["mode"]; ids: string[] } | null>(null);
+  const [bulkPending, setBulkPending] = useState<{ mode: PendingAction["mode"]; ids: string[]; versions: Record<string,string> } | null>(null);
+  const [quickProducts, setQuickProducts] = useState<QuickProduct[] | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [mobilePageKey, setMobilePageKey] = useSavedListState<string>("products.mobilePageKey", "", undefined, "memory");
   const [mobilePageLimit, setMobilePageLimit] = useSavedListState<number>("products.mobilePageLimit", 24, undefined, "memory");
@@ -273,9 +277,15 @@ export function AdminProductsPage() {
     if (!ids.length) setBulkMode("");
   }
 
+  function planBulk(mode: PendingAction["mode"], items: Product[]) {
+    if (items.some(item => !Number.isFinite(Date.parse(item.updatedAt)))) {
+      showToast("Mahsulot versiyasi topilmadi. Ro‘yxatni yangilang.", "danger"); return;
+    }
+    setBulkPending({mode, ids: items.map(item => item.id), versions: Object.fromEntries(items.map(item => [item.id,item.updatedAt]))});
+  }
   async function applyBulkAction(): Promise<void> {
     if (!bulkPending || isMutating || !canArchive) return;
-    const { mode, ids } = bulkPending;
+    const { mode, ids, versions } = bulkPending;
     const succeeded: string[] = [];
     let firstError = "";
     setIsMutating(true);
@@ -283,14 +293,14 @@ export function AdminProductsPage() {
       if (mode === "delete") {
         await apiFetch("/menu/products/bulk/permanent", {
           method: "DELETE",
-          body: JSON.stringify({ ids }),
+          body: JSON.stringify({ ids, expectedVersions: versions }),
         });
         succeeded.push(...ids);
       } else {
         for (const id of ids) {
           const url = "/menu/products/" + encodeURIComponent(id);
           try {
-            await apiFetch(mode === "restore" ? url + "/restore" : url, {
+            await apiFetch((mode === "restore" ? url + "/restore" : url) + "?expectedUpdatedAt=" + encodeURIComponent(versions[id] ?? ""), {
               method: mode === "restore" ? "PATCH" : "DELETE",
             });
             succeeded.push(id);
@@ -495,7 +505,7 @@ export function AdminProductsPage() {
           </div>
         ) : null}
 
-        {canArchive && filtered.length ? (
+        {canSelect && filtered.length ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-mz-border px-2 py-1">
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-mz-text md:min-h-9">
               <input type="checkbox" className="size-4 accent-mz-info" checked={allSelected}
@@ -504,9 +514,13 @@ export function AdminProductsPage() {
                 onChange={() => setSelectedIds(allSelected ? [] : filtered.map((product) => product.id))} />
               Filtrdagi barchasini belgilash ({filtered.length})
             </label>
+            {!desktop && filtered.length > mobileLimit ? <Button variant="ghost" size="sm" disabled={isMutating} onClick={() => setSelectedIds([...new Set([...selectedIds, ...filtered.slice(0,mobileLimit).map(product=>product.id)])])}>Ko‘rinayotgan {mobileLimit} tani belgilash</Button> : null}
             {selectedIds.length ? (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span role="status" className="text-xs text-mz-text-muted">{selectedIds.length} ta tanlandi</span>
+                <Button size="sm" variant="ghost" disabled={isMutating} onClick={() => setSelectedIds([])}>Tanlovni bekor qilish</Button>
+                {canEdit ? <Button size="sm" variant="secondary" disabled={isMutating || selectedProducts.some(product=>!Number.isFinite(Date.parse(product.updatedAt)))} onClick={() => setQuickProducts(selectedProducts.map(({id,name,sortOrder,isRecommended,updatedAt})=>({id,name,sortOrder,isRecommended,updatedAt})))}>Tanlanganlarni tahrirlash</Button> : null}
+                {canArchive ? <>
                 <Select aria-label="Tanlangan mahsulotlar uchun ommaviy amal" className="min-w-0 max-w-full"
                   onChange={(event) => {
                     const value = event.target.value;
@@ -517,7 +531,7 @@ export function AdminProductsPage() {
                   <option value="restore" disabled={!selectedProducts.some((product) => !product.isAvailable)}>Menyuga qaytarish</option>
                 </Select>
                 <Button size="sm" variant="secondary" disabled={!bulkMode || !bulkEligible.length || isMutating}
-                  onClick={() => { if (bulkMode) setBulkPending({ mode: bulkMode, ids: bulkEligible.map((product) => product.id) }); }}>
+                  onClick={() => { if (bulkMode) planBulk(bulkMode, bulkEligible); }}>
                   Qo‘llash
                 </Button>
                 <details className="min-w-0">
@@ -525,10 +539,10 @@ export function AdminProductsPage() {
                     Boshqa tanlov amallari
                   </summary>
                   <Button className="mt-1" disabled={isMutating} size="sm" variant="ghost"
-                    onClick={() => setBulkPending({ mode: "delete", ids: selectedProducts.map((product) => product.id) })}>
+                    onClick={() => planBulk("delete", selectedProducts)}>
                     {selectedIds.length} ta mahsulotni butunlay o‘chirish
                   </Button>
-                </details>
+                </details></> : null}
               </div>
             ) : null}
           </div>
@@ -542,7 +556,7 @@ export function AdminProductsPage() {
             <>
               <ul className="grid grid-cols-2 gap-2" data-admin-catalog-grid="true">
                 {filtered.slice(0, mobileLimit).map((product) => (
-                  <li className="relative min-w-0 rounded-mz-control border border-mz-border bg-mz-surface" data-admin-product-tile="true" key={product.id}>
+                  <li className="relative min-w-0 rounded-mz-control border border-mz-border bg-mz-surface" data-mz-row-selected={visibleSelection.has(product.id) || undefined} data-admin-product-tile="true" key={product.id}>
                     <Link
                       aria-label={`${product.name} - ${canEdit ? "tahrirlash" : "ko‘rish"}`}
                       className="grid h-full min-w-0 content-start gap-1 rounded-mz-control px-2 pb-2 pt-2 hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
@@ -568,7 +582,7 @@ export function AdminProductsPage() {
                         ) : null}
                       </span>
                     </Link>
-                    {canArchive ? (
+                    {canSelect ? (
                       <>
                         <label className="absolute left-0 top-0 grid size-11 cursor-pointer place-items-center rounded-mz-control focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-mz-info">
                           <span className="relative grid size-6 place-items-center rounded border border-mz-border bg-mz-surface">
@@ -577,13 +591,13 @@ export function AdminProductsPage() {
                               onChange={() => setSelectedIds(visibleSelection.has(product.id) ? selectedIds.filter((id) => id !== product.id) : [...selectedIds, product.id])} />
                           </span>
                         </label>
-                        <button aria-label={`${product.name} - amallar`} type="button"
+                        {canArchive ? <button aria-label={`${product.name} - amallar`} type="button"
                           className="absolute right-0 top-0 grid size-11 place-items-center rounded-mz-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
                           onClick={() => setProductActions(product)}>
                           <span className="grid size-6 place-items-center rounded border border-mz-border bg-mz-surface text-mz-text">
                             <Ellipsis aria-hidden="true" className="size-4" />
                           </span>
-                        </button>
+                        </button> : null}
                       </>
                     ) : null}
                   </li>
@@ -608,7 +622,7 @@ export function AdminProductsPage() {
           getRowKey={(product) => product.id}
           isLoading={isLoading && !data}
           rows={filtered}
-          selectable={canArchive}
+          selectable={canSelect}
           selectedKeys={selectedIds}
           onSelectionChange={setSelectedIds}
           rowActions={(product: Product) => (
@@ -682,6 +696,8 @@ export function AdminProductsPage() {
           </div>
         ) : null}
       </Modal>
+
+      {quickProducts && canEdit ? <ProductQuickEdit products={quickProducts} onClose={() => { setQuickProducts(null); void load(); }} onSaved={ids => { setSelection(current=>({...current,ids:current.ids.filter(id=>!ids.includes(id))})); void load(); }} /> : null}
 
       <Modal
         description={bulkPending?.mode === "delete"

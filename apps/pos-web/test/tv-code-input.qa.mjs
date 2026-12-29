@@ -1,3 +1,4 @@
+/* global localStorage, document, DataTransfer, ClipboardEvent */
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const base=new URL(process.env.POS_WEB_QA_URL??"http://127.0.0.1:39886");assert.match(base.hostname,/^(127\.0\.0\.1|localhost)$/);

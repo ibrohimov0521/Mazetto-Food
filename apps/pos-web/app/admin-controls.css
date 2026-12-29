@@ -226,3 +226,8 @@ html[data-mz-theme="dark"] .mz-admin-workspace[data-mz-admin-controls] :is(.mz-d
 @media (max-width: 767px), (pointer: coarse) {
   .mz-admin-workspace[data-mz-admin-controls] :is(button[data-mz-aligned-select], .mz-density-filter button, .mz-mobile-compact-filters button) { min-height: 44px; }
 }
+
+.mz-admin-workspace [data-mz-row-selected="true"] {
+  background: color-mix(in srgb, var(--color-mz-info) 9%, var(--color-mz-surface));
+  box-shadow: inset 3px 0 var(--color-mz-info);
+}

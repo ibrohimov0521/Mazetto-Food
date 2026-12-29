@@ -1,3 +1,4 @@
+/* global localStorage, document */
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const origin=new URL(process.env.CUSTOMER_WEB_QA_URL??"http://127.0.0.1:39885").origin;

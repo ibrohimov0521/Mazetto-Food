@@ -74,7 +74,7 @@ test("a scoped admin archives all selected terminal orders without updating fina
         branch: { tenantId: "tenant-a" },
         branchId: "branch-a",
       },
-      select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true },
+      select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true, version: true },
     },
   ]);
   assert.equal(writes.length, 1);
@@ -198,4 +198,14 @@ test("archive filters are explicit, keeping legacy lists untouched and reopened 
       OR: eligible,
     },
   ]);
+});
+
+test("stale per-order version rejects archive before any mutation",async()=>{
+ const row={...terminal("a"),version:7};
+ const {service,writes}=fixture([row]);
+ await assert.rejects(service.setOrdersArchived({orderIds:["a"],archived:true,expectedVersions:{a:6}},admin),/o‘zgargan/);
+ assert.equal(writes.length,0);
+ await service.setOrdersArchived({orderIds:["a"],archived:true,expectedVersions:{a:7}},admin);
+ const write=writes[0] as {where:{AND:unknown}};
+ assert.deepEqual(write.where.AND,[{OR:[{id:"a",version:7}]}]);
 });

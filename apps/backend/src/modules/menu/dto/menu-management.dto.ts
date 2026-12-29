@@ -5,6 +5,8 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
+  ValidateIf,
   IsNumber,
   IsOptional,
   IsString,
@@ -257,7 +259,32 @@ export class CreateProductDto {
   bundleItems?: ProductBundleItemDto[];
 }
 
+/** Narrow quick-edit contract: no pricing, variants, modifiers or order data. */
+export class QuickEditProductDto {
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt!: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @MaxLength(100)
+  name?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isRecommended?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  sortOrder?: number;
+}
+
 export class UpdateProductDto {
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+
   @IsOptional()
   @IsString()
   categoryId?: string;

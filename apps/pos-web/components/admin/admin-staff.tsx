@@ -44,6 +44,7 @@ import {
   TextInput,
 } from "../admin-ui/form";
 import { Pagination } from "../admin-ui/pagination";
+import { StaffQuickEdit } from "./staff-quick-edit";
 import { Modal } from "../admin-ui/modal";
 import { useToast } from "../admin-ui/toast";
 import { FloatingFormActions } from "../admin-ui/floating-form-actions";
@@ -81,6 +82,7 @@ type Staff = {
   isActive: boolean;
   lastLoginAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
   employee?: {
     id: string;
     branchId: string;
@@ -134,6 +136,10 @@ export function AdminStaffPage() {
   const [offset, setOffset] = useSavedListState<number>("staff.offset", 0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const canDeleteStaff = hasPermission(user, "STAFF_DELETE");
+  const canEditStaff = hasPermission(user, "STAFF_UPDATE");
+  const [quickStaff,setQuickStaff]=useState<{id:string;name:string;updatedAt:string}[]|null>(null);
+  const [deletePlan,setDeletePlan]=useState<{ids:string[];versions:Record<string,string>}|null>(null);
+  const [deleting,setDeleting]=useState(false);
   const canFilterByBranch = canSwitchBranch(user);
   const pageSize = 50;
   const normalizedQuery = query.trim();
@@ -285,16 +291,15 @@ export function AdminStaffPage() {
     Boolean(normalizedQuery || result.id) || status !== "ALL" || branchFilter !== "ALL" || Boolean(roleFilter);
 
   async function deleteSelectedStaff(): Promise<void> {
-    if (!visibleSelection.length) return;
-    if (!window.confirm(`${visibleSelection.length} ta xodimni bazadan butunlay o'chirishni tasdiqlaysizmi?`)) return;
+    if (!deletePlan?.ids.length || deleting || !canDeleteStaff) return;
+    setDeleting(true);
     try {
-      await apiFetch("/staff/bulk", { method: "DELETE", body: JSON.stringify({ ids: visibleSelection }) });
-      setSelectedIds([]);
-      showToast(`${visibleSelection.length} ta xodim o'chirildi.`, "success");
-      load();
-    } catch (caught) {
-      showToast(caught instanceof Error ? caught.message : "Xodimlarni o'chirib bo'lmadi.", "danger");
-    }
+      const {ids,versions}=deletePlan;
+      await apiFetch("/staff/bulk", { method:"DELETE", body:JSON.stringify({ids,expectedVersions:versions}) });
+      setSelectedIds([]);setDeletePlan(null);
+      showToast(ids.length+" ta xodim o‘chirildi.","success");load();
+    }catch(caught){showToast(caught instanceof Error?caught.message:"Xodimlarni o‘chirib bo‘lmadi.","danger");}
+    finally{setDeleting(false);}
   }
 
   if (isLoading && !data) {
@@ -320,8 +325,10 @@ export function AdminStaffPage() {
                 <Icon className="h-4 w-4" name="plus" />
                 Yangi xodim
               </ButtonLink>
+              {visibleSelection.length ? <><span role="status">{visibleSelection.length} ta tanlandi</span><Button variant="ghost" onClick={()=>setSelectedIds([])}>Tanlovni bekor qilish</Button></>:null}
+              {canEditStaff && visibleSelection.length ? <Button variant="secondary" disabled={staff.filter(item=>visibleSelection.includes(item.id)).some(item=>!item.updatedAt)} onClick={()=>setQuickStaff(staff.filter(item=>visibleSelection.includes(item.id)).map(item=>({id:item.id,name:item.displayName??"",updatedAt:item.updatedAt!})))}>Tanlanganlarni tahrirlash</Button>:null}
               {canDeleteStaff && visibleSelection.length ? (
-                <Button onClick={() => void deleteSelectedStaff()} size="lg" variant="danger">
+                <Button disabled={staff.filter(item=>visibleSelection.includes(item.id)).some(item=>!item.updatedAt)} onClick={() => setDeletePlan({ids:[...visibleSelection],versions:Object.fromEntries(staff.filter(item=>visibleSelection.includes(item.id)).map(item=>[item.id,item.updatedAt!]))})} size="lg" variant="danger">
                   {visibleSelection.length} ta o'chirish
                 </Button>
               ) : null}
@@ -437,7 +444,7 @@ export function AdminStaffPage() {
           rowActions={(item) => (
             <RowAction href={`/admin/staff/${item.id}`} icon="eye" label={`${item.displayName ?? item.email ?? "Xodim"} yozuvini ochish`} />
           )}
-          selectable={canDeleteStaff}
+          selectable={canDeleteStaff || canEditStaff}
           selectedKeys={visibleSelection}
           onSelectionChange={setSelectedIds}
           selectionDisabled={(item: Staff) => item.id === user?.id}
@@ -452,7 +459,8 @@ export function AdminStaffPage() {
           pageSize={pageSize}
         />
       </Card>
-
+      {quickStaff&&canEditStaff?<StaffQuickEdit staff={quickStaff} onClose={()=>{setQuickStaff(null);load();}} onSaved={ids=>{setSelectedIds(current=>current.filter(id=>!ids.includes(id)));load();}}/>:null}
+      <Modal isOpen={deletePlan!==null} title="Tanlangan xodimlarni o‘chirish" description={(deletePlan?.ids.length??0)+" ta login butunlay o‘chiriladi. Faol smena yoki tarixli xodim uchun server himoyasi o‘z kuchida qoladi."} onClose={()=>{if(!deleting)setDeletePlan(null);}} dismissOnBackdrop={false} footer={<><Button variant="ghost" disabled={deleting} onClick={()=>setDeletePlan(null)}>Bekor qilish</Button><Button variant="danger" isLoading={deleting} onClick={()=>void deleteSelectedStaff()}>Butunlay o‘chirish</Button></>}/>
     </div>
   );
 }
@@ -783,6 +791,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
         method: "PATCH",
         body: JSON.stringify({
           name: form.name.trim(),
+          ...(nextStaff.updatedAt ? {expectedUpdatedAt:nextStaff.updatedAt}:{}),
           email: form.email.trim() || null,
           phone: canonicalUzPhone(form.phone) ?? null,
           telegramUserId: form.telegramUserId.trim() || null,

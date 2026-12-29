@@ -259,6 +259,7 @@ export function DataTable<T>({
               <tr
                 className="border-b border-mz-border last:border-b-0 hover:bg-mz-surface-sunken"
                 key={getRowKey(row)}
+                data-mz-row-selected={selectable && selectedKeys.includes(getRowKey(row)) || undefined}
               >
                 {selectable ? (
                   <td className="px-3 py-3 align-middle">
@@ -343,6 +344,7 @@ export function DataTable<T>({
           <li
             className="rounded-mz-control border border-mz-border bg-mz-surface p-3"
             key={getRowKey(row)}
+            data-mz-row-selected={selectable && selectedKeys.includes(getRowKey(row)) || undefined}
           >
             {selectable ? (
               <label className="mb-2 flex items-center gap-2 text-sm text-mz-text-muted">
@@ -407,7 +409,7 @@ function CompactMobileRow<T>({
   const [expanded, setExpanded] = useState(false);
   const actionElements = rowActions?.(row);
   return (
-    <li className="mz-density-mobile-row">
+    <li className="mz-density-mobile-row" data-mz-row-selected={selection?.checked || undefined}>
       <div className="mz-density-mobile-row-head">
         {selection ? (
           <label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-mz-control">

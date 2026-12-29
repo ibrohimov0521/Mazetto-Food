@@ -6,14 +6,15 @@ import { tenantVisibleCategoryWhere, tenantVisibleProductWhere } from "../src/mo
 
 test("favorite reads and idempotent writes scope both sides to the authenticated tenant", async()=>{
   const records = new Set<string>();
-  const calls: {operation:string;args:any}[]=[];
+  type FixtureArgs = { where?: Record<string,unknown>; select?: unknown; data?: {customerId:string;productId:string}[]; skipDuplicates?: boolean };
+  const calls: {operation:string;args:FixtureArgs}[]=[];
   const prisma = {
-    customer:{async findFirst(args:any){calls.push({operation:"customer",args});return args.where.id==="mine"&&args.where.tenantId==="a"?{id:"mine"}:null}},
-    product:{async findFirst(args:any){calls.push({operation:"product",args});return args.where.id==="visible"&&args.where.tenantId==="a"?{id:"visible"}:null}},
+    customer:{async findFirst(args:FixtureArgs){calls.push({operation:"customer",args});return args.where?.id==="mine"&&args.where?.tenantId==="a"?{id:"mine"}:null}},
+    product:{async findFirst(args:FixtureArgs){calls.push({operation:"product",args});return args.where?.id==="visible"&&args.where?.tenantId==="a"?{id:"visible"}:null}},
     customerFavorite:{
-      async findMany(args:any){calls.push({operation:"list",args});return [...records].filter(x=>x.startsWith("mine:")).map(x=>({productId:x.split(":")[1]}))},
-      async createMany(args:any){calls.push({operation:"put",args});for(const item of args.data)records.add(item.customerId+":"+item.productId);return {count:1}},
-      async deleteMany(args:any){calls.push({operation:"delete",args});records.delete(args.where.customerId+":"+args.where.productId);return {count:1}},
+      async findMany(args:FixtureArgs){calls.push({operation:"list",args});return [...records].filter(x=>x.startsWith("mine:")).map(x=>({productId:x.split(":")[1]}))},
+      async createMany(args:FixtureArgs){calls.push({operation:"put",args});for(const item of args.data??[])records.add(item.customerId+":"+item.productId);return {count:1}},
+      async deleteMany(args:FixtureArgs){calls.push({operation:"delete",args});records.delete(args.where?.customerId+":"+args.where?.productId);return {count:1}},
     },
   };
   const service = new CustomersService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
