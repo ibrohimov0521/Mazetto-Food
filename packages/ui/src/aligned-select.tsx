@@ -273,8 +273,8 @@ function Picker({ controlClass, options, props }: { controlClass: string; option
       </button>
       <select hidden aria-hidden="true" tabIndex={-1} value={props.value}
         onChange={props.onChange} ref={sourceRef}>{props.children}</select>
-      <div aria-label={props["aria-label"] ?? (props.id ? undefined : options[selected]?.label)}
-        aria-labelledby={props["aria-labelledby"] ?? (props.id && !props["aria-label"] ? props.id : undefined)}
+      <div aria-label={open ? (props["aria-label"] ?? (props.id ? undefined : options[selected]?.label)) : undefined}
+        aria-labelledby={open ? (props["aria-labelledby"] ?? (props.id && !props["aria-label"] ? props.id : undefined)) : undefined}
         className="fixed inset-auto m-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-mz-control border-0 bg-mz-surface p-0 text-sm text-mz-text shadow-mz-overlay ring-1 ring-mz-border-strong"
         id={listId} popover="manual" ref={listRef} role="listbox">
         {open ? options.map((option, index) => (
