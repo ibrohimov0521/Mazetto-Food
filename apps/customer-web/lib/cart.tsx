@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { apiFetch, getApiBaseUrl } from "./api";
+import { useFavorites } from "./use-favorites";
 import { customerProfileForStorage } from "./customer-session-storage.mjs";
 import { cartItemTotal } from "./cart-item-total.mjs";
 import { formatStorefrontMoney } from "./storefront-format.mjs";
@@ -80,6 +81,11 @@ type CartContextValue = {
   cartReady: boolean;
   items: CartItem[];
   favoriteIds: string[];
+  favoriteCount: number;
+  favoriteReady: boolean;
+  favoriteError: boolean;
+  retryFavorites: () => void;
+  favoriteDisabled: (productId: string) => boolean;
   toastMessage: string | null;
   cartPulseId: number;
   cartFlight: CartFlight | null;
@@ -90,6 +96,7 @@ type CartContextValue = {
   fulfillmentConfirmed: boolean;
   openFulfillment: () => void;
   updateQuantity: (key: string, quantity: number) => void;
+  changeQuantityBy: (key:string, delta:number)=>void;
   removeItem: (key: string) => void;
   clearCart: () => void;
   toggleFavorite: (productId: string) => void;
@@ -105,7 +112,6 @@ type CartContextValue = {
 
 const storageKey = "mazetto.customer.cart";
 const customerKey = "mazetto.customer.session";
-const favoritesKey = "mazetto.customer.favorites";
 const CartContext = createContext<CartContextValue | null>(null);
 
 function withoutCustomerRefreshToken(
@@ -209,8 +215,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     null,
   );
   const [customerReady, setCustomerReady] = useState(false);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const favorites = useFavorites(customer, customerReady, locale, setToastMessage);
   const [cartPulseId, setCartPulseId] = useState(0);
   const [cartFlight, setCartFlight] = useState<CartFlight | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -335,7 +341,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => undefined)
       .finally(() => setCustomerReady(true));
-    setFavoriteIds(readStoredValue<string[]>(favoritesKey, []));
     setHydrated(true);
   }, []);
 
@@ -344,10 +349,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       window.localStorage.setItem(storageKey, JSON.stringify(items));
   }, [hydrated, items]);
 
-  useEffect(() => {
-    if (hydrated)
-      window.localStorage.setItem(favoritesKey, JSON.stringify(favoriteIds));
-  }, [favoriteIds, hydrated]);
 
   useEffect(() => {
     if (!toastMessage) {
@@ -445,12 +446,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (existing) {
         return current.map((candidate) =>
           candidate.key === key
-            ? { ...candidate, quantity: candidate.quantity + item.quantity }
+            ? { ...candidate, quantity: candidate.quantity>=99?candidate.quantity:Math.min(99,candidate.quantity + item.quantity) }
             : candidate,
         );
       }
 
-      return [...current, { ...item, key }];
+      return [...current, { ...item, quantity:Math.min(99,item.quantity), key }];
     });
     setCartPulseId((current) => current + 1);
     setToastMessage(`${localizeMenuName(item.productName, locale)} savatga qo‘shildi`);
@@ -461,7 +462,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     customerReady,
     cartReady: hydrated,
     items,
-    favoriteIds,
+    ...favorites,
     toastMessage,
     cartPulseId,
     cartFlight,
@@ -485,35 +486,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
      * qiladi — ya'ni talab yo'qolmadi, faqat keyinroq surildi.
      */
     addItem(item) {
+      const known=items.find(line=>line.key===cartItemKey(item));
+      if (!Number.isSafeInteger(item.quantity)||item.quantity<1||(known?.quantity??0)+item.quantity>99) {setToastMessage(locale==="ru"?"Не более 99 единиц одной позиции.":"Bir turdagi mahsulot 99 donadan oshmasligi kerak.");return false;}
       commitItem(item);
       return true;
     },
     updateQuantity(key, quantity) {
       setItems((current) =>
         current
-          .map((item) => (item.key === key ? { ...item, quantity } : item))
+          .map((item) => (item.key === key ? { ...item, quantity: Math.min(99, quantity) } : item))
           .filter((item) => item.quantity > 0),
       );
+    },
+    changeQuantityBy(key,delta) {
+      setItems(current=>current.map(item=>item.key===key?{...item,quantity:delta>0?Math.max(item.quantity,Math.min(99,item.quantity+delta)):item.quantity+delta}:item).filter(item=>item.quantity>0));
     },
     removeItem(key) {
       setItems((current) => current.filter((item) => item.key !== key));
     },
     clearCart() {
       setItems([]);
-    },
-    toggleFavorite(productId) {
-      setFavoriteIds((current) => {
-        const saved = !current.includes(productId);
-        setToastMessage(
-          saved ? "Sevimlilarga qo'shildi" : "Sevimlilardan olib tashlandi",
-        );
-        return saved
-          ? [...current, productId]
-          : current.filter((id) => id !== productId);
-      });
-    },
-    isFavorite(productId) {
-      return favoriteIds.includes(productId);
     },
     showToast(message) {
       setToastMessage(message);

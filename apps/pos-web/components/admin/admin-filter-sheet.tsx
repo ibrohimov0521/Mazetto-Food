@@ -22,15 +22,12 @@ export function AdminFilterSheet({
     const panel = dialog.current;
     if (!panel || panel.open) return;
     panel.showModal();
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const desktop = window.matchMedia("(min-width: 768px)");
     const closeOnDesktop = () => { if (desktop.matches) panel.close(); };
     desktop.addEventListener("change", closeOnDesktop);
     closeOnDesktop();
     return () => {
       desktop.removeEventListener("change", closeOnDesktop);
-      document.body.style.overflow = originalOverflow;
       if (panel.open) panel.close();
     };
   }, [open]);

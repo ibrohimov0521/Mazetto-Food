@@ -63,6 +63,10 @@ export class CreateStaffDto {
 
 export class UpdateStaffDto {
   @IsOptional()
+  @IsDateString()
+  expectedUpdatedAt?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(120)
   name?: string;

@@ -1,5 +1,8 @@
 "use client";
 
+import { MaskedPhoneInput } from "../../../packages/ui/src/phone-input";
+import { canonicalUzPhone } from "../../../packages/ui/src/phone-mask.mjs";
+
 import { Activity, AlertTriangle, Archive, ArrowLeft, ArrowRight, ChartNoAxesColumnIncreasing, Check, ChevronDown, CircleHelp, Clipboard, Download, ExternalLink, Globe2, KeyRound, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, RotateCcw, Search, Server, Settings2, ShieldCheck, SlidersHorizontal, UtensilsCrossed, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +12,13 @@ import type { AuthSession, GlobalSiteEvent, PlatformAuditEntry, PlatformAuditPag
 import { TenantFeatureEditor, TenantOnboardingModal } from "./tenant-management";
 import { summarizeKitchenQueue } from "../lib/monitoring-summary.mjs";
 
+let monitoringReturn: { userId: string; id: string; query: string; filter: string; scroll: number; at: number } | null = null;
 let tenantCountSnapshot: { token: string; count: number; checkedAt: number } | null = null;
+
+function OwnerSearch({className, value, onChange, label}: {className:string; value:string; onChange:(value:string)=>void; label:string}) {
+  const input=useRef<HTMLInputElement>(null);
+  return <div className={className} data-mz-search=""><Search size={18} aria-hidden="true"/><input type="search" ref={input} value={value} aria-label={label} placeholder={label} autoComplete="off" enterKeyHint="search" onChange={event=>onChange(event.target.value)}/>{value && <button type="button" className="owner-search-clear" aria-label="Qidiruvni tozalash" onClick={()=>{onChange("");input.current?.focus({preventScroll:true});}}><X size={16} aria-hidden="true"/></button>}</div>;
+}
 
 type View = "overview" | "restaurants" | "tenants" | "activity" | "diagnostics" | "audit" | "reports" | "detail";
 type Modal = "create" | "edit" | "rotate" | "toggle" | null;
@@ -236,8 +245,42 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   const [notice, setNotice] = useState("");
   const [modalError, setModalError] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  useEffect(() => {
+    if (!mobileNav) return;
+    const desktop = window.matchMedia("(min-width: 761px)");
+    const onDesktop = () => { if (desktop.matches) setMobileNav(false); };
+    desktop.addEventListener("change",onDesktop);
+    onDesktop();
+    return () => desktop.removeEventListener("change",onDesktop);
+  }, [mobileNav]);
+
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const appliedMonitoringReturn = useRef(false);
+  function rememberMonitoringRow(id: string, event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!session || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    monitoringReturn = { userId: session.user.id, id, query, filter, scroll: window.scrollY, at: Date.now() };
+  }
+  useEffect(() => {
+    if (view !== "restaurants" || !session || appliedMonitoringReturn.current) return;
+    const saved = monitoringReturn;
+    if (!saved || saved.userId !== session.user.id || Date.now() - saved.at > 30 * 60 * 1000) return;
+    appliedMonitoringReturn.current = true;
+    setQuery(saved.query); setFilter(saved.filter);
+  }, [view, session]);
+  useEffect(() => {
+    if (view !== "restaurants" || !session || loading || !appliedMonitoringReturn.current) return;
+    const saved = monitoringReturn;
+    if (!saved || saved.userId !== session.user.id || query !== saved.query || filter !== saved.filter) return;
+    const target = Array.from(document.querySelectorAll<HTMLElement>("[data-monitoring-site]")).find(row => row.dataset.monitoringSite === saved.id);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: saved.scroll, behavior: "instant" });
+      monitoringReturn = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, session, loading, sites, query, filter]);
+
   const [modal, setModal] = useState<Modal>(null);
   const [provisioned, setProvisioned] = useState<ProvisionedAgent | null>(null);
   const [name, setName] = useState("");
@@ -261,6 +304,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   const [auditHasNext, setAuditHasNext] = useState(false);
   const [auditOffset, setAuditOffset] = useState(0);
   const [auditQuery, setAuditQuery] = useState("");
+  const [auditRetry, setAuditRetry] = useState(0);
   const [reportDays, setReportDays] = useState<7 | 14>(14);
   const [reports, setReports] = useState<PlatformReports | null>(null);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -479,14 +523,16 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   useEffect(() => {
     if (!session || view !== "audit") return;
     let active = true;
+    const controller = new AbortController();
     setAuditLoading(true);
+    setAuditError("");
     const search = auditQuery.trim();
-    const timer = window.setTimeout(() => { void apiRequest<PlatformAuditPage>(`/platform/audit?limit=50&offset=${auditOffset}${search ? `&q=${encodeURIComponent(search)}` : ""}`)
-      .then(value => { if (active) { setAuditEntries(value.entries); setAuditHasNext(value.hasNext); setAuditError(""); } })
+    const timer = window.setTimeout(() => { void apiRequest<PlatformAuditPage>(`/platform/audit?limit=50&offset=${auditOffset}${search ? `&q=${encodeURIComponent(search)}` : ""}`, {signal:controller.signal})
+      .then(value => { if (active) { if (!Array.isArray(value?.entries) || typeof value.hasNext !== "boolean") throw new Error("Jurnal javobi noto‘g‘ri. Qayta urinib ko‘ring."); setAuditEntries(value.entries); setAuditHasNext(value.hasNext); setAuditError(""); } })
       .catch(caught => { if (active) setAuditError(caught instanceof Error ? caught.message : "Boshqaruv jurnalini yuklab bo'lmadi."); })
       .finally(() => { if (active) setAuditLoading(false); }); }, search ? 300 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [session, view, auditOffset, auditQuery, refreshVersion]);
+    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
+  }, [session, view, auditOffset, auditQuery, refreshVersion, auditRetry]);
 
   useEffect(() => {
     if (!session || view !== "reports") return;
@@ -498,7 +544,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
       inFlight = true;
       setReportsLoading(true);
       void apiRequest<PlatformReports>(`/platform/reports?days=${reportDays}`)
-        .then(value => { if (active) { setReports(value); setReportsError(""); } })
+        .then(value => { if (active) { if (!Array.isArray(value?.daily) || !Array.isArray(value?.sites) || value.sites.some(site=>!Array.isArray(site.reports))) throw new Error("Hisobot javobi noto‘g‘ri. Qayta urinib ko‘ring."); setReports(value); setReportsError(""); } })
         .catch(caught => { if (active) setReportsError(caught instanceof Error ? caught.message : "Hisobotni yuklab bo'lmadi."); })
         .finally(() => { inFlight = false; if (active) setReportsLoading(false); });
     };
@@ -542,7 +588,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
     const matchesFilter = filter === "all" || (filter === "queue"
       ? hasLiveHeartbeat(site) && (site.heartbeat?.totals.kitchenQueue ?? 0) > 0
       : siteStatus(site) === filter);
-    return text.includes(query.toLowerCase()) && matchesFilter;
+    return text.includes(query.trim().toLowerCase()) && matchesFilter;
   });
 
   const normalizedDiagnosticsQuery = diagnosticsQuery.trim().toLocaleLowerCase();
@@ -595,8 +641,12 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   async function changeOwnPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordError("");
-    if (newPassword.length < 12) {
-      setPasswordError("Yangi parol kamida 12 ta belgidan iborat bo'lsin.");
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      setPasswordError("Yangi parol 12–128 belgidan iborat bo'lsin.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("Yangi parol joriy paroldan farq qilishi kerak.");
       return;
     }
     if (newPassword !== passwordConfirmation) {
@@ -786,7 +836,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
           code: branchCreateCode.trim(),
           name: branchCreateName.trim(),
           address: branchCreateAddress.trim() || undefined,
-          phone: branchCreatePhone.trim() || undefined,
+          phone: canonicalUzPhone(branchCreatePhone) ?? (branchCreatePhone.trim() || undefined),
         }),
       });
       setBranchCreateTenantId("");
@@ -871,13 +921,13 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
       'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
     ) || []).filter(node => node.getClientRects().length > 0);
     const sync = () => {
-      const next = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      const next = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [data-mz-drawer-open="true"]')).filter(node=>node.getClientRects().length && getComputedStyle(node).visibility!=="hidden").at(-1) ?? null;
       if (next === dialog) return;
       if (!next) {
         const previous = trigger;
         dialog = null;
         trigger = null;
-        if (previous?.isConnected) previous.focus();
+        if (previous?.isConnected) previous.focus({preventScroll:true});
         return;
       }
       if (!dialog) trigger = lastOutsideFocus;
@@ -888,7 +938,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
     const key = (event: KeyboardEvent) => {
       if (!dialog) return;
       if (event.key === "Escape") {
-        const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Yopish"]:not(:disabled)');
+        const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Yopish"]:not(:disabled), button[aria-label="Menyuni yopish"]:not(:disabled)');
         if (close) { event.preventDefault(); close.click(); }
         return;
       }
@@ -903,7 +953,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
       }
     };
     const observer = new MutationObserver(sync);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes:true, attributeFilter:["aria-modal","data-mz-drawer-open","hidden"] });
     document.addEventListener("keydown", key);
     document.addEventListener("focusin", trackFocus);
     sync();
@@ -912,7 +962,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   if (!session) return <div className="boot-screen"><span className="brand-mark"><img src="/best-team-logo.webp" alt="" /></span><span>Yuklanmoqda...</span></div>;
 
   return <div className="shell">
-    <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+    <aside data-mz-drawer-open={mobileNav ? "true" : undefined} role={mobileNav ? "dialog" : undefined} aria-modal={mobileNav || undefined} aria-label="Asosiy menyu" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="sidebar-head"><Link className="brand" href="/" onClick={() => setMobileNav(false)}><span className="brand-mark"><img src="/best-team-logo.webp" alt="" /></span><span>BestTeam <strong>Control</strong></span></Link><button className="icon-button mobile-only" onClick={() => setMobileNav(false)} aria-label="Menyuni yopish"><X size={19} /></button></div>
       <nav aria-label="Asosiy menyu">
         <p className="nav-caption">Boshqaruv</p>
@@ -926,7 +976,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         <p className="nav-caption nav-group">Tarix</p>
         <Link className={`nav-link ${view === "audit" ? "active" : ""}`} href="/audit" onClick={() => setMobileNav(false)}><Clipboard size={18} />Boshqaruv jurnali</Link>
       </nav>
-      <div className="sidebar-bottom"><div className="owner-avatar"><img src="/best-team-logo.webp" alt="" /></div><div className="owner-copy"><strong>BestTeam egasi</strong><span>{session.user.email || session.user.phone || "Bosh administrator"}</span></div><button className="icon-button" title="Parolni almashtirish" aria-label="Parolni almashtirish" onClick={() => { setPasswordError(""); setPasswordModalOpen(true); }}><KeyRound size={17} /></button><button className="icon-button" title="Chiqish" aria-label="Chiqish" onClick={async () => { await logout(); router.replace("/login"); }}><LogOut size={18} /></button></div>
+      <div className="sidebar-bottom"><div className="owner-avatar"><img src="/best-team-logo.webp" alt="" /></div><div className="owner-copy"><strong>BestTeam egasi</strong><span>{session.user.email || session.user.phone || "Bosh administrator"}</span></div><button className="icon-button" title="Parolni almashtirish" aria-label="Parolni almashtirish" onClick={() => { setPasswordError(""); setPasswordModalOpen(true); }}><KeyRound size={17} /></button><button className="icon-button" title="Chiqish" aria-label="Chiqish" onClick={async () => { monitoringReturn = null; await logout(); router.replace("/login"); }}><LogOut size={18} /></button></div>
     </aside>
     {mobileNav && <button className="nav-backdrop" aria-label="Menyuni yopish" onClick={() => setMobileNav(false)} />}
     <main className="main-area">
@@ -957,7 +1007,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
             <button className="button subtle" aria-label="Diagnostikani qayta yuklash" title="Diagnostikani qayta yuklash" onClick={() => setDiagnosticsRefresh(value => value + 1)} disabled={diagnosticsLoading}><RefreshCw size={16} />Yangilash</button>
           </div>
           <div className="toolbar">
-            <label className="search diagnostic-search"><Search size={18} /><input value={diagnosticsQuery} onChange={event => setDiagnosticsQuery(event.target.value)} placeholder="Xato kodi, restoran yoki xizmat bo'yicha qidirish" /></label>
+            <OwnerSearch className="search diagnostic-search" value={diagnosticsQuery} onChange={setDiagnosticsQuery} label="Xato kodi, restoran yoki xizmat bo'yicha qidirish" />
             <label className="filter-label"><SlidersHorizontal size={17} /><select value={diagnosticsSiteId} onChange={event => setDiagnosticsSiteId(event.target.value)} aria-label="Restoran bo'yicha filtr"><option value="">Barcha restoranlar</option>{sites.map(site => <option value={site.id} key={site.id}>{site.name}</option>)}</select><ChevronDown size={15} /></label>
             <label className="filter-label"><select value={diagnosticsSeverity} onChange={event => setDiagnosticsSeverity(event.target.value as typeof diagnosticsSeverity)} aria-label="Xato darajasi"><option value="all">Barcha darajalar</option><option value="error">Xatolar</option><option value="warning">Ogohlantirishlar</option></select><ChevronDown size={15} /></label>
             <label className="filter-label"><select value={diagnosticsService} onChange={event => setDiagnosticsService(event.target.value as typeof diagnosticsService)} aria-label="Xizmat bo'yicha filtr"><option value="all">Barcha xizmatlar</option><option value="control_plane">Markaziy aloqa</option><option value="backend">Restoran backendi</option><option value="database">Ma'lumotlar bazasi</option><option value="redis">Redis</option></select><ChevronDown size={15} /></label>
@@ -971,8 +1021,8 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         </>}
         {view === "audit" && <>
           <div className="page-heading"><div><p className="eyebrow">EGASI AMALLARI</p><h1>Boshqaruv jurnali</h1><p className="muted">Restoran sozlamalari va alertlar bo'yicha bajarilgan amallar.</p></div></div>
-          <div className="audit-toolbar"><label className="search-field"><Search size={17} /><input value={auditQuery} onChange={event => { setAuditOffset(0); setAuditQuery(event.target.value); }} placeholder="Amal yoki egasi bo'yicha qidirish" /></label><span className="result-count">{auditEntries.length} ta yozuv</span></div>
-          {auditError ? <div className="alert" role="alert">{auditError}</div> : auditLoading ? <Skeleton /> : auditEntries.length ? <div className="audit-list">{auditEntries.map(entry => <article className="audit-row" key={entry.id}><span className="audit-icon"><Clipboard size={17} /></span><div className="audit-copy"><strong>{auditLabels[entry.action] || entry.action}</strong><span>{entry.user?.displayName || entry.user?.email || entry.user?.phone || "Hisob o'chirilgan"}</span><small>{auditSummary(entry)}</small></div><time>{dateLabel(entry.createdAt)}</time></article>)}</div> : <Empty>{auditQuery ? "Qidiruvga mos yozuv topilmadi." : "Boshqaruv amallari hali qayd etilmagan."}</Empty>}
+          <div className="audit-toolbar"><OwnerSearch className="search-field" value={auditQuery} onChange={value => { setAuditOffset(0); setAuditQuery(value); }} label="Amal yoki egasi bo'yicha qidirish" /><span className="result-count">{auditLoading ? "Qidirilmoqda…" : auditError ? "Natija yuklanmadi" : auditEntries.length + " ta yozuv"}</span></div>
+          {auditError ? <div className="alert" role="alert">{auditError}<button className="button subtle" onClick={() => setAuditRetry(value => value + 1)}>Qayta urinish</button></div> : auditLoading ? <Skeleton /> : auditEntries.length ? <div className="audit-list">{auditEntries.map(entry => <article className="audit-row" key={entry.id}><span className="audit-icon"><Clipboard size={17} /></span><div className="audit-copy"><strong>{auditLabels[entry.action] || entry.action}</strong><span>{entry.user?.displayName || entry.user?.email || entry.user?.phone || "Hisob o'chirilgan"}</span><small>{auditSummary(entry)}</small></div><time>{dateLabel(entry.createdAt)}</time></article>)}</div> : <Empty>{auditQuery ? "Qidiruvga mos yozuv topilmadi." : "Boshqaruv amallari hali qayd etilmagan."}</Empty>}
           <div className="audit-pagination"><button className="button subtle" onClick={() => setAuditOffset(value => Math.max(0, value - 50))} disabled={auditOffset === 0 || auditLoading}>Oldingi</button><span>{auditEntries.length ? `${auditOffset + 1}–${auditOffset + auditEntries.length}` : "0 ta"}</span><button className="button subtle" onClick={() => setAuditOffset(value => value + 50)} disabled={!auditHasNext || auditLoading}>Keyingisi</button></div>
         </>}
         {view === "reports" && <>
@@ -998,7 +1048,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
             <Metric icon={<UtensilsCrossed size={20} />} label="Ochiq filiallar" value={orderReadyBranchCount} caption="Faol va buyurtma qabul qilmoqda" href="#tenant-list" />
           </div>
           <span id="tenant-list" />
-          <div className="toolbar"><label className="search"><Search size={18} /><input placeholder="Nomi, kodi yoki domen" value={tenantQuery} onChange={event => setTenantQuery(event.target.value)} /></label><label className="filter-label"><SlidersHorizontal size={17} /><select value={tenantStatus} onChange={event => setTenantStatus(event.target.value as typeof tenantStatus)} aria-label="Tenant holati bo‘yicha filtr"><option value="all">Arxivdan tashqari</option><option value="ACTIVE">Faol</option><option value="PROVISIONING">Tayyorlanmoqda</option><option value="SUSPENDED">To'xtatilgan</option><option value="ARCHIVED">Arxivlangan</option></select><ChevronDown size={15} /></label><span className="result-count">{filteredTenants.length} / {tenants.length} ta tenant</span></div>
+          <div className="toolbar"><OwnerSearch className="search" value={tenantQuery} onChange={setTenantQuery} label="Nomi, kodi yoki domen" /><label className="filter-label"><SlidersHorizontal size={17} /><select value={tenantStatus} onChange={event => setTenantStatus(event.target.value as typeof tenantStatus)} aria-label="Tenant holati bo‘yicha filtr"><option value="all">Arxivdan tashqari</option><option value="ACTIVE">Faol</option><option value="PROVISIONING">Tayyorlanmoqda</option><option value="SUSPENDED">To'xtatilgan</option><option value="ARCHIVED">Arxivlangan</option></select><ChevronDown size={15} /></label><span className="result-count">{filteredTenants.length} / {tenants.length} ta tenant</span></div>
           {tenantsLoading && !tenants.length ? <Skeleton /> : tenants.length ? <div className="table-wrap tenant-registry-table"><table><thead><tr><th>Restoran</th><th>Holat</th><th>Filiallar</th><th>Faollik</th><th>Sayt / API</th><th>Domenlar</th><th>Qo‘shilgan</th><th>Boshqaruv</th><th>Amallar</th></tr></thead><tbody>{filteredTenants.length ? filteredTenants.map(tenant => <tr key={tenant.id}>
             <td className="strong-cell">{tenant.name}<small className="report-product">{tenant.code}</small><small className="report-product tenant-registered-date">Qo‘shilgan: {dateLabel(tenant.createdAt)}</small></td>
             <td><Status status={tenant.status === "ACTIVE" ? "ONLINE" : tenant.status === "PROVISIONING" ? "WAITING" : "OFFLINE"} label={{ ACTIVE: "Faol", PROVISIONING: "Tayyorlovda", SUSPENDED: "To‘xtatilgan", ARCHIVED: "Arxivlangan" }[tenant.status]} /></td>
@@ -1074,8 +1124,8 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         {view === "restaurants" && <>
 
           <div className="page-heading"><div><p className="eyebrow">SAYT VA SERVER NAZORATI</p><h1>Monitoring xizmatlari</h1><p className="muted">Sayt, API va agent kuzatuvini mavjud tenantga bog‘lang; bu restoran statusi yoki alohida ilovalarini o‘zgartirmaydi.</p></div><button className="button primary" onClick={openCreate}><Plus size={17} />Monitoringga ulash</button></div>
-          <div className="toolbar" id="site-list"><label className="search"><Search size={18} /><input placeholder="Nomi yoki loyiha bo'yicha qidirish" value={query} onChange={event => setQuery(event.target.value)} /></label><label className="filter-label"><SlidersHorizontal size={17} /><select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Holat bo'yicha filter"><option value="all">Barcha holatlar</option><option value="healthy">Sog'lom</option><option value="warning">E'tibor kerak</option><option value="danger">Nosozlik</option><option value="neutral">Kuzatuv o'chiq</option><option value="queue">Oshxona navbati bor</option></select><ChevronDown size={15} /></label><span className="result-count">{filtered.length} ta restoran</span></div>
-          <SiteTable sites={filtered} loading={loading} />
+          <div className="toolbar" id="site-list"><OwnerSearch className="search" value={query} onChange={setQuery} label="Nomi yoki loyiha bo'yicha qidirish" /><label className="filter-label"><SlidersHorizontal size={17} /><select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Holat bo'yicha filter"><option value="all">Barcha holatlar</option><option value="healthy">Sog'lom</option><option value="warning">E'tibor kerak</option><option value="danger">Nosozlik</option><option value="neutral">Kuzatuv o'chiq</option><option value="queue">Oshxona navbati bor</option></select><ChevronDown size={15} /></label><span className="result-count">{filtered.length} ta restoran</span></div>
+          <SiteTable sites={filtered} loading={loading} onOpen={rememberMonitoringRow} />
         </>}
         {view === "detail" && selected && <>
           <Link className="back-link" href="/restaurants"><ArrowLeft size={17} /> Restoranlar</Link>
@@ -1091,7 +1141,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         {view === "detail" && !selected && !loading && <Empty>Bu restoran topilmadi. <Link href="/restaurants">Ro'yxatga qaytish</Link></Empty>}
       </div>
     </main>
-        {branchCreateTenantId && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !branchCreateBusy) setBranchCreateTenantId(""); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="branch-create-title"><div className="modal-head"><div><p className="eyebrow">RESTORAN ONBOARDING</p><h2 id="branch-create-title">Birinchi filial</h2></div><button type="button" className="icon-button" aria-label="Yopish" onClick={() => setBranchCreateTenantId("")} disabled={branchCreateBusy}><X size={20} /></button></div>{branchCreateError && <div className="alert" role="alert" style={{ margin: "12px 22px 0" }}>{branchCreateError}</div>}<form className="modal-body form-stack" onSubmit={submitTenantBranchCreation}><label>Filial nomi<input value={branchCreateName} onChange={event => setBranchCreateName(event.target.value)} required minLength={2} maxLength={120} /></label><label>Filial kodi<input value={branchCreateCode} onChange={event => setBranchCreateCode(event.target.value)} required minLength={2} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,30}[A-Za-z0-9]" placeholder="NORTH_MAIN" autoCapitalize="characters" autoCorrect="off" /></label><label>Manzil<input value={branchCreateAddress} onChange={event => setBranchCreateAddress(event.target.value)} maxLength={240} /></label><label>Telefon<input type="tel" value={branchCreatePhone} onChange={event => setBranchCreatePhone(event.target.value)} maxLength={40} /></label><p className="muted">Filial hozircha faolsiz yaratiladi. Tenant, domen, printer va integratsiyalar tekshirilmaguncha buyurtmalar qabul qilinmaydi.</p><div className="modal-actions"><button type="button" className="button subtle" onClick={() => setBranchCreateTenantId("")} disabled={branchCreateBusy}>Bekor qilish</button><button className="button primary" type="submit" disabled={branchCreateBusy || !branchCreateCode.trim() || !branchCreateName.trim()}><Plus size={16} />{branchCreateBusy ? "Yaratilmoqda..." : "Filial yaratish"}</button></div></form></div></div>}
+        {branchCreateTenantId && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !branchCreateBusy) setBranchCreateTenantId(""); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="branch-create-title"><div className="modal-head"><div><p className="eyebrow">RESTORAN ONBOARDING</p><h2 id="branch-create-title">Birinchi filial</h2></div><button type="button" className="icon-button" aria-label="Yopish" onClick={() => setBranchCreateTenantId("")} disabled={branchCreateBusy}><X size={20} /></button></div>{branchCreateError && <div className="alert" role="alert" style={{ margin: "12px 22px 0" }}>{branchCreateError}</div>}<form className="modal-body form-stack" onSubmit={submitTenantBranchCreation}><label>Filial nomi<input value={branchCreateName} onChange={event => setBranchCreateName(event.target.value)} required minLength={2} maxLength={120} /></label><label>Filial kodi<input value={branchCreateCode} onChange={event => setBranchCreateCode(event.target.value)} required minLength={2} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,30}[A-Za-z0-9]" placeholder="NORTH_MAIN" autoCapitalize="characters" autoCorrect="off" /></label><label>Manzil<input value={branchCreateAddress} onChange={event => setBranchCreateAddress(event.target.value)} maxLength={240} /></label><label>Telefon<MaskedPhoneInput mode="contact" value={branchCreatePhone} onValueChange={setBranchCreatePhone} maxLength={40} /></label><p className="muted">Filial hozircha faolsiz yaratiladi. Tenant, domen, printer va integratsiyalar tekshirilmaguncha buyurtmalar qabul qilinmaydi.</p><div className="modal-actions"><button type="button" className="button subtle" onClick={() => setBranchCreateTenantId("")} disabled={branchCreateBusy}>Bekor qilish</button><button className="button primary" type="submit" disabled={branchCreateBusy || !branchCreateCode.trim() || !branchCreateName.trim()}><Plus size={16} />{branchCreateBusy ? "Yaratilmoqda..." : "Filial yaratish"}</button></div></form></div></div>}
         {tenantLifecycleTarget && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !tenantLifecycleBusy) closeTenantLifecycle(); }}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="tenant-lifecycle-title">
             <div className="modal-head"><div><p className="eyebrow">TENANT HAYOT SIKLI</p><h2 id="tenant-lifecycle-title">{tenantLifecycleTarget.action === "archive" ? "Restoranni arxivlash" : "Restoranni tiklash"}</h2></div><button type="button" className="icon-button" aria-label="Yopish" onClick={closeTenantLifecycle} disabled={tenantLifecycleBusy}><X size={20} /></button></div>
@@ -1121,7 +1171,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         </div>}
         {tenantCreateOpen && <TenantOnboardingModal onClose={() => setTenantCreateOpen(false)} onCreated={() => { setNotice("Restoran va owner tayyorlandi; DNS va routing sozlangach kirish ochiladi."); void loadTenants(); }} />}
     {modal && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) { setModal(null); setProvisioned(null); } }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-head"><div><p className="eyebrow">BESTTEAM CONTROL</p><h2 id="modal-title">{modal === "create" ? "Monitoring obyektini qo'shish" : modal === "edit" ? "Monitoring obyektini tahrirlash" : modal === "rotate" ? "Agent tokenini yangilash" : "Kuzatuv holati"}</h2></div><button className="icon-button" aria-label="Yopish" onClick={() => { setModal(null); setProvisioned(null); }}><X size={20} /></button></div>{modalError && <div className="alert" role="alert" style={{ margin: "12px 22px 0" }}>{modalError}</div>}{provisioned ? <div className="modal-body"><p className="muted">Token faqat shu oynada ko'rinadi. Uni loyiha serveridagi agent sozlamasiga kiriting.</p><label className="token-field">Agent tokeni<code>{provisioned.agentToken}</code></label><button className="button primary full" onClick={async () => { await navigator.clipboard.writeText(provisioned.agentToken); setNotice("Token nusxalandi."); }}><Clipboard size={16} />Nusxalash</button><button className="button subtle full" onClick={() => { setModal(null); setProvisioned(null); }}>Tayyor</button></div> : modal === "create" || modal === "edit" ? <form className="modal-body form-stack" onSubmit={submitSite}><label>Loyiha nomi<input value={name} onChange={event => setName(event.target.value)} required minLength={2} /></label><label>Loyiha kodi<input value={productCode} onChange={event => setProductCode(event.target.value)} required placeholder="MAZETTO_FOOD" /></label><label>Restoran tenanti<select value={tenantId} onChange={event => setTenantId(event.target.value)} disabled={tenantsLoading}><option value="">Tenantga bog‘lanmagan</option>{tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name} ({tenant.code})</option>)}</select><small className="report-product">Faqat mavjud tenantga bog‘lanadi; restoran statusi va ilovalari o‘zgarmaydi.</small></label><label>Sayt manzili<input type="url" value={websiteUrl} onChange={event => setWebsiteUrl(event.target.value)} required placeholder="https://restaurant.uz" /></label><label>API holat manzili<input type="url" value={apiHealthUrl} onChange={event => setApiHealthUrl(event.target.value)} required placeholder="https://api.restaurant.uz/health" /></label><div className="modal-actions"><button type="button" className="button subtle" onClick={() => setModal(null)}>Bekor qilish</button><button className="button primary" type="submit" disabled={busy}><Check size={16} />{busy ? "Saqlanmoqda..." : "Saqlash"}</button></div></form> : <div className="modal-body"><p>{modal === "rotate" ? "Eski agent tokeni darhol ishlamay qoladi. Davom etasizmi?" : selected?.isActive ? "Bu monitoring obyekti uchun kuzatuvni to'xtatasizmi?" : "Bu monitoring obyekti uchun kuzatuvni yoqasizmi?"}</p><div className="modal-actions"><button className="button subtle" onClick={() => setModal(null)}>Bekor qilish</button><button className="button primary" onClick={() => void confirmAction()} disabled={busy}>{busy ? "Bajarilmoqda..." : "Tasdiqlash"}</button></div></div>}</div></div>}
-    {passwordModalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !passwordBusy) setPasswordModalOpen(false); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="password-modal-title"><div className="modal-head"><div><p className="eyebrow">HISOB XAVFSIZLIGI</p><h2 id="password-modal-title">Parolni almashtirish</h2></div><button className="icon-button" aria-label="Yopish" onClick={() => setPasswordModalOpen(false)}><X size={20} /></button></div><form className="modal-body form-stack" onSubmit={changeOwnPassword}><label>Joriy parol<input type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required /></label><label>Yangi parol<input type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={12} /></label><label>Yangi parolni takrorlang<input type="password" autoComplete="new-password" value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} required minLength={12} /></label>{passwordError && <p className="form-error" role="alert">{passwordError}</p>}<p className="muted">Kamida 12 ta belgi ishlating. Saqlangandan so'ng sessiyalar tugaydi.</p><div className="modal-actions"><button type="button" className="button subtle" onClick={() => setPasswordModalOpen(false)}>Bekor qilish</button><button className="button primary" type="submit" disabled={passwordBusy}><KeyRound size={16} />{passwordBusy ? "Saqlanmoqda..." : "Parolni saqlash"}</button></div></form></div></div>}
+    {passwordModalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !passwordBusy) setPasswordModalOpen(false); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="password-modal-title"><div className="modal-head"><div><p className="eyebrow">HISOB XAVFSIZLIGI</p><h2 id="password-modal-title">Parolni almashtirish</h2></div><button className="icon-button" aria-label="Yopish" onClick={() => setPasswordModalOpen(false)}><X size={20} /></button></div><form className="modal-body form-stack" onSubmit={changeOwnPassword}><label>Joriy parol<input type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required /></label><label>Yangi parol<input type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={12} maxLength={128} /></label><label>Yangi parolni takrorlang<input type="password" autoComplete="new-password" value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} required minLength={12} maxLength={128} /></label>{passwordError && <p className="form-error" role="alert">{passwordError}</p>}<div aria-live="polite"><p className="password-rule" data-met={newPassword.length >= 12 && newPassword.length <= 128}>{newPassword.length >= 12 && newPassword.length <= 128 ? "✓" : "·"} 12–128 belgi</p><p className="password-rule" data-met={Boolean(newPassword) && newPassword !== currentPassword}>{newPassword && newPassword !== currentPassword ? "✓" : "·"} Joriy paroldan farq qiladi</p><p className="password-rule" data-met={Boolean(newPassword) && newPassword === passwordConfirmation}>{newPassword && newPassword === passwordConfirmation ? "✓" : "·"} Takroriy parol mos</p></div><p className="muted">Saqlangandan so'ng sessiyalar tugaydi.</p><div className="modal-actions"><button type="button" className="button subtle" onClick={() => setPasswordModalOpen(false)}>Bekor qilish</button><button className="button primary" type="submit" disabled={passwordBusy}><KeyRound size={16} />{passwordBusy ? "Saqlanmoqda..." : "Parolni saqlash"}</button></div></form></div></div>}
   </div>;
 }
 
@@ -1144,4 +1194,4 @@ function GlobalEvents({ events, onAcknowledge, acknowledgingId = "", emptyText =
     </div>;
   })}</div>;
 }
-function SiteTable({ sites, loading }: { sites: Site[]; loading: boolean }) { if (loading) return <Skeleton />; if (!sites.length) return <Empty>Restoranlar topilmadi.</Empty>; return <div className="table-wrap monitoring-table"><table><thead><tr><th>Restoran</th><th>Holat</th><th>Sayt</th><th>API</th><th>Agent</th><th>Oshxona navbati</th><th>So'nggi aloqa</th><th><span className="sr-only">Ochish</span></th></tr></thead><tbody>{sites.map(site => <tr key={site.id}><td><Link className="table-link" href={`/restaurants/${site.id}`}><span className="restaurant-avatar">{site.name.slice(0, 2).toUpperCase()}</span><span><strong>{site.name}</strong><small>{site.productCode}</small></span></Link></td><td><Status status={siteStatus(site)} label={statusText(siteStatus(site))} /></td><td><Status status={site.website.status} label={probeText(site.website)} /></td><td><Status status={site.api.status} label={probeText(site.api)} /></td><td><Status status={site.agentStatus} label={{ ONLINE: "Ulangan", DEGRADED: "Muammo bor", OFFLINE: "Ulanmagan", WAITING: "Kutilmoqda", DISABLED: "Kuzatuv o'chiq" }[site.agentStatus]} /></td><td>{hasLiveHeartbeat(site) ? site.heartbeat?.totals.kitchenQueue ?? "—" : "—"}</td><td>{dateLabel(site.lastHeartbeatAt)}</td><td><Link className="icon-button" title="Batafsil" aria-label={`${site.name} batafsil`} href={`/restaurants/${site.id}`}><ArrowRight size={17} /></Link></td></tr>)}</tbody></table></div>; }
+function SiteTable({ sites, loading, onOpen }: { sites: Site[]; loading: boolean; onOpen?: (id: string, event: React.MouseEvent<HTMLAnchorElement>) => void }) { if (loading) return <Skeleton />; if (!sites.length) return <Empty>Restoranlar topilmadi.</Empty>; return <div className="table-wrap monitoring-table"><table><thead><tr><th>Restoran</th><th>Holat</th><th>Sayt</th><th>API</th><th>Agent</th><th>Oshxona navbati</th><th>So'nggi aloqa</th><th><span className="sr-only">Ochish</span></th></tr></thead><tbody>{sites.map(site => <tr key={site.id} data-monitoring-site={site.id}><td><Link className="table-link" href={`/restaurants/${site.id}`} onClick={(event) => onOpen?.(site.id,event)}><span className="restaurant-avatar">{site.name.slice(0, 2).toUpperCase()}</span><span><strong>{site.name}</strong><small>{site.productCode}</small></span></Link></td><td><Status status={siteStatus(site)} label={statusText(siteStatus(site))} /></td><td><Status status={site.website.status} label={probeText(site.website)} /></td><td><Status status={site.api.status} label={probeText(site.api)} /></td><td><Status status={site.agentStatus} label={{ ONLINE: "Ulangan", DEGRADED: "Muammo bor", OFFLINE: "Ulanmagan", WAITING: "Kutilmoqda", DISABLED: "Kuzatuv o'chiq" }[site.agentStatus]} /></td><td>{hasLiveHeartbeat(site) ? site.heartbeat?.totals.kitchenQueue ?? "—" : "—"}</td><td>{dateLabel(site.lastHeartbeatAt)}</td><td><Link className="icon-button" title="Batafsil" aria-label={`${site.name} batafsil`} href={`/restaurants/${site.id}`} onClick={(event) => onOpen?.(site.id,event)}><ArrowRight size={17} /></Link></td></tr>)}</tbody></table></div>; }

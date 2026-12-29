@@ -1,36 +1,21 @@
 import { BadRequestException } from "@nestjs/common";
 
-const uzbekistanLocalPhoneLength = 9;
-const uzbekistanCountryCode = "998";
-const uzbekistanInternationalPhoneLength =
-  uzbekistanCountryCode.length + uzbekistanLocalPhoneLength;
-
+// Keep the supported punctuation and country prefix aligned with the shared
+// storefront mask. Do not silently reinterpret another country's number.
 export function normalizeCustomerPhone(phone: string): string {
-  const trimmed = phone.trim();
-  const hasInternationalPrefix = trimmed.startsWith("+");
-  let digits = trimmed.replace(/\D/g, "");
-
-  if (digits.startsWith("00")) {
-    digits = digits.slice(2);
-  }
-
-  if (digits.length === uzbekistanLocalPhoneLength) {
-    digits = `${uzbekistanCountryCode}${digits}`;
-  }
-
-  if (
-    digits.length !== uzbekistanInternationalPhoneLength ||
-    !digits.startsWith(uzbekistanCountryCode)
-  ) {
+  const text = phone.trim();
+  if (!/^[+\d\s().-]*$/u.test(text) ||
+      (text.includes("+") && (!text.startsWith("+") || text.slice(1).includes("+")))) {
     throw new BadRequestException("Phone number is invalid");
   }
-
-  if (
-    hasInternationalPrefix &&
-    !trimmed.replace(/[^\d+]/g, "").startsWith("+998")
-  ) {
-    throw new BadRequestException("Phone number is invalid");
+  let digits = text.replace(/\D/g, "");
+  if (/^(?:\+|00)/.test(text)) {
+    const prefix = text.startsWith("+") ? "998" : "00998";
+    if (!digits.startsWith(prefix)) throw new BadRequestException("Phone number is invalid");
+    digits = digits.slice(prefix.length);
+  } else if (digits.length > 9 && digits.startsWith("998")) {
+    digits = digits.slice(3);
   }
-
-  return `+${digits}`;
+  if (digits.length !== 9) throw new BadRequestException("Phone number is invalid");
+  return "+998" + digits;
 }

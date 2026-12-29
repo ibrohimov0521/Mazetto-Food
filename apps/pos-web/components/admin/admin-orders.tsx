@@ -354,7 +354,7 @@ export function AdminOrdersPage() {
   const searchParams = useSearchParams();
   const searchParamsKey = searchParams.toString();
 
-  const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean } | null>(null);
+  const [archiveAction, setArchiveAction] = useState<{ ids: string[]; archived: boolean; versions: Record<string,number> } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
   const [archiveFilter, setArchiveFilter] = useState(() => searchParams.get("archive") === "1");
@@ -399,6 +399,7 @@ export function AdminOrdersPage() {
     new Set(),
   );
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkVersions,setBulkVersions] = useState<Record<string,number>>({});
   const [bulkChoice, setBulkChoice] = useState<OrderStatus | "archive" | "restore" | "">("");
   const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -424,7 +425,7 @@ export function AdminOrdersPage() {
     const timer = window.setTimeout(() => {
       setAppliedSearch(term);
       setOffset(0);
-    }, 400);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [appliedSearch, search]);
 
@@ -488,7 +489,7 @@ export function AdminOrdersPage() {
     reload: load,
     reloadAndWait,
   } = useApiResource(
-    () => {
+    (signal) => {
       const params = new URLSearchParams();
       if (canViewArchive) params.set("adminArchive", archivedView ? "archived" : "visible");
       if (status) params.set("status", status);
@@ -507,7 +508,7 @@ export function AdminOrdersPage() {
           groupedParams.set("status", groupedStatus);
           groupedParams.set("limit", String(pageSize + offset));
           groupedParams.set("offset", "0");
-          return apiFetch<AdminOrder[]>(`/orders?${groupedParams.toString()}`);
+          return apiFetch<AdminOrder[]>(`/orders?${groupedParams.toString()}`, {signal});
         });
 
         return Promise.all(requests).then((groups) =>
@@ -524,7 +525,7 @@ export function AdminOrdersPage() {
 
       params.set("limit", String(pageSize));
       params.set("offset", String(offset));
-      return apiFetch<AdminOrder[]>(`/orders?${params.toString()}`);
+      return apiFetch<AdminOrder[]>(`/orders?${params.toString()}`, {signal});
     },
     [
       appliedSearch,
@@ -670,6 +671,7 @@ export function AdminOrdersPage() {
           method: "PATCH",
           body: JSON.stringify({
             orderIds: selectedOrders.map(({ id }) => id),
+            expectedVersions: bulkVersions,
             status: bulkStatus,
             reason:
               reason ||
@@ -703,7 +705,7 @@ export function AdminOrdersPage() {
     try {
       const result = await apiFetch<{ updatedCount: number }>("/orders/bulk/archive", {
         method: "PATCH",
-        body: JSON.stringify({ orderIds: archiveAction.ids, archived: archiveAction.archived }),
+        body: JSON.stringify({ orderIds: archiveAction.ids, archived: archiveAction.archived, expectedVersions: archiveAction.versions }),
       });
       setSelectedOrderIds(new Set());
       setBulkResult(null);
@@ -1108,8 +1110,9 @@ export function AdminOrdersPage() {
                   onClick={() => {
                     if (archiveAllowed) {
                       setArchiveError("");
-                      setArchiveAction({ ids: archiveEligibleOrders.map(({ id }) => id), archived: !archivedView });
+                      setArchiveAction({ ids: archiveEligibleOrders.map(({ id }) => id), archived: !archivedView, versions: Object.fromEntries(archiveEligibleOrders.map(({id,version})=>[id,version])) });
                     } else if (statusAllowed) {
+                      setBulkVersions(Object.fromEntries(selectedOrders.map(({id,version})=>[id,version])));
                       setBulkConfirmOpen(true);
                     }
                   }}

@@ -17,6 +17,7 @@ function staffRecord(id: string, roleCode = "CASHIER", isActive = false) {
     id,
     email: `${id}@restaurant.test`,
     displayName: id,
+    updatedAt: new Date("2026-12-29T10:00:00.000Z"),
     isActive,
     roles: [{ role: { code: roleCode } }],
     employee: {
@@ -192,4 +193,10 @@ test("staff bulk delete commits all validated targets together", async () => {
     count: 2,
     ids: ["staff-a", "staff-b"],
   });
+});
+
+test("modern staff bulk delete rejects stale snapshot atomically",async()=>{
+ const fixture=createService(new Map([["staff-a",staffRecord("staff-a")]]));
+ await assert.rejects(fixture.service.deleteStaffBulk(["staff-a"],actor,{"staff-a":"2026-12-29T09:00:00.000Z"}),/o‘zgargan/);
+ assert.deepEqual(fixture.deletedIds,[]);
 });

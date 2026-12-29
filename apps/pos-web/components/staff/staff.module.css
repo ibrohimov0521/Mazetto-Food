@@ -345,9 +345,9 @@
     display: none;
   }
   .sync .iconButton {
-    width: 32px;
-    min-height: 32px;
-    height: 32px;
+    width: 44px;
+    min-height: 44px;
+    height: 44px;
   }
 }
 .connection {

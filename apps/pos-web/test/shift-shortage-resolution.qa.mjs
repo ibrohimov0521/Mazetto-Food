@@ -42,7 +42,7 @@ try {
       await panel.getByText("Kamomadni qoplash",{exact:true}).waitFor();
       const save=panel.getByRole("button",{name:"Qoplamani tasdiqlash"});
       assert.equal(await save.isDisabled(),true);
-      await panel.getByLabel("Pulni olgan ochiq kassa smenasi").click();
+      await panel.getByRole("combobox",{name:"Pulni olgan ochiq kassa smenasi",exact:true}).click();
       await page.getByRole("option",{name:/#65 · QA receiver/}).click();
       await panel.getByLabel("Qoplanadigan summa (so‘m)").fill("20000");
       await panel.getByLabel("Sabab va kimdan olindi").fill("QA naqd qoplash");
@@ -50,7 +50,7 @@ try {
       await panel.getByRole("checkbox",{name:/Pul haqiqatan/}).check();
       await save.click();
       await panel.getByText("QA naqd qoplash",{exact:true}).waitFor();
-      await panel.getByLabel("Qoplash turi").click();
+      await panel.getByRole("combobox",{name:"Qoplash turi",exact:true}).click();
       await page.getByRole("option",{name:/Hisob xatosi tasdiqlandi/}).click();
       await panel.getByLabel("Qoplanadigan summa (so‘m)").fill("30001");
       await panel.getByLabel("Hisob xatosining sababi va dalil").fill("QA hujjatdagi xato");

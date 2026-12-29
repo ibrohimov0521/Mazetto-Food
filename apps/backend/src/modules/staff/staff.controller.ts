@@ -95,10 +95,10 @@ export class StaffController {
   @Delete("bulk")
   @Permissions(PERMISSIONS.STAFF_DELETE)
   deleteStaffBulk(
-    @Body() dto: { ids: string[] },
+    @Body() dto: { ids: string[]; expectedVersions?: Record<string,string> },
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.staffService.deleteStaffBulk(dto.ids, user);
+    return this.staffService.deleteStaffBulk(dto.ids, user, dto.expectedVersions);
   }
 
   @Delete(":id")

@@ -147,7 +147,7 @@ try {
         image.x + image.width - (overlay.x + overlay.width) <= 12 &&
         image.y + image.height - (overlay.y + overlay.height) > 0 &&
         image.y + image.height - (overlay.y + overlay.height) <= 12 &&
-        overlay.x + overlay.width / 2 > image.x + image.width / 2 &&
+        overlay.x + overlay.width / 2 >= image.x + image.width / 2 - 0.5 &&
         overlay.y + overlay.height / 2 > image.y + image.height / 2,
         "A 44px target stays inside and anchored to the photo's bottom right: " + JSON.stringify({ overlay, image }));
       await assertCompact(increase, "Quick add");

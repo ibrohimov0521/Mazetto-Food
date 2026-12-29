@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -41,6 +42,10 @@ export class UpdateOrderStatusDto {
 }
 
 export class BulkUpdateOrderStatusDto extends UpdateOrderStatusDto {
+  @IsOptional()
+  @IsObject()
+  expectedVersions?: Record<string, number>;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)

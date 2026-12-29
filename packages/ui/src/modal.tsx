@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
+import { isTopOverlay } from "./overlay-runtime";
 import { Icon } from "./icon";
 
 /*
@@ -35,6 +36,7 @@ export function Modal({
   dismissOnBackdrop?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const modalId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -69,6 +71,7 @@ export function Modal({
     (initial ?? panelRef.current)?.focus();
 
     function handleKeyDown(event: KeyboardEvent): void {
+      if (!isTopOverlay(panelRef.current)) return;
       if (event.key === "Escape") {
         onCloseRef.current();
         return;
@@ -99,14 +102,11 @@ export function Modal({
       }
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus();
+      previouslyFocused?.focus({preventScroll:true});
     };
     // `onClose` intentionally excluded: call sites often pass a new inline
     // function each render, and re-running this on every keystroke inside
@@ -134,10 +134,10 @@ export function Modal({
       style={{ zIndex: "var(--mz-z-modal)" }}
     >
       <div
-        aria-describedby={description ? "mz-modal-description" : undefined}
-        aria-labelledby="mz-modal-title"
+        aria-describedby={description ? modalId + "-description" : undefined}
+        aria-labelledby={modalId + "-title"}
         aria-modal="true"
-        className="mz-thin-scrollbar max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay outline-none"
+        className="mz-thin-scrollbar max-h-[min(90dvh,var(--mz-overlay-vh,90dvh))] overscroll-contain w-full max-w-lg overflow-y-auto rounded-mz-card border border-mz-border bg-mz-surface shadow-mz-overlay outline-none"
         ref={panelRef}
         role="dialog"
         data-mz-modal-surface=""
@@ -147,14 +147,14 @@ export function Modal({
           <div className="min-w-0">
             <h2
               className="text-base font-semibold text-mz-text"
-              id="mz-modal-title"
+              id={modalId + "-title"}
             >
               {title}
             </h2>
             {description ? (
               <p
                 className="mt-0.5 text-[13px] text-mz-text-muted"
-                id="mz-modal-description"
+                id={modalId + "-description"}
               >
                 {description}
               </p>

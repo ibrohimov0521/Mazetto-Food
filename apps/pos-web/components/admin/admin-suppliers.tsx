@@ -1,5 +1,8 @@
 "use client";
 
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+
 import { SearchInput } from "../ui/search-input";
 
 import { DirectoryDisclosure } from "./directory-disclosure";
@@ -203,7 +206,7 @@ export function AdminSuppliersPage() {
 
     const payload = {
       name: form.name.trim(),
-      ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+      ...(form.phone.trim() ? { phone: canonicalUzPhone(form.phone) ?? form.phone.trim() } : {}),
       ...(form.address.trim() ? { address: form.address.trim() } : {}),
     };
 
@@ -530,16 +533,7 @@ export function AdminSuppliersPage() {
             label="Telefon"
           >
             {(props) => (
-              <TextInput
-                {...props}
-                inputMode="tel"
-                maxLength={40}
-                onChange={(event) =>
-                  setForm({ ...form, phone: event.target.value })
-                }
-                type="tel"
-                value={form.phone}
-              />
+              <MaskedPhoneInput {...props} mode="contact" maxLength={40} value={form.phone} onValueChange={phone => setForm(previous => ({...previous,phone}))} />
             )}
           </FormField>
 

@@ -1,4 +1,8 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
+import { optimisticCartChange } from "./optimistic-cart-change.mjs";
+
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
 
 import { splitDrinkTitleVolume } from "@/lib/product-discovery.mjs";
 import { SearchFrame } from "@/components/shared-search-frame";
@@ -103,14 +107,6 @@ type Menu = {
   botLink: string | null;
   cart: Cart | null;
 };
-
-function searchText(value: string) {
-  return value
-    .toLocaleLowerCase("uz")
-    .normalize("NFKC")
-    .replace(/[‘’ʻʼ`']/g, "")
-    .trim();
-}
 
 function optimizedCatalogSource(src: string) {
   if (/^\/(?:products|categories|menu-media)\//.test(src)) return src;
@@ -251,7 +247,11 @@ export function TelegramMenu() {
   const categoriesRef = useRef<HTMLElement>(null);
   const menuPosition = useRef({ top: 0, left: 0, productId: "" });
   const [selected, setSelected] = useState<Product | null>(null);
-  const [cart, setCart] = useState<Cart | null>(null);
+  const [cart, setCartState] = useState<Cart | null>(null);
+  const cartRef=useRef<Cart|null>(null);
+  const cartRevision=useRef(0);
+  const setCart=useCallback((next:Cart|null)=>{cartRevision.current++;cartRef.current=next;setCartState(next);},[]);
+
   const loading = useRef(false);
   const editingCart = useRef(false);
   const [cartBusy, setCartBusy] = useState(false);
@@ -259,6 +259,7 @@ export function TelegramMenu() {
   const loadMenu = useCallback(async (keepProduct = false) => {
     if (loading.current) return;
     loading.current = true;
+    const revision=cartRevision.current;
     setError("");
     try {
       await loadTelegramBridge(window, document);
@@ -276,7 +277,7 @@ export function TelegramMenu() {
       if (!keepProduct) setSelected(null);
       const response = await post<Menu>("menu", { initData: app.initData });
       setMenu(response);
-      setCart(response.cart);
+      if(revision===cartRevision.current&&!editingCart.current)setCart(response.cart);
       if (response.linked) setContactMessage("");
       else if (keepProduct)
         setContactMessage(telegramMenuTextAtEvent().phonePending);
@@ -447,15 +448,13 @@ export function TelegramMenu() {
 
   async function quickAdd(product: Product, item?: Cart["items"][number], surface: "menu" | "cart" = "menu") {
     const setFeedback = surface === "cart" ? setCartMessage : setMenuMessage;
-    if (editingCart.current) return;
+    if (editingCart.current) return false;
     const initData = telegram()?.initData;
-    if (!initData) return;
+    if (!initData) return false;
     // Quick add never opens the product or guesses a size/required extra.
-    if (!menu?.linked || !hasPlainChoice(product)) return;
-    if (item) {
-      await changeQuantity(item, "inc", surface);
-      return;
-    }
+    if (!menu?.linked || !hasPlainChoice(product)) return false;
+    const current=cartRef.current?.items.find(row=>row.productId===product.id&&!row.modifiers?.length);
+    if (current || item) return changeQuantity(current??item!, "inc", surface);
     editingCart.current = true;
     setCartBusy(true);
     setFeedback("");
@@ -470,7 +469,7 @@ export function TelegramMenu() {
         modifiers: [],
       });
       setCart(next);
-      setFeedback(added(product.name));
+      setFeedback(added(product.name));return true;
     } catch (cause) {
       setFeedback(cause instanceof Error ? cause.message : copy.addFailed);
       // Resync before another add if the response was lost after a successful write.
@@ -479,6 +478,7 @@ export function TelegramMenu() {
       } catch {
         // Keep the original error visible. The cart tab can be refreshed.
       }
+      return false;
     } finally {
       editingCart.current = false;
       setCartBusy(false);
@@ -491,25 +491,31 @@ export function TelegramMenu() {
     surface: "cart" | "menu" = "cart",
   ) {
     const initData = telegram()?.initData;
-    if (!initData || editingCart.current) return;
+    if (!initData || editingCart.current) return false;
+    const original=cartRef.current;
+    const actual=original?.items.find(row=>row.id===item.id);
+    if(!original||!actual||(operation==="inc"&&actual.quantity>=99))return false;
     editingCart.current = true;
     setCartBusy(true);
     const setMessage = surface === "cart" ? setCartMessage : setMenuMessage;
     setMessage("");
+    const optimistic=optimisticCartChange(original,actual.id,operation);
+    if(optimistic)setCart(optimistic);
     try {
       const next = await post<Cart & { changed: boolean }>("cart/quantity", {
         initData,
-        itemId: item.id,
+        itemId: actual.id,
         operation,
-        expected: item.quantity,
+        expected: actual.quantity,
       });
       setCart(next);
-      if (!next.changed)
-        setMessage(copy.cartRetry);
+      if (!next.changed) setMessage(copy.cartRetry);
+      return next.changed;
     } catch (cause) {
-      setMessage(
-        cause instanceof Error ? cause.message : copy.cartChangeFailed,
-      );
+      setCart(original);
+      setMessage(cause instanceof Error ? cause.message : copy.cartChangeFailed);
+      try {setCart(await post<Cart>("cart/view",{initData}));}catch{/* Keep confirmed prior value and error. */}
+      return false;
     } finally {
       editingCart.current = false;
       setCartBusy(false);
@@ -580,14 +586,14 @@ export function TelegramMenu() {
   const miniCategories = categories.find(({ id }) => id === activeCategory)?.miniCategories ?? [];
   const activeMiniCategory = miniCategories.some(({ id }) => id === miniCategory) ? miniCategory : "";
   const catalogVisible = tab === "menu" && !selected;
-  const search = catalogVisible ? searchText(query) : "";
+  const search = catalogVisible ? normalizeMenuSearch(query) : "";
   const products =
     (catalogVisible
       ? menu?.products.filter(
           (product) =>
             (!activeCategory || activeCategory === product.category.id) &&
             (!activeMiniCategory || activeMiniCategory === product.miniCategoryId) &&
-            (!search || searchText(product.name).includes(search)),
+            matchesMenuSearch(menuSearchIndex(product), search),
         )
       : undefined) ?? [];
   const itemsByProduct = useMemo(() => {
@@ -799,7 +805,6 @@ export function TelegramMenu() {
                             )}
                           <fieldset
                             className={styles.cartActions}
-                            disabled={cartBusy}
                             aria-label={item.name}
                           >
                             <Stepper
@@ -807,8 +812,9 @@ export function TelegramMenu() {
                               value={item.quantity}
                               min={0}
                               max={99}
+                              pending={cartBusy}
                               onChange={(value) =>
-                                void changeQuantity(
+                                changeQuantity(
                                   item,
                                   value > item.quantity ? "inc" : "dec",
                                 )
@@ -817,6 +823,7 @@ export function TelegramMenu() {
                             <button
                               type="button"
                               className={styles.cartRemove}
+                              disabled={cartBusy}
                               aria-label={locale === "ru" ? "Удалить из корзины: " + item.name : item.name + "ni savatdan o‘chirish"}
                               onClick={() => void changeQuantity(item, "remove")}
                             >
@@ -1030,20 +1037,20 @@ export function TelegramMenu() {
                         <div className={styles.cardStepper} role="group"
                           aria-label={telegramQuantityLabel(product.name, locale)}
                           data-quantity={quantity > 0 || undefined}>
-                          <button
+                          <HoldButton
                             type="button" className={styles.cardMinus + " mz-compact-control"} data-compact-control="step"
-                            disabled={cartBusy || !menu.linked || !decreaseLine}
+                            disabled={!menu.linked || !decreaseLine} pending={cartBusy}
                             aria-label={telegramQuantityLabel(product.name, locale, "dec")}
-                            onClick={() => { if (decreaseLine) void changeQuantity(decreaseLine, "dec", "menu"); }}
-                          >−</button>
-                          <output aria-live="polite" aria-label={locale === "ru" ? product.name + ": в корзине" : product.name + " savatdagi miqdori"}>{quantity}</output>
-                          <button
+                            onStep={() => decreaseLine ? changeQuantity(decreaseLine,"dec","menu") : false}
+                          >−</HoldButton>
+                          <output aria-live="polite" aria-label={locale === "ru" ? product.name + ": в корзине" : product.name + " savatdagi miqdori"}><QuantityDigits value={quantity}/></output>
+                          <HoldButton
                             type="button" className={styles.cardPlus + " mz-compact-control"} data-compact-control="add"
-                            disabled={cartBusy || !canQuickAdd}
+                            disabled={!canQuickAdd} pending={cartBusy}
                             aria-label={telegramQuantityLabel(product.name, locale, "inc")}
                             aria-describedby={!hasPlain ? detailsId : undefined}
-                            onClick={() => void quickAdd(product, baseLine)}
-                          >+</button>
+                            onStep={() => quickAdd(product,baseLine)}
+                          >+</HoldButton>
                         </div>
                       </div>
                     </article>
@@ -1260,38 +1267,40 @@ function Stepper({
   max,
   onChange,
   disabled = false,
+  pending = false,
 }: {
   label: string;
   disabled?: boolean;
+  pending?:boolean;
   value: number;
   min: number;
   max: number;
-  onChange: (value: number) => void;
+  onChange: (value: number) => void|boolean|Promise<void|boolean>;
 }) {
   const { locale } = useTelegramLanguage();
   return (
     <div className={styles.stepper}>
-      <button
+      <HoldButton
         type="button"
         className="mz-compact-control"
         data-compact-control="step"
         aria-label={locale === "ru" ? label + ": уменьшить" : label + " kamaytirish"}
         disabled={disabled || value <= min}
-        onClick={() => onChange(value - 1)}
+        pending={pending} onStep={() => onChange(value - 1)}
       >
         −
-      </button>
-      <output aria-label={label}>{value}</output>
-      <button
+      </HoldButton>
+      <output aria-label={label}><QuantityDigits value={value}/></output>
+      <HoldButton
         type="button"
         className="mz-compact-control"
         data-compact-control="step"
         aria-label={locale === "ru" ? label + ": увеличить" : label + " oshirish"}
         disabled={disabled || value >= max}
-        onClick={() => onChange(value + 1)}
+        pending={pending} onStep={() => onChange(value + 1)}
       >
         +
-      </button>
+      </HoldButton>
     </div>
   );
 }

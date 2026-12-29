@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -21,6 +23,7 @@ import type {
   UpdateCategoryDto,
   UpdateModifierDto,
   UpdateProductDto,
+  QuickEditProductDto,
 } from "./dto/menu-management.dto";
 import { validateProductBundleItems } from "./product-bundle-items";
 import { writeAuditLog } from "../audit/audit-write";
@@ -150,6 +153,7 @@ export class MenuService {
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
         id: true,
+        updatedAt: true,
         branchId: true,
         categoryId: true,
         miniCategoryId: true,
@@ -242,6 +246,7 @@ export class MenuService {
       where: { id, tenantId },
       select: {
         id: true,
+        updatedAt: true,
         branchId: true,
         categoryId: true,
         miniCategoryId: true,
@@ -658,6 +663,47 @@ export class MenuService {
     return this.getProduct(product.id);
   }
 
+  private checkedProductRevision(value: string): Date {
+    const date = new Date(value);
+    if (typeof value !== "string" || !Number.isFinite(date.getTime()) || date.toISOString() !== value) {
+      throw new BadRequestException("Mahsulot versiyasi noto‘g‘ri");
+    }
+    return date;
+  }
+
+  private changedProductRevision(previous: Date): Date {
+    return new Date(Math.max(Date.now(), previous.getTime() + 1));
+  }
+
+  async quickEditProduct(id: string, dto: QuickEditProductDto, user: AuthenticatedUser) {
+    const tenantId = await this.assertSingleTenantCatalog();
+    if (user.tenantId && user.tenantId !== tenantId) throw new ForbiddenException("Tenant scope mismatch");
+    const expected = this.checkedProductRevision(dto.expectedUpdatedAt);
+    const changes = {
+      ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+      ...(dto.isRecommended !== undefined ? { isRecommended: dto.isRecommended } : {}),
+      ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+    };
+    if (!Object.keys(changes).length || changes.name === "") {
+      throw new BadRequestException("Kamida bitta to‘g‘ri o‘zgarish kerak");
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.product.findUnique({ where: { id, tenantId }, select: { id: true, name: true, sortOrder: true, isRecommended: true, updatedAt: true } });
+      if (!row) throw new NotFoundException("Product not found");
+      if (row.updatedAt.getTime() !== expected.getTime()) throw new ConflictException("Mahsulot boshqa joyda o‘zgargan. Ro‘yxatni yangilang.");
+      const changed = await tx.product.updateMany({
+        where: { id, tenantId, updatedAt: expected },
+        data: { ...changes, updatedAt: this.changedProductRevision(expected) },
+      });
+      if (changed.count !== 1) throw new ConflictException("Mahsulot boshqa joyda o‘zgargan. Ro‘yxatni yangilang.");
+      await writeAuditLog(tx, {
+        tenantId, userId: user.id, action: "PRODUCT_UPDATED", entity: "Product", entityId: id,
+        metadata: { fields: Object.keys(changes), before: { name: row.name, sortOrder: row.sortOrder, isRecommended: row.isRecommended }, changes, source: "quick-edit" },
+      });
+      return tx.product.findUniqueOrThrow({ where: { id, tenantId }, select: { id: true, name: true, sortOrder: true, isRecommended: true, updatedAt: true } });
+    });
+  }
+
   async updateProduct(
     id: string,
     dto: UpdateProductDto,
@@ -686,6 +732,11 @@ export class MenuService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (dto.expectedUpdatedAt !== undefined) {
+        const expected = this.checkedProductRevision(dto.expectedUpdatedAt);
+        const locked = await tx.product.updateMany({ where: { id, tenantId, updatedAt: expected }, data: { updatedAt: this.changedProductRevision(expected) } });
+        if (locked.count !== 1) throw new ConflictException("Mahsulot boshqa joyda o‘zgargan. Ro‘yxatni yangilang.");
+      }
       if (dto.miniCategoryId) {
         await this.assertMiniCategory(
           tx,
@@ -854,7 +905,7 @@ export class MenuService {
         entity: "Product",
         entityId: id,
         metadata: {
-          fields: Object.keys(dto),
+          fields: Object.keys(dto).filter(key => key !== "expectedUpdatedAt"),
           variantCount: dto.variants?.length,
           modifierCount: dto.modifiers?.length,
           bundleItemCount: dto.bundleItems?.length,
@@ -865,7 +916,15 @@ export class MenuService {
     return this.getProduct(id);
   }
 
-  async deleteProduct(id: string, user: AuthenticatedUser) {
+  private async transitionProductVersion(tx: Prisma.TransactionClient, id: string, tenantId: string, available: boolean, revision?: string) {
+    if (revision === undefined) return tx.product.update({ where: { id, tenantId }, data: { isAvailable: available } });
+    const expected = this.checkedProductRevision(revision);
+    const result = await tx.product.updateMany({ where: { id, tenantId, updatedAt: expected }, data: { isAvailable: available, updatedAt: this.changedProductRevision(expected) } });
+    if (result.count !== 1) throw new ConflictException("Mahsulot boshqa joyda o‘zgargan. Ro‘yxatni yangilang.");
+    return tx.product.findUniqueOrThrow({ where: { id, tenantId } });
+  }
+
+  async deleteProduct(id: string, user: AuthenticatedUser, revision?: string) {
     const tenantId = await this.assertSingleTenantCatalog();
     const product = await this.prisma.product.findUnique({
       where: { id, tenantId },
@@ -874,10 +933,7 @@ export class MenuService {
     if (!product) throw new NotFoundException("Product not found");
 
     return this.prisma.$transaction(async (tx) => {
-      const archived = await tx.product.update({
-        where: { id, tenantId },
-        data: { isAvailable: false },
-      });
+      const archived = await this.transitionProductVersion(tx, id, tenantId, false, revision);
       await writeAuditLog(tx, {
         tenantId,
         userId: user.id,
@@ -890,7 +946,7 @@ export class MenuService {
     });
   }
 
-  async restoreProduct(id: string, user: AuthenticatedUser) {
+  async restoreProduct(id: string, user: AuthenticatedUser, revision?: string) {
     const tenantId = await this.assertSingleTenantCatalog();
     return this.prisma.$transaction(async (tx) => {
       const product = await tx.product.findUnique({
@@ -899,10 +955,7 @@ export class MenuService {
       });
       if (!product) throw new NotFoundException("Product not found");
 
-      const restored = await tx.product.update({
-        where: { id, tenantId },
-        data: { isAvailable: true },
-      });
+      const restored = await this.transitionProductVersion(tx, id, tenantId, true, revision);
       await writeAuditLog(tx, {
         tenantId,
         userId: user.id,
@@ -920,7 +973,7 @@ export class MenuService {
     return { deleted: true, id };
   }
 
-  async permanentlyDeleteProducts(ids: string[], user: AuthenticatedUser) {
+  async permanentlyDeleteProducts(ids: string[], user: AuthenticatedUser, expectedVersions?: Record<string, string>) {
     const tenantId = await this.assertSingleTenantCatalog();
     const uniqueIds = [
       ...new Set(
@@ -945,10 +998,17 @@ export class MenuService {
 
       const products = await tx.product.findMany({
         where: { id: { in: uniqueIds }, tenantId },
-        select: { id: true, code: true, name: true },
+        select: { id: true, code: true, name: true, updatedAt: true },
       });
       if (products.length !== uniqueIds.length) {
         throw new NotFoundException("Tanlangan mahsulotlarning biri topilmadi");
+      }
+
+      if (expectedVersions !== undefined) {
+        if (!expectedVersions || typeof expectedVersions !== "object" ||
+            products.some(product => !Object.hasOwn(expectedVersions, product.id) || this.checkedProductRevision(expectedVersions[product.id]!).getTime() !== product.updatedAt.getTime())) {
+          throw new ConflictException("Tanlangan mahsulot o‘zgargan. Ro‘yxatni yangilang.");
+        }
       }
 
       // Database relations remove product-owned configuration and detach

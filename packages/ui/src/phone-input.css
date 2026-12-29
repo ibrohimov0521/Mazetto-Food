@@ -1,0 +1,14 @@
+.mz-phone-field{display:block;min-width:0;width:100%;color:inherit}
+.mz-phone-frame{display:flex;align-items:center;width:100%;min-width:0;min-height:44px;border:1px solid var(--color-mz-border-strong,var(--mf-border,#93aaa4));border-radius:8px;background:var(--color-mz-surface,var(--mf-card,#fff));color:var(--color-mz-text,var(--mf-text,#17252c));transition:border-color 160ms ease,box-shadow 160ms ease;overflow:hidden}
+.mz-phone-frame:focus-within{border-color:var(--color-mz-focus,var(--mf-focus,#087b73));box-shadow:0 0 0 1px var(--color-mz-focus,var(--mf-focus,#087b73))}
+.mz-phone-prefix{display:inline-flex;align-items:center;align-self:stretch;flex:none;padding-inline:10px;border-inline-end:1px solid var(--color-mz-border,var(--mf-border,#b8d3cb));font-weight:650;font-size:.875rem;font-variant-numeric:tabular-nums;color:var(--color-mz-text-muted,var(--mf-muted,#486965))}
+.mz-phone-frame .mz-phone-input{flex:1 1 0;min-width:0;width:0;min-height:42px;margin:0;padding:8px 10px;border:0!important;border-radius:0;background:transparent;color:inherit;box-shadow:none!important;outline:none;font:inherit;font-variant-numeric:tabular-nums}
+.mz-phone-frame .mz-phone-input:disabled{opacity:.65;cursor:not-allowed}
+.mz-phone-valid-icon{display:grid;place-items:center;flex:none;width:30px;color:#167849}
+[data-theme=dark] .mz-phone-valid-icon,[data-mode=dark] .mz-phone-valid-icon,.dark .mz-phone-valid-icon{color:#7be4a5}
+.mz-phone-frame[data-phone-invalid]{border-color:var(--color-mz-danger,#b42318)}
+.mz-phone-error{font-size:.75rem;color:var(--color-mz-danger,var(--mf-danger,#b42318));display:block;margin-top:4px}
+.mz-phone-hint{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.mz-phone-frame{transition:none}}
+html[data-mz-theme="dark"] .mz-phone-valid-icon,html[data-maze-theme="dark"] .mz-phone-valid-icon{color:#7be4a5}
+@media(prefers-color-scheme:dark){html:not([data-maze-theme="light"])[data-maze-theme] .mz-phone-valid-icon{color:#7be4a5}}

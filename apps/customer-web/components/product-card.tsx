@@ -1,8 +1,10 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { Heart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { navigateProduct, productDestination, rememberCatalogOrigin } from "@/lib/product-transition";
 import { useId, useRef } from "react";
 import styles from "./product-card.module.css";
 import { conciseLocalizedProductDetail, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
@@ -23,17 +25,23 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
   product: Product;
 }) {
   const locale = useLocale();
+  const pathname = usePathname();
+  const router = useRouter();
+  const cardRef = useRef<HTMLElement | null>(null);
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
   const drinkTitle = splitDrinkTitleVolume(displayName, product.category?.code);
   const description = conciseLocalizedProductDetail(displayName, product.description, product.variants, locale);
   const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
-  const preserveMenuHistory = menuContext ? () => {
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
-  } : undefined;
+  const openProduct = (event: { preventDefault: () => void }) => {
+    if (menuContext) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
+    rememberCatalogOrigin(product.id, pathname, window.location.search);
+    event.preventDefault();
+    navigateProduct(cardRef.current, () => router.push(productHref), () => productDestination(product.id, true));
+  };
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
+  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight, changeQuantityBy } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
   const detailHint = useId();
@@ -50,7 +58,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     if (!cartReady || needsDetails || (baseLine?.quantity ?? 0) >= 99) return;
     hapticTap(8);
     if (baseLine) {
-      updateQuantity(baseLine.key, baseLine.quantity + 1);
+      changeQuantityBy(baseLine.key, 1);
       return;
     }
     const rect = imageRef.current?.getBoundingClientRect();
@@ -72,11 +80,13 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     <article
       // Lift without scaling/tilting the text and image's rasterized layer.
       data-product-card="true"
+      data-mz-card-id={product.id}
+      ref={cardRef}
       id={anchorId}
       className={`${styles.card} mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
-        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
+        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={openProduct} prefetch={false}>
           <MediaImage
             alt={displayName}
             aspectClassName={compact ? "aspect-[1.22/1]" : "aspect-[4/3]"}
@@ -93,7 +103,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         <button
           aria-label={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           aria-pressed={isFavorite(product.id)}
-          disabled={!cartReady}
+          disabled={!cartReady || favoriteDisabled(product.id)}
           title={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           className={`pressable mf-favorite-button absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-xl text-lg ${isFavorite(product.id) ? "is-active" : ""}`}
           onClick={() => {
@@ -102,7 +112,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
           }}
           type="button"
         >
-          <Heart aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
+          <Heart className="mz-favorite-heart" aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
         </button>
         <div className={styles.mediaActions}>
           <ProductQuantityControl
@@ -112,7 +122,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
             onDecrease={() => {
               if (!decreaseLine) return;
               hapticTap(8);
-              updateQuantity(decreaseLine.key, decreaseLine.quantity - 1);
+              changeQuantityBy(decreaseLine.key, -1);
             }}
             onIncrease={addPlain}
             productName={displayName}
@@ -126,7 +136,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
-          <Link className={styles.title + (drinkTitle ? " " + styles.titleWithVolume : "") + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
+          <Link className={styles.title + (drinkTitle ? " " + styles.titleWithVolume : "") + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={openProduct} prefetch={false}>
             {drinkTitle ? <>
               <span className={styles.drinkName}>{drinkTitle.name}</span>{drinkTitle.separator}
               <span className={styles.drinkVolume} data-drink-volume>{drinkTitle.volume}</span>
@@ -163,9 +173,9 @@ function ProductQuantityControl({
   const meta = useTranslations("CustomerMeta");
   return (
     <div className={styles.stepper} role="group" aria-label={productName}>
-      <button className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} disabled={preventDecrease} onClick={onDecrease} type="button">−</button>
-      <output aria-live="polite">{quantity}</output>
-      <button className="mz-compact-control" data-compact-control="add" aria-label={meta(quantity ? "increaseQuantity" : "addToCart", { product: productName })} aria-describedby={desc} disabled={preventAdd} onClick={onIncrease} type="button">+</button>
+      <HoldButton className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} disabled={preventDecrease} onStep={onDecrease} type="button">−</HoldButton>
+      <output aria-live="polite"><QuantityDigits value={quantity}/></output>
+      <HoldButton className="mz-compact-control" data-compact-control="add" aria-label={meta(quantity ? "increaseQuantity" : "addToCart", { product: productName })} aria-describedby={desc} disabled={preventAdd} onStep={onIncrease} type="button">+</HoldButton>
     </div>
   );
 }

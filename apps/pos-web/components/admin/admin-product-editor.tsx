@@ -103,6 +103,7 @@ type BranchAvailability = {
 
 type Product = {
   id: string;
+  updatedAt?: string;
   categoryId: string;
   miniCategoryId?: string | null;
   code: string;
@@ -735,7 +736,7 @@ export function AdminProductEditor({ productId }: { productId?: string }) {
         ? (confirmFreePrice && cleanVariants.some((variant) => Number(variant.sellingPrice) === 0)
             ? { confirmFreePrice: true }
             : {})
-        : { isActive: form.isActive }),
+        : { isActive: form.isActive, ...(product?.updatedAt ? { expectedUpdatedAt: product.updatedAt } : {}) }),
       isRecommended: form.isRecommended,
       isCombo: form.isCombo,
       sortOrder: Number(form.sortOrder) || 0,

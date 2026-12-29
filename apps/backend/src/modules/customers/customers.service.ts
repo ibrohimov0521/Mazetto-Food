@@ -191,6 +191,43 @@ export class CustomersService {
     return this.customerOrderEngine.quoteCheckout(customerId, dto);
   }
 
+  private favoriteProductScope(tenantId: string): Prisma.ProductWhereInput {
+    const owned = { tenantId, OR: [{ branchId: null }, { branch: { tenantId } }] };
+    return {
+      ...owned, isAvailable: true, AND: [tenantVisibleProductWhere()],
+      category: { ...owned, isActive: true, AND: [tenantVisibleCategoryWhere()] },
+    };
+  }
+
+  async listFavorites(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
+    const rows = await this.prisma.customerFavorite.findMany({
+      where: { customerId, customer: { tenantId }, product: this.favoriteProductScope(tenantId) },
+      orderBy: [{ createdAt: "desc" }, { productId: "asc" }],
+      select: { productId: true },
+    });
+    return { productIds: rows.map(({ productId }) => productId) };
+  }
+
+  async setFavorite(customerId: string, tenantId: string, productId: string, favorite: boolean) {
+    if (favorite) {
+      // Both sides of the relation must belong to the trusted request tenant.
+      // A composite unique key plus skipDuplicates makes repeat/concurrent PUTs safe.
+      const [customer, product] = await Promise.all([
+        this.prisma.customer.findFirst({ where: { id: customerId, tenantId }, select: { id: true } }),
+        this.prisma.product.findFirst({ where: { id: productId, ...this.favoriteProductScope(tenantId) }, select: { id: true } }),
+      ]);
+      if (!customer || !product) throw new NotFoundException("Product not found");
+      await this.prisma.customerFavorite.createMany({ data: [{ customerId, productId }], skipDuplicates: true });
+    } else {
+      // Removing a saved product must still work after that product is hidden.
+      // Never touch another customer or restaurant's records.
+      await this.prisma.customerFavorite.deleteMany({
+        where: { customerId, productId, customer: { tenantId }, product: { tenantId } },
+      });
+    }
+    return { productId, favorite };
+  }
+
   async getRepeatProductIds(customerId: string, tenantId: string): Promise<{ productIds: string[] }> {
     // The Home reveal needs only identifiers. Never load a full profile,
     // order snapshot, price, staff history, contact, or delivery location.

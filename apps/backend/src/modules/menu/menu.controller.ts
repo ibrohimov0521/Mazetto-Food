@@ -21,6 +21,7 @@ import {
   UpdateCategoryDto,
   UpdateModifierDto,
   UpdateProductDto,
+  QuickEditProductDto,
 } from "./dto/menu-management.dto";
 import { MenuService } from "./menu.service";
 
@@ -105,6 +106,12 @@ export class MenuController {
     return this.menuService.createProduct(dto);
   }
 
+  @Patch("products/:id/quick-edit")
+  @Permissions(PERMISSIONS.MENU_EDIT)
+  quickEditProduct(@Param("id") id: string, @Body() dto: QuickEditProductDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.menuService.quickEditProduct(id, dto, user);
+  }
+
   @Patch("products/:id")
   @Permissions(PERMISSIONS.MENU_EDIT)
   updateProduct(
@@ -118,28 +125,30 @@ export class MenuController {
   @Delete("products/bulk/permanent")
   @Permissions(PERMISSIONS.MENU_DELETE)
   permanentlyDeleteProducts(
-    @Body() dto: { ids: string[] },
+    @Body() dto: { ids: string[]; expectedVersions?: Record<string, string> },
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.menuService.permanentlyDeleteProducts(dto.ids, user);
+    return this.menuService.permanentlyDeleteProducts(dto.ids, user, dto.expectedVersions);
   }
 
   @Delete("products/:id")
   @Permissions(PERMISSIONS.MENU_DELETE)
   deleteProduct(
     @Param("id") id: string,
+    @Query("expectedUpdatedAt") expectedUpdatedAt: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.menuService.deleteProduct(id, user);
+    return this.menuService.deleteProduct(id, user, expectedUpdatedAt);
   }
 
   @Patch("products/:id/restore")
   @Permissions(PERMISSIONS.MENU_DELETE)
   restoreProduct(
     @Param("id") id: string,
+    @Query("expectedUpdatedAt") expectedUpdatedAt: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.menuService.restoreProduct(id, user);
+    return this.menuService.restoreProduct(id, user, expectedUpdatedAt);
   }
 
   @Delete("products/:id/permanent")

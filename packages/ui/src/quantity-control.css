@@ -1,0 +1,6 @@
+button[data-mz-hold="true"]{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.mz-quantity-digits{display:inline-flex;align-items:baseline;font-variant-numeric:tabular-nums}
+.mz-quantity-digit-cell{display:inline-flex;overflow:hidden;line-height:1.15}
+.mz-quantity-digit-cell>[data-mz-digit-change]{animation:mz-quantity-roll 170ms ease-out}
+@keyframes mz-quantity-roll{from{transform:translateY(65%);opacity:.4}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.mz-quantity-digit-cell>[data-mz-digit-change]{animation:none}}

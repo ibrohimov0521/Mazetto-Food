@@ -1,7 +1,8 @@
 "use client";
+import { CodeInput } from "@mazetto/ui/code-input";
 
-import { useId, useState, type FormEvent } from "react";
-import { apiFetch, SessionExpiredError } from "../../lib/api";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { apiFetch, ApiRequestError, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { useApiResource } from "../../lib/use-api-resource";
 import { configuredTvApkUrl } from "../../lib/tv-apk-download.mjs";
@@ -70,13 +71,15 @@ export function AdminTvDevices() {
   const [draft, setDraft] = useState<TvDraft>(emptyDraft);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [codeInvalid,setCodeInvalid]=useState(false);
+  const inFlight=useRef(false);
   const activeBranches = (branches.data ?? []).filter((branch) => branch.isActive !== false);
   const activeBranchSet = new Set(activeBranches.map((branch) => branch.id));
   const valid = activeBranchSet.has(draft.branchId)
     && (dialog?.kind === "add" ? /^[0-9]{6}$/.test(draft.code) : draft.name.trim().length > 0);
 
   function open(next: TvDialog): void {
-    setError("");
+    setError("");setCodeInvalid(false);
     setDraft(next.kind === "add"
       ? emptyDraft
       : {
@@ -90,9 +93,9 @@ export function AdminTvDevices() {
 
   async function submit(event?: FormEvent<HTMLFormElement>): Promise<void> {
     event?.preventDefault();
-    if (!canManage || saving || !dialog || (dialog.kind !== "revoke" && !valid)) return;
-    setSaving(true);
-    setError("");
+    if (!canManage || inFlight.current || saving || !dialog || (dialog.kind !== "revoke" && !valid)) return;
+    inFlight.current=true;setSaving(true);
+    setError("");setCodeInvalid(false);
     try {
       const branchName = activeBranches.find((branch) => branch.id === draft.branchId)?.name;
       const fallbackName = branchName ? `Televizor · ${branchName}`.slice(0, 80) : "Televizor";
@@ -117,9 +120,10 @@ export function AdminTvDevices() {
       setDialog(null);
       resource.reload();
     } catch (caught) {
+      if (dialog.kind==="add" && caught instanceof ApiRequestError && [400,410].includes(caught.status) && /kod.{0,24}(yaroqsiz|muddati|eskirgan)|pairing code.{0,24}(invalid|expired)/i.test(caught.message)) setCodeInvalid(true);
       if (!(caught instanceof SessionExpiredError)) setError(localizedError(caught, "O‘zgarishni saqlab bo‘lmadi."));
     } finally {
-      setSaving(false);
+      inFlight.current=false;setSaving(false);
     }
   }
 
@@ -205,10 +209,9 @@ export function AdminTvDevices() {
             </FormField>
             {dialog?.kind === "add" ? (
               <FormField label="6 xonali kod" required>
-                {(props) => <TextInput {...props} autoComplete="off" inputMode="numeric" maxLength={6} pattern="[0-9]{6}"
-                  disabled={saving} value={draft.code}
-                  className="max-w-40 font-mono tracking-widest"
-                  onChange={(event) => setDraft({ ...draft, code: event.target.value.replace(/[^0-9]/g, "").slice(0, 6) })} />}
+                {(props) => <CodeInput {...props} autoComplete="off" length={6} pattern="[0-9]{6}"
+                  disabled={saving} busy={saving} value={draft.code} aria-invalid={codeInvalid||undefined}
+                  onValueChange={code=>{setDraft(current=>({...current,code}));if(codeInvalid){setCodeInvalid(false);setError("");}}} />}
               </FormField>
             ) : null}
             <FormField label="Televizor nomi" required={dialog?.kind === "edit"}>

@@ -1,3 +1,4 @@
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { AddonIcon } from "./addon-icon";
@@ -74,27 +75,27 @@ export function ProductAddons({
                 <div key={addon.id} className={styles.row} data-selected={selected > 0}>
                   {details}
                   <div className={styles.stepper}>
-                    <button
+                    <HoldButton
                       aria-label={t("decreaseAddon", { name: addon.name })}
                       className="mz-compact-control"
                       data-compact-control="step"
                       disabled={selected <= addon.min}
-                      onClick={() => onChange(addon.id, selected - 1)}
+                      onStep={() => onChange(addon.id, selected - 1)}
                       type="button"
                     >
                       −
-                    </button>
-                    <output aria-label={addon.name}>{selected}</output>
-                    <button
+                    </HoldButton>
+                    <output aria-label={addon.name}><QuantityDigits value={selected}/></output>
+                    <HoldButton
                       aria-label={t("increaseAddon", { name: addon.name })}
                       className="mz-compact-control"
                       data-compact-control="step"
                       disabled={selected >= addon.max}
-                      onClick={() => onChange(addon.id, selected + 1)}
+                      onStep={() => onChange(addon.id, selected + 1)}
                       type="button"
                     >
                       +
-                    </button>
+                    </HoldButton>
                   </div>
                 </div>
               );

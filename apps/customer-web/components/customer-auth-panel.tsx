@@ -1,9 +1,10 @@
 "use client";
+import { CodeInput } from "@mazetto/ui/code-input";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "../lib/api";
+import { apiFetch, CustomerApiError } from "../lib/api";
 import { localizeCustomerCopy } from "../lib/customer-copy.mjs";
 import { useCart, type CustomerSession } from "../lib/cart";
 import { hapticTap } from "./motion-primitives";
@@ -33,6 +34,7 @@ export function CustomerAuthPanel({
   const [name, setName] = useState(showWhileChecking ? "" : customer?.name ?? "");
   const [phone, setPhone] = useState(showWhileChecking ? "" : nationalPhoneValue(customer?.phone ?? ""));
   const [code, setCode] = useState("");
+  const [codeInvalid,setCodeInvalid]=useState(false);
   const [pendingVerification, setPendingVerification] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [telegramBotUrl, setTelegramBotUrl] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export function CustomerAuthPanel({
     inFlight.current = true;
     setOperation("request");
     setOfferCodeEntry(false);
+    setCodeInvalid(false);
     setMessage(null);
 
     try {
@@ -113,9 +116,10 @@ export function CustomerAuthPanel({
   }
 
   async function verifyCode() {
-    if (!customerReady || inFlight.current || phone.length !== 9 || code.length !== 6) return;
+    if (!customerReady || inFlight.current || phone.length !== 9 || code.length !== 6 || (expiresAt!==null && Date.now()>=expiresAt)) return;
     inFlight.current = true;
     setOperation("verify");
+    setCodeInvalid(false);
     setMessage(null);
 
     try {
@@ -144,11 +148,9 @@ export function CustomerAuthPanel({
     } catch (error) {
       const text =
         error instanceof Error ? error.message : "Kodni tasdiqlab bo'lmadi.";
-      setMessage(
-        text.includes("expired") || text.includes("Invalid")
-          ? "Kod noto'g'ri yoki muddati tugagan. Qayta kod oling."
-          : text,
-      );
+      const invalid=error instanceof CustomerApiError && error.reason==="INVALID_VERIFICATION_CODE";
+      setCodeInvalid(invalid);
+      setMessage(text);
       showToast("Kod tasdiqlanmadi");
     } finally {
       inFlight.current = false;
@@ -171,8 +173,8 @@ export function CustomerAuthPanel({
    * fokus joyida qolardi va mijoz maydonni o'zi qidirishga majbur edi.
    */
   useEffect(() => {
-    if (pendingVerification) codeField.current?.focus();
-  }, [pendingVerification]);
+    if (pendingVerification && operation===null) codeField.current?.focus();
+  }, [pendingVerification,operation]);
 
   const expiresInSeconds = expiresAt
     ? Math.max(0, Math.ceil((expiresAt - now) / 1000))
@@ -243,6 +245,7 @@ export function CustomerAuthPanel({
           setOfferCodeEntry(false);
           setPendingVerification(false);
           setCode("");
+          setCodeInvalid(false);
           setMessage(null);
           setTelegramBotUrl(null);
           setExpiresAt(null);
@@ -251,18 +254,17 @@ export function CustomerAuthPanel({
       />
       {pendingVerification ? (
         <>
-          <input
+          <CodeInput
             aria-label={t("telegram_tasdiqlash_kodi_178fce51")}
             autoComplete="one-time-code"
             disabled={operation !== null}
-            className="mf-input px-4 py-3"
-            inputMode="numeric"
-            aria-describedby="customer-code-help"
-            maxLength={6}
-            placeholder={t("telegram_tasdiqlash_kodi_178fce51")}
+            busy={verifyingCode}
+            aria-describedby={message?"customer-code-help customer-code-message":"customer-code-help"}
+            aria-invalid={codeInvalid||expiresInSeconds===0||undefined}
+            length={6}
             ref={codeField}
             value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+            onValueChange={value=>{setCode(value);if(codeInvalid){setCodeInvalid(false);setMessage(null);}}}
           />
           <p id="customer-code-help" className="text-xs font-semibold text-[color:var(--mf-muted)]">
             {locale === "ru" ? "Введите 6 цифр из Telegram." : "Telegramdan kelgan 6 xonali kodni kiriting."}
@@ -281,7 +283,7 @@ export function CustomerAuthPanel({
           ) : null}
           <button
             className="pressable ripple mf-button-primary px-5 py-4 font-black disabled:opacity-50"
-            disabled={phone.length !== 9 || code.length !== 6 || operation !== null}
+            disabled={phone.length !== 9 || code.length !== 6 || operation !== null || expiresInSeconds===0}
             type="submit"
           >
             {verifyingCode ? t("tekshirilmoqda_3188ab9c") : t("kodni_tasdiqlash_f6d4a11c")}
@@ -343,6 +345,7 @@ export function CustomerAuthPanel({
       {message ? (
         <p
           role="status"
+          id="customer-code-message"
           className="mf-surface-note rounded-xl px-4 py-3 text-sm font-bold"
         >
           {localizeCustomerCopy(message, locale)}

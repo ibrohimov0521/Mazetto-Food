@@ -92,12 +92,9 @@ export default function FulfillmentDialog({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     element?.showModal();
     return () => {
       element?.close();
-      document.body.style.overflow = oldOverflow;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);

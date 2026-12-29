@@ -1,7 +1,9 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { navigateProduct, productDestination, readCatalogOrigin } from "@/lib/product-transition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Heart, ShoppingBag } from "lucide-react";
 import styles from "./product-detail.module.css";
@@ -40,9 +42,11 @@ function ProductDetails({
   initialProduct: Product;
 }) {
   const locale = useLocale();
+  const router = useRouter();
+  const detailRef = useRef<HTMLElement | null>(null);
   const t = useTranslations("Customer");
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
+  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
   const [product, setProduct] = useState<Product | null>(() =>
     displayProduct(initialProduct, locale),
   );
@@ -68,11 +72,18 @@ function ProductDetails({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [menuQuery, setMenuQuery] = useState("");
-  const menuHref = menuQuery ? "/menu?" + menuQuery : "/menu";
+  const [origin, setOrigin] = useState<ReturnType<typeof readCatalogOrigin>>(null);
+  const menuHref = origin?.href ?? (menuQuery ? "/menu?" + menuQuery : "/menu");
+  const returnToCatalog = (event: { preventDefault: () => void }) => {
+    if (!origin) return;
+    event.preventDefault();
+    navigateProduct(detailRef.current, () => router.push(menuHref, { scroll: false }), () => productDestination(id, false), origin.scroll);
+  };
 
   useEffect(() => {
     const location = readMenuLocation(new URLSearchParams(window.location.search));
     setMenuQuery(menuLocationParams(location).toString());
+    setOrigin(readCatalogOrigin(id));
   }, [id]);
 
   useEffect(() => {
@@ -179,13 +190,14 @@ function ProductDetails({
   const cartLabel = locale === "ru" ? "Корзина" : "Savat";
   return (
     <>
-      <section className="mf-product-detail-stage mf-page-gutter w-full py-4">
+      <section ref={detailRef} data-mz-detail-id={id} className="mf-product-detail-stage mf-page-gutter w-full py-4">
         <div className={`mf-product-config ${styles.layout}`}>
           <div className={styles.toolbar}>
             <Link
               aria-label={t("menyuga_qaytish_1bc4a9f0")}
               className={styles.backButton}
               href={menuHref}
+              onNavigate={returnToCatalog}
               prefetch={false}
             >
               <ArrowLeft aria-hidden="true" size={20} />
@@ -198,7 +210,7 @@ function ProductDetails({
                   : localizeCustomerCopy("Sevimlilarga qo'shish", locale)
               }
               aria-pressed={favorite}
-              disabled={!cartReady}
+              disabled={!cartReady || favoriteDisabled(product.id)}
               title={
                 favorite
                   ? localizeCustomerCopy("Sevimlilardan olib tashlash", locale)
@@ -209,6 +221,7 @@ function ProductDetails({
               type="button"
             >
               <Heart
+                className="mz-favorite-heart"
                 aria-hidden="true"
                 size={21}
                 fill={favorite ? "currentColor" : "none"}
@@ -286,7 +299,7 @@ function ProductDetails({
               addons={product.modifiers.map((link) => ({
                 ...link.modifier,
                 min: Math.max(link.minSelect ?? 0, link.isRequired ? 1 : 0),
-                max: link.maxSelect ?? Number.POSITIVE_INFINITY,
+                max: Math.min(99,link.maxSelect ?? 99),
               }))}
               quantities={modifierQuantities}
               onChange={(modifierId, count) =>
@@ -313,27 +326,27 @@ function ProductDetails({
             className={styles.quantity}
             role="group"
           >
-            <button
+            <HoldButton
               aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
               className="mz-compact-control"
               data-compact-control="step"
               disabled={!cartReady || quantity <= 1}
-              onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+              onStep={() => setQuantity((value) => Math.max(1, value - 1))}
               type="button"
             >
               −
-            </button>
-            <output aria-live="polite">{quantity}</output>
-            <button
+            </HoldButton>
+            <output aria-live="polite"><QuantityDigits value={quantity}/></output>
+            <HoldButton
               aria-label={t("miqdorni_oshirish_9159d17d")}
               className="mz-compact-control"
               data-compact-control="step"
-              disabled={!cartReady}
-              onClick={() => setQuantity((value) => value + 1)}
+              disabled={!cartReady || quantity>=99}
+              onStep={() => setQuantity((value) => Math.min(99,value + 1))}
               type="button"
             >
               +
-            </button>
+            </HoldButton>
           </div>
           <button
             className={styles.add + " mf-button-primary"}
@@ -370,12 +383,12 @@ function ProductDetails({
           </Link>
         </div>
       </div>
-      <RelatedProducts key={product.categoryId + ":" + product.id} product={product} menuHref={menuHref} menuQuery={menuQuery} />
+      <RelatedProducts key={product.categoryId + ":" + product.id} product={product} menuHref={menuHref} menuQuery={menuQuery} onReturn={returnToCatalog} />
     </>
   );
 }
 
-function RelatedProducts({ product, menuHref, menuQuery }: { product: Product; menuHref: string; menuQuery: string }) {
+function RelatedProducts({ product, menuHref, menuQuery, onReturn }: { product: Product; menuHref: string; menuQuery: string; onReturn: (event: { preventDefault: () => void }) => void }) {
   const locale = useLocale();
   const t = useTranslations("Customer");
   const region = useRef<HTMLElement | null>(null);
@@ -428,7 +441,7 @@ function RelatedProducts({ product, menuHref, menuQuery }: { product: Product; m
           </ul>
         </>
       ) : null}
-      <Link className={styles.backButton} href={menuHref} prefetch={false}>{t("menyuga_qaytish_1bc4a9f0")}</Link>
+      <Link className={styles.backButton} href={menuHref} onNavigate={onReturn} prefetch={false}>{t("menyuga_qaytish_1bc4a9f0")}</Link>
     </section>
   );
 }

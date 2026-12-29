@@ -719,6 +719,7 @@ export function AdminShiftsPage() {
             </>
           )}
           rows={shifts}
+          readOnlySelection
         />
 
         <Pagination
@@ -1243,6 +1244,7 @@ function ShiftDetailModal({
                 emptyTitle="Harakat yo'q"
                 getRowKey={(row) => row.id}
                 rows={rows}
+          readOnlySelection
                 scrollHeightClass="max-h-72"
               />
             )}

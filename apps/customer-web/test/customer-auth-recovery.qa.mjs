@@ -67,7 +67,7 @@ try {
       assert.equal(sends, 0);
       releaseRefresh();
       await form.getByRole("button", { name: "Получить код", exact: true }).waitFor();
-      assert.equal(await phone.inputValue(), "990000001");
+      assert.equal(await phone.inputValue(), "(99) 000-00-01");
       assert.equal(refreshes, 1);
     }
     await submit.click();

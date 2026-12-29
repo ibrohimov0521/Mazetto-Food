@@ -23,7 +23,7 @@ async function setup(width, editable = true) {
     tokens: { accessToken: "qa-catalog-only", tokenType: "Bearer" },
   })), editable);
   let products = Array.from({ length: 26 }, (_, index) => ({
-    id: "demo-" + index, categoryId: index < 25 ? "lavash" : "drink",
+    id: "demo-" + index, updatedAt: "2026-12-29T10:00:00.000Z", categoryId: index < 25 ? "lavash" : "drink",
     name: index < 25 ? "Sinov Lavash " + (index + 1) : "Ichimlik",
     code: "QA_" + index, sellingPrice: "36000", isAvailable: index !== 1, sortOrder: index,
     catalogVisibility: "CANONICAL", category: index < 25 ? categories[0] : categories[2], variants: [],

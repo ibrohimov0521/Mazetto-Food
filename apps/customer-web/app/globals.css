@@ -1,3 +1,6 @@
+@import "@mazetto/ui/quantity-control.css";
+@import "@mazetto/ui/code-input.css";
+@import "@mazetto/ui/phone-input.css";
 @import "tailwindcss";
 @import "@mazetto/ui/design-tokens.css";
 @import "../components/search-motion.css";
@@ -2711,3 +2714,32 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 }
 .mf-cart-added-copy { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; font-weight:650; font-size:13px; color:var(--mf-text); }
 .mf-cart-added-copy svg { color:var(--mf-ink-accent); flex:none; }
+
+/* Product-only shared elements. No global navigation transition or animation on
+   checkout, auth or unrelated screens. */
+html[data-mz-product-transition]::view-transition-group(mz-product-media),
+html[data-mz-product-transition]::view-transition-group(mz-product-title),
+html[data-mz-product-transition]::view-transition-group(mz-product-price) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(.22,.75,.32,1);
+}
+html[data-mz-product-transition]::view-transition-old(root),
+html[data-mz-product-transition]::view-transition-new(root) { animation-duration: 180ms; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-mz-product-transition]::view-transition-group(*) { animation-duration: 0ms !important; }
+}
+
+dialog[open] { overscroll-behavior-y: contain; }
+html[data-mz-overlay-active] dialog[open] { max-block-size: var(--mz-overlay-vh, 100dvh); }
+
+/* Favorite reflects the real local/account state; only the icon moves. */
+.mz-favorite-heart { transition: fill 180ms ease, transform 180ms ease; }
+button[aria-pressed="true"] .mz-favorite-heart { animation: mz-favorite-confirm 220ms ease-out; }
+button:active:not(:disabled) .mz-favorite-heart { transform: scale(.88); }
+@keyframes mz-favorite-confirm { 0% {transform:scale(.82)} 60% {transform:scale(1.14)} 100% {transform:scale(1)} }
+@media (prefers-reduced-motion:reduce) { .mz-favorite-heart, button[aria-pressed="true"] .mz-favorite-heart {transition:none;animation:none;transform:none} }
+.mz-rolling-digits__visual{display:inline-flex;font-variant-numeric:tabular-nums;align-items:baseline}
+.mz-rolling-digits__cell{display:inline-flex;overflow:hidden;line-height:1.25}
+.mz-rolling-digits__changed{animation:mz-digit-roll 190ms ease-out}
+@keyframes mz-digit-roll{from{transform:translateY(85%);opacity:.3}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.mz-rolling-digits__changed{animation:none}}

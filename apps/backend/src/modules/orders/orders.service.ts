@@ -1113,10 +1113,13 @@ export class OrdersService {
     return this.prisma.$transaction(async (tx) => {
       const orders = await tx.order.findMany({
         where: scoped,
-        select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true },
+        select: { id: true, status: true, type: true, paymentStatus: true, adminArchivedAt: true, adminArchivedByShiftId: true, version: true },
       });
       if (orders.length !== ids.length) {
         throw new NotFoundException("Tanlangan buyurtmalarning biri topilmadi");
+      }
+      if (dto.expectedVersions !== undefined && (!dto.expectedVersions || orders.some(order => !Object.hasOwn(dto.expectedVersions!, order.id) || dto.expectedVersions![order.id] !== order.version))) {
+        throw new ConflictException("Buyurtma o‘zgargan. Ro‘yxatni yangilang.");
       }
       if (dto.archived && orders.some((order) => !isAdminArchiveEligible(order))) {
         throw new ConflictException("Faqat yakunlangan, bekor qilingan yoki to‘liq to‘langan va mijozga topshirilgan zal/olib ketish buyurtmalarini arxivlash mumkin.");
@@ -1133,6 +1136,7 @@ export class OrdersService {
         where: {
           ...scoped,
           id: { in: changedIds },
+          ...(dto.expectedVersions ? { AND: [{ OR: changedIds.map(id=>({id,version:dto.expectedVersions![id]!})) }] } : {}),
           ...(dto.archived
             ? { ...adminArchiveEligibility, adminArchivedAt: null }
             : { adminArchivedAt: { not: null }, adminArchivedByShiftId: null }),
@@ -2276,11 +2280,16 @@ export class OrdersService {
 
     for (const orderId of uniqueIds) {
       try {
+        const expectedVersion = dto.expectedVersions?.[orderId];
+        if (dto.expectedVersions && (!Object.hasOwn(dto.expectedVersions, orderId) || !Number.isSafeInteger(expectedVersion) || expectedVersion! < 0)) {
+          throw new ConflictException("Buyurtma versiyasi yo‘q. Ro‘yxatni yangilang.");
+        }
         updated.push(
           await this.updateStatus(
             orderId,
             {
               status: dto.status,
+              ...(expectedVersion !== undefined ? { expectedVersion } : {}),
               ...(dto.force === true ? { force: true } : {}),
               reason: dto.reason ?? `Bulk action requested: ${dto.status}`,
             },

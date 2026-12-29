@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
@@ -56,7 +57,7 @@ function CartReview() {
     items,
     removeItem,
     subtotal,
-    updateQuantity,
+    changeQuantityBy,
     fulfillment,
     fulfillmentConfirmed,
   } = useCart();
@@ -292,36 +293,36 @@ function CartReview() {
                   ) : null}
                   <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
                     <div className="mf-cart-qty-cluster" role="group" aria-label={localizeMenuName(item.productName, locale)}>
-                      <button
+                      <HoldButton
                         aria-label={t("cart_decrease_quantity", { product: localizeMenuName(item.productName, locale) })}
                         className="mz-compact-control"
                         data-compact-control="step"
-                        onClick={() => {
+                        onStep={() => {
                           hapticTap(8);
-                          updateQuantity(item.key, item.quantity - 1);
+                          changeQuantityBy(item.key,-1);
                         }}
                         type="button"
                       >
                         −
-                      </button>
+                      </HoldButton>
                       <span
-                        className="mf-count-pop mf-cart-qty-value"
-                        key={item.quantity}
+                        className="mf-cart-qty-value"
                       >
-                        {item.quantity}
+                        <QuantityDigits value={item.quantity}/>
                       </span>
-                      <button
+                      <HoldButton
                         aria-label={t("cart_increase_quantity", { product: localizeMenuName(item.productName, locale) })}
+                        disabled={item.quantity>=99}
                         className="mz-compact-control"
                         data-compact-control="step"
-                        onClick={() => {
+                        onStep={() => {
                           hapticTap(8);
-                          updateQuantity(item.key, item.quantity + 1);
+                          changeQuantityBy(item.key,1);
                         }}
                         type="button"
                       >
                         +
-                      </button>
+                      </HoldButton>
                     </div>
                     <span className="min-w-0 break-words text-right font-black text-[color:var(--mf-ink-accent)]">
                       {formatStorefrontMoney(cartItemTotal(item), locale)}

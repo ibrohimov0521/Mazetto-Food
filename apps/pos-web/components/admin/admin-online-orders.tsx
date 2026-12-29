@@ -161,7 +161,7 @@ export function AdminOnlineOrdersPage() {
     reload: load,
     reloadAndWait,
   } = useApiResource(
-    () => {
+    (signal) => {
       const params = new URLSearchParams({
         limit: String(pageSize),
         offset: String(offset),
@@ -173,7 +173,7 @@ export function AdminOnlineOrdersPage() {
       if (status) params.set("status", status);
       if (appliedQuery) params.set("search", appliedQuery);
 
-      return apiFetch<CustomerOrder[]>(`/online-orders?${params.toString()}`);
+      return apiFetch<CustomerOrder[]>(`/online-orders?${params.toString()}`, {signal});
     },
     [appliedQuery, branchId, offset, status],
     "Online buyurtmalarni yuklab bo'lmadi.",

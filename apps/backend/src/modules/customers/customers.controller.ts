@@ -227,6 +227,27 @@ export class CustomerPublicController {
   }
 
   @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Get("me/favorites")
+  listFavorites(@CurrentCustomer() customer: AuthenticatedCustomer) {
+    return this.customersService.listFavorites(customer.id, customer.tenantId);
+  }
+
+  @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Put("me/favorites/:productId")
+  saveFavorite(@CurrentCustomer() customer: AuthenticatedCustomer, @Param("productId") productId: string) {
+    return this.customersService.setFavorite(customer.id, customer.tenantId, productId, true);
+  }
+
+  @CustomerAuth()
+  @Header("Cache-Control", "private, no-store")
+  @Delete("me/favorites/:productId")
+  removeFavorite(@CurrentCustomer() customer: AuthenticatedCustomer, @Param("productId") productId: string) {
+    return this.customersService.setFavorite(customer.id, customer.tenantId, productId, false);
+  }
+
+  @CustomerAuth()
   @Get("me/dashboard")
   getDashboard(@CurrentCustomer() customer: AuthenticatedCustomer) {
     return this.customersService.getCustomerDashboard(customer.id);

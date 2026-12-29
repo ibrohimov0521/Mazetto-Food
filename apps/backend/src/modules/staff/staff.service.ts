@@ -193,7 +193,7 @@ export class StaffService {
       take: query.limit + 1,
       select: {
         id: true, email: true, phone: true, displayName: true, isActive: true,
-        lastLoginAt: true, createdAt: true,
+        lastLoginAt: true, createdAt: true, updatedAt: true,
         employee: { select: { id: true, branchId: true, employeeCode: true, status: true } },
         tenantMemberships: {
           where: scope,
@@ -349,6 +349,12 @@ export class StaffService {
           );
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.expectedUpdatedAt !== undefined) {
+        const expected = new Date(dto.expectedUpdatedAt);
+        if (!Number.isFinite(expected.getTime()) || expected.toISOString() !== dto.expectedUpdatedAt) throw new BadRequestException("Xodim versiyasi noto‘g‘ri");
+        const locked = await tx.user.updateMany({where:{id,updatedAt:expected},data:{updatedAt:new Date(Math.max(Date.now(),expected.getTime()+1))}});
+        if (locked.count !== 1) throw new ConflictException("Xodim boshqa joyda o‘zgargan. Ro‘yxatni yangilang.");
+      }
       await this.assertUniqueLogin(
         tx,
         { email: nextEmail, phone: nextPhone },
@@ -562,7 +568,7 @@ export class StaffService {
     return { deleted: true, id };
   }
 
-  async deleteStaffBulk(ids: string[], actor: AuthenticatedUser) {
+  async deleteStaffBulk(ids: string[], actor: AuthenticatedUser, expectedVersions?: Record<string,string>) {
     const uniqueIds = [...new Set((ids ?? []).filter((id) => typeof id === "string" && id.trim()))];
     if (!uniqueIds.length) throw new BadRequestException("Kamida bitta xodim tanlanishi kerak");
     const staffRecords = await Promise.all(
@@ -585,6 +591,16 @@ export class StaffService {
     }
     await this.prisma.$transaction(async (tx) => {
       await this.assertCanRemoveActiveSuperAdmins(uniqueIds, tx);
+      if(expectedVersions!==undefined){
+        if(!expectedVersions || typeof expectedVersions!=="object")throw new ConflictException("Xodim versiyalari yo‘q");
+        for(const staff of staffRecords){
+          const revision=expectedVersions[staff.id];
+          if(!Object.hasOwn(expectedVersions,staff.id)||typeof revision!=="string"||staff.updatedAt.toISOString()!==revision)throw new ConflictException("Xodim o‘zgargan. Ro‘yxatni yangilang.");
+          const expected=new Date(revision);
+          const locked=await tx.user.updateMany({where:{id:staff.id,updatedAt:expected},data:{updatedAt:new Date(Math.max(Date.now(),expected.getTime()+1))}});
+          if(locked.count!==1)throw new ConflictException("Xodim o‘zgargan. Ro‘yxatni yangilang.");
+        }
+      }
       for (const staff of staffRecords) {
         await this.createAuditLog(tx, actor.id, "STAFF_DELETED", staff.id, {
           displayName: staff.displayName,

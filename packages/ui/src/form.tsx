@@ -41,6 +41,7 @@ export function FormField({
   className?: string;
   children: (props: {
     id: string;
+    "aria-labelledby": string;
     "aria-describedby"?: string | undefined;
     "aria-invalid"?: boolean | undefined;
   }) => React.ReactNode;
@@ -53,7 +54,7 @@ export function FormField({
 
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      <label className="text-[13px] font-semibold text-mz-text" htmlFor={id}>
+      <label className="text-[13px] font-semibold text-mz-text" htmlFor={id} id={id + "-label"}>
         {label}
         {required ? (
           <span aria-hidden="true" className="ml-0.5 text-mz-danger">
@@ -64,6 +65,7 @@ export function FormField({
 
       {children({
         id,
+        "aria-labelledby": id + "-label",
         "aria-describedby": describedBy,
         "aria-invalid": error ? true : undefined,
       })}

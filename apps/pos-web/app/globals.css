@@ -1,3 +1,6 @@
+@import "@mazetto/ui/quantity-control.css";
+@import "@mazetto/ui/code-input.css";
+@import "@mazetto/ui/phone-input.css";
 @import "tailwindcss";
 @import "@mazetto/ui/design-tokens.css";
 @source "../../../packages/ui/src";
@@ -59,3 +62,6 @@ body {
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+dialog[open] { overscroll-behavior-y: contain; }
+html[data-mz-overlay-active] dialog[open] { max-block-size: var(--mz-overlay-vh, 100dvh); }

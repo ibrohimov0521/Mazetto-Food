@@ -1,4 +1,10 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
+
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
 
 import { formatStaffWholeMoney as money } from "../../../lib/staff-money";
 
@@ -209,6 +215,26 @@ function PosTerminal() {
   const [priceInput, setPriceInput] = useState("");
   const priceLine = cart.find((line) => line.key === priceLineKey);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const selectedProductOrigin = useRef<DOMRect | null>(null);
+  const selectedProductMedia = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!selectedProduct || !selectedProductOrigin.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let animation: Animation | undefined;
+    const frame = requestAnimationFrame(() => {
+      const target = selectedProductMedia.current;
+      const source = selectedProductOrigin.current;
+      if (!target || !source || typeof target.animate !== "function") return;
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || !rect.height || !source.width || !source.height) return;
+      // Transform only the real thumbnail, never the whole editable dialog.
+      animation = target.animate([
+        { transformOrigin: "0 0", transform: `translate(${source.left - rect.left}px, ${source.top - rect.top}px) scale(${source.width / rect.width}, ${source.height / rect.height})`, opacity: .5 },
+        { transformOrigin: "0 0", transform: "none", opacity: 1 },
+      ], { duration: 260, easing: "cubic-bezier(.22,.75,.32,1)" });
+    });
+    return () => { cancelAnimationFrame(frame); animation?.cancel(); };
+  }, [selectedProduct]);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
   );
@@ -413,12 +439,12 @@ function PosTerminal() {
   });
 
   const filteredProducts = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = normalizeMenuSearch(query);
     return (catalog?.products ?? []).filter(
       (product) =>
         (categoryId === "ALL" || product.categoryId === categoryId) &&
         (!activeMiniCategoryId || product.miniCategoryId === activeMiniCategoryId) &&
-        (!normalized || product.name.toLowerCase().includes(normalized)),
+        matchesMenuSearch(menuSearchIndex(product), normalized),
     );
   }, [activeMiniCategoryId, categoryId, catalog, query]);
   const productGroups = useMemo(
@@ -438,7 +464,7 @@ function PosTerminal() {
   const total = subtotal + deliveryFee;
   const deliveryPayload = useMemo(() => ({
     name: delivery.name.trim(),
-    phone: delivery.phone.trim(),
+    phone: canonicalUzPhone(delivery.phone) ?? delivery.phone.trim(),
     address: delivery.address.trim(),
     expectedFee: deliveryFee,
     manualFee: deliveryFee,
@@ -716,9 +742,10 @@ function PosTerminal() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [cart.length]);
 
-  function addProduct(product: Product) {
+  function addProduct(product: Product, source?: HTMLElement) {
     if (submissionLock.current) return;
     if (product.variants.length > 1 || product.modifiers.length > 0) {
+      selectedProductOrigin.current = source?.closest("[data-mz-pos-product]")?.querySelector("[data-mz-pos-product-media]")?.getBoundingClientRect() ?? null;
       setSelectedProduct(product);
       setSelectedVariantId(
         product.variants.find((variant) => variant.isDefault)?.id ??
@@ -760,7 +787,7 @@ function PosTerminal() {
       );
       if (normalLine) {
         return current.map((line) =>
-          line.key === normalLine.key ? { ...line, quantity: line.quantity + 1 } : line,
+          line.key === normalLine.key ? { ...line, quantity: line.quantity>=99?line.quantity:line.quantity+1 } : line,
         );
       }
       return [...current, {
@@ -782,7 +809,7 @@ function PosTerminal() {
       current
         .map((line) =>
           line.key === key
-            ? { ...line, quantity: line.quantity + delta }
+            ? { ...line, quantity: delta>0?Math.max(line.quantity,Math.min(99,line.quantity+delta)):line.quantity+delta }
             : line,
         )
         .filter((line) => line.quantity > 0),
@@ -1108,15 +1135,15 @@ function PosTerminal() {
                         const firstLine = lines?.[0];
                         const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
                         return (
-                          <div className={`${styles.posProductTile} ${density.tile}`} key={product.id}>
+                          <div className={`${styles.posProductTile} ${density.tile}`} data-mz-pos-product key={product.id}>
                             <button
                               className={`${styles.product} ${density.card}`}
-                              onClick={() => addProduct(product)}
+                              onClick={(event) => addProduct(product, event.currentTarget)}
                               disabled={isSubmitting}
                               aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
                               type="button"
                             >
-                              <div className={`${styles.productImage} ${density.image}`}>
+                              <div className={`${styles.productImage} ${density.image}`} data-mz-pos-product-media>
                                 <CatalogProductImage variant="cashier" src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
                               </div>
                               <div className={`${styles.productInfo} ${density.info}`}>
@@ -1128,15 +1155,16 @@ function PosTerminal() {
                               <div className={`${styles.posProductStepper} ${density.stepper}`} role="group" aria-label={`${product.name}: savat miqdori`}>
                                 {firstLine ? (
                                   <>
-                                    <button
+                                    <HoldButton
                                       aria-label={`${product.name}: savatdan bittani ayirish`}
                                       disabled={isSubmitting}
                                       type="button"
-                                      onClick={(event) => {
+                                      hold={lines?.length===1}
+                                      onStep={(button) => {
                                         if (submissionLock.current) return;
                                         if (lines?.length === 1) {
-                                          if (quantity === 1 && event.currentTarget === document.activeElement) {
-                                            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
+                                          if (quantity === 1 && button === document.activeElement) {
+                                            button.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
                                           }
                                           changeQuantity(firstLine.key, -1);
                                         } else {
@@ -1145,19 +1173,20 @@ function PosTerminal() {
                                       }}
                                     >
                                       <Minus aria-hidden="true" size={16} />
-                                    </button>
-                                    <output className={`${styles.posProductCount} ${density.stepperCount}`} aria-label="Savatdagi son">{quantity}</output>
+                                    </HoldButton>
+                                    <output className={`${styles.posProductCount} ${density.stepperCount}`} aria-label="Savatdagi son"><QuantityDigits value={quantity}/></output>
                                   </>
                                 ) : null}
-                                <button
+                                <HoldButton
                                   aria-label={`${product.name}: savatga bittani qo'shish`}
                                   data-pos-increase=""
-                                  disabled={isSubmitting}
-                                  onClick={() => addProduct(product)}
+                                  disabled={isSubmitting || (product.variants.length<=1&&product.modifiers.length===0&&Boolean(firstLine&&lines?.length===1&&firstLine.quantity>=99))}
+                                  hold={product.variants.length<=1 && product.modifiers.length===0}
+                                  onStep={(button) => addProduct(product, button)}
                                   type="button"
                                 >
                                   <Plus aria-hidden="true" size={17} />
-                                </button>
+                                </HoldButton>
                               </div>
                             </div>
                           </div>
@@ -1209,23 +1238,23 @@ function PosTerminal() {
                     </div>
                     <div className={styles.cartLineBottom}>
                       <div className={styles.quantity}>
-                        <button
+                        <HoldButton
                           aria-label={`${line.product.name}ni kamaytirish`}
                           disabled={isSubmitting}
-                          onClick={() => changeQuantity(line.key, -1)}
+                          onStep={() => changeQuantity(line.key, -1)}
                           type="button"
                         >
                           <Minus size={16} />
-                        </button>
-                        <span>{line.quantity}</span>
-                        <button
+                        </HoldButton>
+                        <span><QuantityDigits value={line.quantity}/></span>
+                        <HoldButton
                           aria-label={`${line.product.name}ni ko'paytirish`}
-                          disabled={isSubmitting}
-                          onClick={() => changeQuantity(line.key, 1)}
+                          disabled={isSubmitting || line.quantity>=99}
+                          onStep={() => changeQuantity(line.key, 1)}
                           type="button"
                         >
                           <Plus size={16} />
-                        </button>
+                        </HoldButton>
                       </div>
                       <button
                         className={styles.cartEditPrice}
@@ -1362,11 +1391,10 @@ function PosTerminal() {
                   </label>
                   <label className={styles.deliveryField}>
                     <span>Mijoz telefoni</span>
-                    <input className={styles.input} disabled={isSubmitting} maxLength={32} type="tel" inputMode="tel" placeholder="+998 90 123 45 67"
+                    <MaskedPhoneInput disabled={isSubmitting} aria-label="Mijoz telefoni" required
                       aria-invalid={Boolean(delivery.phone) && !validDeliveryPhone}
-                      value={delivery.phone} onChange={(event) => setDelivery({ ...delivery, phone: event.target.value })} />
+                      value={delivery.phone} onValueChange={phone => setDelivery(current => ({ ...current, phone }))} />
                   </label>
-                  {delivery.phone && !validDeliveryPhone && <p className={styles.note} role="status">Telefon: 9 raqam yoki +998 bilan to‘liq raqam.</p>}
                   <label className={styles.deliveryField}>
                     <span>Yetkazish manzili</span>
                     <input className={styles.input} disabled={isSubmitting} maxLength={500}
@@ -1681,6 +1709,12 @@ function PosTerminal() {
           className={density.modifierDialog ?? ""}
           onClose={() => setSelectedProduct(null)}
         >
+          <div className={density.modifierPreview} data-mz-pos-product-preview>
+            <div ref={selectedProductMedia} className={density.modifierPreviewMedia}>
+              <CatalogProductImage variant="cashier" src={selectedProduct.imageUrl} />
+            </div>
+            <strong>{money(selectedProduct.variants.find((variant) => variant.id === selectedVariantId)?.sellingPrice ?? basePrice(selectedProduct))}</strong>
+          </div>
           {selectedProduct.variants.length > 1 && (
             <fieldset className={styles.choices}>
               <legend className={styles.subheading}>Mahsulot turi</legend>
@@ -1775,7 +1809,7 @@ function PosModifierChoices({
               const { id, name, imageUrl, price } = item.modifier;
               const quantity = quantities[id] ?? 0;
               const minimum = Math.max(item.minSelect ?? 0, item.isRequired ? 1 : 0);
-              const maximum = item.maxSelect ?? Number.POSITIVE_INFINITY;
+              const maximum = Math.min(99,item.maxSelect ?? 99);
               const change = (delta: number) =>
                 setQuantities((current) => ({
                   ...current,
@@ -1790,13 +1824,13 @@ function PosModifierChoices({
                     <small>{money(price)} / dona{item.isRequired ? " · Majburiy" : ""}</small>
                   </span>
                   <span className={`${styles.quantity} ${density.modifierStepper}`}>
-                    <button aria-label={`${name}ni kamaytirish`} disabled={disabled || quantity <= minimum} onClick={() => change(-1)} type="button">
+                    <HoldButton aria-label={`${name}ni kamaytirish`} disabled={disabled || quantity <= minimum} onStep={() => change(-1)} type="button">
                       <Minus aria-hidden="true" size={16} />
-                    </button>
-                    <output aria-label={`${name} miqdori`}>{quantity}</output>
-                    <button aria-label={`${name}ni ko'paytirish`} disabled={disabled || quantity >= maximum} onClick={() => change(1)} type="button">
+                    </HoldButton>
+                    <output aria-label={`${name} miqdori`}><QuantityDigits value={quantity}/></output>
+                    <HoldButton aria-label={`${name}ni ko'paytirish`} disabled={disabled || quantity >= maximum} onStep={() => change(1)} type="button">
                       <Plus aria-hidden="true" size={16} />
-                    </button>
+                    </HoldButton>
                   </span>
                 </div>
               );

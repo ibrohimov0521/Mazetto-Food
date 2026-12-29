@@ -4,11 +4,17 @@ import {
   IsArray,
   IsBoolean,
   IsNotEmpty,
+  IsObject,
+  IsOptional,
   IsString,
   MaxLength,
 } from "class-validator";
 
 export class OrderArchiveDto {
+  @IsOptional()
+  @IsObject()
+  expectedVersions?: Record<string, number>;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)

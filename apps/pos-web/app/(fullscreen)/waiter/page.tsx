@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
+
 import { requestSignal } from "../../../lib/request-signal.mjs";
 
 
@@ -422,12 +424,12 @@ function WaiterFloor() {
     [products],
   );
   const filteredProducts = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = normalizeMenuSearch(query);
 
     return products.filter(
       (product) =>
         (categoryId === "ALL" || product.categoryId === categoryId) &&
-        (!normalized || product.name.toLowerCase().includes(normalized)),
+        matchesMenuSearch(menuSearchIndex(product), normalized),
     );
   }, [categoryId, products, query]);
   const usedCategories = useMemo(
@@ -708,20 +710,20 @@ function WaiterFloor() {
     }
   }
 
-  function changeLineQuantity(line: OrderLine, delta: number) {
+  async function changeLineQuantity(line: OrderLine, delta: number):Promise<boolean> {
     if (!currentOrder) {
-      return;
+      return false;
     }
 
     const next = lineQuantity(line) + delta;
 
     if (next < 1) {
       if (canRemoveCurrentLine) setConfirmation({ kind: "remove", line });
-      return;
+      return false;
     }
 
     if (next > maxLineQuantity) {
-      return;
+      return false;
     }
 
     const expectedVersion = currentOrder.version;
@@ -729,7 +731,7 @@ function WaiterFloor() {
     const idempotencyKey =
       itemActionKeys.current.get(fingerprint) ?? crypto.randomUUID();
     itemActionKeys.current.set(fingerprint, idempotencyKey);
-    void runAction(
+    const changed=await runAction(
       "line",
       () =>
         apiFetch(`/orders/${currentOrder.id}/items/${line.id}`, {
@@ -743,9 +745,9 @@ function WaiterFloor() {
         }),
       "Sonni o'zgartirib bo'lmadi.",
       { lineId: line.id },
-    ).then((changed) => {
-      if (changed) itemActionKeys.current.delete(fingerprint);
-    });
+    );
+    if(changed)itemActionKeys.current.delete(fingerprint);
+    return changed;
   }
 
   async function removeLine(line: OrderLine) {

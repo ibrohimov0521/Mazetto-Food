@@ -37,7 +37,7 @@ export type ApiResource<T> = {
 };
 
 export function useApiResource<T>(
-  load: () => Promise<T>,
+  load: (signal: AbortSignal) => Promise<T>,
   /*
    * Bog'liqliklar — filtr qiymatlari. Ular o'zgarganda qayta yuklanadi.
    * `load` ning O'ZI bog'liqlik emas: u har chizishda yangi funksiya
@@ -51,17 +51,21 @@ export function useApiResource<T>(
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
+  const active = useRef<AbortController | null>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
 
   useEffect(() => {
     const version = ++request.current;
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
     setIsLoading(true);
     setError("");
 
     void (async () => {
       try {
-        const next = await loadRef.current();
+        const next = await loadRef.current(controller.signal);
         // Eskirgan javob TASHLANADI — yangisi allaqachon yo'lda.
         if (version !== request.current) return;
         setData(next);
@@ -75,7 +79,7 @@ export function useApiResource<T>(
         if (caught instanceof SessionExpiredError) return;
         setError(caught instanceof Error ? caught.message : errorMessage);
       } finally {
-        if (version === request.current) setIsLoading(false);
+        if (version === request.current) { setIsLoading(false); if (active.current === controller) active.current = null; }
       }
     })();
 
@@ -85,6 +89,8 @@ export function useApiResource<T>(
        * javob yopilgan komponentga yozishga urinmasin.
        */
       request.current += 1;
+      active.current?.abort();
+      active.current = null;
     };
     /*
      * `loadRef` orqali chaqirilgani uchun `load` bog'liqlikda emas —
@@ -96,10 +102,13 @@ export function useApiResource<T>(
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   const reloadAndWait = useCallback(async (): Promise<boolean> => {
     const version = ++request.current;
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
     setIsLoading(true);
     setError("");
     try {
-      const next = await loadRef.current();
+      const next = await loadRef.current(controller.signal);
       if (version !== request.current) return false;
       setData(next);
       return true;
@@ -110,7 +119,7 @@ export function useApiResource<T>(
       }
       return false;
     } finally {
-      if (version === request.current) setIsLoading(false);
+      if (version === request.current) { setIsLoading(false); if (active.current === controller) active.current = null; }
     }
   }, [errorMessage]);
 

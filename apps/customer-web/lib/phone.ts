@@ -15,39 +15,8 @@
  * ko'rinishni birxillashtirish uchun.
  */
 
-const LOCAL_LENGTH = 9;
-const COUNTRY_CODE = "998";
-const INTERNATIONAL_LENGTH = COUNTRY_CODE.length + LOCAL_LENGTH;
-
-/** `+998XXXXXXXXX` yoki yaroqsiz bo'lsa `null`. */
-export function normalizePhone(phone: string): string | null {
-  const trimmed = phone.trim();
-  const hasInternationalPrefix = trimmed.startsWith("+");
-  let digits = trimmed.replace(/\D/g, "");
-
-  // Xalqaro "00" prefiksi "+" bilan bir xil ma'noda.
-  if (digits.startsWith("00")) {
-    digits = digits.slice(2);
-  }
-
-  if (digits.length === LOCAL_LENGTH) {
-    digits = `${COUNTRY_CODE}${digits}`;
-  }
-
-  if (digits.length !== INTERNATIONAL_LENGTH || !digits.startsWith(COUNTRY_CODE)) {
-    return null;
-  }
-
-  /*
-   * "+" yozilgan bo'lsa, u AYNAN "+998" bo'lishi kerak. Aks holda "+7 998..."
-   * kabi boshqa mamlakat raqami O'zbekiston raqamiga aylanib qolardi.
-   */
-  if (hasInternationalPrefix && !trimmed.replace(/[^\d+]/g, "").startsWith("+998")) {
-    return null;
-  }
-
-  return `+${digits}`;
-}
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+export function normalizePhone(phone: string): string | null { return canonicalUzPhone(phone); }
 
 /** Ko'rsatish uchun: `+998 90 123 45 67`. */
 export function formatPhone(phone: string): string {

@@ -341,8 +341,6 @@ export function StaffDialog({
   useEffect(() => {
     const dialog = ref.current;
     const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     dialog?.showModal();
     const input = dialog?.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), select:not([disabled]):not([hidden]), textarea:not([disabled]), [data-mz-aligned-select]:not([disabled])',
@@ -357,8 +355,7 @@ export function StaffDialog({
     initial?.focus();
     return () => {
       dialog?.close();
-      document.body.style.overflow = overflow;
-      previous?.focus();
+      previous?.focus({preventScroll:true});
     };
   }, []);
   return (
@@ -370,6 +367,9 @@ export function StaffDialog({
       aria-labelledby="staff-dialog-title"
       tabIndex={-1}
       onCancel={(event) => {
+        // React bubbles cancel from a nested native dialog. The outer
+        // checkout must remain open when its payment-method picker closes.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (!busy) onClose();
       }}

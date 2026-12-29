@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 
 import {
   ChefHat,
@@ -85,7 +86,7 @@ export function OrderPanel({
   onOpenAdditional: () => void;
   onGoToMenu: () => void;
   onEditLine: (line: OrderLine) => void;
-  onChangeQuantity: (line: OrderLine, delta: number) => void;
+  onChangeQuantity: (line: OrderLine, delta: number) => Promise<boolean>;
   onRemoveLine: (line: OrderLine) => void;
   canRemoveLine: boolean;
   onSendKitchen: () => void;
@@ -254,25 +255,25 @@ export function OrderPanel({
 
                       <div className={styles.waiterLineBottom}>
                         <div className={styles.waiterQty}>
-                          <button
+                          <HoldButton
                             aria-label={`${line.productName} sonini kamaytirish`}
                             title={line.pendingSync ? "Sinxronlash kutilmoqda" : "Kamaytirish"}
-                            disabled={busy || line.pendingSync || !isOrderEditable(order)}
-                            onClick={() => onChangeQuantity(line, -1)}
+                            disabled={line.pendingSync || !isOrderEditable(order)} pending={busy}
+                            hold={quantity>1} onStep={() => onChangeQuantity(line, -1)}
                             type="button"
                           >
                             <Minus size={17} />
-                          </button>
-                          <span>{lineBusy ? "..." : quantity}</span>
-                          <button
+                          </HoldButton>
+                          <span aria-busy={lineBusy||undefined}><QuantityDigits value={quantity}/></span>
+                          <HoldButton
                             aria-label={`${line.productName} sonini ko'paytirish`}
                             title={line.pendingSync ? "Sinxronlash kutilmoqda" : "Ko'paytirish"}
-                            disabled={busy || line.pendingSync || !isOrderEditable(order)}
-                            onClick={() => onChangeQuantity(line, 1)}
+                            disabled={line.pendingSync || !isOrderEditable(order)||quantity>=99} pending={busy}
+                            onStep={() => onChangeQuantity(line, 1)}
                             type="button"
                           >
                             <Plus size={17} />
-                          </button>
+                          </HoldButton>
                         </div>
                         <strong className={styles.waiterLineTotal}>
                           {formatMoney(line.totalPrice)}
@@ -306,25 +307,25 @@ export function OrderPanel({
                 role="group"
                 aria-labelledby="waiter-guest-count-label"
               >
-                <button
+                <HoldButton
                   aria-label="Mehmonlar sonini kamaytirish"
                   title="Kamaytirish"
                   disabled={busy || guestCount <= 1}
-                  onClick={() => onGuestCountChange(guestCount - 1)}
+                  onStep={() => onGuestCountChange(guestCount - 1)}
                   type="button"
                 >
                   <Minus size={17} />
-                </button>
-                <span aria-live="polite">{guestCount}</span>
-                <button
+                </HoldButton>
+                <span aria-live="polite"><QuantityDigits value={guestCount}/></span>
+                <HoldButton
                   aria-label="Mehmonlar sonini ko'paytirish"
                   title="Ko'paytirish"
                   disabled={busy || guestCount >= maxGuestCount}
-                  onClick={() => onGuestCountChange(guestCount + 1)}
+                  onStep={() => onGuestCountChange(guestCount + 1)}
                   type="button"
                 >
                   <Plus size={17} />
-                </button>
+                </HoldButton>
               </div>
             </div>
 

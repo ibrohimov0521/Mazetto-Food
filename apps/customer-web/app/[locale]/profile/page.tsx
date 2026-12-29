@@ -8,6 +8,7 @@ import { ContactFooter } from "@/components/contact-footer";
 import { ActiveOrderCard } from "@/components/order-progress";
 import styles from "./profile.module.css";
 import { MotionDiv, pageMotion, sectionMotion } from "@/components/motion-primitives";
+import { RollingDigits } from "@/components/rolling-digits";
 import { MediaImage } from "@/components/media-image";
 import { SiteShell } from "@/components/site-shell";
 import { apiFetch } from "@/lib/api";
@@ -98,14 +99,14 @@ function AuthenticatedProfile() {
   const t = useTranslations("Customer");
   const {
     customer,
-    favoriteIds,
+    favoriteIds, favoriteCount, favoriteReady, favoriteError, retryFavorites,
     openFulfillment,
     setCustomer,
     showToast,
   } = useCart();
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [localFavorites, setLocalFavorites] = useState<Dashboard["favorites"]>([]);
+  const [catalogFavorites, setCatalogFavorites] = useState<Dashboard["favorites"]>([]);
 
   const load = useCallback(async () => {
     if (!customer?.accessToken) {
@@ -114,18 +115,23 @@ function AuthenticatedProfile() {
 
     setLoadError(null);
     try {
-      const [data, products] = await Promise.all([
-        apiFetch<Dashboard>("/customer/me/dashboard", { accessToken: customer.accessToken }),
-        favoriteIds.length ? apiFetch<Dashboard["favorites"][number]["product"][]>("/customer/menu/products") : Promise.resolve([]),
-      ]);
+      const data = await apiFetch<Dashboard>("/customer/me/dashboard", { accessToken: customer.accessToken });
       setDashboard(data);
-      setLocalFavorites(products.filter((product) => favoriteIds.includes(product.id)).map((product) => ({ product })));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Profilni yuklab bo'lmadi.");
     }
-  }, [customer, favoriteIds]);
+  }, [customer]);
 
-  const favorites = [...new Map([...(dashboard?.favorites ?? []), ...localFavorites].map((entry) => [entry.product.id, entry])).values()];
+  useEffect(() => {
+    if (!favoriteReady || !favoriteIds.length) return;
+    let alive=true;
+    void apiFetch<Dashboard["favorites"][number]["product"][]>("/customer/menu/products").then(products=>{
+      if(alive) setCatalogFavorites(products.map(product=>({product})));
+    }).catch(()=>undefined);
+    return ()=>{alive=false;};
+  }, [favoriteReady, favoriteIds.length]);
+
+  const favorites = [...new Map([...(dashboard?.favorites ?? []), ...catalogFavorites].filter(entry=>favoriteIds.includes(entry.product.id)).map((entry) => [entry.product.id, entry])).values()];
 
   useEffect(() => {
     void load();
@@ -229,7 +235,7 @@ function AuthenticatedProfile() {
 
           <div className="mt-4 grid grid-cols-3 gap-2">
             <Stat label={meta("orders")} value={`${dashboard?.customerOrders.length ?? 0}`} />
-            <Stat label={meta("favorites")} value={`${favorites.length || favoriteIds.length}`} />
+            <Stat label={meta("favorites")} value={favoriteReady ? String(favoriteCount) : "—"} rolling />
             <Stat label={meta("bonus")} value={formatMoney(dashboard?.bonusBalance ?? customer.bonusBalance ?? 0, locale)} />
           </div>
         </div>
@@ -352,7 +358,7 @@ function AuthenticatedProfile() {
 
         <Panel title={t("sevimlilar_23030420")}>
           <div className="grid gap-3">
-            {favorites.length ? favorites.map(({ product }) => (
+            {favoriteError ? <button type="button" className="mf-button-secondary min-h-11" onClick={retryFavorites}>{locale==="ru"?"Повторить загрузку избранного":"Sevimlilarni qayta yuklash"}</button> : !favoriteReady ? <p role="status">{locale==="ru"?"Загрузка…":"Yuklanmoqda…"}</p> : favorites.length ? favorites.map(({ product }) => (
               <Link className="pressable grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-3 rounded-xl bg-[#0A7168]/7 p-2 transition hover:bg-[#0A7168]/10" href={`/product/${product.id}`} key={product.id}>
                 <MediaImage
                   alt={product.name}
@@ -386,11 +392,11 @@ function Panel({ children, title, errorScope }: { children: React.ReactNode; tit
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, rolling=false }: { label: string; value: string; rolling?:boolean }) {
   return (
     <div className={`${styles.stat} min-w-0 p-2.5`}>
       <p className="text-[11px] font-bold text-[color:var(--mf-ink-accent)]">{label}</p>
-      <p className="mt-1 break-words text-sm font-black text-[color:var(--mf-text)] sm:text-base">{value}</p>
+      <p className="mt-1 break-words text-sm font-black text-[color:var(--mf-text)] sm:text-base">{rolling ? <RollingDigits value={value}/> : value}</p>
     </div>
   );
 }

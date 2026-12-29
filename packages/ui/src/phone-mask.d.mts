@@ -1,0 +1,9 @@
+export type PhoneEdit={digits:string;ordinal:number};
+export function parseNationalPhone(raw:unknown):string|null;
+export function nationalPhoneValue(raw:unknown,previous?:string):string;
+export function canonicalUzPhone(raw:unknown):string|null;
+export function formatNationalPhone(digits:string):string;
+export function digitOrdinal(display:string,caret:number):number;
+export function caretForOrdinal(display:string,ordinal:number):number;
+export function readPhoneEdit(previous:string,raw:string,caret:number,inputType?:string):PhoneEdit|null;
+export function readPhonePaste(previous:string,display:string,start:number,end:number,raw:string):PhoneEdit|null;
