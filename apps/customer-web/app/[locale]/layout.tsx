@@ -1,3 +1,4 @@
+import { OverlayRuntime } from "@mazetto/ui";
 import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
@@ -97,6 +98,7 @@ export default async function LocaleLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="mz-signature-type">
         <FormErrorScroll />
+        <OverlayRuntime />
         <script dangerouslySetInnerHTML={{
           __html: `
             if (/^\\/(?:uz\\/?|ru\\/?)?$/.test(location.pathname) &&

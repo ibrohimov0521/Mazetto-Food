@@ -237,6 +237,15 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   const [notice, setNotice] = useState("");
   const [modalError, setModalError] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  useEffect(() => {
+    if (!mobileNav) return;
+    const desktop = window.matchMedia("(min-width: 761px)");
+    const onDesktop = () => { if (desktop.matches) setMobileNav(false); };
+    desktop.addEventListener("change",onDesktop);
+    onDesktop();
+    return () => desktop.removeEventListener("change",onDesktop);
+  }, [mobileNav]);
+
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const appliedMonitoringReturn = useRef(false);
@@ -897,13 +906,13 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
       'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
     ) || []).filter(node => node.getClientRects().length > 0);
     const sync = () => {
-      const next = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      const next = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [data-mz-drawer-open="true"]')).filter(node=>node.getClientRects().length && getComputedStyle(node).visibility!=="hidden").at(-1) ?? null;
       if (next === dialog) return;
       if (!next) {
         const previous = trigger;
         dialog = null;
         trigger = null;
-        if (previous?.isConnected) previous.focus();
+        if (previous?.isConnected) previous.focus({preventScroll:true});
         return;
       }
       if (!dialog) trigger = lastOutsideFocus;
@@ -914,7 +923,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
     const key = (event: KeyboardEvent) => {
       if (!dialog) return;
       if (event.key === "Escape") {
-        const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Yopish"]:not(:disabled)');
+        const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Yopish"]:not(:disabled), button[aria-label="Menyuni yopish"]:not(:disabled)');
         if (close) { event.preventDefault(); close.click(); }
         return;
       }
@@ -929,7 +938,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
       }
     };
     const observer = new MutationObserver(sync);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes:true, attributeFilter:["aria-modal","data-mz-drawer-open","hidden"] });
     document.addEventListener("keydown", key);
     document.addEventListener("focusin", trackFocus);
     sync();
@@ -938,7 +947,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   if (!session) return <div className="boot-screen"><span className="brand-mark"><img src="/best-team-logo.webp" alt="" /></span><span>Yuklanmoqda...</span></div>;
 
   return <div className="shell">
-    <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+    <aside data-mz-drawer-open={mobileNav ? "true" : undefined} role={mobileNav ? "dialog" : undefined} aria-modal={mobileNav || undefined} aria-label="Asosiy menyu" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="sidebar-head"><Link className="brand" href="/" onClick={() => setMobileNav(false)}><span className="brand-mark"><img src="/best-team-logo.webp" alt="" /></span><span>BestTeam <strong>Control</strong></span></Link><button className="icon-button mobile-only" onClick={() => setMobileNav(false)} aria-label="Menyuni yopish"><X size={19} /></button></div>
       <nav aria-label="Asosiy menyu">
         <p className="nav-caption">Boshqaruv</p>

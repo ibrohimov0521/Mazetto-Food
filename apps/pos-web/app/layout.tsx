@@ -1,3 +1,4 @@
+import { OverlayRuntime } from "@mazetto/ui";
 import type { Metadata } from "next";
 import { AuthProvider } from "../components/auth/auth-provider";
 import { FormErrorScrollRuntime } from "../components/admin-ui/form-error-scroll-runtime";
@@ -64,6 +65,7 @@ export default function RootLayout({
           <StaffAppearanceRuntime />
           <KeyboardShortcuts />
           <FormErrorScrollRuntime />
+        <OverlayRuntime />
           {children}
         </AuthProvider>
       </body>

@@ -2725,3 +2725,6 @@ html[data-mz-product-transition]::view-transition-new(root) { animation-duration
 @media (prefers-reduced-motion: reduce) {
   html[data-mz-product-transition]::view-transition-group(*) { animation-duration: 0ms !important; }
 }
+
+dialog[open] { overscroll-behavior-y: contain; }
+html[data-mz-overlay-active] dialog[open] { max-block-size: var(--mz-overlay-vh, 100dvh); }

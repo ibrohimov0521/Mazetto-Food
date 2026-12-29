@@ -89,7 +89,8 @@ export function CashierPaymentPicker<T extends string>({
       <dialog
         aria-labelledby={title}
         className={styles.dialog}
-        onClose={() => trigger.current?.focus()}
+        onClose={() => trigger.current?.focus({preventScroll:true})}
+        onCancel={(event) => event.stopPropagation()}
         ref={dialog}
       >
         <div className={styles.header}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isTopOverlay } from "@mazetto/ui";
 
 const tabbable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
@@ -18,11 +19,10 @@ export function useMobileDrawer(id: string, open: boolean, close: () => void) {
     const trigger = document.querySelector<HTMLButtonElement>(
       `button[aria-controls="${id}"][aria-expanded="true"]`,
     );
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     panel.querySelector<HTMLElement>("[data-drawer-close]")?.focus();
 
     function onKeyDown(event: KeyboardEvent) {
+      if (!isTopOverlay(panel)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         close();
@@ -48,10 +48,9 @@ export function useMobileDrawer(id: string, open: boolean, close: () => void) {
     document.addEventListener("keydown", onKeyDown);
     desktop.addEventListener("change", onDesktop);
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
       desktop.removeEventListener("change", onDesktop);
-      if (!desktop.matches && trigger?.isConnected) trigger.focus();
+      if (!desktop.matches && trigger?.isConnected) trigger.focus({preventScroll:true});
     };
   }, [id, open, close]);
 }

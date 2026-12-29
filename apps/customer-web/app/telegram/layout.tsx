@@ -1,3 +1,4 @@
+import { OverlayRuntime } from "@mazetto/ui";
 import { FormErrorScroll } from "@/components/form-error-scroll";
 import type { Viewport } from "next";
 import { TelegramLocale } from "./telegram-locale";
@@ -25,6 +26,7 @@ export default function TelegramLayout({
     <html lang="uz">
       <body className={styles.body + " mz-signature-type"}>
         <FormErrorScroll />
+        <OverlayRuntime />
         <TelegramLocale>{children}</TelegramLocale>
       </body>
     </html>

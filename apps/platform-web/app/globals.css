@@ -537,3 +537,7 @@ table { font-size:13px; width:100% }
  .view-tenants>.toolbar .filter-label select{font-size:12px;max-width:none;min-width:0;width:100%}
  .view-tenants>.toolbar .filter-label svg{flex:none;width:14px}
 }
+
+.modal { max-height:min(90dvh,750px,var(--mz-overlay-vh,90dvh)); overscroll-behavior-y:contain; }
+.sidebar.sidebar-open { overflow-y:auto; overscroll-behavior-y:contain; max-height:var(--mz-overlay-vh,100dvh); }
+@media(max-width:760px) { .modal {max-height:min(94dvh,var(--mz-overlay-vh,94dvh));} }

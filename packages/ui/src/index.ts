@@ -48,3 +48,5 @@ export {
   type ToastTone,
 } from "./toast";
 export { type UiLinkComponent, type UiLinkProps } from "./link";
+
+export { OverlayRuntime, isTopOverlay } from "./overlay-runtime";
