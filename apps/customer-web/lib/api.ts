@@ -40,6 +40,10 @@ export function getApiBaseUrl(): string {
   return `http://${developmentHost}:4000/api/v1`;
 }
 
+export class CustomerApiError extends Error {
+  constructor(message:string, readonly status:number, readonly reason?:"INVALID_VERIFICATION_CODE") { super(message); this.name="CustomerApiError"; }
+}
+
 type ApiFetchInit = RequestInit & {
   accessToken?: string;
 };
@@ -143,7 +147,9 @@ async function requestApi<T>(path: string, init?: ApiFetchInit): Promise<T> {
   }
 
   if (!response.ok || !payload.success || payload.data === undefined) {
-    throw new Error(getCustomerErrorMessage(response, payload));
+    const message=Array.isArray(payload.error?.message)?payload.error.message.join(", "):payload.error?.message;
+    const reason=response.status===401 && message==="Invalid or expired verification code" ? "INVALID_VERIFICATION_CODE" : undefined;
+    throw new CustomerApiError(getCustomerErrorMessage(response, payload),response.status,reason);
   }
 
   return payload.data;
@@ -157,6 +163,9 @@ function getCustomerErrorMessage<T>(response: Response, payload: ApiEnvelope<T>)
   const backendMessage = Array.isArray(payload.error?.message) ? payload.error.message.join(", ") : payload.error?.message;
 
   if (backendMessage) {
+    if (response.status===401 && backendMessage==="Invalid or expired verification code") {
+      return customerError("Kod noto‘g‘ri yoki muddati tugagan. Qayta urinib ko‘ring yoki yangi kod oling.", "Неверный или просроченный код. Попробуйте ещё раз или получите новый.");
+    }
     if (backendMessage.includes("Too many")) {
       return customerError("Juda ko'p urinish bo'ldi. Bir oz kutib qayta urinib ko'ring.", "Слишком много попыток. Подождите немного и попробуйте ещё раз.");
     }

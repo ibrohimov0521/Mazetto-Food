@@ -52,3 +52,5 @@ export { type UiLinkComponent, type UiLinkProps } from "./link";
 export { OverlayRuntime, isTopOverlay } from "./overlay-runtime";
 
 export { MaskedPhoneInput } from "./phone-input";
+
+export { CodeInput } from "./code-input";

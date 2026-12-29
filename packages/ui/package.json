@@ -14,7 +14,9 @@
     "./catalog-search": "./src/catalog-search.mjs",
     "./phone-mask": "./src/phone-mask.mjs",
     "./phone-input": "./src/phone-input.tsx",
-    "./phone-input.css": "./src/phone-input.css"
+    "./phone-input.css": "./src/phone-input.css",
+    "./code-input": "./src/code-input.tsx",
+    "./code-input.css": "./src/code-input.css"
   },
   "peerDependencies": {
     "react": "^19.2.0"
