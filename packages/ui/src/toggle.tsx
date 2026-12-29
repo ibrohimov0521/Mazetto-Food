@@ -35,9 +35,7 @@ export function Toggle({
         aria-checked={checked}
         aria-describedby={description ? `${id}-description` : undefined}
         aria-labelledby={`${id}-label`}
-        className={`mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-mz-pill border border-transparent p-0.5 transition disabled:cursor-not-allowed disabled:opacity-55 ${
-          checked ? "bg-mz-accent" : "bg-mz-border-strong"
-        }`}
+        className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-mz-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mz-focus disabled:cursor-not-allowed disabled:opacity-55"
         disabled={disabled}
         id={id}
         onClick={() => onChange(!checked)}
@@ -46,13 +44,17 @@ export function Toggle({
       >
         <span
           aria-hidden="true"
-          className={`h-[18px] w-[18px] rounded-mz-pill bg-mz-white shadow-mz-card transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0"
+          className={`flex h-6 w-11 items-center rounded-mz-pill border border-transparent p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
+            checked ? "bg-mz-accent" : "bg-mz-border-strong"
           }`}
-        />
+        >
+          <span className={`h-[18px] w-[18px] rounded-mz-pill bg-mz-white shadow-mz-card transition-transform duration-200 ease-out motion-reduce:transition-none ${
+            checked ? "translate-x-5" : "translate-x-0"
+          }`} />
+        </span>
       </button>
 
-      <div className="min-w-0">
+      <div className="min-w-0 self-center">
         <label
           className={`block text-sm font-medium ${disabled ? "text-mz-text-muted" : "text-mz-text"}`}
           htmlFor={id}

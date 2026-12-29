@@ -45,7 +45,7 @@ function ProductDetails({
   const detailRef = useRef<HTMLElement | null>(null);
   const t = useTranslations("Customer");
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
+  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight } = useCart();
   const [product, setProduct] = useState<Product | null>(() =>
     displayProduct(initialProduct, locale),
   );
@@ -209,7 +209,7 @@ function ProductDetails({
                   : localizeCustomerCopy("Sevimlilarga qo'shish", locale)
               }
               aria-pressed={favorite}
-              disabled={!cartReady}
+              disabled={!cartReady || favoriteDisabled(product.id)}
               title={
                 favorite
                   ? localizeCustomerCopy("Sevimlilardan olib tashlash", locale)
@@ -220,6 +220,7 @@ function ProductDetails({
               type="button"
             >
               <Heart
+                className="mz-favorite-heart"
                 aria-hidden="true"
                 size={21}
                 fill={favorite ? "currentColor" : "none"}

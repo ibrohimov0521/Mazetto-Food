@@ -40,7 +40,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     navigateProduct(cardRef.current, () => router.push(productHref), () => productDestination(product.id, true));
   };
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
+  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
   const detailHint = useId();
@@ -102,7 +102,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
         <button
           aria-label={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           aria-pressed={isFavorite(product.id)}
-          disabled={!cartReady}
+          disabled={!cartReady || favoriteDisabled(product.id)}
           title={isFavorite(product.id) ? meta("removeFavorite", { product: displayName }) : meta("addFavorite", { product: displayName })}
           className={`pressable mf-favorite-button absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-xl text-lg ${isFavorite(product.id) ? "is-active" : ""}`}
           onClick={() => {
@@ -111,7 +111,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
           }}
           type="button"
         >
-          <Heart aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
+          <Heart className="mz-favorite-heart" aria-hidden="true" size={19} fill={isFavorite(product.id) ? "currentColor" : "none"} />
         </button>
         <div className={styles.mediaActions}>
           <ProductQuantityControl
