@@ -100,9 +100,9 @@ export function AdminCustomersPage() {
   }
   const listUrl = "/customers/directory?" + params;
   const { data, isLoading, error, reload: load } = useApiResource(
-    async () => ({
+    async (signal) => ({
       url: listUrl,
-      ...(await apiFetch<{ items: Customer[]; hasMore: boolean }>(listUrl)),
+      ...(await apiFetch<{ items: Customer[]; hasMore: boolean }>(listUrl, {signal})),
     }),
     [listUrl],
     "Mijozlarni yuklab bo'lmadi.",

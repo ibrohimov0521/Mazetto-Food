@@ -275,7 +275,7 @@ export function AdminReceiptsPage() {
     error,
     reload: load,
   } = useApiResource(
-    () => {
+    (signal) => {
       if (rangeError) {
         return Promise.resolve<Receipt[]>([]);
       }
@@ -291,7 +291,7 @@ export function AdminReceiptsPage() {
       if (printed) params.set("printed", printed === "PRINTED" ? "true" : "false");
       if (from) params.set("from", tashkentDateStartUtc(from));
       if (to) params.set("to", tashkentDateEndUtc(to));
-      return apiFetch<Receipt[]>(`/receipts?${params.toString()}`);
+      return apiFetch<Receipt[]>(`/receipts?${params.toString()}`, {signal});
     },
     [branchId, offset, printed, from, to, rangeError, archived, receiptSearchQuery],
     "Cheklarni yuklab bo'lmadi.",

@@ -158,9 +158,9 @@ export function AdminStaffPage() {
   }
   const listUrl = "/staff/directory?" + params;
   const { data, isLoading, error, reload: load } = useApiResource(
-    async () => ({
+    async (signal) => ({
       url: listUrl,
-      ...(await apiFetch<{ items: Staff[]; hasMore: boolean }>(listUrl)),
+      ...(await apiFetch<{ items: Staff[]; hasMore: boolean }>(listUrl, {signal})),
     }),
     [listUrl],
     "Xodimlar ro'yxatini yuklab bo'lmadi.",

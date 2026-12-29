@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
+
 import { splitDrinkTitleVolume } from "@/lib/product-discovery.mjs";
 import { SearchFrame } from "@/components/shared-search-frame";
 
@@ -103,14 +105,6 @@ type Menu = {
   botLink: string | null;
   cart: Cart | null;
 };
-
-function searchText(value: string) {
-  return value
-    .toLocaleLowerCase("uz")
-    .normalize("NFKC")
-    .replace(/[‘’ʻʼ`']/g, "")
-    .trim();
-}
 
 function optimizedCatalogSource(src: string) {
   if (/^\/(?:products|categories|menu-media)\//.test(src)) return src;
@@ -580,14 +574,14 @@ export function TelegramMenu() {
   const miniCategories = categories.find(({ id }) => id === activeCategory)?.miniCategories ?? [];
   const activeMiniCategory = miniCategories.some(({ id }) => id === miniCategory) ? miniCategory : "";
   const catalogVisible = tab === "menu" && !selected;
-  const search = catalogVisible ? searchText(query) : "";
+  const search = catalogVisible ? normalizeMenuSearch(query) : "";
   const products =
     (catalogVisible
       ? menu?.products.filter(
           (product) =>
             (!activeCategory || activeCategory === product.category.id) &&
             (!activeMiniCategory || activeMiniCategory === product.miniCategoryId) &&
-            (!search || searchText(product.name).includes(search)),
+            matchesMenuSearch(menuSearchIndex(product), search),
         )
       : undefined) ?? [];
   const itemsByProduct = useMemo(() => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { SearchFrame } from "../../../customer-web/components/shared-search-frame";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { apiFetch } from "../../lib/api";
@@ -43,15 +43,18 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
   const launcher = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
+  const debounce = useRef<number | null>(null);
   const titleId = useId();
   const helpId = useId();
   const [query, setQuery] = useState("");
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => { active.current?.abort(); if (debounce.current !== null) window.clearTimeout(debounce.current); }, []);
 
   function clearResult() {
+    if (debounce.current !== null) window.clearTimeout(debounce.current);
+    debounce.current = null;
     active.current?.abort();
     active.current = null;
     setGroups(null);
@@ -65,9 +68,8 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
     launcher.current?.focus();
   }
 
-  async function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = query.trim();
+  async function search(value: string) {
+    value = value.trim();
     if (value.length < 2 || value.length > 64 || !dialogRef.current?.open) return;
     clearResult();
     const request = new AbortController();
@@ -93,6 +95,19 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
       window.clearTimeout(timeout);
       if (active.current === request) active.current = null;
     }
+  }
+
+  function changeQuery(value: string) {
+    clearResult();
+    setQuery(value);
+    if (value.trim().length >= 2 && value.trim().length <= 64) {
+      debounce.current = window.setTimeout(() => { void search(value); }, 300);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (state !== "loading") void search(query);
   }
 
   return (
@@ -126,13 +141,14 @@ export function AdminGlobalSearch({ user }: { user: AuthUser }) {
           <h2 className="min-w-0 text-base font-semibold" id={titleId}>Admin bo‘yicha qidirish</h2>
         </div>
         <p className="mb-3 text-sm text-mz-text-muted" id={helpId}>Faqat sizga ruxsat berilgan bo‘limlar qidiriladi. Kamida 2 ta belgi kiriting.</p>
-        <form onSubmit={(event) => void search(event)}>
+        <form onSubmit={submit}>
           <SearchFrame className="mz-admin-search-frame" cancel={{ label: "Bekor", accessibleLabel: "Qidiruvni yopish", onClick: close }}>
             <input aria-label="Qidiruv so‘rovi" aria-describedby={helpId} autoComplete="off" ref={inputRef} type="search" maxLength={64} value={query}
-              placeholder="Qidirish"
-              onChange={(event) => { clearResult(); setQuery(event.target.value); }} />
+              placeholder="Mahsulot, #ID yoki telefon"
+              onChange={(event) => changeQuery(event.target.value)} />
             <button type="submit" disabled={query.trim().length < 2 || state === "loading"}
               className="min-h-11 shrink-0 rounded-mz-control bg-mz-primary px-2.5 font-semibold text-mz-primary-fg disabled:opacity-60">Qidirish</button>
+            {query && <button type="button" className="mz-search-clear" aria-label="Qidiruvni tozalash" onClick={() => { changeQuery(""); inputRef.current?.focus({preventScroll:true}); }}><X size={16} aria-hidden="true" /></button>}
           </SearchFrame>
         </form>
         <div role="status" className="mt-2 text-sm text-mz-text-muted">

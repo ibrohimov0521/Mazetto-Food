@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
+
 import { requestSignal } from "../../../lib/request-signal.mjs";
 
 
@@ -422,12 +424,12 @@ function WaiterFloor() {
     [products],
   );
   const filteredProducts = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = normalizeMenuSearch(query);
 
     return products.filter(
       (product) =>
         (categoryId === "ALL" || product.categoryId === categoryId) &&
-        (!normalized || product.name.toLowerCase().includes(normalized)),
+        matchesMenuSearch(menuSearchIndex(product), normalized),
     );
   }, [categoryId, products, query]);
   const usedCategories = useMemo(

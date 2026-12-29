@@ -424,7 +424,7 @@ export function AdminOrdersPage() {
     const timer = window.setTimeout(() => {
       setAppliedSearch(term);
       setOffset(0);
-    }, 400);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [appliedSearch, search]);
 
@@ -488,7 +488,7 @@ export function AdminOrdersPage() {
     reload: load,
     reloadAndWait,
   } = useApiResource(
-    () => {
+    (signal) => {
       const params = new URLSearchParams();
       if (canViewArchive) params.set("adminArchive", archivedView ? "archived" : "visible");
       if (status) params.set("status", status);
@@ -507,7 +507,7 @@ export function AdminOrdersPage() {
           groupedParams.set("status", groupedStatus);
           groupedParams.set("limit", String(pageSize + offset));
           groupedParams.set("offset", "0");
-          return apiFetch<AdminOrder[]>(`/orders?${groupedParams.toString()}`);
+          return apiFetch<AdminOrder[]>(`/orders?${groupedParams.toString()}`, {signal});
         });
 
         return Promise.all(requests).then((groups) =>
@@ -524,7 +524,7 @@ export function AdminOrdersPage() {
 
       params.set("limit", String(pageSize));
       params.set("offset", String(offset));
-      return apiFetch<AdminOrder[]>(`/orders?${params.toString()}`);
+      return apiFetch<AdminOrder[]>(`/orders?${params.toString()}`, {signal});
     },
     [
       appliedSearch,

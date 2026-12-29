@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
+
 import { SearchInput } from "../ui/search-input";
 
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
@@ -155,14 +157,12 @@ export function AdminProductsPage() {
   const activeMiniCategoryId = miniCategories?.some((item) => item.id === miniCategoryId) ? miniCategoryId : "";
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = normalizeMenuSearch(query);
 
     return products.filter((product) => {
       if (result.id) return product.id === result.id;
       const matchesSearch =
-        !needle ||
-        product.name.toLowerCase().includes(needle) ||
-        product.code.toLowerCase().includes(needle);
+        matchesMenuSearch(menuSearchIndex(product), needle);
       const matchesCategory =
         categoryId === "ALL" || product.categoryId === categoryId;
       const matchesVisibility =

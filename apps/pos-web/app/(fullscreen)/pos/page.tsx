@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
+
 import { formatStaffWholeMoney as money } from "../../../lib/staff-money";
 
 import { requestSignal } from "../../../lib/request-signal.mjs";
@@ -433,12 +435,12 @@ function PosTerminal() {
   });
 
   const filteredProducts = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = normalizeMenuSearch(query);
     return (catalog?.products ?? []).filter(
       (product) =>
         (categoryId === "ALL" || product.categoryId === categoryId) &&
         (!activeMiniCategoryId || product.miniCategoryId === activeMiniCategoryId) &&
-        (!normalized || product.name.toLowerCase().includes(normalized)),
+        matchesMenuSearch(menuSearchIndex(product), normalized),
     );
   }, [activeMiniCategoryId, categoryId, catalog, query]);
   const productGroups = useMemo(
