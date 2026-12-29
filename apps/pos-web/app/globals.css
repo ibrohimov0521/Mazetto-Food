@@ -1,3 +1,4 @@
+@import "@mazetto/ui/phone-input.css";
 @import "tailwindcss";
 @import "@mazetto/ui/design-tokens.css";
 @source "../../../packages/ui/src";

@@ -1,5 +1,8 @@
 "use client";
 
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+
 import { DirectoryDisclosure } from "./directory-disclosure";
 
 import { useMemo, useState } from "react";
@@ -401,7 +404,7 @@ export function AdminBranchesPage() {
       name: draft.name.trim(),
       ...(draft.code.trim() ? { code: draft.code.trim() } : {}),
       ...(draft.address.trim() ? { address: draft.address.trim() } : {}),
-      ...(draft.phone.trim() ? { phone: draft.phone.trim() } : {}),
+      ...(draft.phone.trim() ? { phone: canonicalUzPhone(draft.phone) ?? draft.phone.trim() } : {}),
       ...(draft.latitude.trim() && draft.longitude.trim()
         ? {
             latitude: Number(draft.latitude),
@@ -858,18 +861,7 @@ export function AdminBranchesPage() {
             {...(errors.phone ? { error: errors.phone } : {})}
           >
             {(props) => (
-              <TextInput
-                {...props}
-                maxLength={40}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    phone: event.target.value,
-                  }))
-                }
-                type="tel"
-                value={draft.phone}
-              />
+              <MaskedPhoneInput {...props} mode="contact" maxLength={40} value={draft.phone} onValueChange={phone => setDraft(previous => ({...previous,phone}))} />
             )}
           </FormField>
 

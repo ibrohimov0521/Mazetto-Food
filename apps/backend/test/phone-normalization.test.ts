@@ -30,6 +30,10 @@ const CASES: Array<[string, string | null]> = [
   ["90123456", null], // bitta kam
   ["+79012345678", null], // Rossiya raqami
   ["salom", null],
+  ["+998 (90) 123-45-67", "+998901234567"],
+  ["foo901234567", null],
+  ["+998+901234567", null],
+  ["+790123456", null],
 ];
 
 test("brauzer va server normalizatsiyasi bir xil natija beradi", () => {

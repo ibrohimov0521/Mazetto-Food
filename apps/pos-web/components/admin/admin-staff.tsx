@@ -1,5 +1,8 @@
 "use client";
 
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+
 import { needsBranch, sameRoles, snapshotStaffForm, staffCapabilities, staffRoleConflict, toggleRole, type StaffFormState } from "./admin-staff-form";
 
 import { SearchInput } from "../ui/search-input";
@@ -639,6 +642,8 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
       next.email = "Kirish uchun xodimning ish emailini kiriting.";
     }
 
+    if (form.phone.trim() && !canonicalUzPhone(form.phone)) next.phone = "Telefon: +998 bilan 9 ta raqam kiriting.";
+
     if (isNew && form.password.length < 8) {
       next.password = "Parol kamida 8 belgidan iborat bo'lishi kerak.";
     }
@@ -740,7 +745,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
           body: JSON.stringify({
             name: form.name.trim(),
             email: form.email.trim() || undefined,
-            phone: form.phone.trim() || undefined,
+            phone: canonicalUzPhone(form.phone) ?? undefined,
             telegramUserId: form.telegramUserId.trim() || undefined,
             password: form.password,
             roleCodes: form.roleCodes,
@@ -779,7 +784,7 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
         body: JSON.stringify({
           name: form.name.trim(),
           email: form.email.trim() || null,
-          phone: form.phone.trim() || null,
+          phone: canonicalUzPhone(form.phone) ?? null,
           telegramUserId: form.telegramUserId.trim() || null,
           branchId: sameRoles(currentRoles, form.roleCodes)
             ? needsBranch(form.roleCodes, roles)
@@ -1064,16 +1069,10 @@ export function AdminStaffEditor({ staffId }: { staffId?: string }) {
                   />
                 )}
               </FormField>
-              <FormField label="Telefon" hint="Ixtiyoriy aloqa raqami">
+              <FormField label="Telefon" hint="Ixtiyoriy aloqa raqami" {...(errors.phone ? {error:errors.phone}:{})}>
                 {(props) => (
-                  <TextInput
-                    {...props}
-                    placeholder="+998901234567"
-                    value={form.phone}
-                    onChange={(event) =>
-                      setForm({ ...form, phone: event.target.value })
-                    }
-                  />
+                  <MaskedPhoneInput {...props} value={form.phone} onValueChange={phone => setForm(previous => ({...previous,phone}))} />
+
                 )}
               </FormField>
             </div>

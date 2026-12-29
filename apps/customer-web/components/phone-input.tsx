@@ -1,80 +1,20 @@
 "use client";
-import { useTranslations } from "next-intl";
-import { Phone } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+export { nationalPhoneValue } from "@mazetto/ui/phone-mask";
 
-export function nationalPhoneValue(raw: string, previous = ""): string {
-  const text = raw.trim();
-  if (/^(?:\+|00)/.test(text) && !/^(?:\+|00)998/.test(text)) return previous;
-  let digits = text.replace(/\D/g, "");
-  if (digits.startsWith("00998")) digits = digits.slice(5);
-  else if (digits.length > 9 && digits.startsWith("998"))
-    digits = digits.slice(3);
-  if (digits.length > 9) return previous;
-  return digits;
-}
-
-export function PhoneInput({
-  value,
-  onChange,
-  disabled = false,
-  id,
-  invalid = false,
-  describedBy,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  /*
-   * `id`, `invalid` va `describedBy` checkout uchun qo'shildi: u
-   * birinchi xato maydoniga fokus beradi (`checkout-<maydon>` id'si
-   * bo'yicha) va xato matnini `aria-describedby` bilan bog'laydi,
-   * shunda ekran o'qish dasturi "yaroqsiz" deb aytganda SABABINI ham
-   * o'qiydi.
-   */
-  id?: string;
-  invalid?: boolean;
-  describedBy?: string;
-}) {
-  const t = useTranslations("Customer");
-  const nationalValue = nationalPhoneValue(value);
-  return (
-    <label className="grid min-w-0 gap-2 text-sm font-semibold text-[color:var(--mf-text)]">
-      {t("telefon_raqam_bf9c4c5d")}<span
-        className="flex min-w-0 items-center overflow-hidden rounded-lg border border-[#b8d3cb] bg-[var(--mf-card)] shadow-sm transition focus-within:border-[#007a68] focus-within:ring-2 focus-within:ring-[#007a68]/20"
-        style={{ minHeight: 52, opacity: disabled ? 0.65 : 1 }}
-      >
-        <span
-          aria-hidden="true"
-          className="flex shrink-0 items-center gap-2 border-r border-[#d8e5df] bg-[var(--mf-raised)] px-3 py-3 text-[color:var(--mf-ink-accent)]"
-        >
-          <Phone size={16} />
-          <span>+998</span>
-        </span>
-        <input
-          aria-label={t("telefon_raqam_bf9c4c5d")}
-          autoComplete="tel-national"
-          inputMode="tel"
-          type="tel"
-          {...(id ? { id } : {})}
-          {...(invalid ? { "aria-invalid": true } : {})}
-          {...(describedBy ? { "aria-describedby": describedBy } : {})}
-          maxLength={18}
-          placeholder="90 123 45 67"
-          value={nationalValue}
-          disabled={disabled}
-          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-base font-medium text-[color:var(--mf-text)] outline-none"
-          style={{ border: 0, borderRadius: 0, boxShadow: "none" }}
-          onChange={(event) =>
-            onChange(nationalPhoneValue(event.target.value, nationalValue))
-          }
-          onPaste={(event) => {
-            event.preventDefault();
-            onChange(
-              nationalPhoneValue(event.clipboardData.getData("text"), nationalValue),
-            );
-          }}
-        />
-      </span>
-    </label>
-  );
+export function PhoneInput({value,onChange,disabled=false,id,invalid=false,describedBy}:{
+  value:string;onChange:(value:string)=>void;disabled?:boolean;id?:string;invalid?:boolean;describedBy?:string;
+}){
+  const t=useTranslations("Customer");
+  const ru=useLocale()==="ru";
+  return <label className="grid min-w-0 gap-2 text-sm font-semibold text-[color:var(--mf-text)]">
+    {t("telefon_raqam_bf9c4c5d")}
+    <MaskedPhoneInput value={value} onValueChange={onChange} disabled={disabled} id={id}
+      aria-label={t("telefon_raqam_bf9c4c5d")} aria-invalid={invalid||undefined} aria-describedby={describedBy}
+      invalidMessage={ru?"Введите 9 цифр номера Узбекистана.":"O‘zbekiston telefon raqami 9 xonali bo‘lishi kerak."}
+      rejectedMessage={ru?"Введённое значение не принято. Введите 9 цифр после +998.":"Kiritilgan qiymat qabul qilinmadi. +998 bilan 9 raqam kiriting."}
+      digitsHint={ru?"9 цифр":"9 raqam"}
+      completeMessage={ru?"Формат номера верный (не подтверждён).":"Raqam formati to‘g‘ri (tasdiqlanmagan)."} />
+  </label>;
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
+import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
+
 import { normalizeMenuSearch, menuSearchIndex, matchesMenuSearch } from "@mazetto/ui/catalog-search";
 
 import { formatStaffWholeMoney as money } from "../../../lib/staff-money";
@@ -460,7 +463,7 @@ function PosTerminal() {
   const total = subtotal + deliveryFee;
   const deliveryPayload = useMemo(() => ({
     name: delivery.name.trim(),
-    phone: delivery.phone.trim(),
+    phone: canonicalUzPhone(delivery.phone) ?? delivery.phone.trim(),
     address: delivery.address.trim(),
     expectedFee: deliveryFee,
     manualFee: deliveryFee,
@@ -1385,11 +1388,10 @@ function PosTerminal() {
                   </label>
                   <label className={styles.deliveryField}>
                     <span>Mijoz telefoni</span>
-                    <input className={styles.input} disabled={isSubmitting} maxLength={32} type="tel" inputMode="tel" placeholder="+998 90 123 45 67"
+                    <MaskedPhoneInput disabled={isSubmitting} aria-label="Mijoz telefoni" required
                       aria-invalid={Boolean(delivery.phone) && !validDeliveryPhone}
-                      value={delivery.phone} onChange={(event) => setDelivery({ ...delivery, phone: event.target.value })} />
+                      value={delivery.phone} onValueChange={phone => setDelivery(current => ({ ...current, phone }))} />
                   </label>
-                  {delivery.phone && !validDeliveryPhone && <p className={styles.note} role="status">Telefon: 9 raqam yoki +998 bilan to‘liq raqam.</p>}
                   <label className={styles.deliveryField}>
                     <span>Yetkazish manzili</span>
                     <input className={styles.input} disabled={isSubmitting} maxLength={500}

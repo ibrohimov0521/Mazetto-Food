@@ -27,7 +27,7 @@ const shift = {
   branch,
 };
 try {
-  for (const width of [390, 800, 1440]) {
+  for (const width of [320, 390, 800, 1440]) {
     const orders = [];
     const ctx = await browser.newContext({
       viewport: { width, height: 844 },
@@ -45,6 +45,7 @@ try {
         ),
       user,
     );
+    await ctx.route("**/*",route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort());
     await ctx.route("**/api/v1/**", (route) => {
       assert.ok(
         ["127.0.0.1", "localhost"].includes(
@@ -111,7 +112,25 @@ try {
       await sheet.getByRole("button", { name: "Yetkazib berish" }).click();
       const phone = sheet.getByLabel("Mijoz telefoni");
       await phone.pressSequentially("+998901234567");
-      assert.equal(await phone.inputValue(), "+998901234567");
+      assert.equal(await phone.inputValue(), "(90) 123-45-67");
+      const caret=await phone.evaluate(el=>{el.setSelectionRange(9,9);return el.selectionStart;});assert.equal(caret,9);
+      await phone.press("Backspace");assert.equal(await phone.inputValue(),"(90) 124-56-7");
+      await phone.fill("");
+      await phone.evaluate(el=>{
+        const data=new DataTransfer();data.setData("text/plain","+998 (90) 123-45-67");
+        el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+      });
+      assert.equal(await phone.inputValue(),"(90) 123-45-67");
+      await phone.fill("+79012345678");assert.equal(await phone.inputValue(),"");
+      assert.equal(await phone.getAttribute("aria-invalid"),"true");
+      await phone.fill("00998901234567");assert.equal(await phone.inputValue(),"(90) 123-45-67");
+      if(width<=390){
+        await page.setViewportSize({width,height:500});
+        await phone.focus();
+        assert.ok(await phone.isVisible());
+        await page.setViewportSize({width,height:844});
+      }
+
       await sheet
         .getByLabel("Yetkazish manzili")
         .fill("Toshkent, QA ko‘chasi, 12-uy");
@@ -166,6 +185,7 @@ try {
       }
       await page.getByRole("button", { name: "Yangi buyurtma" }).click();
     }
+    assert.deepEqual(orders.map(order=>order.delivery.phone),["+998901234567","+998901234567"]);
     assert.deepEqual(
       orders.map((order) => [
         order.type,

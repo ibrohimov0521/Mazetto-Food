@@ -11,7 +11,10 @@
     "./request-deadline": "./src/request-deadline.mjs",
     "./gps-freshness": "./src/gps-freshness.mjs",
     "./design-tokens.css": "./src/design-tokens.css",
-    "./catalog-search": "./src/catalog-search.mjs"
+    "./catalog-search": "./src/catalog-search.mjs",
+    "./phone-mask": "./src/phone-mask.mjs",
+    "./phone-input": "./src/phone-input.tsx",
+    "./phone-input.css": "./src/phone-input.css"
   },
   "peerDependencies": {
     "react": "^19.2.0"
