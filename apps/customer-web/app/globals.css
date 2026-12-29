@@ -2711,3 +2711,17 @@ html[data-maze-theme="dark"] .mf-shell .mf-input { border-color: var(--mz-design
 }
 .mf-cart-added-copy { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; font-weight:650; font-size:13px; color:var(--mf-text); }
 .mf-cart-added-copy svg { color:var(--mf-ink-accent); flex:none; }
+
+/* Product-only shared elements. No global navigation transition or animation on
+   checkout, auth or unrelated screens. */
+html[data-mz-product-transition]::view-transition-group(mz-product-media),
+html[data-mz-product-transition]::view-transition-group(mz-product-title),
+html[data-mz-product-transition]::view-transition-group(mz-product-price) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(.22,.75,.32,1);
+}
+html[data-mz-product-transition]::view-transition-old(root),
+html[data-mz-product-transition]::view-transition-new(root) { animation-duration: 180ms; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-mz-product-transition]::view-transition-group(*) { animation-duration: 0ms !important; }
+}

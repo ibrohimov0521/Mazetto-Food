@@ -5,7 +5,7 @@ import { SearchInput } from "../ui/search-input";
 import { CatalogCategoryIcon, type CatalogMiniCategory } from "@mazetto/ui";
 import { Ellipsis, Image as ImageIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { apiFetch, SessionExpiredError } from "../../lib/api";
 import { hasPermission } from "../../lib/auth";
 import { formatMoney } from "../../lib/order-display";
@@ -86,6 +86,7 @@ type PendingAction = {
 };
 
 const desktopCatalogQuery = "(min-width: 48rem)";
+const catalogReturn = new Map<string, { id: string; scroll: number; at: number; keyboard: boolean }>();
 
 function subscribeCatalogWidth(callback: () => void) {
   const media = window.matchMedia(desktopCatalogQuery);
@@ -105,6 +106,14 @@ export function AdminProductsPage() {
   const canEdit = hasPermission(user, "MENU_EDIT");
   const canCreate = hasPermission(user, "MENU_CREATE");
   const canArchive = hasPermission(user, "MENU_DELETE");
+  const returnScope = user ? JSON.stringify([user.id, user.tenantId, user.membershipId, user.branchId, user.credentialVersion]) : "";
+  const restoredCatalog = useRef(false);
+  function rememberCatalogRow(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
+    if (!returnScope || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (catalogReturn.size >= 16) catalogReturn.delete(catalogReturn.keys().next().value!);
+    catalogReturn.set(returnScope, { id, scroll: window.scrollY, at: Date.now(), keyboard: event.detail === 0 });
+  }
+
 
   const [query, setQuery] = useSavedListState<string>("products.query", "");
   const [categoryId, setCategoryId] = useSavedListState<string>("products.categoryId", "ALL", "categoryId");
@@ -168,6 +177,22 @@ export function AdminProductsPage() {
       );
     });
   }, [activeMiniCategoryId, categoryId, products, query, result.id, status, visibility]);
+
+  useEffect(() => {
+    if (!returnScope || !data || isLoading || restoredCatalog.current) return;
+    const previous = catalogReturn.get(returnScope);
+    if (!previous || Date.now() - previous.at > 30 * 60 * 1000) { restoredCatalog.current = true; return; }
+    const target = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-mz-admin-product-link]"))
+      .find((link) => link.dataset.mzAdminProductLink === previous.id && link.getClientRects().length > 0);
+    if (!target) return;
+    restoredCatalog.current = true;
+    catalogReturn.delete(returnScope);
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: previous.scroll, behavior: "instant" });
+      if (previous.keyboard) target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returnScope, data, isLoading, filtered]);
 
   const isFiltered = Boolean(result.id) ||
     query.trim() !== "" ||
@@ -303,7 +328,7 @@ export function AdminProductsPage() {
       primary: true,
       render: (product) => (
         <div className="min-w-0">
-          <Link className="block truncate font-semibold text-mz-text hover:underline focus-visible:outline-2 focus-visible:outline-mz-info" href={`/admin/products/${encodeURIComponent(product.id)}`} prefetch={false}>{product.name}</Link>
+          <Link className="block truncate font-semibold text-mz-text hover:underline focus-visible:outline-2 focus-visible:outline-mz-info" href={`/admin/products/${encodeURIComponent(product.id)}`} data-mz-admin-product-link={product.id} onClick={(event) => rememberCatalogRow(event, product.id)} prefetch={false}>{product.name}</Link>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="max-w-full truncate text-xs text-mz-text-muted">
               {product.code}
@@ -522,6 +547,8 @@ export function AdminProductsPage() {
                       aria-label={`${product.name} - ${canEdit ? "tahrirlash" : "ko‘rish"}`}
                       className="grid h-full min-w-0 content-start gap-1 rounded-mz-control px-2 pb-2 pt-2 hover:bg-mz-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mz-info"
                       href={`/admin/products/${encodeURIComponent(product.id)}`}
+                      data-mz-admin-product-link={product.id}
+                      onClick={(event) => rememberCatalogRow(event, product.id)}
                       prefetch={false}
                     >
                       <span className="relative grid h-14 w-full place-items-center overflow-hidden rounded-mz-control bg-mz-surface-sunken [&_img]:size-full [&_img]:object-cover">
@@ -594,6 +621,8 @@ export function AdminProductsPage() {
                     */}
               <ButtonLink
                 href={`/admin/products/${product.id}`}
+                data-mz-admin-product-link={product.id}
+                onClick={(event) => rememberCatalogRow(event, product.id)}
                 size="sm"
                 variant="ghost"
               >

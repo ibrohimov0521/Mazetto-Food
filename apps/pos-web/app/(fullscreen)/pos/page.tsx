@@ -209,6 +209,26 @@ function PosTerminal() {
   const [priceInput, setPriceInput] = useState("");
   const priceLine = cart.find((line) => line.key === priceLineKey);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const selectedProductOrigin = useRef<DOMRect | null>(null);
+  const selectedProductMedia = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!selectedProduct || !selectedProductOrigin.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let animation: Animation | undefined;
+    const frame = requestAnimationFrame(() => {
+      const target = selectedProductMedia.current;
+      const source = selectedProductOrigin.current;
+      if (!target || !source || typeof target.animate !== "function") return;
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || !rect.height || !source.width || !source.height) return;
+      // Transform only the real thumbnail, never the whole editable dialog.
+      animation = target.animate([
+        { transformOrigin: "0 0", transform: `translate(${source.left - rect.left}px, ${source.top - rect.top}px) scale(${source.width / rect.width}, ${source.height / rect.height})`, opacity: .5 },
+        { transformOrigin: "0 0", transform: "none", opacity: 1 },
+      ], { duration: 260, easing: "cubic-bezier(.22,.75,.32,1)" });
+    });
+    return () => { cancelAnimationFrame(frame); animation?.cancel(); };
+  }, [selectedProduct]);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
   );
@@ -716,9 +736,10 @@ function PosTerminal() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [cart.length]);
 
-  function addProduct(product: Product) {
+  function addProduct(product: Product, source?: HTMLElement) {
     if (submissionLock.current) return;
     if (product.variants.length > 1 || product.modifiers.length > 0) {
+      selectedProductOrigin.current = source?.closest("[data-mz-pos-product]")?.querySelector("[data-mz-pos-product-media]")?.getBoundingClientRect() ?? null;
       setSelectedProduct(product);
       setSelectedVariantId(
         product.variants.find((variant) => variant.isDefault)?.id ??
@@ -1108,15 +1129,15 @@ function PosTerminal() {
                         const firstLine = lines?.[0];
                         const quantity = lines?.reduce((total, line) => total + line.quantity, 0) ?? 0;
                         return (
-                          <div className={`${styles.posProductTile} ${density.tile}`} key={product.id}>
+                          <div className={`${styles.posProductTile} ${density.tile}`} data-mz-pos-product key={product.id}>
                             <button
                               className={`${styles.product} ${density.card}`}
-                              onClick={() => addProduct(product)}
+                              onClick={(event) => addProduct(product, event.currentTarget)}
                               disabled={isSubmitting}
                               aria-label={`${product.name}, ${money(basePrice(product))}, qo'shish`}
                               type="button"
                             >
-                              <div className={`${styles.productImage} ${density.image}`}>
+                              <div className={`${styles.productImage} ${density.image}`} data-mz-pos-product-media>
                                 <CatalogProductImage variant="cashier" src={product.imageUrl} eager={groupIndex === 0 && index < 4} />
                               </div>
                               <div className={`${styles.productInfo} ${density.info}`}>
@@ -1153,7 +1174,7 @@ function PosTerminal() {
                                   aria-label={`${product.name}: savatga bittani qo'shish`}
                                   data-pos-increase=""
                                   disabled={isSubmitting}
-                                  onClick={() => addProduct(product)}
+                                  onClick={(event) => addProduct(product, event.currentTarget)}
                                   type="button"
                                 >
                                   <Plus aria-hidden="true" size={17} />
@@ -1681,6 +1702,12 @@ function PosTerminal() {
           className={density.modifierDialog ?? ""}
           onClose={() => setSelectedProduct(null)}
         >
+          <div className={density.modifierPreview} data-mz-pos-product-preview>
+            <div ref={selectedProductMedia} className={density.modifierPreviewMedia}>
+              <CatalogProductImage variant="cashier" src={selectedProduct.imageUrl} />
+            </div>
+            <strong>{money(selectedProduct.variants.find((variant) => variant.id === selectedVariantId)?.sellingPrice ?? basePrice(selectedProduct))}</strong>
+          </div>
           {selectedProduct.variants.length > 1 && (
             <fieldset className={styles.choices}>
               <legend className={styles.subheading}>Mahsulot turi</legend>

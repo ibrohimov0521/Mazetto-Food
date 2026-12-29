@@ -9,6 +9,7 @@ import type { AuthSession, GlobalSiteEvent, PlatformAuditEntry, PlatformAuditPag
 import { TenantFeatureEditor, TenantOnboardingModal } from "./tenant-management";
 import { summarizeKitchenQueue } from "../lib/monitoring-summary.mjs";
 
+let monitoringReturn: { userId: string; id: string; query: string; filter: string; scroll: number; at: number } | null = null;
 let tenantCountSnapshot: { token: string; count: number; checkedAt: number } | null = null;
 
 type View = "overview" | "restaurants" | "tenants" | "activity" | "diagnostics" | "audit" | "reports" | "detail";
@@ -238,6 +239,31 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
   const [mobileNav, setMobileNav] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const appliedMonitoringReturn = useRef(false);
+  function rememberMonitoringRow(id: string, event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!session || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    monitoringReturn = { userId: session.user.id, id, query, filter, scroll: window.scrollY, at: Date.now() };
+  }
+  useEffect(() => {
+    if (view !== "restaurants" || !session || appliedMonitoringReturn.current) return;
+    const saved = monitoringReturn;
+    if (!saved || saved.userId !== session.user.id || Date.now() - saved.at > 30 * 60 * 1000) return;
+    appliedMonitoringReturn.current = true;
+    setQuery(saved.query); setFilter(saved.filter);
+  }, [view, session]);
+  useEffect(() => {
+    if (view !== "restaurants" || !session || loading || !appliedMonitoringReturn.current) return;
+    const saved = monitoringReturn;
+    if (!saved || saved.userId !== session.user.id || query !== saved.query || filter !== saved.filter) return;
+    const target = Array.from(document.querySelectorAll<HTMLElement>("[data-monitoring-site]")).find(row => row.dataset.monitoringSite === saved.id);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: saved.scroll, behavior: "instant" });
+      monitoringReturn = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, session, loading, sites, query, filter]);
+
   const [modal, setModal] = useState<Modal>(null);
   const [provisioned, setProvisioned] = useState<ProvisionedAgent | null>(null);
   const [name, setName] = useState("");
@@ -926,7 +952,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
         <p className="nav-caption nav-group">Tarix</p>
         <Link className={`nav-link ${view === "audit" ? "active" : ""}`} href="/audit" onClick={() => setMobileNav(false)}><Clipboard size={18} />Boshqaruv jurnali</Link>
       </nav>
-      <div className="sidebar-bottom"><div className="owner-avatar"><img src="/best-team-logo.webp" alt="" /></div><div className="owner-copy"><strong>BestTeam egasi</strong><span>{session.user.email || session.user.phone || "Bosh administrator"}</span></div><button className="icon-button" title="Parolni almashtirish" aria-label="Parolni almashtirish" onClick={() => { setPasswordError(""); setPasswordModalOpen(true); }}><KeyRound size={17} /></button><button className="icon-button" title="Chiqish" aria-label="Chiqish" onClick={async () => { await logout(); router.replace("/login"); }}><LogOut size={18} /></button></div>
+      <div className="sidebar-bottom"><div className="owner-avatar"><img src="/best-team-logo.webp" alt="" /></div><div className="owner-copy"><strong>BestTeam egasi</strong><span>{session.user.email || session.user.phone || "Bosh administrator"}</span></div><button className="icon-button" title="Parolni almashtirish" aria-label="Parolni almashtirish" onClick={() => { setPasswordError(""); setPasswordModalOpen(true); }}><KeyRound size={17} /></button><button className="icon-button" title="Chiqish" aria-label="Chiqish" onClick={async () => { monitoringReturn = null; await logout(); router.replace("/login"); }}><LogOut size={18} /></button></div>
     </aside>
     {mobileNav && <button className="nav-backdrop" aria-label="Menyuni yopish" onClick={() => setMobileNav(false)} />}
     <main className="main-area">
@@ -1075,7 +1101,7 @@ export function OwnerConsole({ view, siteId }: { view: View; siteId?: string }) 
 
           <div className="page-heading"><div><p className="eyebrow">SAYT VA SERVER NAZORATI</p><h1>Monitoring xizmatlari</h1><p className="muted">Sayt, API va agent kuzatuvini mavjud tenantga bog‘lang; bu restoran statusi yoki alohida ilovalarini o‘zgartirmaydi.</p></div><button className="button primary" onClick={openCreate}><Plus size={17} />Monitoringga ulash</button></div>
           <div className="toolbar" id="site-list"><label className="search"><Search size={18} /><input placeholder="Nomi yoki loyiha bo'yicha qidirish" value={query} onChange={event => setQuery(event.target.value)} /></label><label className="filter-label"><SlidersHorizontal size={17} /><select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Holat bo'yicha filter"><option value="all">Barcha holatlar</option><option value="healthy">Sog'lom</option><option value="warning">E'tibor kerak</option><option value="danger">Nosozlik</option><option value="neutral">Kuzatuv o'chiq</option><option value="queue">Oshxona navbati bor</option></select><ChevronDown size={15} /></label><span className="result-count">{filtered.length} ta restoran</span></div>
-          <SiteTable sites={filtered} loading={loading} />
+          <SiteTable sites={filtered} loading={loading} onOpen={rememberMonitoringRow} />
         </>}
         {view === "detail" && selected && <>
           <Link className="back-link" href="/restaurants"><ArrowLeft size={17} /> Restoranlar</Link>
@@ -1144,4 +1170,4 @@ function GlobalEvents({ events, onAcknowledge, acknowledgingId = "", emptyText =
     </div>;
   })}</div>;
 }
-function SiteTable({ sites, loading }: { sites: Site[]; loading: boolean }) { if (loading) return <Skeleton />; if (!sites.length) return <Empty>Restoranlar topilmadi.</Empty>; return <div className="table-wrap monitoring-table"><table><thead><tr><th>Restoran</th><th>Holat</th><th>Sayt</th><th>API</th><th>Agent</th><th>Oshxona navbati</th><th>So'nggi aloqa</th><th><span className="sr-only">Ochish</span></th></tr></thead><tbody>{sites.map(site => <tr key={site.id}><td><Link className="table-link" href={`/restaurants/${site.id}`}><span className="restaurant-avatar">{site.name.slice(0, 2).toUpperCase()}</span><span><strong>{site.name}</strong><small>{site.productCode}</small></span></Link></td><td><Status status={siteStatus(site)} label={statusText(siteStatus(site))} /></td><td><Status status={site.website.status} label={probeText(site.website)} /></td><td><Status status={site.api.status} label={probeText(site.api)} /></td><td><Status status={site.agentStatus} label={{ ONLINE: "Ulangan", DEGRADED: "Muammo bor", OFFLINE: "Ulanmagan", WAITING: "Kutilmoqda", DISABLED: "Kuzatuv o'chiq" }[site.agentStatus]} /></td><td>{hasLiveHeartbeat(site) ? site.heartbeat?.totals.kitchenQueue ?? "—" : "—"}</td><td>{dateLabel(site.lastHeartbeatAt)}</td><td><Link className="icon-button" title="Batafsil" aria-label={`${site.name} batafsil`} href={`/restaurants/${site.id}`}><ArrowRight size={17} /></Link></td></tr>)}</tbody></table></div>; }
+function SiteTable({ sites, loading, onOpen }: { sites: Site[]; loading: boolean; onOpen?: (id: string, event: React.MouseEvent<HTMLAnchorElement>) => void }) { if (loading) return <Skeleton />; if (!sites.length) return <Empty>Restoranlar topilmadi.</Empty>; return <div className="table-wrap monitoring-table"><table><thead><tr><th>Restoran</th><th>Holat</th><th>Sayt</th><th>API</th><th>Agent</th><th>Oshxona navbati</th><th>So'nggi aloqa</th><th><span className="sr-only">Ochish</span></th></tr></thead><tbody>{sites.map(site => <tr key={site.id} data-monitoring-site={site.id}><td><Link className="table-link" href={`/restaurants/${site.id}`} onClick={(event) => onOpen?.(site.id,event)}><span className="restaurant-avatar">{site.name.slice(0, 2).toUpperCase()}</span><span><strong>{site.name}</strong><small>{site.productCode}</small></span></Link></td><td><Status status={siteStatus(site)} label={statusText(siteStatus(site))} /></td><td><Status status={site.website.status} label={probeText(site.website)} /></td><td><Status status={site.api.status} label={probeText(site.api)} /></td><td><Status status={site.agentStatus} label={{ ONLINE: "Ulangan", DEGRADED: "Muammo bor", OFFLINE: "Ulanmagan", WAITING: "Kutilmoqda", DISABLED: "Kuzatuv o'chiq" }[site.agentStatus]} /></td><td>{hasLiveHeartbeat(site) ? site.heartbeat?.totals.kitchenQueue ?? "—" : "—"}</td><td>{dateLabel(site.lastHeartbeatAt)}</td><td><Link className="icon-button" title="Batafsil" aria-label={`${site.name} batafsil`} href={`/restaurants/${site.id}`} onClick={(event) => onOpen?.(site.id,event)}><ArrowRight size={17} /></Link></td></tr>)}</tbody></table></div>; }

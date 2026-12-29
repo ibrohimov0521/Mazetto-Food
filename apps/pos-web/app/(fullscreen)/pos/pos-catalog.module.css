@@ -201,3 +201,9 @@
     --pos-card-height: 124px;
   }
 }
+
+.modifierPreview { display:flex; gap:10px; align-items:center; margin-bottom:10px; min-width:0; }
+.modifierPreviewMedia { width:76px; height:60px; flex:none; overflow:hidden; border-radius:8px; }
+.modifierPreviewMedia img { width:100%; height:100%; object-fit:cover; }
+.modifierPreview strong { font-size:1.05rem; font-variant-numeric:tabular-nums; }
+@media(prefers-reduced-motion:reduce) { .modifierPreviewMedia { animation:none !important; } }

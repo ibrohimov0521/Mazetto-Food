@@ -2,7 +2,8 @@
 import { Heart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { navigateProduct, productDestination, rememberCatalogOrigin } from "@/lib/product-transition";
 import { useId, useRef } from "react";
 import styles from "./product-card.module.css";
 import { conciseLocalizedProductDetail, splitDrinkTitleVolume } from "../lib/product-discovery.mjs";
@@ -23,15 +24,21 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
   product: Product;
 }) {
   const locale = useLocale();
+  const pathname = usePathname();
+  const router = useRouter();
+  const cardRef = useRef<HTMLElement | null>(null);
   const t = useTranslations("Customer");
   const meta = useTranslations("CustomerMeta");
   const displayName = localizeMenuName(product.name, locale);
   const drinkTitle = splitDrinkTitleVolume(displayName, product.category?.code);
   const description = conciseLocalizedProductDetail(displayName, product.description, product.variants, locale);
   const productHref = `/product/${product.id}${menuContext ? `?${menuContext}` : ""}`;
-  const preserveMenuHistory = menuContext ? () => {
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
-  } : undefined;
+  const openProduct = (event: { preventDefault: () => void }) => {
+    if (menuContext) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${menuContext}`);
+    rememberCatalogOrigin(product.id, pathname, window.location.search);
+    event.preventDefault();
+    navigateProduct(cardRef.current, () => router.push(productHref), () => productDestination(product.id, true));
+  };
   const imageRef = useRef<HTMLDivElement | null>(null);
   const { addItem, cartReady, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
@@ -72,11 +79,13 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     <article
       // Lift without scaling/tilting the text and image's rasterized layer.
       data-product-card="true"
+      data-mz-card-id={product.id}
+      ref={cardRef}
       id={anchorId}
       className={`${styles.card} mf-product-card mf-product-card-locked mf-product-card-lift group min-w-0 overflow-hidden ${compact ? "is-compact" : ""}`}
     >
       <div className="mf-product-media-shell relative">
-        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
+        <Link aria-hidden="true" tabIndex={-1} href={productHref} onNavigate={openProduct} prefetch={false}>
           <MediaImage
             alt={displayName}
             aspectClassName={compact ? "aspect-[1.22/1]" : "aspect-[4/3]"}
@@ -126,7 +135,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
       </div>
       <div className={compact ? "mf-product-copy grid min-h-0 gap-1.5 p-2.5" : "grid gap-2 p-4"}>
         <div className="relative min-w-0">
-          <Link className={styles.title + (drinkTitle ? " " + styles.titleWithVolume : "") + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={preserveMenuHistory} prefetch={false}>
+          <Link className={styles.title + (drinkTitle ? " " + styles.titleWithVolume : "") + " mf-product-title min-w-0 break-words font-bold " + (compact ? "text-[13px] sm:text-sm" : "text-lg")} href={productHref} onNavigate={openProduct} prefetch={false}>
             {drinkTitle ? <>
               <span className={styles.drinkName}>{drinkTitle.name}</span>{drinkTitle.separator}
               <span className={styles.drinkVolume} data-drink-volume>{drinkTitle.volume}</span>
