@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 
 import { useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
@@ -124,7 +125,7 @@ export function ItemDialog({
           {product.modifiers.map((entry) => {
             const id = entry.modifier.id;
             const minimum = modifierMinimum(entry);
-            const maximum = entry.maxSelect ?? Number.POSITIVE_INFINITY;
+            const maximum = Math.min(99,entry.maxSelect ?? 99);
             const quantity =
               draft.modifierQuantities[id] ??
               (draft.modifierIds.includes(id) ? 1 : 0);
@@ -162,27 +163,27 @@ export function ItemDialog({
                   <small> · {formatMoney(entry.modifier.price)} / dona</small>
                 </span>
                 <span className={styles.quantity}>
-                  <button
+                  <HoldButton
                     aria-label={`${entry.modifier.name}ni kamaytirish`}
                     disabled={busy || quantity <= minimum}
-                    onClick={() =>
+                    onStep={() =>
                       changeModifierQuantity(id, -1, minimum, maximum)
                     }
                     type="button"
                   >
                     <Minus size={16} />
-                  </button>
-                  <output>{quantity}</output>
-                  <button
+                  </HoldButton>
+                  <output><QuantityDigits value={quantity}/></output>
+                  <HoldButton
                     aria-label={`${entry.modifier.name}ni ko'paytirish`}
                     disabled={busy || quantity >= maximum}
-                    onClick={() =>
+                    onStep={() =>
                       changeModifierQuantity(id, 1, minimum, maximum)
                     }
                     type="button"
                   >
                     <Plus size={16} />
-                  </button>
+                  </HoldButton>
                 </span>
               </div>
             );
@@ -193,25 +194,25 @@ export function ItemDialog({
       <p className={styles.subheading}>Soni</p>
       <div className={styles.waiterStepper}>
         <div className={styles.waiterQty}>
-          <button
+          <HoldButton
             aria-label="Sonni kamaytirish"
             title="Kamaytirish"
             disabled={busy || draft.quantity <= 1}
-            onClick={() => setQuantity(draft.quantity - 1)}
+            onStep={() => setQuantity(draft.quantity - 1)}
             type="button"
           >
             <Minus size={18} />
-          </button>
-          <span aria-live="polite">{draft.quantity}</span>
-          <button
+          </HoldButton>
+          <span aria-live="polite"><QuantityDigits value={draft.quantity}/></span>
+          <HoldButton
             aria-label="Sonni ko'paytirish"
             title="Ko'paytirish"
             disabled={busy || draft.quantity >= maxLineQuantity}
-            onClick={() => setQuantity(draft.quantity + 1)}
+            onStep={() => setQuantity(draft.quantity + 1)}
             type="button"
           >
             <Plus size={18} />
-          </button>
+          </HoldButton>
         </div>
         <span className={styles.waiterLineTotal}>
           {formatMoney(unitPrice * draft.quantity)}

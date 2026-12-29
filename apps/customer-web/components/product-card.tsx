@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { Heart } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -40,7 +41,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     navigateProduct(cardRef.current, () => router.push(productHref), () => productDestination(product.id, true));
   };
   const imageRef = useRef<HTMLDivElement | null>(null);
-  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight, updateQuantity } = useCart();
+  const { addItem, cartReady, favoriteDisabled, isFavorite, items, toggleFavorite, triggerCartFlight, changeQuantityBy } = useCart();
   const variant = product.variants.find((candidate) => candidate.isDefault) ?? product.variants[0];
   const price = variant?.sellingPrice ?? product.sellingPrice;
   const detailHint = useId();
@@ -57,7 +58,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
     if (!cartReady || needsDetails || (baseLine?.quantity ?? 0) >= 99) return;
     hapticTap(8);
     if (baseLine) {
-      updateQuantity(baseLine.key, baseLine.quantity + 1);
+      changeQuantityBy(baseLine.key, 1);
       return;
     }
     const rect = imageRef.current?.getBoundingClientRect();
@@ -121,7 +122,7 @@ export function ProductCard({ anchorId, compact = false, eager = false, deferIma
             onDecrease={() => {
               if (!decreaseLine) return;
               hapticTap(8);
-              updateQuantity(decreaseLine.key, decreaseLine.quantity - 1);
+              changeQuantityBy(decreaseLine.key, -1);
             }}
             onIncrease={addPlain}
             productName={displayName}
@@ -172,9 +173,9 @@ function ProductQuantityControl({
   const meta = useTranslations("CustomerMeta");
   return (
     <div className={styles.stepper} role="group" aria-label={productName}>
-      <button className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} disabled={preventDecrease} onClick={onDecrease} type="button">−</button>
-      <output aria-live="polite">{quantity}</output>
-      <button className="mz-compact-control" data-compact-control="add" aria-label={meta(quantity ? "increaseQuantity" : "addToCart", { product: productName })} aria-describedby={desc} disabled={preventAdd} onClick={onIncrease} type="button">+</button>
+      <HoldButton className="mz-compact-control" data-compact-control="step" aria-label={meta("decreaseQuantity", { product: productName })} disabled={preventDecrease} onStep={onDecrease} type="button">−</HoldButton>
+      <output aria-live="polite"><QuantityDigits value={quantity}/></output>
+      <HoldButton className="mz-compact-control" data-compact-control="add" aria-label={meta(quantity ? "increaseQuantity" : "addToCart", { product: productName })} aria-describedby={desc} disabled={preventAdd} onStep={onIncrease} type="button">+</HoldButton>
     </div>
   );
 }

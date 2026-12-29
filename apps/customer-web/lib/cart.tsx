@@ -96,6 +96,7 @@ type CartContextValue = {
   fulfillmentConfirmed: boolean;
   openFulfillment: () => void;
   updateQuantity: (key: string, quantity: number) => void;
+  changeQuantityBy: (key:string, delta:number)=>void;
   removeItem: (key: string) => void;
   clearCart: () => void;
   toggleFavorite: (productId: string) => void;
@@ -445,12 +446,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (existing) {
         return current.map((candidate) =>
           candidate.key === key
-            ? { ...candidate, quantity: candidate.quantity + item.quantity }
+            ? { ...candidate, quantity: candidate.quantity>=99?candidate.quantity:Math.min(99,candidate.quantity + item.quantity) }
             : candidate,
         );
       }
 
-      return [...current, { ...item, key }];
+      return [...current, { ...item, quantity:Math.min(99,item.quantity), key }];
     });
     setCartPulseId((current) => current + 1);
     setToastMessage(`${localizeMenuName(item.productName, locale)} savatga qo‘shildi`);
@@ -485,15 +486,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
      * qiladi — ya'ni talab yo'qolmadi, faqat keyinroq surildi.
      */
     addItem(item) {
+      const known=items.find(line=>line.key===cartItemKey(item));
+      if (!Number.isSafeInteger(item.quantity)||item.quantity<1||(known?.quantity??0)+item.quantity>99) {setToastMessage(locale==="ru"?"Не более 99 единиц одной позиции.":"Bir turdagi mahsulot 99 donadan oshmasligi kerak.");return false;}
       commitItem(item);
       return true;
     },
     updateQuantity(key, quantity) {
       setItems((current) =>
         current
-          .map((item) => (item.key === key ? { ...item, quantity } : item))
+          .map((item) => (item.key === key ? { ...item, quantity: Math.min(99, quantity) } : item))
           .filter((item) => item.quantity > 0),
       );
+    },
+    changeQuantityBy(key,delta) {
+      setItems(current=>current.map(item=>item.key===key?{...item,quantity:delta>0?Math.max(item.quantity,Math.min(99,item.quantity+delta)):item.quantity+delta}:item).filter(item=>item.quantity>0));
     },
     removeItem(key) {
       setItems((current) => current.filter((item) => item.key !== key));

@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -298,7 +299,7 @@ function ProductDetails({
               addons={product.modifiers.map((link) => ({
                 ...link.modifier,
                 min: Math.max(link.minSelect ?? 0, link.isRequired ? 1 : 0),
-                max: link.maxSelect ?? Number.POSITIVE_INFINITY,
+                max: Math.min(99,link.maxSelect ?? 99),
               }))}
               quantities={modifierQuantities}
               onChange={(modifierId, count) =>
@@ -325,27 +326,27 @@ function ProductDetails({
             className={styles.quantity}
             role="group"
           >
-            <button
+            <HoldButton
               aria-label={t("miqdorni_kamaytirish_41a2d3d1")}
               className="mz-compact-control"
               data-compact-control="step"
               disabled={!cartReady || quantity <= 1}
-              onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+              onStep={() => setQuantity((value) => Math.max(1, value - 1))}
               type="button"
             >
               −
-            </button>
-            <output aria-live="polite">{quantity}</output>
-            <button
+            </HoldButton>
+            <output aria-live="polite"><QuantityDigits value={quantity}/></output>
+            <HoldButton
               aria-label={t("miqdorni_oshirish_9159d17d")}
               className="mz-compact-control"
               data-compact-control="step"
-              disabled={!cartReady}
-              onClick={() => setQuantity((value) => value + 1)}
+              disabled={!cartReady || quantity>=99}
+              onStep={() => setQuantity((value) => Math.min(99,value + 1))}
               type="button"
             >
               +
-            </button>
+            </HoldButton>
           </div>
           <button
             className={styles.add + " mf-button-primary"}

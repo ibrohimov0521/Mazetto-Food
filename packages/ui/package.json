@@ -16,7 +16,9 @@
     "./phone-input": "./src/phone-input.tsx",
     "./phone-input.css": "./src/phone-input.css",
     "./code-input": "./src/code-input.tsx",
-    "./code-input.css": "./src/code-input.css"
+    "./code-input.css": "./src/code-input.css",
+    "./quantity-control": "./src/quantity-control.tsx",
+    "./quantity-control.css": "./src/quantity-control.css"
   },
   "peerDependencies": {
     "react": "^19.2.0"

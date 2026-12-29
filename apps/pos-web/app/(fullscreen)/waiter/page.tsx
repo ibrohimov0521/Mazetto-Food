@@ -710,20 +710,20 @@ function WaiterFloor() {
     }
   }
 
-  function changeLineQuantity(line: OrderLine, delta: number) {
+  async function changeLineQuantity(line: OrderLine, delta: number):Promise<boolean> {
     if (!currentOrder) {
-      return;
+      return false;
     }
 
     const next = lineQuantity(line) + delta;
 
     if (next < 1) {
       if (canRemoveCurrentLine) setConfirmation({ kind: "remove", line });
-      return;
+      return false;
     }
 
     if (next > maxLineQuantity) {
-      return;
+      return false;
     }
 
     const expectedVersion = currentOrder.version;
@@ -731,7 +731,7 @@ function WaiterFloor() {
     const idempotencyKey =
       itemActionKeys.current.get(fingerprint) ?? crypto.randomUUID();
     itemActionKeys.current.set(fingerprint, idempotencyKey);
-    void runAction(
+    const changed=await runAction(
       "line",
       () =>
         apiFetch(`/orders/${currentOrder.id}/items/${line.id}`, {
@@ -745,9 +745,9 @@ function WaiterFloor() {
         }),
       "Sonni o'zgartirib bo'lmadi.",
       { lineId: line.id },
-    ).then((changed) => {
-      if (changed) itemActionKeys.current.delete(fingerprint);
-    });
+    );
+    if(changed)itemActionKeys.current.delete(fingerprint);
+    return changed;
   }
 
   async function removeLine(line: OrderLine) {

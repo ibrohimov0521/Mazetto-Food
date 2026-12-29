@@ -1,4 +1,5 @@
 "use client";
+import { HoldButton, QuantityDigits } from "@mazetto/ui/quantity-control";
 
 import { MaskedPhoneInput } from "@mazetto/ui/phone-input";
 import { canonicalUzPhone } from "@mazetto/ui/phone-mask";
@@ -786,7 +787,7 @@ function PosTerminal() {
       );
       if (normalLine) {
         return current.map((line) =>
-          line.key === normalLine.key ? { ...line, quantity: line.quantity + 1 } : line,
+          line.key === normalLine.key ? { ...line, quantity: line.quantity>=99?line.quantity:line.quantity+1 } : line,
         );
       }
       return [...current, {
@@ -808,7 +809,7 @@ function PosTerminal() {
       current
         .map((line) =>
           line.key === key
-            ? { ...line, quantity: line.quantity + delta }
+            ? { ...line, quantity: delta>0?Math.max(line.quantity,Math.min(99,line.quantity+delta)):line.quantity+delta }
             : line,
         )
         .filter((line) => line.quantity > 0),
@@ -1154,15 +1155,16 @@ function PosTerminal() {
                               <div className={`${styles.posProductStepper} ${density.stepper}`} role="group" aria-label={`${product.name}: savat miqdori`}>
                                 {firstLine ? (
                                   <>
-                                    <button
+                                    <HoldButton
                                       aria-label={`${product.name}: savatdan bittani ayirish`}
                                       disabled={isSubmitting}
                                       type="button"
-                                      onClick={(event) => {
+                                      hold={lines?.length===1}
+                                      onStep={(button) => {
                                         if (submissionLock.current) return;
                                         if (lines?.length === 1) {
-                                          if (quantity === 1 && event.currentTarget === document.activeElement) {
-                                            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
+                                          if (quantity === 1 && button === document.activeElement) {
+                                            button.parentElement?.querySelector<HTMLButtonElement>("[data-pos-increase]")?.focus();
                                           }
                                           changeQuantity(firstLine.key, -1);
                                         } else {
@@ -1171,19 +1173,20 @@ function PosTerminal() {
                                       }}
                                     >
                                       <Minus aria-hidden="true" size={16} />
-                                    </button>
-                                    <output className={`${styles.posProductCount} ${density.stepperCount}`} aria-label="Savatdagi son">{quantity}</output>
+                                    </HoldButton>
+                                    <output className={`${styles.posProductCount} ${density.stepperCount}`} aria-label="Savatdagi son"><QuantityDigits value={quantity}/></output>
                                   </>
                                 ) : null}
-                                <button
+                                <HoldButton
                                   aria-label={`${product.name}: savatga bittani qo'shish`}
                                   data-pos-increase=""
-                                  disabled={isSubmitting}
-                                  onClick={(event) => addProduct(product, event.currentTarget)}
+                                  disabled={isSubmitting || (product.variants.length<=1&&product.modifiers.length===0&&Boolean(firstLine&&lines?.length===1&&firstLine.quantity>=99))}
+                                  hold={product.variants.length<=1 && product.modifiers.length===0}
+                                  onStep={(button) => addProduct(product, button)}
                                   type="button"
                                 >
                                   <Plus aria-hidden="true" size={17} />
-                                </button>
+                                </HoldButton>
                               </div>
                             </div>
                           </div>
@@ -1235,23 +1238,23 @@ function PosTerminal() {
                     </div>
                     <div className={styles.cartLineBottom}>
                       <div className={styles.quantity}>
-                        <button
+                        <HoldButton
                           aria-label={`${line.product.name}ni kamaytirish`}
                           disabled={isSubmitting}
-                          onClick={() => changeQuantity(line.key, -1)}
+                          onStep={() => changeQuantity(line.key, -1)}
                           type="button"
                         >
                           <Minus size={16} />
-                        </button>
-                        <span>{line.quantity}</span>
-                        <button
+                        </HoldButton>
+                        <span><QuantityDigits value={line.quantity}/></span>
+                        <HoldButton
                           aria-label={`${line.product.name}ni ko'paytirish`}
-                          disabled={isSubmitting}
-                          onClick={() => changeQuantity(line.key, 1)}
+                          disabled={isSubmitting || line.quantity>=99}
+                          onStep={() => changeQuantity(line.key, 1)}
                           type="button"
                         >
                           <Plus size={16} />
-                        </button>
+                        </HoldButton>
                       </div>
                       <button
                         className={styles.cartEditPrice}
@@ -1806,7 +1809,7 @@ function PosModifierChoices({
               const { id, name, imageUrl, price } = item.modifier;
               const quantity = quantities[id] ?? 0;
               const minimum = Math.max(item.minSelect ?? 0, item.isRequired ? 1 : 0);
-              const maximum = item.maxSelect ?? Number.POSITIVE_INFINITY;
+              const maximum = Math.min(99,item.maxSelect ?? 99);
               const change = (delta: number) =>
                 setQuantities((current) => ({
                   ...current,
@@ -1821,13 +1824,13 @@ function PosModifierChoices({
                     <small>{money(price)} / dona{item.isRequired ? " · Majburiy" : ""}</small>
                   </span>
                   <span className={`${styles.quantity} ${density.modifierStepper}`}>
-                    <button aria-label={`${name}ni kamaytirish`} disabled={disabled || quantity <= minimum} onClick={() => change(-1)} type="button">
+                    <HoldButton aria-label={`${name}ni kamaytirish`} disabled={disabled || quantity <= minimum} onStep={() => change(-1)} type="button">
                       <Minus aria-hidden="true" size={16} />
-                    </button>
-                    <output aria-label={`${name} miqdori`}>{quantity}</output>
-                    <button aria-label={`${name}ni ko'paytirish`} disabled={disabled || quantity >= maximum} onClick={() => change(1)} type="button">
+                    </HoldButton>
+                    <output aria-label={`${name} miqdori`}><QuantityDigits value={quantity}/></output>
+                    <HoldButton aria-label={`${name}ni ko'paytirish`} disabled={disabled || quantity >= maximum} onStep={() => change(1)} type="button">
                       <Plus aria-hidden="true" size={16} />
-                    </button>
+                    </HoldButton>
                   </span>
                 </div>
               );

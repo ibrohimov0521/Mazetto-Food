@@ -54,3 +54,5 @@ export { OverlayRuntime, isTopOverlay } from "./overlay-runtime";
 export { MaskedPhoneInput } from "./phone-input";
 
 export { CodeInput } from "./code-input";
+
+export { HoldButton, QuantityDigits } from "./quantity-control";
